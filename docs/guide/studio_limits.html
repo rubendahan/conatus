@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="For AI agents" href="agents.html"><link rel="prev" title="MCP server" href="mcp.html">
+
+<meta name="description" content="The Studio: Experimental. Experimental features may change in a minor release without a deprecation. What each level means, and why each feature has its..."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="For AI agents" href="agents.html"><link rel="prev" title="MCP server" href="mcp.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="studio-limits-and-timings">
 <h1>Studio limits and timings<a class="headerlink" href="#studio-limits-and-timings" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>The Studio: <strong>Experimental</strong>. Experimental features may change in a minor release without a deprecation. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>Every number the Studio, the hub, the relay and the telemetry use on their own is declared in one
 table, <code class="docutils literal notranslate"><span class="pre">conatus.studio.constants</span></code>. Print it with
 <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-c</span> <span class="pre">&quot;import</span> <span class="pre">conatus.studio.constants</span> <span class="pre">as</span> <span class="pre">c;</span> <span class="pre">print(c.explain())&quot;</span></code>. The table below is
@@ -870,7 +889,7 @@ value is changed: some are command-line options, others are constants of the sou
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.connect(timeout)</span></code></p></td>
 <td><p>30.0 s</p></td>
 <td><p>timing</p></td>
-<td><p>HTTP timeout of conatus.studio.connect()</p></td>
+<td><p>HTTP timeout of conatus.studio.client.connect()</p></td>
 <td><p>argument</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.compare.MAX_RUNS</span></code></p></td>
@@ -951,415 +970,421 @@ value is changed: some are command-line options, others are constants of the sou
 <td><p>largest frame drawn as PNG, and largest image returned</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub</span> <span class="pre">--max-runs</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.PNG_WORKERS</span></code></p></td>
+<td><p>2 threads</p></td>
+<td><p>security</p></td>
+<td><p>frames drawn as PNG at once by the hub; further requests wait their turn (a bounded pool, so frame requests cannot occupy every thread)</p></td>
+<td><p>edit the constant (and this table)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub</span> <span class="pre">--max-runs</span></code></p></td>
 <td><p>200 runs</p></td>
 <td><p>limit</p></td>
 <td><p>= Hub(max_runs)</p></td>
 <td><p>hub serve –max-runs</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.MAX_WAITS</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.MAX_WAITS</span></code></p></td>
 <td><p>4 requests</p></td>
 <td><p>security</p></td>
 <td><p>concurrent long polls per caller (more: HTTP 429)</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.AUDIT_FIELD_BYTES</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.AUDIT_FIELD_BYTES</span></code></p></td>
 <td><p>512 bytes</p></td>
 <td><p>limit</p></td>
 <td><p>a command’s fields longer than this are not copied whole into the audit log</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(max_scalars)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(max_scalars)</span></code></p></td>
 <td><p>20000 records</p></td>
 <td><p>limit</p></td>
 <td><p>scalar records kept per run in the hub’s memory</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(max_logs)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(max_logs)</span></code></p></td>
 <td><p>2000 lines</p></td>
 <td><p>limit</p></td>
 <td><p>log lines kept per run in the hub’s memory</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(max_runs)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(max_runs)</span></code></p></td>
 <td><p>200 runs</p></td>
 <td><p>limit</p></td>
 <td><p>runs kept by the hub (beyond it the stalest run is evicted)</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(session_ttl_s)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(session_ttl_s)</span></code></p></td>
 <td><p>43200 s</p></td>
 <td><p>security</p></td>
 <td><p>browser session lifetime on the hub (12 h)</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(film_mb)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(film_mb)</span></code></p></td>
 <td><p>512.0 MiB</p></td>
 <td><p>limit</p></td>
 <td><p>film memory budget of the hub</p></td>
 <td><p>hub serve –film-mb (default 512)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(film_max_frames)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub(film_max_frames)</span></code></p></td>
 <td><p>720 frames</p></td>
 <td><p>limit</p></td>
 <td><p>= FILM_MAX_FRAMES</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.launch.MAX_PARAMS_BYTES</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.launch.MAX_PARAMS_BYTES</span></code></p></td>
 <td><p>4096 bytes</p></td>
 <td><p>security</p></td>
 <td><p>parameters of a job prepared from the Studio</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.launch.LOG_TAIL_BYTES</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.launch.LOG_TAIL_BYTES</span></code></p></td>
 <td><p>16384 bytes</p></td>
 <td><p>display</p></td>
 <td><p>bytes of a job log shown in the Studio</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.launch.Launcher(max_per_hour)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.launch.Launcher(max_per_hour)</span></code></p></td>
 <td><p>20 submissions</p></td>
 <td><p>security</p></td>
 <td><p>Slurm submissions from the Studio per sliding hour (more: HTTP 429)</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.registry.MAX_LIST</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.registry.MAX_LIST</span></code></p></td>
 <td><p>500 rows</p></td>
 <td><p>display</p></td>
 <td><p>registry rows sent to the page at most</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.SLURM_MIN_PERIOD_S</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.SLURM_MIN_PERIOD_S</span></code></p></td>
 <td><p>120.0 s</p></td>
 <td><p>security</p></td>
 <td><p>smallest period of the relay’s job-queue poll (at least 120 s between two scheduler calls)</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.MAX_PARAMS_BYTES</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.MAX_PARAMS_BYTES</span></code></p></td>
 <td><p>4096 bytes</p></td>
 <td><p>security</p></td>
 <td><p>fork parameters accepted by the relay</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.LINES_BYTES_PER_PUSH</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.LINES_BYTES_PER_PUSH</span></code></p></td>
 <td><p>2097152 bytes</p></td>
 <td><p>limit</p></td>
 <td><p>run file lines sent per poll at most, per run</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.LOCAL_RELAY_RATE</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.LOCAL_RELAY_RATE</span></code></p></td>
 <td><p>8000000.0 bytes/s</p></td>
 <td><p>limit</p></td>
 <td><p>rate of the relay inside hub serve –local</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.FILM_BYTES_PER_PUSH</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.FILM_BYTES_PER_PUSH</span></code></p></td>
 <td><p>2097152 bytes</p></td>
 <td><p>limit</p></td>
 <td><p>film history sent per poll at most (live data goes first)</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.MAX_LINE_BYTES</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.MAX_LINE_BYTES</span></code></p></td>
 <td><p>4194304 bytes</p></td>
 <td><p>security</p></td>
 <td><p>a single telemetry line longer than this is skipped and logged</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.PING_INTERVAL_S</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.PING_INTERVAL_S</span></code></p></td>
 <td><p>20.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>WebSocket ping period of the relay</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.PING_TIMEOUT_S</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.PING_TIMEOUT_S</span></code></p></td>
 <td><p>20.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>WebSocket ping timeout of the relay (then reconnect)</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(poll_s)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(poll_s)</span></code></p></td>
 <td><p>1.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>spool poll period</p></td>
 <td><p>relay –poll</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(max_rate)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(max_rate)</span></code></p></td>
 <td><p>256000.0 bytes/s</p></td>
 <td><p>limit</p></td>
 <td><p>upload rate limit (token bucket)</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(max_batch)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(max_batch)</span></code></p></td>
 <td><p>131072 bytes</p></td>
 <td><p>limit</p></td>
 <td><p>largest message sent at once</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(backoff_s)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(backoff_s)</span></code></p></td>
 <td><p>1.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>first reconnection delay (doubled up to max_backoff_s)</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(max_backoff_s)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(max_backoff_s)</span></code></p></td>
 <td><p>60.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>longest reconnection delay</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(slurm_s)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(slurm_s)</span></code></p></td>
 <td><p>120.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>job-queue poll period of the relay (&gt;= SLURM_MIN_PERIOD_S; 0 = off)</p></td>
 <td><p>relay –slurm</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(connect_timeout_s)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.Relay(connect_timeout_s)</span></code></p></td>
 <td><p>20.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>WebSocket connection timeout</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.read_header(max_bytes)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay.read_header(max_bytes)</span></code></p></td>
 <td><p>1048576 bytes</p></td>
 <td><p>security</p></td>
 <td><p>largest spool header read</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.webapp.MAX_FRAMES_PER_REQUEST</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.webapp.MAX_FRAMES_PER_REQUEST</span></code></p></td>
 <td><p>64 frames</p></td>
 <td><p>limit</p></td>
 <td><p>= conatus.telemetry.film.MAX_FRAMES_PER_REQUEST (re-exported)</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.webapp.LITE_MAX_SCALARS</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.webapp.LITE_MAX_SCALARS</span></code></p></td>
 <td><p>2000 records</p></td>
 <td><p>limit</p></td>
 <td><p>scalars per run in a light snapshot (uniform stride, last kept)</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.film.MAX_FRAMES_PER_REQUEST</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.film.MAX_FRAMES_PER_REQUEST</span></code></p></td>
 <td><p>64 frames</p></td>
 <td><p>limit</p></td>
 <td><p>frames in one HTTP answer of the film endpoint</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.film.MAX_BYTES_PER_REQUEST</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.film.MAX_BYTES_PER_REQUEST</span></code></p></td>
 <td><p>8388608 bytes</p></td>
 <td><p>limit</p></td>
 <td><p>about this many bytes per film answer (one frame at least)</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.film.READ_CHUNK</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.film.READ_CHUNK</span></code></p></td>
 <td><p>16777216 bytes</p></td>
 <td><p>limit</p></td>
 <td><p>film file indexed per poll (a 256 MiB film: 16 polls)</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.PAUSE_HEARTBEAT_S</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.PAUSE_HEARTBEAT_S</span></code></p></td>
 <td><p>10.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>a paused run sends a status this often, under LIVE_S: a run killed while paused turns stale</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.FILM_GROWTH</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.FILM_GROWTH</span></code></p></td>
 <td><p>4 factor</p></td>
 <td><p>limit</p></td>
 <td><p>film thinning: level j keeps every FILM_GROWTH**j-th frame</p></td>
 <td><p>edit the constant (and this table)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry(control_interval)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry(control_interval)</span></code></p></td>
 <td><p>1.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>minimum wall time between two reads of the control file</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry(max_px3d)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry(max_px3d)</span></code></p></td>
 <td><p>48 points/axis</p></td>
 <td><p>limit</p></td>
 <td><p>3D frames strided to at most this many points per axis</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry(max_points)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry(max_points)</span></code></p></td>
 <td><p>16384 points</p></td>
 <td><p>limit</p></td>
 <td><p>points of a particle frame</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry(film_max_bytes)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry(film_max_bytes)</span></code></p></td>
 <td><p>0 bytes</p></td>
 <td><p>limit</p></td>
 <td><p>film budget of a bare Telemetry (0 = no film; sim.watch passes film_mb)</p></td>
 <td><p>argument of the constructor (and this table for the default)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.protocol.encode_curve(max_points)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.protocol.encode_curve(max_points)</span></code></p></td>
 <td><p>4096 points</p></td>
 <td><p>limit</p></td>
 <td><p>points of a curve record</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.protocol.film_record(compress_level)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.protocol.film_record(compress_level)</span></code></p></td>
 <td><p>6 zlib level</p></td>
 <td><p>limit</p></td>
 <td><p>deflate level of film frames</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.status(log)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.status(log)</span></code></p></td>
 <td><p>20 lines</p></td>
 <td><p>display</p></td>
 <td><p>log lines of a run’s full view</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.status(events)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.status(events)</span></code></p></td>
 <td><p>20 events</p></td>
 <td><p>display</p></td>
 <td><p>events of a run’s full view</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.scalars(max)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.scalars(max)</span></code></p></td>
 <td><p>2000 rows</p></td>
 <td><p>display</p></td>
 <td><p>scalar rows returned at most (uniform stride)</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.log(n)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.log(n)</span></code></p></td>
 <td><p>100 records</p></td>
 <td><p>display</p></td>
 <td><p>log records and events returned</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.wait(timeout)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.HubClient.wait(timeout)</span></code></p></td>
 <td><p>25.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>long-poll period of a wait for a change</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.status(log)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.status(log)</span></code></p></td>
 <td><p>20 lines</p></td>
 <td><p>display</p></td>
 <td><p>= HubClient.status(log)</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.status(events)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.status(events)</span></code></p></td>
 <td><p>20 events</p></td>
 <td><p>display</p></td>
 <td><p>= HubClient.status(events)</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.scalars(max)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.scalars(max)</span></code></p></td>
 <td><p>2000 rows</p></td>
 <td><p>display</p></td>
 <td><p>= HubClient.scalars(max)</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.log(n)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.log(n)</span></code></p></td>
 <td><p>100 records</p></td>
 <td><p>display</p></td>
 <td><p>= HubClient.log(n)</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.wait(timeout)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.wait(timeout)</span></code></p></td>
 <td><p>25.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>= HubClient.wait(timeout)</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.wait(poll_s)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.client.SpoolClient.wait(poll_s)</span></code></p></td>
 <td><p>0.5 s</p></td>
 <td><p>timing</p></td>
 <td><p>spool file poll period of a wait</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub.pilots_of(n)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub.pilots_of(n)</span></code></p></td>
 <td><p>3 users</p></td>
 <td><p>display</p></td>
 <td><p>last distinct senders of a command shown for a run</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub.run_view(log)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub.run_view(log)</span></code></p></td>
 <td><p>20 lines</p></td>
 <td><p>display</p></td>
 <td><p>= agentapi.run_view(log), on the hub</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub.run_view(events)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub.Hub.run_view(events)</span></code></p></td>
 <td><p>20 events</p></td>
 <td><p>display</p></td>
 <td><p>= agentapi.run_view(events), on the hub</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.film.FilmIndex.frames(limit)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.film.FilmIndex.frames(limit)</span></code></p></td>
 <td><p>64 frames</p></td>
 <td><p>limit</p></td>
 <td><p>= MAX_FRAMES_PER_REQUEST (frames per call)</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry.close(timeout)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">telemetry.sink.Telemetry.close(timeout)</span></code></p></td>
 <td><p>30.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>wait for the writer thread to flush the last records at close</p></td>
 <td><p>argument</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--timeout</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--timeout</span></code></p></td>
 <td><p>30.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>= HubClient(timeout), from the command line</p></td>
 <td><p>python -m conatus studio –timeout</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--log</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--log</span></code></p></td>
 <td><p>20 lines</p></td>
 <td><p>display</p></td>
 <td><p>= HubClient.status(log)</p></td>
 <td><p>studio status –log</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--events</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--events</span></code></p></td>
 <td><p>20 events</p></td>
 <td><p>display</p></td>
 <td><p>= HubClient.status(events)</p></td>
 <td><p>studio status –events</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--timeout-&gt;wait_timeout</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--timeout-&gt;wait_timeout</span></code></p></td>
 <td><p>25.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>= HubClient.wait(timeout)</p></td>
 <td><p>studio watch –timeout</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">-n</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">-n</span></code></p></td>
 <td><p>100 records</p></td>
 <td><p>display</p></td>
 <td><p>= HubClient.log(n)</p></td>
 <td><p>studio log -n</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--max</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.cli</span> <span class="pre">--max</span></code></p></td>
 <td><p>2000 rows</p></td>
 <td><p>display</p></td>
 <td><p>= HubClient.scalars(max)</p></td>
 <td><p>studio scalars –max</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub</span> <span class="pre">--film-mb</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub</span> <span class="pre">--film-mb</span></code></p></td>
 <td><p>512.0 MiB</p></td>
 <td><p>limit</p></td>
 <td><p>= Hub(film_mb)</p></td>
 <td><p>hub serve –film-mb</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub</span> <span class="pre">--slurm</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.hub</span> <span class="pre">--slurm</span></code></p></td>
 <td><p>0.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>job-queue poll period of the local relay of <code class="docutils literal notranslate"><span class="pre">hub</span> <span class="pre">serve</span> <span class="pre">--local</span></code> (0 = off)</p></td>
 <td><p>hub serve –slurm</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay</span> <span class="pre">--poll</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay</span> <span class="pre">--poll</span></code></p></td>
 <td><p>1.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>= Relay(poll_s)</p></td>
 <td><p>relay –poll</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay</span> <span class="pre">--max-rate</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay</span> <span class="pre">--max-rate</span></code></p></td>
 <td><p>256000.0 bytes/s</p></td>
 <td><p>limit</p></td>
 <td><p>= Relay(max_rate)</p></td>
 <td><p>relay –max-rate</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay</span> <span class="pre">--max-backoff</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">studio.relay</span> <span class="pre">--max-backoff</span></code></p></td>
 <td><p>60.0 s</p></td>
 <td><p>timing</p></td>
 <td><p>= Relay(max_backoff_s)</p></td>
@@ -1419,7 +1444,7 @@ value is changed: some are command-line options, others are constants of the sou
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1427,5 +1452,6 @@ value is changed: some are command-line options, others are constants of the sou
     <script src="../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

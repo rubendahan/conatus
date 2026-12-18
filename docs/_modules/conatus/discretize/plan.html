@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.discretize.plan</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.discretize.plan</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Discretization plan: per-group sparse systems, structural rank report, LBVP solve.</span>
 
 <span class="sd">``discretize(problem, ...)`` compiles the LHS of every equation, group by group</span>
@@ -719,7 +733,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">RankError</span>  <span class="c1"># public class: conatus.errors</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..ir</span><span class="w"> </span><span class="kn">import</span> <span class="n">expr</span> <span class="k">as</span> <span class="n">E</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">..ir.bases</span><span class="w"> </span><span class="kn">import</span> <span class="n">RealFourier</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..ir.bases</span><span class="w"> </span><span class="kn">import</span> <span class="n">Hermite</span><span class="p">,</span> <span class="n">Laguerre</span><span class="p">,</span> <span class="n">RealFourier</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..ir.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..ir.problem</span><span class="w"> </span><span class="kn">import</span> <span class="n">EVP</span><span class="p">,</span> <span class="n">IVP</span><span class="p">,</span> <span class="n">LBVP</span><span class="p">,</span> <span class="n">Problem</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..ir.symmetry</span><span class="w"> </span><span class="kn">import</span> <span class="n">SymmetryError</span><span class="p">,</span> <span class="n">component_parity</span>
@@ -965,9 +979,27 @@
                 <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">worst</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">] (sparse LU, scipy SuperLU)"</span><span class="p">)</span>
         <span class="n">floor</span> <span class="o">=</span> <span class="n">ncc_floor_text</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">plan</span><span class="p">,</span> <span class="n">worst</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>        <span class="c1"># digits claimed honestly</span>
         <span class="n">tails</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tails</span><span class="o">.</span><span class="n">statement</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">text</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">  </span><span class="si">{</span><span class="n">floor</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">floor</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">  </span><span class="si">{</span><span class="n">tails</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">tails</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span></div>
+        <span class="n">inter</span> <span class="o">=</span> <span class="n">interface_text</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">plan</span><span class="o">.</span><span class="n">problem</span><span class="p">)</span>          <span class="c1"># the rule that was imposed</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">text</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">  </span><span class="si">{</span><span class="n">floor</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">floor</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">  </span><span class="si">{</span><span class="n">tails</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">tails</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+                <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">  </span><span class="si">{</span><span class="n">inter</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">inter</span> <span class="k">else</span> <span class="s2">""</span><span class="p">))</span></div>
 </div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">interface_text</span><span class="p">(</span><span class="n">problem</span><span class="p">:</span> <span class="n">Problem</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The interface conditions of a compound interval imposed by the problem (equations with</span>
+<span class="sd">    one-sided traces), in one line: which quantities are continuous at which interface; None</span>
+<span class="sd">    without an interface. A flux (k*dx(u)) appears as written: with a coefficient that jumps</span>
+<span class="sd">    there it replaces the continuity of the derivative."""</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">eq</span> <span class="ow">in</span> <span class="n">problem</span><span class="o">.</span><span class="n">equations</span><span class="p">:</span>
+        <span class="n">sides</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">eq</span><span class="o">.</span><span class="n">lhs</span><span class="o">.</span><span class="n">walk</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">E</span><span class="o">.</span><span class="n">Interpolate</span><span class="p">)</span> <span class="ow">and</span> <span class="n">n</span><span class="o">.</span><span class="n">side</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">sides</span><span class="p">:</span>
+            <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">eq</span><span class="o">.</span><span class="n">lhs</span><span class="p">)</span><span class="si">}</span><span class="s2"> = </span><span class="si">{</span><span class="n">eq</span><span class="o">.</span><span class="n">rhs</span><span class="si">}</span><span class="s2">]"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">rows</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="p">(</span><span class="s2">"interface conditions (compound interval; continuity of the value and derivatives, "</span>
+            <span class="s2">"or of the flux where a coefficient jumps): "</span> <span class="o">+</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">rows</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_ncomp</span><span class="p">(</span><span class="n">tensorsig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
@@ -1183,10 +1215,33 @@
         <span class="n">shape</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_grid_shape</span><span class="p">(</span><span class="n">dom</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">e</span><span class="o">.</span><span class="n">free_fields</span><span class="p">()</span> <span class="ow">and</span> <span class="n">e</span><span class="o">.</span><span class="n">domain</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">v</span> <span class="o">=</span> <span class="n">ReferenceEvaluator</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="p">)</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="p">{},</span> <span class="bp">self</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">shape</span><span class="p">)</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-        <span class="n">ev</span> <span class="o">=</span> <span class="n">ReferenceEvaluator</span><span class="p">(</span><span class="n">Domain</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="n">dom</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">domain</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="p">)</span>
-        <span class="n">v</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c1"># the grid of every node, not only of the result: integ(b) or b(z=0.3) has a smaller</span>
+            <span class="c1"># domain than b (an LBVP for a scalar w = integ(b) raised a bare</span>
+            <span class="c1"># AttributeError); a reduced axis comes back with length 1 and broadcasts to the</span>
+            <span class="c1"># equation's shape</span>
+            <span class="n">full</span> <span class="o">=</span> <span class="n">Domain</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="n">dom</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">domain</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">e</span><span class="o">.</span><span class="n">walk</span><span class="p">():</span>
+                <span class="n">full</span> <span class="o">=</span> <span class="n">Domain</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="n">full</span><span class="p">,</span> <span class="n">x</span><span class="o">.</span><span class="n">domain</span><span class="p">)</span>
+            <span class="n">ev</span> <span class="o">=</span> <span class="n">ReferenceEvaluator</span><span class="p">(</span><span class="n">full</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="p">)</span>
+            <span class="n">v</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_refuse_unbounded_constant</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">v</span><span class="p">),</span> <span class="n">dom</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">shape</span><span class="p">)</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_refuse_unbounded_constant</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">v</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dom</span><span class="p">:</span> <span class="n">Domain</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">rank</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Data constant along a Hermite or Laguerre axis of ``dom`` (a number, a parameter, a</span>
+<span class="sd">        function of the other coordinates) is not representable there: the functions decay at</span>
+<span class="sd">        infinity. Its projection was a different, decaying function, solved without a warning</span>
+<span class="sd">        (b08: the line's bounded solution u = 1 of u'' - u = -1 came out as 0.53).</span>
+<span class="sd">        Refused, as a constant tau or gauge on such an axis already was."""</span>
+        <span class="k">if</span> <span class="n">dom</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">v</span><span class="o">.</span><span class="n">size</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">v</span><span class="p">):</span>
+            <span class="k">return</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.families</span><span class="w"> </span><span class="kn">import</span> <span class="n">_no_constant</span>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">coordsys</span><span class="o">.</span><span class="n">coords</span><span class="p">):</span>
+            <span class="n">b</span> <span class="o">=</span> <span class="n">dom</span><span class="o">.</span><span class="n">basis</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+            <span class="k">if</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="p">(</span><span class="n">Hermite</span><span class="p">,</span> <span class="n">Laguerre</span><span class="p">))</span> <span class="ow">and</span> <span class="n">b</span><span class="o">.</span><span class="n">size</span> <span class="o">&gt;</span> <span class="mi">1</span>
+                    <span class="ow">and</span> <span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">ndim</span> <span class="o">&lt;=</span> <span class="n">rank</span> <span class="o">+</span> <span class="n">i</span> <span class="ow">or</span> <span class="n">v</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="n">rank</span> <span class="o">+</span> <span class="n">i</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span><span class="p">)):</span>
+                <span class="k">raise</span> <span class="n">_no_constant</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_to_coeffs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">g</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">dom</span><span class="p">:</span> <span class="n">Domain</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">rank</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">coordsys</span><span class="o">.</span><span class="n">coords</span><span class="p">):</span>
@@ -1916,7 +1971,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1924,5 +1979,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

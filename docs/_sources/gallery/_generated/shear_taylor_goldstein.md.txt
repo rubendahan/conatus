@@ -6,7 +6,7 @@
 :widths: 20 80
 
 * - Obtained
-  - whole line (tanh map, L = 2/α) + shifted complex path: **J_n(1/2) = 1/4 to 2.5e-12** (N = 192) and J_n(0.3) = 0.21 to 3.8e-9 by Newton on c_i(J) = 0, without extrapolation, independent of L and δ; J = 0.3: every mode damped
+  - whole line (tanh map, L = 2/α) + shifted complex path: **J_n(1/2) = 1/4 to 2.5e-12** (N = 192) and J_n(0.3) = 0.21 to 3.8e-9 by Newton on c_i(J) = 0, without extrapolation, independent of L and δ; J = 0.3: every mode damped (before: extrapolation +0.8 %)
 * - Reference
   - Hazel 1972, JFM 51 (R = 1); Miles 1961 / Howard 1961: J_c = 1/4
 ```

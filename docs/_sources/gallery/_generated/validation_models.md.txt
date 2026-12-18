@@ -1,0 +1,18 @@
+# The Orr-Sommerfeld problem written several ways with the public Conatus interface
+
+*Family:* `validation` · *Script:* `examples/validation/models.py`
+
+```text
+Each function returns a ``cn.Model`` for a parallel flow U(y) between two rigid walls and a wave
+exp(i a (x - c t)) (and exp(i b z) for an oblique wave). The physical inputs are the half-width h,
+the velocity scale U0 and the viscosity nu = U0 h / Re; a = alpha / h is the dimensional
+wavenumber. ``to_c`` brings an eigenvalue back to the dimensionless wave speed c / U0, so that
+every way of writing the problem can be compared with the same numbers.
+```
+
+Run it: `python examples/validation/models.py` (in the `conatus` environment).
+
+```{literalinclude} ../../../../examples/validation/models.py
+:language: python
+:linenos:
+```

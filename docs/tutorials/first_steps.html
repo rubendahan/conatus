@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="A first eigenvalue problem: Orr–Sommerfeld" href="01_orr_sommerfeld.html"><link rel="prev" title="Tutorials" href="index.html">
+
+<meta name="description" content="Simulate the viscous Burgers equation, plot its evolution and measure its kinetic energy. Then change one line at a time and see what changes. The longer..."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="A first eigenvalue problem: Orr–Sommerfeld" href="01_orr_sommerfeld.html"><link rel="prev" title="Tutorials" href="index.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../guide/geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -701,7 +716,7 @@ stability to a simulation of convection rolls, is <a class="reference internal" 
 <p><strong>Time:</strong> ten minutes; the script runs in a few seconds. <strong>Script:</strong> <a class="reference download internal" download="" href="../_downloads/0b81bffd68cee596fb87de16c6814295/t00_first_steps.py"><span class="xref download myst"><code class="docutils literal notranslate"><span class="pre">t00_first_steps.py</span></code></span></a>.</p>
 <section id="install">
 <h2>Install<a class="headerlink" href="#install" title="Link to this heading">¶</a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3.12<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>.<span class="w"> </span>venv/bin/activate
+<div class="highlight-bash notranslate"><div class="highlight"><pre tabindex="0"><span></span>python3.12<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>.<span class="w"> </span>venv/bin/activate
 pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"conatus[tutorials]"</span>
 python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>doctor
 </pre></div>
@@ -718,7 +733,7 @@ back by viscosity <span class="math notranslate nohighlight">\(\nu\)</span>:</p>
 \partial_t u + u\,\partial_x u = \nu\,\partial_x^2 u, \qquad u(x, 0) = \sin x .
 \]</div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -731,7 +746,7 @@ back by viscosity <span class="math notranslate nohighlight">\(\nu\)</span>:</p>
 <p>You write the domain, the unknown, the parameter and the equation. <code class="docutils literal notranslate"><span class="pre">m.explain()</span></code> prints how
 Conatus will treat each term. The linear term is implicit, the product <code class="docutils literal notranslate"><span class="pre">u*dx(u)</span></code> is explicit, and
 the product is dealiased by the 3/2 rule:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Time stepping: 2 linear term(s) implicit; nonlinear terms explicit (eq0)
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Time stepping: 2 linear term(s) implicit; nonlinear terms explicit (eq0)
 Dealiasing: x: 3/2 (declared default for products of degree 2)
 </pre></div>
 </div>
@@ -740,7 +755,7 @@ Dealiasing: x: 3/2 (declared default for products of degree 2)
 <h2>Simulate and plot<a class="headerlink" href="#simulate-and-plot" title="Link to this heading">¶</a></h2>
 <p>Specify the resolution <code class="docutils literal notranslate"><span class="pre">N</span></code>, the time-stepping scheme and the time step <code class="docutils literal notranslate"><span class="pre">dt</span></code>. <code class="docutils literal notranslate"><span class="pre">run(until=t)</span></code>
 advances to time <span class="math notranslate nohighlight">\(t\)</span>, which must be a whole number of steps.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">sim</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"RK443"</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">)</span>    <span class="c1"># resolution, scheme, time step</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">sim</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"RK443"</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">)</span>    <span class="c1"># resolution, scheme, time step</span>
 <span class="n">sim</span><span class="o">.</span><span class="n">initial</span><span class="p">(</span><span class="n">u</span><span class="o">=</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">x</span><span class="p">))</span>
 <span class="n">x</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">coordinate</span><span class="p">(</span><span class="s2">"x"</span><span class="p">)</span>
 <span class="n">profiles</span> <span class="o">=</span> <span class="p">{}</span>
@@ -750,7 +765,7 @@ advances to time <span class="math notranslate nohighlight">\(t\)</span>, which 
     <span class="n">profiles</span><span class="p">[</span><span class="n">t</span><span class="p">]</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="s2">"u"</span><span class="p">)</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 
 <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mf">6.4</span><span class="p">,</span> <span class="mf">3.2</span><span class="p">),</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
 <span class="n">styles</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"-"</span><span class="p">,</span> <span class="s2">"--"</span><span class="p">,</span> <span class="s2">":"</span><span class="p">,</span> <span class="s2">"-."</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">))]</span>   <span class="c1"># one line style and colour per time</span>
@@ -771,12 +786,12 @@ advances to time <span class="math notranslate nohighlight">\(t\)</span>, which 
 <h2>The kinetic energy<a class="headerlink" href="#the-kinetic-energy" title="Link to this heading">¶</a></h2>
 <p>The kinetic energy <span class="math notranslate nohighlight">\(E = \tfrac12 \int u^2\,dx\)</span> starts at <span class="math notranslate nohighlight">\(\pi/2\)</span> and decreases as viscosity
 dissipates the steepening front.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">u</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="s2">"u"</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">u</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="s2">"u"</span><span class="p">)</span>
 <span class="n">energy</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">u</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span>                     <span class="c1"># E = 1/2 int u^2 dx (grid mean, exact here)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"kinetic energy at t = </span><span class="si">{</span><span class="n">sim</span><span class="o">.</span><span class="n">t</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">: E = </span><span class="si">{</span><span class="n">energy</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>kinetic energy at t = 2: E = 0.759908
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>kinetic energy at t = 2: E = 0.759908
 exact (Cole-Hopf): E = 0.759908, relative error 3.7e-11
 </pre></div>
 </div>
@@ -788,7 +803,7 @@ exact (Cole-Hopf): E = 0.759908, relative error 3.7e-11
 <p class="sd-card-text">The Cole–Hopf transformation turns the Burgers equation into the heat equation, whose solution
 from <span class="math notranslate nohighlight">\(u(x, 0) = \sin x\)</span> is a series of Bessel functions. The script computes the exact energy from
 that series and checks the simulation against it to <span class="math notranslate nohighlight">\(10^{-9}\)</span> relative.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">scipy.special</span><span class="w"> </span><span class="kn">import</span> <span class="n">ive</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">scipy.special</span><span class="w"> </span><span class="kn">import</span> <span class="n">ive</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">cole_hopf_energy</span><span class="p">(</span><span class="n">nu</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="mi">4096</span><span class="p">,</span> <span class="n">kmax</span><span class="o">=</span><span class="mi">400</span><span class="p">):</span>
@@ -832,7 +847,7 @@ its stability, its onset and a simulation. Each tutorial of <a class="reference 
 <details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3">
 <summary class="sd-summary-title sd-card-header">
 <span class="sd-summary-text">The whole output of the script</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Model 'Burgers': Box(x=periodic((0, 6.28319))) (Cartesian box)
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Model 'Burgers': Box(x=periodic((0, 6.28319))) (Cartesian box)
 Unknowns: u (scalar); parameters: nu = 0.1
 Equations as written:
   eq0: dt(u) - nu*lap(u) = -u*dx(u)
@@ -922,7 +937,7 @@ exact (Cole-Hopf): E = 0.759908, relative error 3.7e-11
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -959,5 +974,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

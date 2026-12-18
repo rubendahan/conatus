@@ -9,15 +9,21 @@ series and fields, solver checkpoints) under a root you declare. Tutorial:
 
 ## Where runs go
 
-Set `$CN_RUNS` to the directory you choose (or pass `root=`); without it, a scratch directory
-of the project is used. A default that resolves under your home directory is refused: runs
-belong on scratch storage. `cn.runs.explain()` prints the root and every declared constant.
+Set `$CN_RUNS` to the directory you choose, or pass `root=` to each call. An installed package
+has no default: without either, recording refuses with the line to write. (A development checkout
+of the source falls back to its scratch directory; a fallback that resolves under your home
+directory is refused, since runs belong on scratch storage.) `cn.runs.explain()` prints the root
+and every declared constant.
 
 ## Recording
 
 ```python
+import os
+
 import numpy as np
 import conatus as cn
+
+os.environ.setdefault("CN_RUNS", "runs")      # the registry root: ./runs unless CN_RUNS is set
 
 
 def heat(kappa):
@@ -66,7 +72,9 @@ reported by a `RegistryWriteWarning` when the run closes. The computed numbers a
 those of an unrecorded run (tested with an unwritable root).
 
 Statuses: `provisional` (default), `certified`, `retracted`. Changing one needs a reason (and
-optional evidence such as residuals). The history is kept. A retracted run stays in the registry
+optional evidence such as residuals). The history is kept. `certify(reason, evidence)` records your
+statement, with your user name and the time: Conatus checks nothing about the run when you call it,
+and `status="certified"` in a query means "certified by whoever called `certify`". A retracted run stays in the registry
 and is not reused. A run failing inside a `with` block is recorded as `failed` and the exception propagates.
 
 ## Querying
@@ -111,6 +119,12 @@ print(cn.runs.lineage(a).explain())                  # parents, forks, reproduct
 
 `cn.runs.to_dataframe(tags="decay")` gives the same rows as a pandas table (pandas is optional).
 
+`run.params` and `run.results` hold the values as stored in `run.json`, which is JSON: a non-finite
+number is the text `"nan"`, `"inf"` or `"-inf"`, a complex number is `{"complex": [re, im]}`, and a small
+array is `{"ndarray": [...], "shape": [...], "dtype": ...}`. The filters of `find` compare numbers with
+numbers, so `kappa=0.2` matches a run whose `kappa` is 0.2, and `kappa="0.2"` is refused when every run
+stores `kappa` as a number.
+
 Filters are `key=value` or `key__op=value` with `op` in `eq, ne, gt, ge, lt, le, in, contains`. A key
 is an index column (`host`, `gpu`, `git_head`, `slurm_job`, `telemetry_id`, ...), else a parameter,
 else a result. A key that is both a parameter and a result is refused (write `param_Re` or
@@ -137,8 +151,8 @@ def decay_rate(sim):
     return -np.log(2 * np.mean(g * np.sin(3 * x))) / sim.t
 
 run = heat(0.2).run(steps=200, record="heat_k0.2")   # a recorded run
-solver = heat(0.2).solver             # solver built by your script for the same problem
-report = run.reproduce(solver)
+sim = heat(0.2)                       # built by your script for the same problem
+report = run.reproduce(sim)           # the Simulation, or its IVPSolver sim.solver
 print(report.explain())               # bit-for-bit identical?  code identical?
 ```
 
@@ -151,6 +165,13 @@ functions and six numerical choices that 0.1.1 records: an `IdentityWarning` nam
 not compared) and the end state is still compared bit for bit. If the
 executed code changed since the run, a `CodeChangedWarning` says how (`require_same_code=True`
 makes it an error).
+
+The verdict is reached twice, by two routes. The first compares the values read back by the
+registry's loader. The second reduces every array to its dtype, shape and the sha256 of its bytes,
+read straight from the stored files (`state_end.npz` with `numpy.load`, the datasets of `data.h5`),
+and compares those digests with the new output and with the new run's own files.
+`report.identical` is True only when both say identical. If they disagree, a
+`ReproduceDisagreementWarning` names both results. `report.details["independent check"]` lists what was compared.
 
 A decorated call is reproduced with the function you pass: `run.reproduce(fn=my_function)` calls it with
 the recorded arguments. `report.code_identical` is True when the Conatus and environment fingerprint, the
@@ -208,8 +229,18 @@ function it calls) whose code uses `getattr`, `hasattr`, `vars`, `globals`, `eva
 `conatus.io._identity.DYNAMIC_READS` is uncachable, and the warning names the read. So is a function that
 reads hidden library state: the global random generators, the clock, the entropy of the system, or an
 external process (`subprocess`, `os.system`; `conatus.io._identity.HIDDEN_STATE_READS` and the lists next
-to it). These are lists of names, not a proof of purity: a read they do not name (a C extension, a
-socket, a value cached by a library) is not seen. The cache is off by default; it needs `record=`; it is refused
+to it). So is a function that reads external state through a callable the identity knows by object,
+whatever name the code uses for it: conatus's readers (`cn.io.read`, `cn.io.latest`, `cn.runs.find`,
+`cn.runs.get`, `sim.restart`, checkpoint loaders), file-system queries (`scipy.io.loadmat`,
+`np.memmap`, `os.path.getsize`, `os.stat`, `os.listdir`, `Path.exists`, `glob`) and the state of the
+process (`sys.argv`, `os.getcwd`, `os.getpid`); and a call during which a file is read. A bound
+method the function holds (`total = data.sum`) is identified with its receiver: an array by its
+content, any other object makes the call uncachable. These are lists, not a proof of purity: a read
+they do not name (a C extension, a socket, a value cached by a library) is not seen. A cache source
+is used only when its stored files match the sha256 recorded when they were written; a replaced or
+damaged file makes the call compute again with a `RegistryReadWarning` (runs written before 0.5.1
+have no checksums and are computed once more). `run.verify_files()` makes the same check on demand: it
+returns None when every stored file matches its recorded sha256, and otherwise says what differs. The cache is off by default; it needs `record=`; it is refused
 with a callback, since a hit would not call it, and a run that had a callback is never a cache source
 (the callback can change the state, and the key does not represent it); retracted runs are not reused; an argument, or a
 value read by the function or by a user pointwise function, without a content hash makes the
@@ -241,5 +272,5 @@ series and fields of a hit are read from the source run through the new run (`ru
 .. autofunction:: conatus.runs.reproduce
 .. autofunction:: conatus.runs.export_mlflow
 .. autoclass:: conatus.runs.Run
-   :members: log, result, save_field, save_file, attach, certify, retract, close, series, load_field, reproduce, explain
+   :members: log, result, save_field, save_file, attach, certify, retract, close, series, load_field, reproduce, verify_files, explain
 ```

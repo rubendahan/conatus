@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.manifolds.connections</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.manifolds.connections</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Heteroclinic and homoclinic connections between equilibria by shooting with projection</span>
 <span class="sd">boundary conditions. Beyn, IMA J. Numer. Anal.</span>
 <span class="sd">10, 379–405 (1990) (projection boundary conditions); Doedel &amp; Friedman (1989).</span>
@@ -724,29 +738,27 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConvergenceError</span><span class="p">,</span> <span class="n">OptionError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._repr</span><span class="w"> </span><span class="kn">import</span> <span class="n">compact_repr</span>
 
+<span class="c1">#: default Brent tolerance of the end-sphere crossing, as a fraction of the horizon T</span>
+<span class="n">_END_XTOL_REL</span> <span class="o">=</span> <span class="mf">1e-12</span>
+
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Connection"</span><span class="p">,</span> <span class="s2">"unstable_left_basis"</span><span class="p">,</span> <span class="s2">"projection_gap"</span><span class="p">,</span> <span class="s2">"find_connection"</span><span class="p">,</span> <span class="s2">"equilibrium_connection"</span><span class="p">,</span>
            <span class="s2">"scan_connection"</span><span class="p">,</span> <span class="s2">"connection_vs_T"</span><span class="p">]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">unstable_left_basis</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="n">x_plus</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">unstable_tol</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">par</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Real basis Ψ (n, m) of the left eigenvectors of the strictly unstable eigenvalues of</span>
-<span class="sd">    (J(x₊), M): Ψᵀ M δx = 0 ⇔ δx has no unstable component."""</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">scipy.linalg</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sla</span>
+<span class="w">    </span><span class="sd">"""Real orthonormal basis Ψ (n, m) of the left deflating subspace of the finite eigenvalues</span>
+<span class="sd">    Re λ &gt; ``unstable_tol`` of (J(x₊), M): Ψᵀ M δx = 0 ⇔ δx has no unstable component.</span>
+
+<span class="sd">    From a reordered QZ of the row-equilibrated pencil (``_spectral.unstable_left_subspace``):</span>
+<span class="sd">    defined for complex pairs at any time unit and for Jordan blocks, unchanged by a permutation</span>
+<span class="sd">    of the coordinates or a scaling of each equation. The finite/infinite split is that of</span>
+<span class="sd">    :func:`~conatus.bifurcation.pencil_spectrum` (a row of M at rounding level beside its row of</span>
+<span class="sd">    J is algebraic: its root is not counted). 0.5.0 took real and imaginary parts of eigenvector</span>
+<span class="sd">    columns with an absolute 1e-12 cutoff and a QR of possibly dependent columns: at a time unit</span>
+<span class="sd">    1e-12 the basis held a stable direction (GPT review GL8)."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">._spectral</span><span class="w"> </span><span class="kn">import</span> <span class="n">unstable_left_subspace</span>
     <span class="n">J</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">J</span><span class="p">(</span><span class="n">x_plus</span><span class="p">,</span> <span class="n">par</span><span class="p">)</span>
-    <span class="n">M</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">M</span><span class="o">.</span><span class="n">toarray</span><span class="p">()</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">system</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="s2">"toarray"</span><span class="p">)</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">system</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>
-    <span class="n">w</span><span class="p">,</span> <span class="n">vl</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">sla</span><span class="o">.</span><span class="n">eig</span><span class="p">(</span><span class="n">J</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">left</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">right</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">keep</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">w</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">w</span><span class="o">.</span><span class="n">real</span> <span class="o">&gt;</span> <span class="n">unstable_tol</span><span class="p">)</span>
-    <span class="n">cols</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">keep</span><span class="p">):</span>
-        <span class="k">if</span> <span class="n">w</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">imag</span> <span class="o">&lt;</span> <span class="o">-</span><span class="mf">1e-12</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">w</span><span class="p">[</span><span class="n">i</span><span class="p">])):</span>
-            <span class="k">continue</span>                                <span class="c1"># conjugate of a kept vector</span>
-        <span class="n">cols</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">vl</span><span class="p">[:,</span> <span class="n">i</span><span class="p">]))</span>
-        <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">w</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">imag</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">1e-12</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">w</span><span class="p">[</span><span class="n">i</span><span class="p">])):</span>
-            <span class="n">cols</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">imag</span><span class="p">(</span><span class="n">vl</span><span class="p">[:,</span> <span class="n">i</span><span class="p">]))</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">cols</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">x_plus</span><span class="p">),</span> <span class="mi">0</span><span class="p">))</span>
-    <span class="n">Q</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">qr</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">cols</span><span class="p">)</span><span class="o">.</span><span class="n">T</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">Q</span>
+    <span class="k">return</span> <span class="n">unstable_left_subspace</span><span class="p">(</span><span class="n">J</span><span class="p">,</span> <span class="n">system</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="n">unstable_tol</span><span class="o">=</span><span class="n">unstable_tol</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="s2">"unstable_left_basis"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">projection_gap</span><span class="p">(</span><span class="n">Psi</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">x_end</span><span class="p">,</span> <span class="n">x_plus</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
@@ -763,8 +775,8 @@
     <span class="n">T</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">trajectory</span><span class="p">:</span> <span class="nb">object</span>
     <span class="n">projection</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>              <span class="c1"># Ψᵀ M (x(T) − x₊) at the solution</span>
-    <span class="n">end_gap</span><span class="p">:</span> <span class="nb">float</span>                      <span class="c1"># ‖x(T) − x₊‖ / max(1, ‖x₊‖)</span>
-    <span class="n">min_gap</span><span class="p">:</span> <span class="nb">float</span>                      <span class="c1"># min_t ‖x(t) − x₊‖ / max(1, ‖x₊‖)</span>
+    <span class="n">end_gap</span><span class="p">:</span> <span class="nb">float</span>                      <span class="c1"># ‖x(T) − x₊‖ (state units)</span>
+    <span class="n">min_gap</span><span class="p">:</span> <span class="nb">float</span>                      <span class="c1"># min_t ‖x(t) − x₊‖ (state units)</span>
     <span class="n">start_defect</span><span class="p">:</span> <span class="nb">float</span>                 <span class="c1"># invariance defect of the parametrization at x(0)</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">notes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
@@ -773,7 +785,7 @@
         <span class="n">u</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">q</span><span class="si">:</span><span class="s2">.12g</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">unknowns</span><span class="p">)</span>
         <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Connection on [0, </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">]: unknowns [</span><span class="si">{</span><span class="n">u</span><span class="si">}</span><span class="s2">] (</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">method</span><span class="si">}</span><span class="s2">); projection "</span>
                  <span class="sa">f</span><span class="s2">"|Ψᵀ M (x(T) − x₊)| = </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">projection</span><span class="p">)</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">; end gap "</span>
-                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">end_gap</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">; min gap along the orbit </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">min_gap</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">; left-end "</span>
+                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">end_gap</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> (state units); min gap along the orbit </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">min_gap</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">; left-end "</span>
                  <span class="sa">f</span><span class="s2">"manifold defect </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">start_defect</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
         <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span> <span class="o">+</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"  note: </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">notes</span><span class="p">])</span>
 
@@ -794,7 +806,11 @@
     <span class="n">out</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">d</span> <span class="o">&gt;</span> <span class="n">delta</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">):</span>
         <span class="k">raise</span> <span class="n">ConvergenceError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"connection: the orbit never leaves the sphere of radius </span><span class="si">{</span><span class="n">delta</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="n">cr</span> <span class="o">=</span> <span class="n">poincare_crossings</span><span class="p">(</span><span class="n">traj</span><span class="p">,</span> <span class="n">sec</span><span class="p">,</span> <span class="n">xtol</span><span class="o">=</span><span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"end_xtol"</span><span class="p">,</span> <span class="mf">1e-12</span><span class="p">),</span> <span class="n">t_min</span><span class="o">=</span><span class="n">traj</span><span class="o">.</span><span class="n">t</span><span class="p">[</span><span class="n">out</span><span class="p">[</span><span class="mi">0</span><span class="p">]])</span>
+    <span class="c1"># default location tolerance relative to the horizon T (0.5.0: 1e-12 in absolute time, coarser</span>
+    <span class="c1"># than the whole orbit at a time unit 1e-12)</span>
+    <span class="n">xtol</span> <span class="o">=</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"end_xtol"</span><span class="p">)</span>
+    <span class="n">xtol</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">T</span><span class="p">)</span> <span class="o">*</span> <span class="n">_END_XTOL_REL</span> <span class="k">if</span> <span class="n">xtol</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">xtol</span>
+    <span class="n">cr</span> <span class="o">=</span> <span class="n">poincare_crossings</span><span class="p">(</span><span class="n">traj</span><span class="p">,</span> <span class="n">sec</span><span class="p">,</span> <span class="n">xtol</span><span class="o">=</span><span class="n">xtol</span><span class="p">,</span> <span class="n">t_min</span><span class="o">=</span><span class="n">traj</span><span class="o">.</span><span class="n">t</span><span class="p">[</span><span class="n">out</span><span class="p">[</span><span class="mi">0</span><span class="p">]])</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">len</span><span class="p">(</span><span class="n">cr</span><span class="o">.</span><span class="n">t</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">traj</span><span class="o">.</span><span class="n">X</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">T</span><span class="p">,</span> <span class="kc">False</span>               <span class="c1"># never reached the sphere: flagged, not a root</span>
     <span class="k">return</span> <span class="n">cr</span><span class="o">.</span><span class="n">X</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="nb">float</span><span class="p">(</span><span class="n">cr</span><span class="o">.</span><span class="n">t</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="kc">True</span>
@@ -825,21 +841,45 @@
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.scan_connection.html#conatus.expert.scan_connection">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">scan_connection</span><span class="p">(</span><span class="n">setup</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">grid</span><span class="p">,</span> <span class="n">T</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span>
                     <span class="n">values</span><span class="p">:</span> <span class="nb">list</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]:</span>
-<span class="w">    </span><span class="sd">"""Brackets [q_i, q_{i+1}] of a scalar unknown where the (single) projection condition</span>
-<span class="sd">    changes sign on the declared grid, both ends having reached the end sphere (if one is</span>
-<span class="sd">    declared: a sign change between an orbit that reached it and one that did not is not a</span>
-<span class="sd">    root). ``values`` (a list) receives (q, projection, reached, t_end) for every grid point."""</span>
+<span class="w">    </span><span class="sd">"""Brackets [a, b] of a scalar unknown where the (single) projection condition changes sign</span>
+<span class="sd">    on the declared grid, both ends having reached the end sphere (if one is declared: a sign</span>
+<span class="sd">    change between an orbit that reached it and one that did not is not a root). ``values`` (a</span>
+<span class="sd">    list) receives (q, projection, reached, t_end) for every point evaluated, grid points first.</span>
+
+<span class="sd">    Two roots inside one grid interval leave the same sign at both ends. The parabola through the</span>
+<span class="sd">    projection at three neighbouring grid points predicts them (an extremum of the other sign</span>
+<span class="sd">    inside the interval); the projection is then evaluated there, and a confirmed pair gives two</span>
+<span class="sd">    brackets. A predicted pair that this evaluation does not confirm is reported with a</span>
+<span class="sd">    CorrectnessWarning (roots may be missing there: refine the grid)."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">._roots</span><span class="w"> </span><span class="kn">import</span> <span class="n">sign_brackets</span>
+    <span class="n">grid</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>
     <span class="n">vals</span><span class="p">,</span> <span class="n">ok</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">grid</span><span class="p">:</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">one</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
         <span class="n">p</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">_evaluate</span><span class="p">(</span><span class="n">setup</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">T</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">size</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"scan_connection: </span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">size</span><span class="si">}</span><span class="s2"> projection conditions for one unknown"</span><span class="p">)</span>
-        <span class="n">vals</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
-        <span class="n">ok</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">bool</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"reached"</span><span class="p">]))</span>
         <span class="k">if</span> <span class="n">values</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="nb">float</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">bool</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"reached"</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"t_end"</span><span class="p">])))</span>
-    <span class="k">return</span> <span class="p">[(</span><span class="nb">float</span><span class="p">(</span><span class="n">grid</span><span class="p">[</span><span class="n">i</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">grid</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]))</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">grid</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">ok</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="ow">and</span> <span class="n">ok</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">sign</span><span class="p">(</span><span class="n">vals</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="o">!=</span> <span class="n">np</span><span class="o">.</span><span class="n">sign</span><span class="p">(</span><span class="n">vals</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])]</span></div>
+        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">bool</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"reached"</span><span class="p">])</span>
+
+    <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">grid</span><span class="p">:</span>
+        <span class="n">v</span><span class="p">,</span> <span class="n">r</span> <span class="o">=</span> <span class="n">one</span><span class="p">(</span><span class="n">q</span><span class="p">)</span>
+        <span class="n">vals</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+        <span class="n">ok</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">at_vertex</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+        <span class="n">v</span><span class="p">,</span> <span class="n">reached</span> <span class="o">=</span> <span class="n">one</span><span class="p">(</span><span class="n">q</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">v</span> <span class="k">if</span> <span class="n">reached</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)</span>      <span class="c1"># an orbit that missed the sphere confirms nothing</span>
+
+    <span class="n">scan</span> <span class="o">=</span> <span class="n">sign_brackets</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">vals</span><span class="p">),</span> <span class="n">at_vertex</span><span class="p">,</span> <span class="n">valid</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">ok</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">scan</span><span class="o">.</span><span class="n">unconfirmed</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CorrectnessWarning</span><span class="p">,</span> <span class="n">_warn_user</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">scan</span><span class="o">.</span><span class="n">unconfirmed</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">_warn_user</span><span class="p">(</span><span class="sa">f</span><span class="s2">"scan_connection: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">scan</span><span class="o">.</span><span class="n">unconfirmed</span><span class="p">)</span><span class="si">}</span><span class="s2"> grid interval(s) where the parabola "</span>
+                   <span class="sa">f</span><span class="s2">"through three grid points predicts two roots that an evaluation at the "</span>
+                   <span class="sa">f</span><span class="s2">"predicted extremum did not confirm (first: [</span><span class="si">{</span><span class="n">a</span><span class="si">:</span><span class="s2">.6g</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">b</span><span class="si">:</span><span class="s2">.6g</span><span class="si">}</span><span class="s2">]); roots may be "</span>
+                   <span class="s2">"missing there: refine the grid"</span><span class="p">,</span> <span class="n">CorrectnessWarning</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[(</span><span class="nb">float</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">b</span><span class="p">))</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">_fa</span><span class="p">,</span> <span class="n">_fb</span> <span class="ow">in</span> <span class="n">scan</span><span class="o">.</span><span class="n">brackets</span><span class="p">]</span></div>
 
 
 
@@ -850,8 +890,10 @@
 <span class="w">    </span><span class="sd">"""Solve the projection conditions for the unknowns q (see module doc).</span>
 
 <span class="sd">    ``bracket=(a, b)`` (scalar q, sign change required): Brent with ``xtol``. ``q0`` (vector):</span>
-<span class="sd">    Newton with forward differences of step ``fd_step`` (required), stopped at</span>
-<span class="sd">    ‖Δq‖ ≤ ``xtol``·max(1, ‖q‖)."""</span>
+<span class="sd">    Newton with forward differences of step ``fd_step`` (required), stopped when every component</span>
+<span class="sd">    has |Δq_j| ≤ ``xtol``·max(|q_j|, ``fd_step``) (relative to each unknown, the declared step as</span>
+<span class="sd">    the unit of an unknown at zero; 0.5.0 used ‖Δq‖ ≤ xtol·max(1, ‖q‖), which stopped early for</span>
+<span class="sd">    an unknown of size 1e-8 beside an angle, or for all unknowns small)."""</span>
     <span class="k">if</span> <span class="n">bracket</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">f</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">q</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">_evaluate</span><span class="p">(</span><span class="n">setup</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">T</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>        <span class="c1"># noqa: E731</span>
         <span class="n">fa</span><span class="p">,</span> <span class="n">fb</span> <span class="o">=</span> <span class="n">f</span><span class="p">(</span><span class="n">bracket</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">f</span><span class="p">(</span><span class="n">bracket</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
@@ -875,7 +917,7 @@
                 <span class="n">Jm</span><span class="p">[:,</span> <span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">_evaluate</span><span class="p">(</span><span class="n">setup</span><span class="p">,</span> <span class="n">q</span> <span class="o">+</span> <span class="n">e</span><span class="p">,</span> <span class="n">T</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span> <span class="o">/</span> <span class="n">fd_step</span>
             <span class="n">dq</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">Jm</span><span class="p">,</span> <span class="o">-</span><span class="n">p</span><span class="p">)</span>
             <span class="n">q</span> <span class="o">=</span> <span class="n">q</span> <span class="o">+</span> <span class="n">dq</span>
-            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">dq</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">xtol</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">q</span><span class="p">)):</span>
+            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">dq</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">xtol</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="n">fd_step</span><span class="p">)):</span>
                 <span class="k">break</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ConvergenceError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"find_connection: Newton not converged in </span><span class="si">{</span><span class="n">max_iterations</span><span class="si">}</span><span class="s2"> iterations"</span><span class="p">)</span>
@@ -887,11 +929,11 @@
     <span class="n">t_end</span> <span class="o">=</span> <span class="n">info</span><span class="p">[</span><span class="s2">"t_end"</span><span class="p">]</span>
     <span class="n">traj</span> <span class="o">=</span> <span class="n">info</span><span class="p">[</span><span class="s2">"integrator"</span><span class="p">]</span><span class="o">.</span><span class="n">integrate</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"x0"</span><span class="p">],</span> <span class="n">_covering_time</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"integrator"</span><span class="p">],</span> <span class="n">t_end</span><span class="p">))</span>
     <span class="n">xp</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"x_plus"</span><span class="p">])</span>
-    <span class="n">sc</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">xp</span><span class="p">)))</span>
     <span class="n">keep</span> <span class="o">=</span> <span class="n">traj</span><span class="o">.</span><span class="n">t</span> <span class="o">&lt;=</span> <span class="n">t_end</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="mf">1e-12</span><span class="p">)</span> <span class="o">+</span> <span class="mf">1e-300</span>          <span class="c1"># samples on [0, t_end] only</span>
-    <span class="n">gaps</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">traj</span><span class="o">.</span><span class="n">X</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span> <span class="o">-</span> <span class="n">xp</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">sc</span>
+    <span class="c1"># gaps in the units of the state (0.5.0 divided by max(1, ‖x₊‖): a floor in state units)</span>
+    <span class="n">gaps</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">traj</span><span class="o">.</span><span class="n">X</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span> <span class="o">-</span> <span class="n">xp</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
     <span class="n">con</span> <span class="o">=</span> <span class="n">Connection</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">t_end</span><span class="p">),</span> <span class="n">traj</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span>
-                     <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"x_end"</span><span class="p">]</span> <span class="o">-</span> <span class="n">xp</span><span class="p">)</span> <span class="o">/</span> <span class="n">sc</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">gaps</span><span class="o">.</span><span class="n">min</span><span class="p">()),</span>
+                     <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"x_end"</span><span class="p">]</span> <span class="o">-</span> <span class="n">xp</span><span class="p">)),</span> <span class="nb">float</span><span class="p">(</span><span class="n">gaps</span><span class="o">.</span><span class="n">min</span><span class="p">()),</span>
                      <span class="nb">float</span><span class="p">(</span><span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"start_defect"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)),</span> <span class="n">method</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"end_radius"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">con</span><span class="o">.</span><span class="n">notes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"right end: first inward crossing of |x - x+| = </span><span class="si">{</span><span class="n">info</span><span class="p">[</span><span class="s1">'end_radius'</span><span class="p">]</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> "</span>
@@ -982,7 +1024,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -990,5 +1032,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

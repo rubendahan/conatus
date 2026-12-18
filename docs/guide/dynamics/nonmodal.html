@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Invariant solutions" href="invariant_solutions.html"><link rel="prev" title="Onset of convection" href="onset.html">
+
+<meta name="description" content="Non-modal growth (energy_growth, max_growth, optimal_gain): Beta. What each level means, and why each feature has its level: Status of features."><link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Invariant solutions" href="invariant_solutions.html"><link rel="prev" title="Onset of convection" href="onset.html">
         <link rel="prefetch" href="../../_static/logo.svg" as="image">
         <link rel="prefetch" href="../../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="../index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="../geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="non-modal-analysis">
 <h1>Non-modal analysis<a class="headerlink" href="#non-modal-analysis" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Non-modal growth (energy_growth, max_growth, optimal_gain): <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="../status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>Transient growth of a linear operator, measured in the kinetic-energy norm.</p>
 <p>A stable linear flow can amplify a perturbation by orders of magnitude before it decays, because
 its eigenvectors are not orthogonal. Non-modal analysis measures that amplification in a declared
@@ -702,7 +721,7 @@ norm, here the kinetic energy <span class="math notranslate nohighlight">\(E = \
 exact Gram matrix.</p>
 <section id="the-operator">
 <h2>The operator<a class="headerlink" href="#the-operator" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">Y</span><span class="p">,</span> <span class="n">max_growth</span><span class="p">,</span> <span class="n">parallel_shear_flow</span><span class="p">,</span> <span class="n">state_space</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">Y</span><span class="p">,</span> <span class="n">max_growth</span><span class="p">,</span> <span class="n">parallel_shear_flow</span><span class="p">,</span> <span class="n">state_space</span>
 
 <span class="c1"># Plane Poiseuille flow, streamwise-constant mode kx = 0, kz = 2, Re = 1000</span>
 <span class="n">flow</span> <span class="o">=</span> <span class="n">parallel_shear_flow</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">Y</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="n">kx</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">kz</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">Re</span><span class="o">=</span><span class="mf">1000.0</span><span class="p">,</span> <span class="n">walls</span><span class="o">=</span><span class="s2">"no-slip"</span><span class="p">)</span>
@@ -713,8 +732,13 @@ exact Gram matrix.</p>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">parallel_shear_flow</span></code> builds the linearized Navier–Stokes equations about <span class="math notranslate nohighlight">\(U(y)\,\boldsymbol e_x\)</span>
 in primitive variables for one pair of wavenumbers; the base flow is a symbolic expression in <code class="docutils literal notranslate"><span class="pre">Y</span></code>.
-<code class="docutils literal notranslate"><span class="pre">state_space</span></code> removes the infinite eigenvalues of this descriptor system and writes its generator
-<span class="math notranslate nohighlight">\(\tilde A\)</span> in energy-orthonormal coordinates, so that 2-norms are energy norms.</p>
+<code class="docutils literal notranslate"><span class="pre">state_space</span></code> writes the generator <span class="math notranslate nohighlight">\(\tilde A\)</span> of this system on the states that satisfy the
+boundary conditions and continuity, in energy-orthonormal coordinates, so that 2-norms are energy
+norms. It is a Galerkin projection in the energy, so no state grows faster than the energy method
+allows: <span class="math notranslate nohighlight">\(G(t)\)</span> is right from <span class="math notranslate nohighlight">\(t = 0\)</span> and converges with the resolution at every time. Versions
+before 0.5.1 used the tau rows instead, and <span class="math notranslate nohighlight">\(G(t)\)</span> at short times included spurious growth that
+increased with the resolution; <code class="docutils literal notranslate"><span class="pre">state_space(desc,</span> <span class="pre">generator=&quot;tau&quot;,</span> <span class="pre">infinite_tol=1e-10)</span></code> still gives
+that generator, and warns when its growth exceeds the energy-method bound.</p>
 </section>
 <section id="optimal-transient-growth">
 <h2>Optimal transient growth<a class="headerlink" href="#optimal-transient-growth" title="Link to this heading">¶</a></h2>
@@ -722,7 +746,7 @@ in primitive variables for one pair of wavenumbers; the base flow is a symbolic 
 <div class="math notranslate nohighlight">
 \[ G(t) = \max_{q_0} \frac{E(t)}{E(0)} = \|e^{t\tilde A}\|_2^2 \]</div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">G</span><span class="p">,</span> <span class="n">t_opt</span> <span class="o">=</span> <span class="n">max_growth</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">200.0</span><span class="p">),</span> <span class="n">xtol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">,</span> <span class="n">n_scan</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">G</span><span class="p">,</span> <span class="n">t_opt</span> <span class="o">=</span> <span class="n">max_growth</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">200.0</span><span class="p">),</span> <span class="n">xtol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">,</span> <span class="n">n_scan</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"G_max = </span><span class="si">{</span><span class="n">G</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> at t = </span><span class="si">{</span><span class="n">t_opt</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -840,7 +864,7 @@ mathematics in <a class="reference internal" href="../../math/nonmodal.html"><sp
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -877,5 +901,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

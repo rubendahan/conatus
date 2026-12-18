@@ -99,6 +99,9 @@ branch = NLBVPContinuation(newton, "lam", settings).run(sol.coeffs, 0.3, +1, p_b
 (fold,) = branch.folds()
 ```
 
+`NewtonSolver` works on boxes. On a disk, annulus, sphere, shell, ball or mapped box it raises
+`UnsupportedError`; time-step the problem to its steady state there.
+
 ## Time integration
 
 The heat equation on a periodic line. Read `sim.grid("u")` on `sim.coordinate("x")` at `sim.t`.

@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Nonlinear boundary-value problems and continuation: Bratu" href="04_bratu.html"><link rel="prev" title="Symmetries and symmetry subspaces" href="03_symmetries.html">
+
+<meta name="description" content="Compute the sensitivity of an eigenvalue to changes in μ(x), then recover the model’s eigenvalues from snapshots."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Nonlinear boundary-value problems and continuation: Bratu" href="04_bratu.html"><link rel="prev" title="Symmetries and symmetry subspaces" href="03_symmetries.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../guide/geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -709,7 +724,7 @@ The Ginzburg–Landau model comes ready (<code class="docutils literal notransla
 tools need it as a function of the “base flow” μ(x), which they differentiate.</p>
 <section id="the-model">
 <h2>The model<a class="headerlink" href="#the-model" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">scipy.linalg</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sla</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">DataInnerProduct</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">base_flow_sensitivity</span><span class="p">,</span> <span class="n">dmd</span><span class="p">,</span> <span class="n">ginzburg_landau_exact</span><span class="p">,</span>
@@ -739,7 +754,7 @@ tools need it as a function of the “base flow” μ(x), which they differentia
 <p>The adjoint is declared (<code class="docutils literal notranslate"><span class="pre">adjoint=&quot;continuous&quot;</span></code>: the formal adjoint with its checked boundary
 conditions). The inner product is the energy of the system. <code class="docutils literal notranslate"><span class="pre">explain()</span></code> states each normalization
 that is applied.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">bfs</span> <span class="o">=</span> <span class="n">base_flow_sensitivity</span><span class="p">(</span><span class="n">gl</span><span class="p">,</span> <span class="n">MU</span><span class="p">,</span> <span class="n">N</span><span class="o">=</span><span class="mi">140</span><span class="p">,</span> <span class="n">target</span><span class="o">=</span><span class="n">exact</span><span class="o">.</span><span class="n">eigenvalue</span><span class="p">,</span> <span class="n">adjoint</span><span class="o">=</span><span class="s2">"continuous"</span><span class="p">,</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">bfs</span> <span class="o">=</span> <span class="n">base_flow_sensitivity</span><span class="p">(</span><span class="n">gl</span><span class="p">,</span> <span class="n">MU</span><span class="p">,</span> <span class="n">N</span><span class="o">=</span><span class="mi">140</span><span class="p">,</span> <span class="n">target</span><span class="o">=</span><span class="n">exact</span><span class="o">.</span><span class="n">eigenvalue</span><span class="p">,</span> <span class="n">adjoint</span><span class="o">=</span><span class="s2">"continuous"</span><span class="p">,</span>
                             <span class="n">infinite_tol</span><span class="o">=</span><span class="mf">1e-10</span><span class="p">,</span> <span class="n">adjoint_bcs</span><span class="o">=</span><span class="p">[(</span><span class="s2">"q"</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"left"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"q"</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"right"</span><span class="p">)])</span>
 <span class="n">pair</span> <span class="o">=</span> <span class="n">bfs</span><span class="o">.</span><span class="n">pair</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">pair</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
@@ -765,7 +780,7 @@ checks that the data give back the eigenvalues whose sensitivity was computed: t
 is the reference for the decomposition.</p>
 <p>The data are grid values on Gauss nodes with Fejér weights. This quadrature integrates the resolved
 field without error, so the data norm is the energy norm of the model (EᴴWE = 2I).</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># The same model, smaller and more damped (mu_c = -0.2), in energy-orthonormal coordinates.</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="c1"># The same model, smaller and more damped (mu_c = -0.2), in energy-orthonormal coordinates.</span>
 <span class="n">small</span> <span class="o">=</span> <span class="n">linear_ginzburg_landau</span><span class="p">(</span><span class="n">nu</span><span class="o">=</span><span class="n">NU</span><span class="p">,</span> <span class="n">gamma</span><span class="o">=</span><span class="n">GAMMA</span><span class="p">,</span> <span class="n">mu</span><span class="o">=-</span><span class="mf">0.2</span> <span class="o">+</span> <span class="n">MU_2</span> <span class="o">*</span> <span class="n">Y</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">))</span>
 <span class="n">ss</span> <span class="o">=</span> <span class="n">state_space</span><span class="p">(</span><span class="n">small</span><span class="o">.</span><span class="n">discretize</span><span class="p">(</span><span class="mi">32</span><span class="p">),</span> <span class="n">infinite_tol</span><span class="o">=</span><span class="mf">1e-10</span><span class="p">)</span>
 <span class="n">grid</span> <span class="o">=</span> <span class="n">Grid</span><span class="p">([</span><span class="n">Chebyshev</span><span class="p">(</span><span class="o">-</span><span class="mf">20.0</span><span class="p">,</span> <span class="mf">20.0</span><span class="p">,</span> <span class="mi">64</span><span class="p">)])</span>                 <span class="c1"># values on 64 Gauss nodes</span>
@@ -795,7 +810,7 @@ field without error, so the data norm is the energy norm of the model (EᴴWE = 
 </section>
 <section id="checks">
 <h2>Checks<a class="headerlink" href="#checks" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">S0</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">exact</span><span class="o">.</span><span class="n">chi</span><span class="p">)</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>                      <span class="c1"># Chomaz (2005): S_0(0) = |chi|/sqrt(pi)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">S0</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">exact</span><span class="o">.</span><span class="n">chi</span><span class="p">)</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>                      <span class="c1"># Chomaz (2005): S_0(0) = |chi|/sqrt(pi)</span>
 <span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">s_star</span> <span class="o">-</span> <span class="n">S0</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-9</span> <span class="o">*</span> <span class="n">S0</span> <span class="ow">and</span> <span class="nb">abs</span><span class="p">(</span><span class="n">x_star</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-4</span>
 <span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">dmu2</span> <span class="o">-</span> <span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="mi">4</span> <span class="o">*</span> <span class="n">exact</span><span class="o">.</span><span class="n">chi</span> <span class="o">**</span> <span class="mi">2</span><span class="p">))</span> <span class="o">&lt;</span> <span class="mf">1e-9</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">dmu2</span><span class="p">)</span>
 <span class="k">for</span> <span class="n">mu</span> <span class="ow">in</span> <span class="n">lam</span><span class="p">[</span><span class="n">lead4</span><span class="p">]:</span>
@@ -807,7 +822,7 @@ field without error, so the data norm is the energy norm of the model (EᴴWE = 
 </section>
 <section id="output">
 <h2>Output<a class="headerlink" href="#output" title="Link to this heading">¶</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># t13_sensitivity_data: PASS (exit 0) in 34.5 s | 2026-10-20 | script sha256 886d2f1f7f80650b
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t13_sensitivity_data: PASS (exit 0) in 34.5 s | 2026-10-20 | script sha256 886d2f1f7f80650b
 Ginzburg-Landau (whole line) mode n = 0: λ = -0.0176886987015018-0.647820287354721j, χ = 0.239159529837+0.0475717882612j (Re χ² &gt; 0); ν = (2+0.4j), γ = (1-1j), μ_c = 0.34, μ₂ = -0.01. Closed-form direct/adjoint modes, wavemaker, gradient w.r.t. μ(x) and dλ/d(ν, μ_c, μ₂) (Chomaz 2005; Bagheri et al. 2009).
 ModePair of 'linear Ginzburg-Landau: nu = (2+0.4j), gamma = (1-1j), mu = 0.34 - 0.005*y**2' (Chebyshev N = 140): σ = -0.0176886987015045-0.647820287354706j; pencil residuals right 1.4e-16, left 1.1e-16; physical adjoint = continuous adjoint (eigenvalue -0.0176886987015126+0.647820287354736j, residual 2.8e-17); product ⟨a,b⟩ = Σ w_i ∫ ā_i b_i dy, w = {'q': 1.0}; normalization ⟨u,u⟩ = 1, ⟨u†,u⟩ = 1; κ = 19.1473. nearest other finite eigenvalue at distance 1.682e-01
 wavemaker maximum S = 0.137574776291 at x = 3.98e-11
@@ -891,7 +906,7 @@ OK: wavemaker and d lambda/d mu_2 match the closed forms; DMD finds the four lea
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -899,5 +914,6 @@ OK: wavemaker and d lambda/d mu_2 match the closed forms; DMD finds the four lea
     <script src="../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

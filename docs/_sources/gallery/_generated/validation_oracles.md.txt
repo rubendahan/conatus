@@ -1,0 +1,31 @@
+# Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import
+
+*Family:* `validation` · *Script:* `examples/validation/oracles.py`
+
+```text
+Two methods for the Orr-Sommerfeld equation, each different from the ultraspherical tau
+discretisation of the library:
+
+* :func:`collocation_spectrum`: Chebyshev collocation at Gauss-Lobatto points with dense
+  differentiation matrices; the clamped conditions v = v' = 0 are built into the fourth derivative
+  by writing v = (1 - y^2) q. It returns the whole spectrum. Dense fourth-derivative matrices lose
+  digits to rounding as their size grows, so this oracle is good to about 1e-7 here; its change
+  between two of its own resolutions is printed next to every comparison.
+* :func:`shooting_eigenvalue`: integration of the equation across the channel in compound-matrix
+  form (the six 2 x 2 minors of two solutions that satisfy the conditions at the lower wall), with
+  an explicit Runge-Kutta method of order 8 and a secant iteration on the eigenvalue. It uses no
+  discretisation matrix and refines one eigenvalue from a starting guess to about 1e-11.
+
+Both work on the dimensionless problem: y in [-1, 1], profile U(y), wave exp(i alpha (x - c t)),
+
+    (U - c) (D^2 - alpha^2) v - U'' v = (D^2 - alpha^2)^2 v / (i alpha Re),   v = Dv = 0 at y = -1, 1.
+
+:func:`squire_spectrum` is the second-order companion (wall-normal vorticity of an oblique wave).
+```
+
+Run it: `python examples/validation/oracles.py` (in the `conatus` environment).
+
+```{literalinclude} ../../../../examples/validation/oracles.py
+:language: python
+:linenos:
+```

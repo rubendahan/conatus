@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.solvers.periodic</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.solvers.periodic</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Newton for NLBVPs on periodic (all-Fourier) domains, with a declared phase condition.</span>
 
 <span class="sd">The Newton step of ``NewtonSolver`` is a per-wavenumber LBVP: it refuses a Jacobian whose</span>
@@ -737,11 +751,16 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">..reference.evaluate</span><span class="w"> </span><span class="kn">import</span> <span class="n">FieldData</span><span class="p">,</span> <span class="n">ReferenceEvaluator</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._deprecation</span><span class="w"> </span><span class="kn">import</span> <span class="n">renames</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..tolerances</span><span class="w"> </span><span class="kn">import</span> <span class="n">REQUIRED</span><span class="p">,</span> <span class="n">require</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.nlbvp</span><span class="w"> </span><span class="kn">import</span> <span class="n">NEWTON_DAMPING</span><span class="p">,</span> <span class="n">NEWTON_MAX_ITERATIONS</span><span class="p">,</span> <span class="n">NewtonIteration</span><span class="p">,</span> <span class="n">NewtonNotConverged</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.nlbvp</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">NEWTON_DAMPING</span><span class="p">,</span> <span class="n">NEWTON_MAX_ITERATIONS</span><span class="p">,</span> <span class="n">NewtonIteration</span><span class="p">,</span> <span class="n">NewtonNotConverged</span><span class="p">,</span>
+                    <span class="n">block_relative_residual</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">OptionError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._repr</span><span class="w"> </span><span class="kn">import</span> <span class="n">compact_repr</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"PhaseCondition"</span><span class="p">,</span> <span class="s2">"PeriodicNewtonSolver"</span><span class="p">,</span> <span class="s2">"PeriodicNLBVPSolution"</span><span class="p">]</span>
+
+<span class="c1">#: rounding level of a computed residual row, ROUNDING_FACTOR x eps (conatus._tolerances_internal:</span>
+<span class="c1">#: 1e3 x eps, the convention of NCC_ROUNDING and IMAG_ROUNDOFF)</span>
+<span class="n">_ROUNDING</span> <span class="o">=</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span><span class="p">)</span>
 
 
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -1163,23 +1182,21 @@
                 <span class="n">vals</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ev</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">E</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">field</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">coord</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bindings</span><span class="p">(</span><span class="n">cf</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
                 <span class="n">G</span><span class="p">[:,</span> <span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_project</span><span class="p">(</span><span class="n">vals</span><span class="p">)</span>
             <span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">block</span><span class="p">([[</span><span class="n">J</span><span class="p">,</span> <span class="n">G</span><span class="p">],</span> <span class="p">[</span><span class="n">P</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">q</span><span class="p">,</span> <span class="n">q</span><span class="p">))]])</span> <span class="k">if</span> <span class="n">q</span> <span class="k">else</span> <span class="n">J</span>
-            <span class="c1"># scale of the operator's terms: ||J||_inf ||x||_inf (includes the k^p growth of</span>
-            <span class="c1"># high derivatives, where round-off lives), or the residual itself</span>
-            <span class="n">scale</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">J</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)),</span>
-                        <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">R</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)))</span>
             <span class="n">res</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">R</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">))</span>
-            <span class="n">rel</span> <span class="o">=</span> <span class="n">res</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">scale</span><span class="p">,</span> <span class="mf">1e-300</span><span class="p">)</span>
-            <span class="n">iterations</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">NewtonIteration</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">res</span><span class="p">,</span> <span class="n">rel</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
-            <span class="k">if</span> <span class="n">rel</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tolerance</span><span class="p">:</span>
+            <span class="n">rel</span><span class="p">,</span> <span class="n">worst</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_relative</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">mu</span><span class="p">)</span>
+            <span class="n">iterations</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">NewtonIteration</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">res</span><span class="p">,</span> <span class="n">rel</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">worst</span><span class="p">))</span>
+            <span class="c1"># at k = 0 only a guess already at rounding is accepted (review R1: a</span>
+            <span class="c1"># loose scale accepted the guess itself); otherwise at least one Newton correction</span>
+            <span class="k">if</span> <span class="n">rel</span> <span class="o">&lt;=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tolerance</span> <span class="k">if</span> <span class="n">k</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="nb">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tolerance</span><span class="p">,</span> <span class="n">_ROUNDING</span><span class="p">)):</span>
                 <span class="n">converged</span> <span class="o">=</span> <span class="kc">True</span>
                 <span class="k">break</span>
             <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_iterations</span><span class="p">:</span>
                 <span class="k">break</span>
-            <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">svd</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">compute_uv</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+            <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">svd</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_equilibrated</span><span class="p">(</span><span class="n">A</span><span class="p">),</span> <span class="n">compute_uv</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">s</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">s</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">A</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span> <span class="o">*</span> <span class="mi">10</span><span class="p">:</span>
                 <span class="n">hist</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">it</span><span class="o">.</span><span class="n">explain</span><span class="p">()</span> <span class="k">for</span> <span class="n">it</span> <span class="ow">in</span> <span class="n">iterations</span><span class="p">)</span>
                 <span class="k">raise</span> <span class="n">ProblemError</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"Newton iterate k=</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">: bordered Jacobian numerically singular (sigma_min/sigma_max "</span>
+                    <span class="sa">f</span><span class="s2">"Newton iterate k=</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">: bordered Jacobian numerically singular (equilibrated sigma_min/sigma_max "</span>
                     <span class="sa">f</span><span class="s2">"= </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">s</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">): a continuous symmetry without phase condition, or a "</span>
                     <span class="sa">f</span><span class="s2">"phase condition that does not fix it (e.g. 'sin1' on a zero first harmonic)</span><span class="se">\n</span><span class="si">{</span><span class="n">hist</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="n">d</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="o">-</span><span class="n">R</span><span class="p">)</span>
@@ -1192,14 +1209,123 @@
         <span class="k">if</span> <span class="n">require_convergence</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">converged</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">NewtonNotConverged</span><span class="p">(</span><span class="n">sol</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
         <span class="k">if</span> <span class="n">converged</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">allow_drift</span><span class="p">:</span>
-            <span class="n">drift</span> <span class="o">=</span> <span class="nb">max</span><span class="p">((</span><span class="nb">abs</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">mult</span><span class="o">.</span><span class="n">values</span><span class="p">()),</span> <span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">drift</span> <span class="o">&gt;</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">tolerance</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">())):</span>
-                <span class="k">raise</span> <span class="n">ProblemError</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"converged to a travelling state, not a steady one: drift multiplier "</span>
-                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">drift</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2"> (pass allow_drift=True to accept it as a travelling wave)</span><span class="se">\n</span><span class="s2">"</span>
-                    <span class="o">+</span> <span class="n">sol</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
+            <span class="c1"># the drift term mu d_x u against the terms of the equation that carries it (lot</span>
+            <span class="c1"># |mu| was compared with tol max(1, max|x|), a speed against a state floored</span>
+            <span class="c1"># at 1, so the verdict changed with the units of u and of time)</span>
+            <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_phase_eq</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)):</span>
+                <span class="n">rows</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_eq_rows</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+                <span class="n">dterm</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="nb">complex</span><span class="p">(</span><span class="n">m</span><span class="p">))</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">G</span><span class="p">[</span><span class="n">rows</span><span class="p">,</span> <span class="n">j</span><span class="p">])</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">))</span>
+                <span class="c1"># the equation's N-independent scale, as in the convergence test</span>
+                <span class="n">t</span><span class="p">,</span> <span class="n">rho</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_row_terms</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">mu</span><span class="p">)</span>
+                <span class="n">eq_scale</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_equation_scale</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">rho</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">dterm</span> <span class="o">&gt;</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">tolerance</span> <span class="o">*</span> <span class="n">eq_scale</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="n">ProblemError</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"converged to a travelling state, not a steady one: drift multiplier "</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">abs</span><span class="p">(</span><span class="nb">complex</span><span class="p">(</span><span class="n">m</span><span class="p">))</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">, drift term |mu| max|d u| = </span><span class="si">{</span><span class="n">dterm</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2"> against "</span>
+                        <span class="sa">f</span><span class="s2">"1e3 tol x the terms of equation [</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">] (</span><span class="si">{</span><span class="n">eq_scale</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">) (pass "</span>
+                        <span class="s2">"allow_drift=True to accept it as a travelling wave)</span><span class="se">\n</span><span class="s2">"</span> <span class="o">+</span> <span class="n">sol</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
         <span class="k">return</span> <span class="n">sol</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_equilibrated</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">A</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The bordered matrix for the singularity test: rows, then columns, divided</span>
+<span class="sd">        by their largest entry, so that an equation written x 1e12 beside an O(1) phase row, or</span>
+<span class="sd">        the k^4 growth of the high-mode rows, no longer reads as singular (the f403 rule of the</span>
+<span class="sd">        banded plans); exact singularity is unchanged by the scaling.</span>
+
+<span class="sd">        Before scaling, a row of an equation whose every entry is at rounding (ROUNDING_FACTOR x</span>
+<span class="sd">        eps) of the largest entry of the same column within that equation's rows is set to zero.</span>
+<span class="sd">        Column j of J is one evaluation of F'(u)[e_j] projected on the modes, so the transforms</span>
+<span class="sd">        leave ~eps x (its largest value) in every row: such a row is analytically zero (e.g. the</span>
+<span class="sd">        mean row of steady forced Burgers, 0.1 u'' - u u_x + sin x = 0, a one-parameter family).</span>
+<span class="sd">        Scaling its noise up to O(1) hid the singular Jacobian (adversarial review of r051q2, C1:</span>
+<span class="sd">        40 diverging iterations instead of the refusal). The reference is the column within the</span>
+<span class="sd">        equation, not the equation's largest row, which at large N is the k^4 top-mode row (that</span>
+<span class="sd">        would zero the physical mode-1 row of Swift-Hohenberg at N = 2048)."""</span>
+        <span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">copy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">off</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">eq_masks</span><span class="p">:</span>
+            <span class="n">k</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+            <span class="k">if</span> <span class="n">k</span><span class="p">:</span>
+                <span class="n">blk</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">A</span><span class="p">[</span><span class="n">off</span><span class="p">:</span><span class="n">off</span> <span class="o">+</span> <span class="n">k</span><span class="p">])</span>
+                <span class="n">cm</span> <span class="o">=</span> <span class="n">blk</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+                <span class="n">noise</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">blk</span> <span class="o">&lt;=</span> <span class="n">_ROUNDING</span> <span class="o">*</span> <span class="n">cm</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+                <span class="n">A</span><span class="p">[</span><span class="n">off</span><span class="p">:</span><span class="n">off</span> <span class="o">+</span> <span class="n">k</span><span class="p">][</span><span class="n">noise</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
+            <span class="n">off</span> <span class="o">+=</span> <span class="n">k</span>
+        <span class="n">A</span> <span class="o">=</span> <span class="n">A</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">((</span><span class="n">r</span> <span class="o">:=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">A</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)[:,</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">A</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">((</span><span class="n">c</span> <span class="o">:=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">A</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_eq_rows</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">i</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">slice</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Rows of equation i in the stacked residual."""</span>
+        <span class="n">off</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">eq_masks</span><span class="p">[:</span><span class="n">i</span><span class="p">])</span>
+        <span class="k">return</span> <span class="nb">slice</span><span class="p">(</span><span class="n">off</span><span class="p">,</span> <span class="n">off</span> <span class="o">+</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">eq_masks</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_row_terms</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">mu</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Per field row i: the size of the solution's own terms t_i and their rounding floor rho_i.</span>
+
+<span class="sd">        t_i = (|J| |x|)_i + (|G| |mu|)_i + |F - J x - G mu|_i: the terms of the row at the iterate</span>
+<span class="sd">        itself (the linear part, the multiplier term and the constant and nonlinear remainder).</span>
+<span class="sd">        For a resolved state the high-mode coefficients are small, so k^4 |x_k| stays small and</span>
+<span class="sd">        the largest t_i over an equation does not grow with N (review R1).</span>
+
+<span class="sd">        rho_i = ROUNDING_FACTOR x eps x [(|J| |x|_v)_i + (|G| |mu|)_i + |F - J x - G mu|_i],</span>
+<span class="sd">        |x|_v the largest coefficient of each variable put on every coefficient of it: the</span>
+<span class="sd">        rounding of the transforms (~ eps ||J_i|| max|u|) that the residual of a high-mode row</span>
+<span class="sd">        carries whatever the solution. A residual at or below rho_i is the evaluation's rounding:</span>
+<span class="sd">        it corresponds to an error of the coefficients at their own rounding (kept the</span>
+<span class="sd">        k^4 max|u| row terms in the SCALE of the whole equation to avoid a stall at 5e-13 &gt; tol</span>
+<span class="sd">        = 1e-13; that scale grew as (N/2)^4 and accepted a 30 % error at N = 256)."""</span>
+        <span class="n">n</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_fields</span>
+        <span class="n">lin</span> <span class="o">=</span> <span class="n">J</span> <span class="o">@</span> <span class="n">x</span> <span class="o">+</span> <span class="p">(</span><span class="n">G</span> <span class="o">@</span> <span class="n">mu</span> <span class="k">if</span> <span class="n">mu</span><span class="o">.</span><span class="n">size</span> <span class="k">else</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="n">rem</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">R</span><span class="p">[:</span><span class="n">n</span><span class="p">]</span> <span class="o">-</span> <span class="n">lin</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">G</span><span class="p">)</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">mu</span><span class="p">)</span> <span class="k">if</span> <span class="n">mu</span><span class="o">.</span><span class="n">size</span> <span class="k">else</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="n">xu</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">sl</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">var_slices</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">sl</span><span class="o">.</span><span class="n">stop</span> <span class="o">&gt;</span> <span class="n">sl</span><span class="o">.</span><span class="n">start</span><span class="p">:</span>
+                <span class="n">xu</span><span class="p">[</span><span class="n">sl</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">sl</span><span class="p">])</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
+        <span class="n">aJ</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">J</span><span class="p">)</span>
+        <span class="n">t</span> <span class="o">=</span> <span class="n">aJ</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">+</span> <span class="n">rem</span>
+        <span class="n">rho</span> <span class="o">=</span> <span class="n">_ROUNDING</span> <span class="o">*</span> <span class="p">(</span><span class="n">aJ</span> <span class="o">@</span> <span class="n">xu</span> <span class="o">+</span> <span class="n">rem</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">t</span><span class="p">,</span> <span class="n">rho</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_equation_scale</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">rho</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""N-independent scale of one equation: the largest of its rows' own terms above their</span>
+<span class="sd">        rounding floor (a row whose terms are only rounding, e.g. k^4 eps max|u| at a high mode</span>
+<span class="sd">        of a resolved state, does not set the scale)."""</span>
+        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="n">rows</span><span class="p">]</span> <span class="o">-</span> <span class="n">rho</span><span class="p">[</span><span class="n">rows</span><span class="p">],</span> <span class="mf">0.0</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_relative</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">mu</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Relative residual, each equation and each phase condition against the size of its own</span>
+<span class="sd">        terms (GPT review GL9: one scale ||J||_inf ||x||_inf for the whole system let an</span>
+<span class="sd">        unrelated v = 1e12 accept an unsolved field after 0 iterations).</span>
+
+<span class="sd">        Field rows (review R1): equation e gives max_{i in e} max(|F_i| - rho_i, 0)</span>
+<span class="sd">        / S_e, with S_e the largest own term of its rows (``_row_terms``, ``_equation_scale``),</span>
+<span class="sd">        which does not grow with N; rho_i the rounding floor of row i, so the k^4 rounding of the</span>
+<span class="sd">        high-mode rows neither stalls Newton nor enters the scale. 0.5.0 to 0.5.1-dev used</span>
+<span class="sd">        max_i (|J| |x|_v)_i, the k_max^4 max|u| term of the top-mode row: at N = 256 a</span>
+<span class="sd">        Swift-Hohenberg guess 30 % off was "converged" at iteration 0.</span>
+<span class="sd">        Phase rows (P x = 0): |P| |x|, and at least max_j |P_kj| times the largest coefficient of</span>
+<span class="sd">        the field (a selector row such as 'sin1' has a single term)."""</span>
+        <span class="n">n</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_fields</span>
+        <span class="n">t</span><span class="p">,</span> <span class="n">rho</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_row_terms</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">mu</span><span class="p">)</span>
+        <span class="n">excess</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">R</span><span class="p">[:</span><span class="n">n</span><span class="p">])</span> <span class="o">-</span> <span class="n">rho</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="n">res</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">off</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{},</span> <span class="mi">0</span>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">m</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">eq_masks</span><span class="p">):</span>
+            <span class="n">k</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+            <span class="k">if</span> <span class="n">k</span><span class="p">:</span>
+                <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"equation [</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">] </span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">problem</span><span class="o">.</span><span class="n">equations</span><span class="p">[</span><span class="n">i</span><span class="p">])[:</span><span class="mi">60</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+                <span class="n">rows</span> <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="n">off</span><span class="p">,</span> <span class="n">off</span> <span class="o">+</span> <span class="n">k</span><span class="p">)</span>
+                <span class="n">res</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">excess</span><span class="p">[</span><span class="n">rows</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
+                <span class="n">scale</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_equation_scale</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">rho</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span>
+            <span class="n">off</span> <span class="o">+=</span> <span class="n">k</span>
+        <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">phase</span><span class="p">):</span>
+            <span class="n">sl</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">var_slices</span><span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="p">]</span>
+            <span class="n">row</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">P</span><span class="p">[</span><span class="n">j</span><span class="p">])</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"phase condition [</span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">] on </span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+            <span class="n">res</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">R</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="n">j</span><span class="p">]))</span>
+            <span class="n">scale</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">row</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">)),</span>
+                             <span class="nb">float</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">))</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">sl</span><span class="p">])</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)))</span>
+        <span class="k">return</span> <span class="n">block_relative_residual</span><span class="p">(</span><span class="n">res</span><span class="p">,</span> <span class="n">scale</span><span class="p">)</span>
 
 <div class="viewcode-block" id="PeriodicNewtonSolver.explain">
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.PeriodicNewtonSolver.html#conatus.expert.PeriodicNewtonSolver.explain">[docs]</a>
@@ -1218,7 +1344,12 @@
         <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">phase</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_phase_eq</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">explain</span><span class="p">()</span><span class="si">}</span><span class="s2">; multiplier term mu*d_</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">coord</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">(</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">) "</span>
                          <span class="sa">f</span><span class="s2">"in equation [</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">] (co-moving frame; mu reported, ~0 for a steady state)"</span><span class="p">)</span>
-        <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  tolerance (max |F_h| / (||J||_inf ||x||_inf)) = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">tolerance</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">, damping = "</span>
+        <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"  convergence: every equation and phase condition against the size of its own "</span>
+                     <span class="s2">"terms, max (|F_h| - rounding floor) / max (|J| |x| + |G| |mu| + |F_h - J x - G mu|) "</span>
+                     <span class="s2">"over its rows (the terms of the iterate, independent of N); the floor is "</span>
+                     <span class="s2">"1e3 eps (|J| |x|_v + ...), |x|_v the largest coefficient of each variable; "</span>
+                     <span class="s2">"at least one Newton correction unless the guess is at rounding"</span><span class="p">)</span>
+        <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  tolerance (largest of those ratios) = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">tolerance</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">, damping = "</span>
                      <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">damping</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> (fixed), max_iterations = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">max_iterations</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span></div>
 </div>
@@ -1266,7 +1397,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1274,5 +1405,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

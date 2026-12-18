@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Floquet analysis" href="floquet.html"><link rel="prev" title="Invariant solutions" href="invariant_solutions.html">
+
+<meta name="description" content="Continuation and bifurcations: Beta. What each level means, and why each feature has its level: Status of features."><link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Floquet analysis" href="floquet.html"><link rel="prev" title="Invariant solutions" href="invariant_solutions.html">
         <link rel="prefetch" href="../../_static/logo.svg" as="image">
         <link rel="prefetch" href="../../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="../index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="../geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="continuation-and-bifurcations">
 <h1>Continuation and bifurcations<a class="headerlink" href="#continuation-and-bifurcations" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Continuation and bifurcations: <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="../status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>Branches of solutions followed through folds by pseudo-arclength, with branch points, Hopf points, cycles and codimension-two curves located on the way.</p>
 <p>Pseudo-arclength continuation follows a curve of solutions <span class="math notranslate nohighlight">\(G(x, p) = 0\)</span> by stepping along its
 tangent and correcting with Newton on the bordered system. The bordered matrix stays nonsingular
@@ -705,7 +724,7 @@ secant in arclength.</p>
 <h2>A nonlinear boundary-value problem<a class="headerlink" href="#a-nonlinear-boundary-value-problem" title="Link to this heading">¶</a></h2>
 <p>The Bratu problem <span class="math notranslate nohighlight">\(u'' + \lambda e^u = 0\)</span>, <span class="math notranslate nohighlight">\(u(\pm 1) = 0\)</span>, written natively and compiled at a
 declared resolution:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContinuationSettings</span><span class="p">,</span> <span class="n">NewtonSolver</span><span class="p">,</span> <span class="n">NLBVPContinuation</span>
@@ -720,7 +739,7 @@ declared resolution:</p>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">dealias=1</span></code> is declared here: <code class="docutils literal notranslate"><span class="pre">exp(u)</span></code> is not a polynomial nonlinearity, so no padding makes it
 exact. Newton works on the exact Jacobian of the discretised problem:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">newton</span> <span class="o">=</span> <span class="n">NewtonSolver</span><span class="p">(</span><span class="n">problem</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-13</span><span class="p">,</span> <span class="n">damping</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">max_iterations</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">newton</span> <span class="o">=</span> <span class="n">NewtonSolver</span><span class="p">(</span><span class="n">problem</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-13</span><span class="p">,</span> <span class="n">damping</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">max_iterations</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
                       <span class="n">params</span><span class="o">=</span><span class="p">{</span><span class="s2">"lam"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">})</span>
 <span class="n">sol</span> <span class="o">=</span> <span class="n">newton</span><span class="o">.</span><span class="n">solve</span><span class="p">({</span><span class="n">u</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="mi">0</span> <span class="o">*</span> <span class="n">x</span><span class="p">})</span>                <span class="c1"># initial guess u = 0</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sol</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>                                    <span class="c1"># residual per iteration, orders</span>
@@ -729,7 +748,7 @@ exact. Newton works on the exact Jacobian of the discretised problem:</p>
 </section>
 <section id="following-the-branch-through-the-fold">
 <h2>Following the branch through the fold<a class="headerlink" href="#following-the-branch-through-the-fold" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">settings</span> <span class="o">=</span> <span class="n">ContinuationSettings</span><span class="p">(</span><span class="n">ds</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">ds_min</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">,</span> <span class="n">ds_max</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">adapt</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">settings</span> <span class="o">=</span> <span class="n">ContinuationSettings</span><span class="p">(</span><span class="n">ds</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">ds_min</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">,</span> <span class="n">ds_max</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">adapt</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span>
                                 <span class="n">fast_iterations</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-12</span><span class="p">,</span> <span class="n">max_newton</span><span class="o">=</span><span class="mi">15</span><span class="p">,</span>
                                 <span class="n">max_points</span><span class="o">=</span><span class="mi">12</span><span class="p">,</span> <span class="n">dp_fd</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>
 <span class="n">branch</span> <span class="o">=</span> <span class="n">NLBVPContinuation</span><span class="p">(</span><span class="n">newton</span><span class="p">,</span> <span class="s2">"lam"</span><span class="p">,</span> <span class="n">settings</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">sol</span><span class="o">.</span><span class="n">coeffs</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="o">+</span><span class="mi">1</span><span class="p">,</span>
@@ -747,7 +766,7 @@ exact derivatives exist).</p>
 <h2>Bifurcations of a dynamical system<a class="headerlink" href="#bifurcations-of-a-dynamical-system" title="Link to this heading">¶</a></h2>
 <p>For a system of ODEs, or a PDE reduced to one by <code class="docutils literal notranslate"><span class="pre">ir_system</span></code>, Conatus computes the exact Jacobian,
 <span class="math notranslate nohighlight">\(\partial_p G\)</span> and the multilinear forms used by the normal forms.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">continue_equilibria</span><span class="p">,</span> <span class="n">ir_system</span><span class="p">,</span> <span class="n">ode_problem</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">continue_equilibria</span><span class="p">,</span> <span class="n">ir_system</span><span class="p">,</span> <span class="n">ode_problem</span>
 
 <span class="n">lorenz</span> <span class="o">=</span> <span class="n">ode_problem</span><span class="p">([</span><span class="s2">"x"</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">,</span> <span class="s2">"z"</span><span class="p">],</span> <span class="p">{</span><span class="s2">"sigma"</span><span class="p">:</span> <span class="mf">10.0</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">:</span> <span class="mf">0.5</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">:</span> <span class="mi">8</span> <span class="o">/</span> <span class="mi">3</span><span class="p">},</span>
                      <span class="k">lambda</span> <span class="n">X</span><span class="p">,</span> <span class="n">P</span><span class="p">:</span> <span class="p">[</span><span class="n">P</span><span class="p">[</span><span class="s2">"sigma"</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">X</span><span class="p">[</span><span class="s2">"y"</span><span class="p">]</span> <span class="o">-</span> <span class="n">X</span><span class="p">[</span><span class="s2">"x"</span><span class="p">]),</span>
@@ -763,7 +782,7 @@ exact derivatives exist).</p>
 </section>
 <section id="branch-switching-hopf-points-and-cycles">
 <h2>Branch switching, Hopf points and cycles<a class="headerlink" href="#branch-switching-hopf-points-and-cycles" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">CollocationMesh</span><span class="p">,</span> <span class="n">branch_switch</span><span class="p">,</span> <span class="n">normal_form</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">CollocationMesh</span><span class="p">,</span> <span class="n">branch_switch</span><span class="p">,</span> <span class="n">normal_form</span>
 
 <span class="n">S</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">])</span>          <span class="c1"># (x, y, z) -&gt; (-x, -y, z), a symmetry of Lorenz</span>
 <span class="n">cplus</span> <span class="o">=</span> <span class="n">branch_switch</span><span class="p">(</span><span class="n">origin</span><span class="p">,</span> <span class="n">bp</span><span class="p">,</span> <span class="n">cfg</span><span class="p">,</span> <span class="n">step</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">symmetry</span><span class="o">=</span><span class="n">S</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">30</span><span class="p">))</span>
@@ -796,7 +815,7 @@ crossing at one point is reported as an <code class="docutils literal notranslat
 </section>
 <section id="codimension-two">
 <h2>Codimension two<a class="headerlink" href="#codimension-two" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">continue_codim2</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">continue_codim2</span>
 
 <span class="n">bt</span> <span class="o">=</span> <span class="n">ir_system</span><span class="p">(</span><span class="n">ode_problem</span><span class="p">([</span><span class="s2">"x"</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">],</span> <span class="p">{</span><span class="s2">"b1"</span><span class="p">:</span> <span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">:</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">},</span>
                            <span class="k">lambda</span> <span class="n">X</span><span class="p">,</span> <span class="n">P</span><span class="p">:</span> <span class="p">[</span><span class="n">X</span><span class="p">[</span><span class="s2">"y"</span><span class="p">],</span> <span class="n">P</span><span class="p">[</span><span class="s2">"b1"</span><span class="p">]</span> <span class="o">+</span> <span class="n">P</span><span class="p">[</span><span class="s2">"b2"</span><span class="p">]</span> <span class="o">*</span> <span class="n">X</span><span class="p">[</span><span class="s2">"x"</span><span class="p">]</span>
@@ -896,7 +915,7 @@ Swift–Hohenberg.</p>
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -933,5 +952,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

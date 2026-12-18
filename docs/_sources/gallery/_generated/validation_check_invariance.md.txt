@@ -1,0 +1,30 @@
+# Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way
+
+*Family:* `validation` · *Script:* `examples/validation/check_invariance.py`
+
+```text
+Oracle: exact properties of the continuous equation.
+
+* A uniform speed V added to the flow and to both walls shifts every wave speed by V.
+* The mirrored profile U(-y) has the same spectrum.
+* The wavenumber -alpha gives the complex conjugate spectrum.
+* The equation multiplied by a constant (1e6, 1e-6, i) has the same spectrum.
+* The equation with its derivatives written out has the same spectrum as with a named operator.
+* Squire's transformation: an oblique wave (alpha, beta) at Reynolds number Re has the wave speeds
+  of the plane wave (k, 0) at Re alpha / k, with k^2 = alpha^2 + beta^2. The oblique problem is
+  solved in velocity and pressure (u, v, w, p), so its spectrum also holds the wall-normal
+  vorticity modes; these are compared with the Squire equation solved by NumPy collocation
+  (oracles.py). Every mode of the oblique problem must be one or the other.
+
+The reference is the dimensionless fourth-order equation for an asymmetric Couette-Poiseuille flow
+(Re = 5000, alpha = 1.1), 96 Chebyshev modes, modes kept when found again with 128.
+
+Run: python examples/validation/check_invariance.py
+```
+
+Run it: `python examples/validation/check_invariance.py` (in the `conatus` environment).
+
+```{literalinclude} ../../../../examples/validation/check_invariance.py
+:language: python
+:linenos:
+```

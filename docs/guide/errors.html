@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Experimental features" href="experimental.html"><link rel="prev" title="Checking an installation" href="doctor.html">
+
+<meta name="description" content="Typed errors and error codes: Beta. What each level means, and why each feature has its level: Status of features."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Experimental features" href="experimental.html"><link rel="prev" title="Checking an installation" href="doctor.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="errors-and-what-they-mean">
 <h1>Errors and what they mean<a class="headerlink" href="#errors-and-what-they-mean" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Typed errors and error codes: <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>A <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code> states what is wrong, where (equation, term, variable, group), why the call is
 refused, and a suggested fix. It is raised when a problem is ill-posed, a required choice is
 missing or a solver does not converge. The fix is a suggestion: Conatus does not apply it for you
@@ -705,7 +724,7 @@ example) is a bug: please report it.</p>
 raised before 0.1 (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>, <code class="docutils literal notranslate"><span class="pre">KeyError</span></code>, <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>,
 <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>, <code class="docutils literal notranslate"><span class="pre">ImportError</span></code>, <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code>), so <code class="docutils literal notranslate"><span class="pre">except</span> <span class="pre">ValueError:</span></code> keeps working.</p>
 <p>Each class has a stable code in <code class="docutils literal notranslate"><span class="pre">error_code</span></code>, listed in <a class="reference internal" href="error_codes.html"><span class="doc">Error codes</span></a>.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus.errors</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus.errors</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">conatus</span><span class="o">.</span><span class="n">errors</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>   <span class="c1"># the tree of exception classes</span>
 </pre></div>
 </div>
@@ -745,7 +764,7 @@ accepted keywords, the new name of a former one, and lists every accepted keywor
 <section id="conatuserror">
 <h3>ConatusError<a class="headerlink" href="#conatuserror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">Exception</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Base class. ``ConatusError(message, where=..., why=..., fix=..., doc=...)``.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Base class. ``ConatusError(message, where=..., why=..., fix=..., doc=...)``.
 
 Only ``message`` is positional, so the historical one-argument raises keep their text as the
 first line; the structured fields are appended below it and kept as attributes.
@@ -755,42 +774,42 @@ first line; the structured fields are appended below it and kept as attributes.
 <section id="equationerror">
 <h3>EquationError<a class="headerlink" href="#equationerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> · <em>alias:</em> <code class="docutils literal notranslate"><span class="pre">ProblemError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>An equation (or the whole problem) is inconsistent with the problem type or variables.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>An equation (or the whole problem) is inconsistent with the problem type or variables.
 </pre></div>
 </div>
 </section>
 <section id="nonlinearlhserror">
 <h3>NonlinearLHSError<a class="headerlink" href="#nonlinearlhserror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">EquationError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The LHS contains a term that is not linear in the problem variables.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>The LHS contains a term that is not linear in the problem variables.
 </pre></div>
 </div>
 </section>
 <section id="undeclaredvariableerror">
 <h3>UndeclaredVariableError<a class="headerlink" href="#undeclaredvariableerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">EquationError</span></code>, <code class="docutils literal notranslate"><span class="pre">KeyError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A field is used as an unknown (or needs data) but is neither a variable nor given data.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A field is used as an unknown (or needs data) but is neither a variable nor given data.
 </pre></div>
 </div>
 </section>
 <section id="parametererror">
 <h3>ParameterError<a class="headerlink" href="#parametererror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">EquationError</span></code>, <code class="docutils literal notranslate"><span class="pre">KeyError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A parameter has no value, or a parameter name is unknown.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A parameter has no value, or a parameter name is unknown.
 </pre></div>
 </div>
 </section>
 <section id="boundaryconditionerror">
 <h3>BoundaryConditionError<a class="headerlink" href="#boundaryconditionerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">EquationError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Boundary conditions are missing, in excess, or placed where none is possible.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Boundary conditions are missing, in excess, or placed where none is possible.
 </pre></div>
 </div>
 </section>
 <section id="equationsyntaxerror">
 <h3>EquationSyntaxError<a class="headerlink" href="#equationsyntaxerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">EquationError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A string equation does not follow the declared grammar (``conatus.ir.parse.GRAMMAR``) or
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A string equation does not follow the declared grammar (``conatus.ir.parse.GRAMMAR``) or
 names something that is not in its declared namespace. ``text`` and ``position`` (0-based
 character offset) locate the problem; the message shows the text with a caret.
 </pre></div>
@@ -799,49 +818,49 @@ character offset) locate the problem; the message shows the text with a caret.
 <section id="discretizationerror">
 <h3>DiscretizationError<a class="headerlink" href="#discretizationerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The expression cannot be discretized as requested (explicit reason given).
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>The expression cannot be discretized as requested (explicit reason given).
 </pre></div>
 </div>
 </section>
 <section id="rankerror">
 <h3>RankError<a class="headerlink" href="#rankerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">DiscretizationError</span></code>, <code class="docutils literal notranslate"><span class="pre">BoundaryConditionError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The discrete system is under-/over-determined or singular (refused before factorization).
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>The discrete system is under-/over-determined or singular (refused before factorization).
 </pre></div>
 </div>
 </section>
 <section id="spectralerror">
 <h3>SpectralError<a class="headerlink" href="#spectralerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The expression cannot be evaluated by the pseudospectral RHS evaluator.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>The expression cannot be evaluated by the pseudospectral RHS evaluator.
 </pre></div>
 </div>
 </section>
 <section id="resolutionerror">
 <h3>ResolutionError<a class="headerlink" href="#resolutionerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The resolution is too small for what is asked (boundary conditions, derivatives...).
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>The resolution is too small for what is asked (boundary conditions, derivatives...).
 </pre></div>
 </div>
 </section>
 <section id="coordinateerror">
 <h3>CoordinateError<a class="headerlink" href="#coordinateerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Inconsistent coordinates, bases or domain.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Inconsistent coordinates, bases or domain.
 </pre></div>
 </div>
 </section>
 <section id="optionerror">
 <h3>OptionError<a class="headerlink" href="#optionerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>An option has an invalid value (scheme, backend, method...); close names are suggested.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>An option has an invalid value (scheme, backend, method...); close names are suggested.
 </pre></div>
 </div>
 </section>
 <section id="argumenterror">
 <h3>ArgumentError<a class="headerlink" href="#argumenterror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">OptionError</span></code>, <code class="docutils literal notranslate"><span class="pre">TypeError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The arguments of a call do not match its signature: an unknown keyword (a former name
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>The arguments of a call do not match its signature: an unknown keyword (a former name
 included), a missing required argument, too many positional arguments. The message lists the
 accepted names and the closest ones. Derives from ``TypeError``, the error Python raises for the
 same mistake, and from :class:`OptionError` (``conatus._keywords``).
@@ -851,56 +870,56 @@ same mistake, and from :class:`OptionError` (``conatus._keywords``).
 <section id="symmetryerror">
 <h3>SymmetryError<a class="headerlink" href="#symmetryerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Inconsistent symmetry declaration.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Inconsistent symmetry declaration.
 </pre></div>
 </div>
 </section>
 <section id="symmetrybreakingerror">
 <h3>SymmetryBreakingError<a class="headerlink" href="#symmetrybreakingerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">SymmetryError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A term does not have the parity required by the declared subspace.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A term does not have the parity required by the declared subspace.
 </pre></div>
 </div>
 </section>
 <section id="inputtypeerror">
 <h3>InputTypeError<a class="headerlink" href="#inputtypeerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">TypeError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>An argument has the wrong type (a Parameter, a Field, a number was expected...).
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>An argument has the wrong type (a Parameter, a Field, a number was expected...).
 </pre></div>
 </div>
 </section>
 <section id="dtypeerror">
 <h3>DtypeError<a class="headerlink" href="#dtypeerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">InputTypeError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Real/complex (dtype) mismatch; a conversion is written by the user.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Real/complex (dtype) mismatch; a conversion is written by the user.
 </pre></div>
 </div>
 </section>
 <section id="tensorerror">
 <h3>TensorError<a class="headerlink" href="#tensorerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">InputTypeError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Tensor signatures do not match (scalar vs vector, different coordinate systems).
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Tensor signatures do not match (scalar vs vector, different coordinate systems).
 </pre></div>
 </div>
 </section>
 <section id="convergenceerror">
 <h3>ConvergenceError<a class="headerlink" href="#convergenceerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>An iteration did not reach its declared tolerance within its declared budget.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>An iteration did not reach its declared tolerance within its declared budget.
 </pre></div>
 </div>
 </section>
 <section id="newtonnotconverged">
 <h3>NewtonNotConverged<a class="headerlink" href="#newtonnotconverged" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConvergenceError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Newton did not reach the declared tolerance within the declared number of iterations.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Newton did not reach the declared tolerance within the declared number of iterations.
 </pre></div>
 </div>
 </section>
 <section id="numericalerror">
 <h3>NumericalError<a class="headerlink" href="#numericalerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">ArithmeticError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A computed state is not finite (NaN or inf): a time integration blew up.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A computed state is not finite (NaN or inf): a time integration blew up.
 Raised by the finite-state check of the time steppers (``check_finite=``).
 </pre></div>
 </div>
@@ -908,7 +927,7 @@ Raised by the finite-state check of the time steppers (``check_finite=``).
 <section id="underresolvedwarning">
 <h3>UnderResolvedWarning<a class="headerlink" href="#underresolvedwarning" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A running simulation is under-resolved: the relative spectral tail of an unknown along a
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A running simulation is under-resolved: the relative spectral tail of an unknown along a
 direction exceeds the declared ``RUN_TAIL_TOL`` (measured at the finite-state check; warned
 once per run and recorded by ``explain()``).
 </pre></div>
@@ -917,7 +936,7 @@ once per run and recorded by ``explain()``).
 <section id="illposedwarning">
 <h3>IllPosedWarning<a class="headerlink" href="#illposedwarning" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>An implicit term makes the initial-value problem ill-posed: its leading-order growth rate
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>An implicit term makes the initial-value problem ill-posed: its leading-order growth rate
 increases without bound with the wavenumber (backward diffusion, a negative viscosity),
 detected when the model is compiled and named with the term.
 </pre></div>
@@ -926,7 +945,7 @@ detected when the model is compiled and named with the term.
 <section id="initialdatawarning">
 <h3>InitialDataWarning<a class="headerlink" href="#initialdatawarning" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Callable initial data are not fully resolved: their relative spectral tail beyond the
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Callable initial data are not fully resolved: their relative spectral tail beyond the
 resolution (sampled on twice the grid) lies between ``INITIAL_TAIL_TOL`` and the refusal level
 ``INITIAL_TAIL_REFUSE`` (a coarse ``N`` of a resolution study); warned once per
 ``initial(...)`` call and recorded by ``explain()``.
@@ -936,21 +955,21 @@ resolution (sampled on twice the grid) lies between ``INITIAL_TAIL_TOL`` and the
 <section id="backenderror">
 <h3>BackendError<a class="headerlink" href="#backenderror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The requested backend (GPU, compiled core) is not available here.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>The requested backend (GPU, compiled core) is not available here.
 </pre></div>
 </div>
 </section>
 <section id="missingdependencyerror">
 <h3>MissingDependencyError<a class="headerlink" href="#missingdependencyerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">BackendError</span></code>, <code class="docutils literal notranslate"><span class="pre">ImportError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>An optional package or the compiled core is missing.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>An optional package or the compiled core is missing.
 </pre></div>
 </div>
 </section>
 <section id="missingfileerror">
 <h3>MissingFileError<a class="headerlink" href="#missingfileerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A file to read (an output, a checkpoint) does not exist, or is a directory. Derives from
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A file to read (an output, a checkpoint) does not exist, or is a directory. Derives from
 ``FileNotFoundError``.
 </pre></div>
 </div>
@@ -958,23 +977,23 @@ resolution (sampled on twice the grid) lies between ``INITIAL_TAIL_TOL`` and the
 <section id="unsafefileerror">
 <h3>UnsafeFileError<a class="headerlink" href="#unsafefileerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A file to read holds something the loaders refuse: an HDF5 external, soft or virtual link,
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A file to read holds something the loaders refuse: an HDF5 external, soft or virtual link,
 a dataset in external storage, or pickled objects in a ``.npz`` (SECURITY.md). Derives from
-``ValueError``, which these refusals raised before 0.3.2.
+``ValueError``, which these refusals raised before 0.4.0.
 </pre></div>
 </div>
 </section>
 <section id="unsupportederror">
 <h3>UnsupportedError<a class="headerlink" href="#unsupportederror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Declared in the IR but not implemented (yet) for this case.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Declared in the IR but not implemented (yet) for this case.
 </pre></div>
 </div>
 </section>
 <section id="ambiguousnameerror">
 <h3>AmbiguousNameError<a class="headerlink" href="#ambiguousnameerror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A name means two different things (two modules export it); use one of the explicit names.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A name means two different things (two modules export it); use one of the explicit names.
 
 Derives from ``AttributeError`` because it is raised by a module attribute lookup
 (``conatus.expert.record``), so ``hasattr`` and introspection keep their protocol.
@@ -984,7 +1003,7 @@ Derives from ``AttributeError`` because it is raised by a module attribute looku
 <section id="namenotexportederror">
 <h3>NameNotExportedError<a class="headerlink" href="#namenotexportederror" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">ConatusError</span></code>, <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>``conatus.expert`` does not export this name. The message names the module that defines it
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>``conatus.expert`` does not export this name. The message names the module that defines it
 when one does, or the closest exported names. Derives from ``AttributeError`` so that
 ``hasattr`` keeps working.
 </pre></div>
@@ -993,7 +1012,7 @@ when one does, or the closest exported names. Derives from ``AttributeError`` so
 <section id="resolutionwarning">
 <h3>ResolutionWarning<a class="headerlink" href="#resolutionwarning" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A returned result is under-resolved by a declared measure:
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A returned result is under-resolved by a declared measure:
 the mode an eigenvalue result selects has its energy in the last coefficients, a Floquet-Hill
 mode in its outermost harmonics. Raised as a warning, never instead of the result: the same
 sentence is in the result and its ``explain()``. Not an error class (``warnings.warn``).
@@ -1003,7 +1022,7 @@ sentence is in the result and its ``explain()``. Not an error class (``warnings.
 <section id="correctnesswarning">
 <h3>CorrectnessWarning<a class="headerlink" href="#correctnesswarning" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The returned answer may not be the one the call meant: it is about another base state,
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>The returned answer may not be the one the call meant: it is about another base state,
 another group of modes, or a choice the call did not declare. Shown under Python's default
 filters wherever it is raised (never a ``DeprecationWarning``, which Python hides outside
 ``__main__``); the result is still returned. Some warnings are also kept in ``explain()``: the
@@ -1017,7 +1036,7 @@ The former uses that became refusals in 0.3 raise :class:`OptionError`.
 <section id="basestatewarning">
 <h3>BaseStateWarning<a class="headerlink" href="#basestatewarning" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A linearization about a base state that is not a steady solution: its steady residual
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A linearization about a base state that is not a steady solution: its steady residual
 exceeds ``BASE_RESIDUAL_TOL`` and ``base_residual='accept'`` was not given, so the modes are
 not the normal modes of a flow that exists. Since 0.3 this is refused; the class stays importable.
 </pre></div>
@@ -1026,7 +1045,7 @@ not the normal modes of a flow that exists. Since 0.3 this is refused; the class
 <section id="groupwarning">
 <h3>GroupWarning<a class="headerlink" href="#groupwarning" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>An eigenvalue call without a group (no ``k=`` on a periodic model, no ``m=``/``kz=``/
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>An eigenvalue call without a group (no ``k=`` on a periodic model, no ``m=``/``kz=``/
 ``ell=`` on a curvilinear one) solved one group only (k = 0, or the first group): the modes
 of every other wavenumber are absent from the result. Since 0.3 this is refused; the class stays
 importable.
@@ -1036,7 +1055,7 @@ importable.
 <section id="defaultchoicewarning">
 <h3>DefaultChoiceWarning<a class="headerlink" href="#defaultchoicewarning" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A choice that decides the answer was left out and the default or guess of 0.1 and 0.2 was
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A choice that decides the answer was left out and the default or guess of 0.1 and 0.2 was
 used: the growth rule of an eigenvalue guessed from its name (``m.eigenvalue("c", growth="imag")`` ranks by
 Im c), and the meaning of a declared name ``t``. A growth rule and the top condition of
 ``this case`` are refused since 0.3 when left out.
@@ -1046,7 +1065,7 @@ Im c), and the meaning of a declared name ``t``. A growth rule and the top condi
 <section id="experimentalwarning">
 <h3>ExperimentalWarning<a class="headerlink" href="#experimentalwarning" title="Link to this heading">¶</a></h3>
 <p><em>Derives from</em> <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>A feature of the experimental list was used (once per feature and process): it is shipped and
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>A feature of the experimental list was used (once per feature and process): it is shipped and
 tested, but not promised: its API and defaults may change in a minor release without a
 deprecation cycle, and some of its claims rest on fewer measurements. The list:
 ``conatus._experimental.EXPERIMENTAL`` and the guide page "Experimental features". Silence it
@@ -1166,7 +1185,7 @@ with ``warnings.filterwarnings("ignore", category=cn.errors.ExperimentalWarning)
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1174,5 +1193,6 @@ with ``warnings.filterwarnings("ignore", category=cn.errors.ExperimentalWarning)
     <script src="../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

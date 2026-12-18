@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.adjoint.flowmap</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.adjoint.flowmap</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Flow map of a discretized IVP with its exact discrete tangent (jvp) and adjoint (vjp).</span>
 
 <span class="sd">The flow map Φ: X_0 ↦ X_N is the composition of the constant-step IMEX steps of</span>
@@ -960,8 +974,10 @@
 
 
 <span class="n">_ABSENT</span> <span class="o">=</span> <span class="nb">object</span><span class="p">()</span>
-<span class="n">_STATE_ATTRS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"t"</span><span class="p">,</span> <span class="s2">"iteration"</span><span class="p">,</span> <span class="s2">"_t_origin"</span><span class="p">,</span> <span class="s2">"_it_origin"</span><span class="p">)</span>
-<span class="n">_HISTORY_ATTRS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"_MXh"</span><span class="p">,</span> <span class="s2">"_Fh"</span><span class="p">,</span> <span class="s2">"_LXh"</span><span class="p">)</span>
+<span class="c1"># every attribute that decides the schedule of a run (GL2: _history_origin selects the start-up)</span>
+<span class="n">_STATE_ATTRS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"t"</span><span class="p">,</span> <span class="s2">"iteration"</span><span class="p">,</span> <span class="s2">"_t_origin"</span><span class="p">,</span> <span class="s2">"_it_origin"</span><span class="p">,</span> <span class="s2">"_history_origin"</span><span class="p">,</span> <span class="s2">"_mult_prev"</span><span class="p">,</span>
+                <span class="s2">"_mult_order"</span><span class="p">)</span>
+<span class="n">_HISTORY_ATTRS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"_MXh"</span><span class="p">,</span> <span class="s2">"_Fh"</span><span class="p">,</span> <span class="s2">"_LXh"</span><span class="p">,</span> <span class="s2">"_Pmh"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_solver_state</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
@@ -970,7 +986,8 @@
     <span class="n">hist</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">_HISTORY_ATTRS</span><span class="p">:</span>
         <span class="n">h</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="n">hist</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">h</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">deque</span><span class="p">((</span><span class="n">x</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">h</span><span class="p">),</span> <span class="n">maxlen</span><span class="o">=</span><span class="n">h</span><span class="o">.</span><span class="n">maxlen</span><span class="p">)</span>
+        <span class="n">hist</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">h</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">deque</span><span class="p">((</span><span class="kc">None</span> <span class="k">if</span> <span class="n">x</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">x</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">h</span><span class="p">),</span>
+                                                  <span class="n">maxlen</span><span class="o">=</span><span class="n">h</span><span class="o">.</span><span class="n">maxlen</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">X</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="p">{</span><span class="n">a</span><span class="p">:</span> <span class="n">s</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">_ABSENT</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">_STATE_ATTRS</span><span class="p">},</span> <span class="n">hist</span><span class="p">)</span>
 
 
@@ -987,6 +1004,7 @@
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">hist</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="k">if</span> <span class="n">h</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="nb">setattr</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">h</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">_last_X</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">X</span>          <span class="c1"># the saved state is a continuation (IVPSolver._note_rebound)</span>
 
 
 <div class="viewcode-block" id="FlowMap">
@@ -1070,6 +1088,14 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">Q</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">solver</span><span class="o">.</span><span class="n">order</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="s2">"_nhist"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mi">1</span><span class="p">)</span>
         <span class="c1"># rows of time-dependent boundary data imposed at stage times (None otherwise)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_bc_rows</span> <span class="o">=</span> <span class="n">solver</span><span class="o">.</span><span class="n">bc_rows</span><span class="p">()</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">solver</span><span class="p">,</span> <span class="s2">"bc_rows"</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="c1"># multipliers (pressure, taus: timestep/algebraic.py, rule 3): the map writes their step</span>
+        <span class="c1"># mean, which does not depend on their input values (the raw solve does, with a factor</span>
+        <span class="c1"># -1 under CNAB1/2, CNLF2 and RKGFY: a spurious neutral mode of the tangent)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep.algebraic</span><span class="w"> </span><span class="kn">import</span> <span class="n">info</span> <span class="k">as</span> <span class="n">_alg_info</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span> <span class="o">=</span> <span class="n">_alg_info</span><span class="p">(</span><span class="n">solver</span><span class="p">)[</span><span class="s2">"mult_cols"</span><span class="p">]</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- solvers without the classification</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="n">plan</span> <span class="o">=</span> <span class="n">solver</span><span class="o">.</span><span class="n">plan</span>
         <span class="c1"># complex curvilinear states of real fields: real pairing Re(a^H b) (module docstring)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">pairing</span> <span class="o">=</span> <span class="s2">"real"</span> <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="s2">"is_sphere"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"bilinear"</span>
@@ -1280,14 +1306,39 @@
             <span class="n">x</span> <span class="o">=</span> <span class="n">proj</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>                      <span class="c1"># tangent of P S: P (dS), P real-linear</span>
         <span class="k">return</span> <span class="n">x</span><span class="o">.</span><span class="n">conj</span><span class="p">()</span> <span class="k">if</span> <span class="n">conj</span> <span class="k">else</span> <span class="n">x</span>
 
+    <span class="c1"># ------------------------------------------------------------------ multipliers</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_mean_rk</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stages</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">H</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The last stage with its multipliers replaced by the step mean sum_k H_sk S_k / c_s</span>
+<span class="sd">        (a new array; the same linear map for states and tangent vectors)."""</span>
+        <span class="n">mc</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">stages</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+        <span class="n">Y</span> <span class="o">=</span> <span class="n">stages</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">mc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">w</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">H</span><span class="p">[</span><span class="n">s</span><span class="p">])</span>
+            <span class="n">Y</span><span class="p">[</span><span class="n">mc</span><span class="p">]</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">((</span><span class="n">H</span><span class="p">[</span><span class="n">s</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">/</span> <span class="n">w</span><span class="p">)</span> <span class="o">*</span> <span class="n">stages</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">mc</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">s</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">H</span><span class="p">[</span><span class="n">s</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Y</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_mean_cn</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">hist</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">q</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Y with its multipliers replaced by sum_j b_j X_{n+1-j} (b_0 on Y, in place)."""</span>
+        <span class="n">mc</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span>
+        <span class="k">if</span> <span class="n">mc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">P</span> <span class="o">=</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">Y</span><span class="p">[</span><span class="n">mc</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">q</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="n">P</span> <span class="o">=</span> <span class="n">P</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">*</span> <span class="n">hist</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">][</span><span class="n">mc</span><span class="p">]</span>
+            <span class="n">Y</span><span class="p">[</span><span class="n">mc</span><span class="p">]</span> <span class="o">=</span> <span class="n">P</span>
+        <span class="k">return</span> <span class="n">Y</span>
+
     <span class="c1"># ------------------------------------------------------------------ forward</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_rk_stages</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X0</span><span class="p">,</span> <span class="n">st</span><span class="p">:</span> <span class="n">_Step</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Stage states of every substep, from ``IVPSolver.rk_stages`` (same arithmetic)."""</span>
+<span class="w">        </span><span class="sd">"""Stage states of every substep, from ``IVPSolver.rk_stages`` (same arithmetic); the</span>
+<span class="sd">        last stage of the last substep carries the multipliers' step mean (``_mean_rk``)."""</span>
         <span class="n">subs</span><span class="p">,</span> <span class="n">X</span> <span class="o">=</span> <span class="p">[],</span> <span class="n">X0</span>
         <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sub_times</span><span class="p">(</span><span class="n">st</span><span class="p">):</span>
             <span class="n">stages</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">rk_stages</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">tableau</span><span class="p">)</span>
             <span class="n">subs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">stages</span><span class="p">)</span>
             <span class="n">X</span> <span class="o">=</span> <span class="n">stages</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">subs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mean_rk</span><span class="p">(</span><span class="n">subs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">st</span><span class="o">.</span><span class="n">tableau</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
         <span class="k">return</span> <span class="n">subs</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_advance</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hist</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">],</span> <span class="n">st</span><span class="p">:</span> <span class="n">_Step</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
@@ -1295,9 +1346,7 @@
         <span class="n">sysm</span><span class="p">,</span> <span class="n">X</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">system</span><span class="p">,</span> <span class="n">hist</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">n_recompute</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="k">if</span> <span class="n">st</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"rk"</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sub_times</span><span class="p">(</span><span class="n">st</span><span class="p">):</span>
-                <span class="n">X</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">rk_stages</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">tableau</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
-            <span class="k">return</span> <span class="n">X</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rk_stages</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">st</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">st</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"cn"</span><span class="p">:</span>
             <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">coefs</span>
             <span class="n">rhs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">xp</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
@@ -1308,7 +1357,8 @@
                     <span class="n">rhs</span> <span class="o">-=</span> <span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">/</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">sysm</span><span class="o">.</span><span class="n">M</span> <span class="o">@</span> <span class="n">hist</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span>
                 <span class="k">if</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
                     <span class="n">rhs</span> <span class="o">-=</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">sysm</span><span class="o">.</span><span class="n">L</span> <span class="o">@</span> <span class="n">hist</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span>
-            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">_solve_state</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bc</span><span class="p">(</span><span class="n">rhs</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">t</span> <span class="o">+</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+            <span class="n">Y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">_solve_state</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bc</span><span class="p">(</span><span class="n">rhs</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">t</span> <span class="o">+</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mean_cn</span><span class="p">(</span><span class="n">Y</span><span class="p">,</span> <span class="n">hist</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">q</span><span class="p">)</span>
         <span class="n">a</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">sbdf_coefficients</span><span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">q</span><span class="p">)</span>
         <span class="n">rhs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">xp</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">q</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
@@ -1320,10 +1370,14 @@
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.FlowMap.html#conatus.expert.FlowMap.trajectory">[docs]</a>
     <span class="nd">@renames</span><span class="p">(</span><span class="s2">"conatus.adjoint.flowmap:FlowMap.trajectory"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">trajectory</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x0</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""All states X_0 … X_N."""</span>
+<span class="w">        </span><span class="sd">"""All states X_0 … X_N (X_N as Φ(X_0) bit for bit; the multipliers of the</span>
+<span class="sd">        intermediate states are the step means the tangent linearises, timestep/algebraic.py</span>
+<span class="sd">        rule 3, those of the solver are extrapolated to each state's time)."""</span>
         <span class="n">states</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">xp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">x0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">)]</span>
         <span class="k">for</span> <span class="n">st</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_steps</span><span class="p">:</span>
             <span class="n">states</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_advance</span><span class="p">(</span><span class="n">states</span><span class="p">[::</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">st</span><span class="p">))</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">states</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">3</span><span class="p">:</span>         <span class="c1"># the last state's multipliers as the solver writes them</span>
+            <span class="n">states</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">extrapolated</span><span class="p">(</span><span class="n">states</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">states</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">],</span> <span class="n">x0</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">states</span></div>
 
 
@@ -1348,18 +1402,45 @@
         <span class="n">moved</span> <span class="o">=</span> <span class="n">old_dt</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span>
         <span class="k">if</span> <span class="n">moved</span><span class="p">:</span>
             <span class="n">s</span><span class="o">.</span><span class="n">set_dt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span>
+        <span class="c1"># the map is the solver's run from X_0 (bit for bit, integrator bisect G3, r051c3): the</span>
+        <span class="c1"># multipliers written as the solver writes them (rule 3 of timestep/algebraic.py: step</span>
+        <span class="c1"># mean, extrapolated to the new time from the second step on; jvp and vjp apply the</span>
+        <span class="c1"># same extrapolation to the output, _ext_weight). Not the start of rule 2: a map from</span>
+        <span class="c1"># X_0 is the scheme's own steps (a start that depends on whether X_0 + eps V meets the</span>
+        <span class="c1"># rows would make the map non-smooth). From X_0 that meets the rows the solver's start</span>
+        <span class="c1"># changes nothing and the map is its run bit for bit; from X_0 that violates them, the</span>
+        <span class="c1"># solver takes damped first steps (CN family) and the map does not (stated in explain).</span>
+        <span class="n">pend</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_start_pending"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+        <span class="n">damp</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_start_damp"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>       <span class="c1"># no damped start steps either (rule 2)</span>
+        <span class="n">s</span><span class="o">.</span><span class="n">_start_damp</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">s</span><span class="o">.</span><span class="n">X</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">xp</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">X0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
-            <span class="n">s</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">iteration</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">_t_origin</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">_it_origin</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">t0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t0</span><span class="p">,</span> <span class="mi">0</span>
+            <span class="n">s</span><span class="o">.</span><span class="n">_last_X</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">X</span>                       <span class="c1"># the map's own start, not a new initial state</span>
+            <span class="c1"># the clock and the history origin of a fresh start: the start-up of the map is the</span>
+            <span class="c1"># one of _schedule (jvp, vjp, trajectory), also after a restart that discarded the</span>
+            <span class="c1"># history (GL2)</span>
+            <span class="n">s</span><span class="o">.</span><span class="n">_restart_clock</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">t0</span><span class="p">)</span>
             <span class="n">s</span><span class="o">.</span><span class="n">_MXh</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
             <span class="n">s</span><span class="o">.</span><span class="n">_Fh</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
             <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="s2">"_LXh"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">s</span><span class="o">.</span><span class="n">_LXh</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="s2">"_Pmh"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">s</span><span class="o">.</span><span class="n">_Pmh</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
             <span class="n">s</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nsteps</span><span class="p">)</span>
+            <span class="n">prev</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_mult_prev"</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_extw</span> <span class="o">=</span> <span class="p">(</span><span class="n">prev</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"w"</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">prev</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                          <span class="ow">and</span> <span class="n">prev</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"it"</span><span class="p">)</span> <span class="o">==</span> <span class="n">s</span><span class="o">.</span><span class="n">iteration</span> <span class="ow">and</span> <span class="n">prev</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"X"</span><span class="p">)</span> <span class="ow">is</span> <span class="n">s</span><span class="o">.</span><span class="n">X</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">s</span><span class="o">.</span><span class="n">X</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
         <span class="k">finally</span><span class="p">:</span>
+            <span class="n">s</span><span class="o">.</span><span class="n">_start_damp</span> <span class="o">=</span> <span class="n">damp</span>
+            <span class="k">if</span> <span class="n">pend</span><span class="p">:</span>
+                <span class="n">s</span><span class="o">.</span><span class="n">_start_pending</span> <span class="o">=</span> <span class="kc">True</span>
             <span class="k">if</span> <span class="n">moved</span><span class="p">:</span>
                 <span class="n">s</span><span class="o">.</span><span class="n">set_dt</span><span class="p">(</span><span class="n">old_dt</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_neutral_note</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""explain() line: an undamped tau mode of the scheme's map (timestep/algebraic.py)."""</span>
+        <span class="k">return</span> <span class="n">_neutral_note_of</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="p">)</span>
 
     <span class="c1"># ------------------------------------------------------------------ tangent</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_rk_jvp</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">subs</span><span class="p">,</span> <span class="n">dX0</span><span class="p">,</span> <span class="n">st</span><span class="p">:</span> <span class="n">_Step</span><span class="p">):</span>
@@ -1381,6 +1462,8 @@
                         <span class="n">rhs</span> <span class="o">-=</span> <span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">dt</span> <span class="o">*</span> <span class="n">H</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">k</span><span class="p">])</span> <span class="o">*</span> <span class="p">(</span><span class="n">sysm</span><span class="o">.</span><span class="n">L</span> <span class="o">@</span> <span class="n">dS</span><span class="p">[</span><span class="n">k</span><span class="p">])</span>
                 <span class="n">dS</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_solve</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span> <span class="o">*</span> <span class="n">H</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">i</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_zero_bc</span><span class="p">(</span><span class="n">rhs</span><span class="p">)))</span>
             <span class="n">dX</span> <span class="o">=</span> <span class="n">dS</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">dX</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mean_rk</span><span class="p">(</span><span class="n">dS</span><span class="p">,</span> <span class="n">H</span><span class="p">)</span>               <span class="c1"># dS: the stages of the last substep</span>
         <span class="k">return</span> <span class="n">dX</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hist</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
@@ -1416,7 +1499,7 @@
                         <span class="n">rhs</span> <span class="o">-=</span> <span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">/</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">sysm</span><span class="o">.</span><span class="n">M</span> <span class="o">@</span> <span class="n">dhist</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span>
                     <span class="k">if</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
                         <span class="n">rhs</span> <span class="o">-=</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">sysm</span><span class="o">.</span><span class="n">L</span> <span class="o">@</span> <span class="n">dhist</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span>
-                <span class="n">dX</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solve</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_zero_bc</span><span class="p">(</span><span class="n">rhs</span><span class="p">))</span>
+                <span class="n">dX</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mean_cn</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_solve</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_zero_bc</span><span class="p">(</span><span class="n">rhs</span><span class="p">)),</span> <span class="n">dhist</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">q</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">a</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">sbdf_coefficients</span><span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">q</span><span class="p">)</span>
                 <span class="n">rhs</span> <span class="o">=</span> <span class="n">xp</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
@@ -1424,9 +1507,47 @@
                     <span class="n">rhs</span> <span class="o">+=</span> <span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_JF</span><span class="p">(</span><span class="n">hist</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">],</span> <span class="n">dhist</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_hist_time</span><span class="p">(</span><span class="n">st</span><span class="p">,</span> <span class="n">j</span><span class="p">))</span>
                             <span class="o">-</span> <span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">/</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">sysm</span><span class="o">.</span><span class="n">M</span> <span class="o">@</span> <span class="n">dhist</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]))</span>
                 <span class="n">dX</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solve</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_zero_bc</span><span class="p">(</span><span class="n">rhs</span><span class="p">))</span>
+            <span class="n">prev_dX</span> <span class="o">=</span> <span class="n">dhist</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
             <span class="n">hist</span><span class="p">,</span> <span class="n">dhist</span> <span class="o">=</span> <span class="n">nxt</span><span class="p">,</span> <span class="p">[</span><span class="n">dX</span><span class="p">]</span> <span class="o">+</span> <span class="n">dhist</span><span class="p">[:</span><span class="bp">self</span><span class="o">.</span><span class="n">Q</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nsteps</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>                           <span class="c1"># rule 3 on the output (see extrapolated)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">extrapolated</span><span class="p">(</span><span class="n">dhist</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">prev_dX</span><span class="p">,</span> <span class="n">x0</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">dhist</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span></div>
 
+
+<div class="viewcode-block" id="FlowMap.extrapolated">
+<a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.FlowMap.html#conatus.expert.FlowMap.extrapolated">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">extrapolated</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">Y_prev</span><span class="p">,</span> <span class="n">x0</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The output rule of the map, the one definition every consumer applies (FlowMap.jvp,</span>
+<span class="sd">        trajectory, the stage-cached maps of ecs.shooting, tests of chaos' batched tangent):</span>
+<span class="sd">        ``Y`` (last state, or tangent, of the mean map the steps compute) with its multipliers</span>
+<span class="sd">        extrapolated as the solver writes them, Y[mc] + w (Y[mc] - Y_prev[mc]), ``Y_prev`` the</span>
+<span class="sd">        state (tangent) one step before (timestep/algebraic.py, rule 3; w: _ext_weight). Linear</span>
+<span class="sd">        in (Y, Y_prev): the same rule for states and tangents; ``Y`` itself when the map has no</span>
+<span class="sd">        multipliers, fewer than 2 steps, or the solver does not extrapolate the last step."""</span>
+        <span class="n">w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ext_weight</span><span class="p">(</span><span class="n">x0</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nsteps</span> <span class="o">&gt;=</span> <span class="mi">2</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Y</span>
+        <span class="n">mc</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span><span class="p">,</span> <span class="n">Y</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="n">P</span> <span class="o">=</span> <span class="n">Y</span><span class="p">[</span><span class="n">mc</span><span class="p">]</span>
+        <span class="n">out</span><span class="p">[</span><span class="n">mc</span><span class="p">]</span> <span class="o">=</span> <span class="n">P</span> <span class="o">+</span> <span class="n">w</span> <span class="o">*</span> <span class="p">(</span><span class="n">P</span> <span class="o">-</span> <span class="n">Y_prev</span><span class="p">[</span><span class="n">mc</span><span class="p">])</span>
+        <span class="k">return</span> <span class="n">out</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_ext_weight</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The weight w of the multipliers' extrapolation on the map's output (timestep/</span>
+<span class="sd">        algebraic.py, rule 3): X_N[mc] = P_N + w (P_N - P_{N-1}), P the step means, which are</span>
+<span class="sd">        the multipliers of the mean map that jvp and vjp linearise (the multipliers of</span>
+<span class="sd">        intermediate states do not enter the differential unknowns). It depends on the</span>
+<span class="sd">        schedule only; read from one run of the map (state, clock and history put back)."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_extw"</span><span class="p">):</span>
+            <span class="n">saved</span> <span class="o">=</span> <span class="n">_solver_state</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_run_from</span><span class="p">(</span><span class="n">x0</span><span class="p">)</span>
+            <span class="k">finally</span><span class="p">:</span>
+                <span class="n">_set_solver_state</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="p">,</span> <span class="n">saved</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_extw</span>
 
     <span class="c1"># ------------------------------------------------------------------ adjoint</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_rk_vjp</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X0</span><span class="p">,</span> <span class="n">W</span><span class="p">,</span> <span class="n">st</span><span class="p">:</span> <span class="n">_Step</span><span class="p">,</span> <span class="n">subs</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
@@ -1437,10 +1558,18 @@
         <span class="k">if</span> <span class="n">subs</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">subs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rk_stages</span><span class="p">(</span><span class="n">X0</span><span class="p">,</span> <span class="n">st</span><span class="p">)</span>
         <span class="n">lam</span> <span class="o">=</span> <span class="n">W</span>
+        <span class="n">mc</span><span class="p">,</span> <span class="n">last</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span><span class="p">,</span> <span class="kc">True</span>
         <span class="k">for</span> <span class="n">stages</span><span class="p">,</span> <span class="n">ts</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="nb">reversed</span><span class="p">(</span><span class="n">subs</span><span class="p">),</span> <span class="nb">reversed</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_sub_times</span><span class="p">(</span><span class="n">st</span><span class="p">))):</span>
             <span class="n">s</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
             <span class="n">bar</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">xp</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">s</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)]</span>
             <span class="n">bar</span><span class="p">[</span><span class="n">s</span><span class="p">]</span> <span class="o">=</span> <span class="n">bar</span><span class="p">[</span><span class="n">s</span><span class="p">]</span> <span class="o">+</span> <span class="n">lam</span>
+            <span class="k">if</span> <span class="n">last</span> <span class="ow">and</span> <span class="n">mc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>              <span class="c1"># adjoint of _mean_rk</span>
+                <span class="n">lm</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">lam</span><span class="p">[</span><span class="n">mc</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="nb">sum</span><span class="p">(</span><span class="n">H</span><span class="p">[</span><span class="n">s</span><span class="p">])</span>
+                <span class="n">bar</span><span class="p">[</span><span class="n">s</span><span class="p">][</span><span class="n">mc</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
+                <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">s</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                    <span class="k">if</span> <span class="n">H</span><span class="p">[</span><span class="n">s</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                        <span class="n">bar</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">mc</span><span class="p">]</span> <span class="o">+=</span> <span class="p">(</span><span class="n">H</span><span class="p">[</span><span class="n">s</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">/</span> <span class="n">w</span><span class="p">)</span> <span class="o">*</span> <span class="n">lm</span>
+            <span class="n">last</span> <span class="o">=</span> <span class="kc">False</span>
             <span class="c1"># the cotangents sent to stage k through F'(S_k)ᵀ are summed first (acc[k] =</span>
             <span class="c1"># Σ_i dt A[i][k] μ_i) and transposed once when stage k is reached: F'ᵀ is linear, so</span>
             <span class="c1"># this equals Σ_i F'ᵀ(dt A[i][k] μ_i) up to rounding, with s instead of s(s+1)/2 calls</span>
@@ -1467,6 +1596,16 @@
         <span class="k">return</span> <span class="n">lam</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_step_vjp</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hist</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">bars</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">subs</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">""":meth:`_step_vjp_core`, and after the last step the adjoint of the output</span>
+<span class="sd">        extrapolation's -w P_{N-1} (vjp) on the cotangent of X_{N-1}."""</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_step_vjp_core</span><span class="p">(</span><span class="n">hist</span><span class="p">,</span> <span class="n">bars</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">subs</span><span class="p">)</span>
+        <span class="n">inj</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_ext_inj"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">inj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">n</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">nsteps</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">out</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">out</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+            <span class="n">out</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="bp">self</span><span class="o">.</span><span class="n">_mc</span><span class="p">]</span> <span class="o">+=</span> <span class="n">inj</span>
+        <span class="k">return</span> <span class="n">out</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_step_vjp_core</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hist</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">bars</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">subs</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Adjoint of step n on the augmented state.</span>
 
 <span class="sd">        hist = (X_n, X_{n-1}, …) (length Q, None before X_0); bars = cotangents of</span>
@@ -1481,6 +1620,13 @@
             <span class="k">return</span> <span class="n">out</span>
         <span class="k">if</span> <span class="n">st</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"cn"</span><span class="p">:</span>
             <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">coefs</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>                 <span class="c1"># adjoint of _mean_cn</span>
+                <span class="n">mc</span><span class="p">,</span> <span class="n">lm</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span><span class="p">,</span> <span class="n">lam</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_mc</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+                <span class="n">lam</span> <span class="o">=</span> <span class="n">lam</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+                <span class="n">lam</span><span class="p">[</span><span class="n">mc</span><span class="p">]</span> <span class="o">=</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">lm</span>
+                <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">q</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                    <span class="k">if</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                        <span class="n">out</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">][</span><span class="n">mc</span><span class="p">]</span> <span class="o">+=</span> <span class="n">b</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">*</span> <span class="n">lm</span>
             <span class="n">mu</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_zero_bc</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_solve</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">st</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">lam</span><span class="p">,</span> <span class="n">transpose</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
             <span class="n">cache</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
             <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">q</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
@@ -1534,6 +1680,26 @@
                               <span class="s2">"when resuming from a journal)"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/dynamics/adjoint.md"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">W</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">W</span> <span class="o">=</span> <span class="n">xp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">W</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ext_inj</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ext_weight</span><span class="p">(</span><span class="n">x0</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nsteps</span> <span class="o">&gt;=</span> <span class="mi">2</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">W</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># adjoint of the output extrapolation (jvp): (1 + w) on P_N, -w on P_{N-1} (added to</span>
+            <span class="c1"># the cotangent of X_{N-1} by _step_vjp)</span>
+            <span class="n">mc</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span>
+            <span class="n">W</span> <span class="o">=</span> <span class="n">W</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+            <span class="n">Wm</span> <span class="o">=</span> <span class="n">W</span><span class="p">[</span><span class="n">mc</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+            <span class="n">W</span><span class="p">[</span><span class="n">mc</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">w</span><span class="p">)</span> <span class="o">*</span> <span class="n">Wm</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_ext_inj</span> <span class="o">=</span> <span class="o">-</span><span class="n">w</span> <span class="o">*</span> <span class="n">Wm</span>
+            <span class="k">if</span> <span class="n">journal</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>             <span class="c1"># a resumed sweep (W = None) reads it back</span>
+                <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span> <span class="k">as</span> <span class="n">_P</span>
+                <span class="n">_P</span><span class="p">(</span><span class="n">journal</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                <span class="n">np</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">_P</span><span class="p">(</span><span class="n">journal</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"ext_inj.npy"</span><span class="p">,</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">_ext_inj</span> <span class="k">if</span> <span class="n">xp</span> <span class="ow">is</span> <span class="n">np</span> <span class="k">else</span> <span class="n">xp</span><span class="o">.</span><span class="n">asnumpy</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ext_inj</span><span class="p">))</span>
+        <span class="k">elif</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">journal</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span> <span class="k">as</span> <span class="n">_P</span>
+            <span class="n">f</span> <span class="o">=</span> <span class="n">_P</span><span class="p">(</span><span class="n">journal</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"ext_inj.npy"</span>
+            <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_ext_inj</span> <span class="o">=</span> <span class="n">xp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">))</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_MT"</span><span class="p">):</span>
             <span class="n">host</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">host</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">gpu</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">system</span>
             <span class="n">MT</span><span class="p">,</span> <span class="n">LT</span> <span class="o">=</span> <span class="n">host</span><span class="o">.</span><span class="n">M</span><span class="o">.</span><span class="n">T</span><span class="o">.</span><span class="n">tocsr</span><span class="p">(),</span> <span class="n">host</span><span class="o">.</span><span class="n">L</span><span class="o">.</span><span class="n">T</span><span class="o">.</span><span class="n">tocsr</span><span class="p">()</span>
@@ -1795,19 +1961,34 @@
                    <span class="s2">"⟨a, b⟩ = Re Σ conj(a) b (complex state of real fields; conjugate-transposed "</span>
                    <span class="s2">"solves); physical adjoint via vjp_physical(G)</span><span class="se">\n</span><span class="s2">"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">pairing</span> <span class="o">==</span> <span class="s2">"real"</span> <span class="k">else</span>
                    <span class="s2">"  tangent/adjoint: exact discrete (same schemes, same operators), bilinear "</span>
-                   <span class="s2">"pairing ⟨a, b⟩ = Σ a b (no conjugation); physical adjoint via vjp_physical(G)</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="o">+</span>
-                <span class="sa">f</span><span class="s2">"  linear solves in jvp/vjp: </span><span class="si">{</span><span class="n">sv</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
+                   <span class="s2">"pairing ⟨a, b⟩ = Σ a b (no conjugation); physical adjoint via vjp_physical(G)</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_neutral_note</span><span class="p">()</span>
+                <span class="o">+</span> <span class="sa">f</span><span class="s2">"  linear solves in jvp/vjp: </span><span class="si">{</span><span class="n">sv</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
                 <span class="o">+</span> <span class="p">(</span><span class="s2">"  m = 0 real projection P after every solve of the step: P after the "</span>
                    <span class="s2">"tangent's solves, P before the adjoint's transposed solves (self-adjoint for "</span>
                    <span class="s2">"the real pairing)</span><span class="se">\n</span><span class="s2">"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_m0proj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
                 <span class="o">+</span> <span class="sa">f</span><span class="s2">"  F linearization: </span><span class="si">{</span><span class="n">fl</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
                 <span class="sa">f</span><span class="s2">"  checkpointing: </span><span class="si">{</span><span class="n">ck</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="o">+</span> <span class="p">(</span><span class="s2">"  multipliers (pressure, taus) of Φ(X_0) as the solver writes them: step "</span>
+                   <span class="s2">"mean extrapolated to t_N from the previous step's (jvp and vjp linearise the "</span>
+                   <span class="s2">"same); Φ(X_0) has no start of its own: from X_0 that violates the boundary "</span>
+                   <span class="s2">"conditions it is the scheme's steps, not the solver's damped first steps</span><span class="se">\n</span><span class="s2">"</span>
+                   <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
                 <span class="o">+</span> <span class="p">(</span><span class="s2">"  Φ(X_0) runs the solver and puts its state, clock and history back"</span>
                    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">restore</span> <span class="k">else</span>
                    <span class="s2">"  Φ(X_0) runs the solver: its state, clock and history are left at X_N "</span>
                    <span class="s2">"(restore=True keeps them)"</span><span class="p">))</span></div>
 </div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_neutral_note_of</span><span class="p">(</span><span class="n">solver</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep.algebraic</span><span class="w"> </span><span class="kn">import</span> <span class="n">neutral_tau_mode</span>
+        <span class="n">nt</span> <span class="o">=</span> <span class="n">neutral_tau_mode</span><span class="p">(</span><span class="n">solver</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- solvers without the classification</span>
+        <span class="n">nt</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"  note: </span><span class="si">{</span><span class="n">nt</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span> <span class="k">if</span> <span class="n">nt</span> <span class="k">else</span> <span class="s2">""</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_Without0</span><span class="p">:</span>
@@ -1867,7 +2048,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1875,5 +2056,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

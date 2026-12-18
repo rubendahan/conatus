@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Pilot a run from a script or an agent" href="studio_agents.html"><link rel="prev" title="Input and output" href="io.html">
+
+<meta name="description" content="The Studio: Experimental. Experimental features may change in a minor release without a deprecation. What each level means, and why each feature has its..."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Pilot a run from a script or an agent" href="studio_agents.html"><link rel="prev" title="Input and output" href="io.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="the-studio">
 <h1>The Studio<a class="headerlink" href="#the-studio" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>The Studio: <strong>Experimental</strong>. Experimental features may change in a minor release without a deprecation. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>The Studio shows a running simulation as a film in a browser, and lets you pause, checkpoint, stop
 or fork it. This page gets a first live view on your own machine, then explains what is sent and
 where else the server can run. The Studio is experimental in this release (<a class="reference internal" href="experimental.html"><span class="doc">Experimental features</span></a>).</p>
@@ -702,7 +721,7 @@ where else the server can run. The Studio is experimental in this release (<a cl
 <h2>A first live view<a class="headerlink" href="#a-first-live-view" title="Link to this heading">¶</a></h2>
 <p>The server starts first, so that the page is open when the run begins.</p>
 <p><strong>Start the server</strong> in one terminal, on a spool directory (it needs <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;conatus[studio]&quot;</span></code>):</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>conatus.studio.hub<span class="w"> </span>serve<span class="w"> </span>--local<span class="w"> </span>--spool<span class="w"> </span>studio_spool<span class="w"> </span>--port<span class="w"> </span><span class="m">8765</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre tabindex="0"><span></span>python<span class="w"> </span>-m<span class="w"> </span>conatus.studio.hub<span class="w"> </span>serve<span class="w"> </span>--local<span class="w"> </span>--spool<span class="w"> </span>studio_spool<span class="w"> </span>--port<span class="w"> </span><span class="m">8765</span>
 </pre></div>
 </div>
 <p>It prints the path of a file that holds a one-session login token.</p>
@@ -710,7 +729,7 @@ where else the server can run. The Studio is experimental in this release (<a cl
 <p><strong>Run</strong> the simulation in a second terminal, from the same directory. Save this script as
 <code class="docutils literal notranslate"><span class="pre">rb_watch.py</span></code> and run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">rb_watch.py</span></code>. <code class="docutils literal notranslate"><span class="pre">sim.watch</span></code> declares what the Studio may show, and the
 telemetry goes to <code class="docutils literal notranslate"><span class="pre">studio_spool</span></code>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
@@ -751,7 +770,7 @@ telemetry goes to <code class="docutils literal notranslate"><span class="pre">s
 <span class="n">sim</span><span class="o">.</span><span class="n">unwatch</span><span class="p">()</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Watch 'rb_demo': the callback reads the state every 10 step(s) (never changes it); frames at most every 0.5 s of wall time per name, declared numbers at most every 0.25 s; t, iteration, dt, wall time per step are always sent.
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>Watch 'rb_demo': the callback reads the state every 10 step(s) (never changes it); frames at most every 0.5 s of wall time per name, declared numbers at most every 0.25 s; t, iteration, dt, wall time per step are always sent.
 </pre></div>
 </div>
 <p>The run takes from about 20 s to 2 minutes, depending on the machine. The run appears in the gallery while it advances, and the
@@ -839,7 +858,7 @@ loopback address only; the token file is readable by you alone.</span><a class="
 <ul>
 <li><p><strong>On a cluster.</strong> Start the server inside an allocated compute job, following the cluster’s
 policy. A tunnel through the login node brings it to your laptop:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>ssh<span class="w"> </span>-J<span class="w"> </span>&lt;login-node&gt;<span class="w"> </span>-L<span class="w"> </span><span class="m">8765</span>:localhost:8765<span class="w"> </span>&lt;compute-node&gt;
+<div class="highlight-bash notranslate"><div class="highlight"><pre tabindex="0"><span></span>ssh<span class="w"> </span>-J<span class="w"> </span>&lt;login-node&gt;<span class="w"> </span>-L<span class="w"> </span><span class="m">8765</span>:localhost:8765<span class="w"> </span>&lt;compute-node&gt;
 <span class="c1"># then open http://localhost:8765/login with the one-session token of the job's user_token file</span>
 <span class="c1"># (0600; never printed in the job log, which other members of the group can read)</span>
 </pre></div>
@@ -955,7 +974,7 @@ hub keeps. They are listed in <a class="reference internal" href="studio_limits.
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -963,5 +982,6 @@ hub keeps. They are listed in <a class="reference internal" href="studio_limits.
     <script src="../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

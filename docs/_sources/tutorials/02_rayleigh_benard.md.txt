@@ -6,7 +6,7 @@ run the same plan on a GPU.
 **Expected.** Growth rate $\sigma = 5.5425059$ of the $k = \pi$ roll at $Ra = 2500$, $Pr = 1$
 (EVP of the same equations; the streamfunction formulation gives the same value); onset is at
 $Ra_c = 1707.762$ (Reid & Harris 1958). CPU and GPU agree to rounding ($\le 10^{-11}$ relative).
-**Time:** about 10 s of CPU (2a); about a minute on one GPU, mostly start-up (2b).
+**Time:** about 10 s of CPU (2a); about 15 s on one GPU, start-up included (2b).
 **Scripts:** [`t02a_rayleigh_benard_cpu.py`](code/t02a_rayleigh_benard_cpu.py),
 [`t02b_rayleigh_benard_gpu.py`](code/t02b_rayleigh_benard_gpu.py)
 
@@ -188,10 +188,10 @@ same nonlinear terms (NumPy evaluator vs fused kernels) differ by $4\times10^{-6
 GPU. Comparing trajectories of an unstable flow needs a
 time horizon, stated with the tolerance.
 
-**Check.** After 20 steps CPU and GPU (fused kernels) agree to $1.0\times10^{-14}$ relative; the CUDA-graph
+**Check.** After 20 steps CPU and GPU (fused kernels) agree to $8.6\times10^{-15}$ relative; the CUDA-graph
 replay equals plain GPU steps exactly.
 
-### Output (as executed, one L40S)
+### Output (as executed, one L40S, 2 October 2026, before 0.1.0; not rerun for this release)
 
 ```{literalinclude} outputs/t02b_rayleigh_benard_gpu.txt
 :language: text

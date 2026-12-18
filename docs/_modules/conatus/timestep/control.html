@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.timestep.control</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.timestep.control</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Step-size information, kept separate by design (CFL ≠ error control).</span>
 
 <span class="sd">- ``CFL``: advective *stability* indicator from a velocity field. It never estimates an error.</span>
@@ -707,6 +721,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numbers</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -723,6 +738,21 @@
 <span class="c1"># adaptive mode: a step whose estimate exceeds tol is rejected (state restored) and retried with</span>
 <span class="c1"># a smaller dt, at most MAX_REJECTIONS times in a row (then ConvergenceError: never accepted)</span>
 <span class="n">MAX_REJECTIONS</span> <span class="o">=</span> <span class="mi">20</span>
+<span class="c1"># EmbeddedError: an unknown that is exactly zero in the state of its first estimate and has</span>
+<span class="c1"># stayed below this fraction of the largest unknown since is round-off noise fed by the others,</span>
+<span class="c1"># left out of the per-unknown estimate and named. An unknown given nonzero is always</span>
+<span class="c1"># measured, at any scale ratio with the others (with a spectator of size 3e12 the</span>
+<span class="c1"># Burgers velocity, 0.27, was dropped and its error reached 116 x tol)</span>
+<span class="n">ROUNDING_LEVEL</span> <span class="o">=</span> <span class="mf">1e-13</span>
+<span class="c1"># An unknown given at most this fraction of the largest one may be a seed (noise beside an O(1)</span>
+<span class="c1"># temperature) or a genuine small unknown: the size ratio cannot tell, so it is still</span>
+<span class="c1"># measured on its own scale, and a ConvergenceError set by such an unknown names it and asks for</span>
+<span class="c1"># its scale, EmbeddedError(..., scales={name: U}) (item 7)</span>
+<span class="n">SEED_LEVEL</span> <span class="o">=</span> <span class="mf">1e-8</span>
+<span class="c1"># Floor of the variation an unknown is measured against, relative to its largest coefficient:</span>
+<span class="c1"># the error of a near-constant unknown (variation at its rounding) is still relative to a scale</span>
+<span class="c1"># 1e8 above its rounding (review r051 R8)</span>
+<span class="n">VARIATION_FLOOR</span> <span class="o">=</span> <span class="mf">1e-8</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"CFL"</span><span class="p">,</span> <span class="s2">"EmbeddedError"</span><span class="p">,</span> <span class="s2">"TauWatch"</span><span class="p">]</span>
 
@@ -835,8 +865,9 @@
 <span class="w">    </span><span class="sd">"""Temporal error of one step, from a lower-order companion on the same data."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">solver</span><span class="p">:</span> <span class="n">IVPSolver</span><span class="p">,</span> <span class="n">adapt</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">tol</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-                 <span class="n">safety</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">dt_min</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">dt_max</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="c1"># flags and numbers checked first (hunt 5C, M4: adapt="no" adapted, tol=True was 1.0,</span>
+                 <span class="n">safety</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">dt_min</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">dt_max</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span>
+                 <span class="n">scales</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># flags and numbers checked first (adapt="no" adapted, tol=True was 1.0,</span>
         <span class="c1"># tol="1e-6" raised a bare TypeError, tol and safety without adapt were ignored)</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_flag</span><span class="p">,</span> <span class="n">check_real</span>
         <span class="n">adapt</span> <span class="o">=</span> <span class="n">check_flag</span><span class="p">(</span><span class="n">adapt</span><span class="p">,</span> <span class="s2">"adapt"</span><span class="p">,</span> <span class="s2">"EmbeddedError"</span><span class="p">)</span>
@@ -902,9 +933,23 @@
                               <span class="sa">f</span><span class="s2">"dt_max=</span><span class="si">{</span><span class="n">dt_max</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span> <span class="n">fix</span><span class="o">=</span><span class="s2">"dt_min=0.0, dt_max=np.inf (no bound)"</span><span class="p">,</span>
                               <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">adapt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">tol</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">safety</span> <span class="o">=</span> <span class="n">adapt</span><span class="p">,</span> <span class="n">tol</span><span class="p">,</span> <span class="n">safety</span>
+        <span class="c1"># declared scales (item 7, decision): an unknown whose initial value is a</span>
+        <span class="c1"># seed (noise of 1e-14 beside an O(1) temperature) is measured against max(variation,</span>
+        <span class="c1"># declared scale), not against its own noise; checked against the names at first use</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">scales</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">dict</span><span class="p">(</span><span class="n">scales</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">scales</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">name</span><span class="p">)]</span> <span class="o">=</span> <span class="n">check_real</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"scales[</span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">]"</span><span class="p">,</span> <span class="s2">"EmbeddedError"</span><span class="p">,</span>
+                                                <span class="n">positive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_limit</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>   <span class="c1"># unknown of the largest ratio, its ratio</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">dt_min</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt_max</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">dt_min</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">dt_max</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">last</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">rejected</span> <span class="o">=</span> <span class="mi">0</span>             <span class="c1"># adaptive mode: steps rejected (and retried) so far</span>
+        <span class="c1"># own scale of each measured unknown: its largest coefficient in the state of the first</span>
+        <span class="c1"># estimate (None until then); unknowns zero there are skipped while at round-off level</span>
+        <span class="c1"># (``skipped``: names, warned once each) and measured once they leave it (``woke``)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_own</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">skipped</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_woke</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
 
 <div class="viewcode-block" id="EmbeddedError.step">
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.EmbeddedError.html#conatus.expert.EmbeddedError.step">[docs]</a>
@@ -922,6 +967,11 @@
         <span class="k">if</span> <span class="n">bounded</span> <span class="o">!=</span> <span class="n">sv</span><span class="o">.</span><span class="n">dt</span><span class="p">:</span>
             <span class="n">sv</span><span class="o">.</span><span class="n">set_dt</span><span class="p">(</span><span class="n">bounded</span><span class="p">)</span>
         <span class="n">X0</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">it0</span> <span class="o">=</span> <span class="n">sv</span><span class="o">.</span><span class="n">X</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">sv</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="n">sv</span><span class="o">.</span><span class="n">iteration</span>
+        <span class="n">mult0</span> <span class="o">=</span> <span class="n">sv</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_mult_prev"</span><span class="p">)</span>         <span class="c1"># multipliers' previous step mean (rule 3)</span>
+        <span class="c1"># a first step after set_state: the start (timestep/algebraic.py, rule 2) runs again on a</span>
+        <span class="c1"># retried step, at its own dt (before r051c2 a retried first step skipped it)</span>
+        <span class="n">pend0</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">sv</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_start_pending"</span><span class="p">,</span> <span class="kc">False</span><span class="p">))</span>
+        <span class="n">damp0</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">sv</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_start_damp"</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
         <span class="n">first</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">MAX_REJECTIONS</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
             <span class="n">err</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_attempt</span><span class="p">()</span>
@@ -939,14 +989,22 @@
             <span class="c1"># rejected: back to the start of the step, retry with a smaller dt</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">rejected</span> <span class="o">+=</span> <span class="mi">1</span>
             <span class="n">sv</span><span class="o">.</span><span class="n">X</span><span class="p">,</span> <span class="n">sv</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="n">sv</span><span class="o">.</span><span class="n">iteration</span> <span class="o">=</span> <span class="n">X0</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">t0</span><span class="p">,</span> <span class="n">it0</span>
+            <span class="n">sv</span><span class="o">.</span><span class="n">_last_X</span> <span class="o">=</span> <span class="n">sv</span><span class="o">.</span><span class="n">X</span>                         <span class="c1"># restored, not a rebound state</span>
+            <span class="k">if</span> <span class="n">mult0</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>                     <span class="c1"># the retried step extrapolates as before</span>
+                <span class="n">sv</span><span class="o">.</span><span class="n">_mult_prev</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">mult0</span><span class="p">,</span> <span class="n">X</span><span class="o">=</span><span class="n">sv</span><span class="o">.</span><span class="n">X</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">pend0</span><span class="p">:</span>
+                <span class="n">sv</span><span class="o">.</span><span class="n">_start_pending</span><span class="p">,</span> <span class="n">sv</span><span class="o">.</span><span class="n">_start_damp</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="mi">0</span>
+            <span class="k">else</span><span class="p">:</span>                                     <span class="c1"># a damped start step is retried damped</span>
+                <span class="n">sv</span><span class="o">.</span><span class="n">_start_damp</span> <span class="o">=</span> <span class="n">damp0</span>
             <span class="k">if</span> <span class="n">sv</span><span class="o">.</span><span class="n">dt</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt_min</span><span class="p">:</span>
                 <span class="n">sv</span><span class="o">.</span><span class="n">set_dt</span><span class="p">(</span><span class="n">sv</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span>                   <span class="c1"># clock origin back at t0</span>
                 <span class="k">raise</span> <span class="n">ConvergenceError</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"EmbeddedError: estimate </span><span class="si">{</span><span class="n">err</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2"> &gt; tol = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">tol</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> at dt = dt_min = "</span>
                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">dt_min</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="sa">f</span><span class="s2">"t = </span><span class="si">{</span><span class="n">t0</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
                     <span class="n">why</span><span class="o">=</span><span class="s2">"the step cannot be made accurate enough within the declared bounds; it "</span>
-                        <span class="s2">"is never accepted above tol"</span><span class="p">,</span>
-                    <span class="n">fix</span><span class="o">=</span><span class="s2">"lower dt_min, raise tol, or check the state (a blow-up?)"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
+                        <span class="s2">"is never accepted above tol"</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_seed_hint</span><span class="p">(),</span>
+                    <span class="n">fix</span><span class="o">=</span><span class="s2">"lower dt_min, raise tol, declare scales= for a seeded unknown, or check "</span>
+                        <span class="s2">"the state (a blow-up?)"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
             <span class="n">new</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">sv</span><span class="o">.</span><span class="n">dt</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="n">DT_FACTOR_MIN</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">fac</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)),</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt_min</span><span class="p">)</span>
             <span class="n">sv</span><span class="o">.</span><span class="n">set_dt</span><span class="p">(</span><span class="n">new</span><span class="p">)</span>
         <span class="n">e0</span><span class="p">,</span> <span class="n">dt0</span> <span class="o">=</span> <span class="n">first</span>
@@ -956,13 +1014,17 @@
             <span class="n">why</span><span class="o">=</span><span class="p">(</span><span class="s2">"the estimate of the unknowns did not decrease when dt did: it is at the "</span>
                  <span class="s2">"round-off of the state, so this tol cannot be met at any dt, or the right-hand "</span>
                  <span class="s2">"side is not smooth in time"</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">err</span> <span class="o">&lt;</span> <span class="n">e0</span> <span class="o">/</span> <span class="mi">10</span> <span class="k">else</span>
-                 <span class="s2">"the estimate decreased with dt but not below tol within the retries"</span><span class="p">),</span>
-            <span class="n">fix</span><span class="o">=</span><span class="s2">"raise tol, or check the state and the forcing"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span></div>
+                 <span class="s2">"the estimate decreased with dt but not below tol within the retries"</span><span class="p">)</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_seed_hint</span><span class="p">(),</span>
+            <span class="n">fix</span><span class="o">=</span><span class="s2">"raise tol, declare scales= for a seeded unknown, or check the state and the "</span>
+                <span class="s2">"forcing"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_attempt</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""One step with the main scheme and its estimate (no adaptation)."""</span>
         <span class="n">sv</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_own</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_own</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_own_scales</span><span class="p">(</span><span class="n">sv</span><span class="o">.</span><span class="n">X</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">sv</span><span class="o">.</span><span class="n">order</span><span class="p">:</span>
             <span class="n">sv</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
             <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">sv</span><span class="o">.</span><span class="n">_MXh</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">sv</span><span class="o">.</span><span class="n">order</span><span class="p">:</span>          <span class="c1"># still in startup: no estimate yet</span>
@@ -997,8 +1059,10 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_physical</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Indices (in ``system.variables``) of the unknowns the estimate measures: every</span>
-<span class="sd">        variable that is not a tau variable. None when the solver has no per-variable view (the</span>
-<span class="sd">        whole state is measured then)."""</span>
+<span class="sd">        variable that is neither a tau variable nor a multiplier (pressure: its value at the new</span>
+<span class="sd">        time is extrapolated from step means, timestep/algebraic.py, rule 3; the companion's is</span>
+<span class="sd">        the raw solve). None when the solver has no per-variable view (the whole state is</span>
+<span class="sd">        measured then)."""</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_phys"</span><span class="p">):</span>
             <span class="n">sv</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span>
             <span class="n">taus</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">sv</span><span class="p">,</span> <span class="s2">"plan"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">"taus"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
@@ -1006,24 +1070,120 @@
             <span class="k">if</span> <span class="n">taus</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">vars_</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">sv</span><span class="o">.</span><span class="n">system</span><span class="p">,</span> <span class="s2">"scatter"</span><span class="p">):</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_phys</span> <span class="o">=</span> <span class="kc">None</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">idx</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">vars_</span><span class="p">)</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">taus</span><span class="p">]</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_phys</span> <span class="o">=</span> <span class="n">idx</span> <span class="k">if</span> <span class="n">idx</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">idx</span><span class="p">)</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">vars_</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="kn">from</span><span class="w"> </span><span class="nn">.algebraic</span><span class="w"> </span><span class="kn">import</span> <span class="n">info</span>
+                    <span class="n">mult</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">info</span><span class="p">(</span><span class="n">sv</span><span class="p">)[</span><span class="s2">"mult_vars"</span><span class="p">])</span>
+                <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- solvers without the classification</span>
+                    <span class="n">mult</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+                <span class="n">idx</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">vars_</span><span class="p">)</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">taus</span> <span class="ow">and</span> <span class="n">v</span><span class="o">.</span><span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">mult</span><span class="p">]</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_phys</span> <span class="o">=</span> <span class="n">idx</span> <span class="k">if</span> <span class="n">idx</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_phys</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_relative</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">X_low</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""max |X - X_low| / max |X| over the physical unknowns. The tau variables are left out</span>
-<span class="sd">        (hunt 5C, M2): they absorb the constraint rows, and their round-off grows like 1/dt, so</span>
-<span class="sd">        at dt c = 1e-6 (c a diffusivity) they gave 9e-2 for a true error of 1e-12 and drove the</span>
-<span class="sd">        adaptive step to 1e-22. The ratio is unchanged by a rescaling of time or of the state."""</span>
+<span class="w">        </span><span class="sd">"""The largest, over the physical unknowns, of max |X_k - X_low,k| (coefficients) over</span>
+<span class="sd">        the variation of unknown k on its grid (max - min per component, the largest component).</span>
+
+<span class="sd">        Per unknown: one global denominator, the largest unknown with its mean,</span>
+<span class="sd">        let a temperature in K or a pressure in Pa hide the velocity's error (estimate 1e-8,</span>
+<span class="sd">        true error 1.8e-4). The measure is unchanged by a constant added to an unknown, by a</span>
+<span class="sd">        rescaling of any one unknown or of time. An unknown given nonzero is always measured</span>
+<span class="sd">        (its own scale, r051c2: a rule relative to the largest unknown dropped a</span>
+<span class="sd">        velocity of 0.27 next to a spectator of 3e12). An unknown exactly zero in the first</span>
+<span class="sd">        estimated state (the velocity of a conduction state) is left out, named in a warning</span>
+<span class="sd">        and in explain(), while it stays below ``ROUNDING_LEVEL`` times the largest unknown</span>
+<span class="sd">        (round-off fed by the others), and measured from the step it grows above. An unknown with no variation is measured against its</span>
+<span class="sd">        largest value. The tau variables are left out (their round-off grows like</span>
+<span class="sd">        1/dt and drove the step to 1e-22), and so are the multipliers (see :meth:`_physical`)."""</span>
         <span class="n">idx</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_physical</span><span class="p">()</span>
+        <span class="n">sv</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_own</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>              <span class="c1"># _relative called directly: the step's own state</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_own</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_own_scales</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">scales</span><span class="p">:</span>
+            <span class="n">known</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">sv</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">variables</span><span class="p">}</span>
+            <span class="n">bad</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">scales</span><span class="p">)</span> <span class="o">-</span> <span class="n">known</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">bad</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"EmbeddedError: scales= names unknowns that the problem does "</span>
+                                  <span class="sa">f</span><span class="s2">"not have: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">bad</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                                  <span class="n">fix</span><span class="o">=</span><span class="s2">"scales={name: scale} with names among "</span>
+                                      <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">known</span><span class="p">)),</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">idx</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">num</span><span class="p">,</span> <span class="n">den</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">X</span> <span class="o">-</span> <span class="n">X_low</span><span class="p">))),</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">X</span><span class="p">)))</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">sc</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">scatter</span>
-            <span class="n">d</span><span class="p">,</span> <span class="n">x</span> <span class="o">=</span> <span class="n">sc</span><span class="p">(</span><span class="n">X</span> <span class="o">-</span> <span class="n">X_low</span><span class="p">),</span> <span class="n">sc</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
-            <span class="n">num</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="n">k</span><span class="p">])))</span> <span class="k">if</span> <span class="n">d</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">size</span> <span class="k">else</span> <span class="mf">0.0</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">idx</span><span class="p">)</span>
-            <span class="n">den</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">k</span><span class="p">])))</span> <span class="k">if</span> <span class="n">x</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">size</span> <span class="k">else</span> <span class="mf">0.0</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">idx</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">num</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">den</span><span class="p">,</span> <span class="mf">1e-300</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">num</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">den</span><span class="p">,</span> <span class="mf">1e-300</span><span class="p">)</span>
+        <span class="n">sc</span> <span class="o">=</span> <span class="n">sv</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">scatter</span>
+        <span class="n">d</span><span class="p">,</span> <span class="n">x</span> <span class="o">=</span> <span class="n">sc</span><span class="p">(</span><span class="n">X</span> <span class="o">-</span> <span class="n">X_low</span><span class="p">),</span> <span class="n">sc</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+        <span class="n">host</span> <span class="o">=</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">a</span><span class="p">:</span> <span class="n">a</span><span class="p">)</span> <span class="k">if</span> <span class="n">sv</span><span class="o">.</span><span class="n">xp</span> <span class="ow">is</span> <span class="n">np</span> <span class="k">else</span> <span class="n">sv</span><span class="o">.</span><span class="n">xp</span><span class="o">.</span><span class="n">asnumpy</span>
+        <span class="n">big</span> <span class="o">=</span> <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">k</span><span class="p">])))</span> <span class="k">if</span> <span class="n">x</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">size</span> <span class="k">else</span> <span class="mf">0.0</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">idx</span><span class="p">]</span>
+        <span class="n">top</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">big</span><span class="p">)</span> <span class="k">if</span> <span class="n">big</span> <span class="k">else</span> <span class="mf">0.0</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="mf">0.0</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">v</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">sv</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">variables</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">idx</span><span class="p">,</span> <span class="n">big</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">d</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_own</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_woke</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">b</span> <span class="o">&lt;=</span> <span class="n">ROUNDING_LEVEL</span> <span class="o">*</span> <span class="n">top</span><span class="p">:</span>          <span class="c1"># zero at the start, round-off since</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_skip</span><span class="p">(</span><span class="n">names</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">b</span><span class="p">,</span> <span class="n">top</span><span class="p">)</span>
+                    <span class="k">continue</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_woke</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>                      <span class="c1"># it grew: measured from now on</span>
+            <span class="k">if</span> <span class="n">b</span> <span class="o">==</span> <span class="mf">0.0</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">num</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">host</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="n">k</span><span class="p">]))))</span>
+            <span class="k">if</span> <span class="n">num</span> <span class="o">==</span> <span class="mf">0.0</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">var</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_variation</span><span class="p">(</span><span class="n">names</span><span class="p">[</span><span class="n">k</span><span class="p">])</span>
+            <span class="c1"># an unknown nearly constant on the grid (variation at the rounding of its size) is</span>
+            <span class="c1"># measured against VARIATION_FLOOR x its size, not its rounding (review r051 R8:</span>
+            <span class="c1"># rejections until ConvergenceError)</span>
+            <span class="c1"># (the variation when it is above VARIATION_FLOOR x the size, else the size itself:</span>
+            <span class="c1"># flooring the variation at 1e-8 x size made dt(u) = 1 from u = 0, a constant in x,</span>
+            <span class="c1"># measured against 1e-8 of its size, so its round-off rejected the first adaptive</span>
+            <span class="c1"># step, integrator bisect G4, audit021 n16 / F705)</span>
+            <span class="n">den</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">var</span> <span class="k">if</span> <span class="n">var</span> <span class="o">&gt;</span> <span class="n">VARIATION_FLOOR</span> <span class="o">*</span> <span class="n">b</span> <span class="k">else</span> <span class="n">b</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">scales</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">names</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="mf">0.0</span><span class="p">))</span>
+            <span class="n">r</span> <span class="o">=</span> <span class="n">num</span> <span class="o">/</span> <span class="n">den</span>
+            <span class="k">if</span> <span class="n">r</span> <span class="o">&gt;</span> <span class="n">out</span><span class="p">:</span>
+                <span class="n">out</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_limit</span> <span class="o">=</span> <span class="n">r</span><span class="p">,</span> <span class="p">(</span><span class="n">names</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_own</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">top</span><span class="p">,</span> <span class="mf">1e-300</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">out</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_seed_hint</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The why/fix sentence of a ConvergenceError whose limiting unknown was given at a seed</span>
+<span class="sd">        level (own scale &lt;= SEED_LEVEL times the largest unknown) without a declared scale."""</span>
+        <span class="n">lim</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_limit</span>
+        <span class="k">if</span> <span class="n">lim</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">lim</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">scales</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">lim</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">SEED_LEVEL</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; the estimate is set by </span><span class="si">{</span><span class="n">lim</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s2">, given at </span><span class="si">{</span><span class="n">lim</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2"> of the largest "</span>
+                <span class="sa">f</span><span class="s2">"unknown and measured on its own scale: if that value is a seed (noise), "</span>
+                <span class="sa">f</span><span class="s2">"declare the scale it will reach, EmbeddedError(..., scales=</span><span class="se">{{</span><span class="si">{</span><span class="n">lim</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s2">: ...</span><span class="se">}}</span><span class="s2">)"</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_own_scales</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""{index: largest |coefficient|} of the measured unknowns in state X."""</span>
+        <span class="n">idx</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_physical</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">idx</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{}</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">k</span><span class="p">])))</span> <span class="k">if</span> <span class="n">x</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">size</span> <span class="k">else</span> <span class="mf">0.0</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">idx</span><span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_skip</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">b</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">top</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Record (and warn once) an unknown left out of the estimate as round-off."""</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">skipped</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">skipped</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"EmbeddedError: unknown '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' is left out of the error estimate: it was "</span>
+                      <span class="sa">f</span><span class="s2">"exactly zero in the first estimated state and is at round-off level "</span>
+                      <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">b</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">, below </span><span class="si">{</span><span class="n">ROUNDING_LEVEL</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> of the largest unknown, </span><span class="si">{</span><span class="n">top</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">); "</span>
+                      <span class="s2">"it is measured again as soon as it grows above that level (explain() "</span>
+                      <span class="s2">"lists it)"</span><span class="p">,</span> <span class="ne">RuntimeWarning</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_variation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""max - min of unknown ``name`` on its grid (largest over the components; real and</span>
+<span class="sd">        imaginary parts added); 0 when the grid is not available."""</span>
+        <span class="n">sv</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">g</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">sv</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="n">name</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- solvers without a grid view: measured on max |x|</span>
+            <span class="k">return</span> <span class="mf">0.0</span>
+        <span class="n">dim</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">sv</span><span class="p">,</span> <span class="s2">"plan"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">"domain"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">"dim"</span><span class="p">,</span> <span class="n">g</span><span class="o">.</span><span class="n">ndim</span><span class="p">)</span>
+        <span class="n">comps</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">*</span><span class="n">g</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="n">g</span><span class="o">.</span><span class="n">ndim</span> <span class="o">-</span> <span class="n">dim</span><span class="p">:])</span> <span class="k">if</span> <span class="n">g</span><span class="o">.</span><span class="n">ndim</span> <span class="o">&gt;</span> <span class="n">dim</span> <span class="k">else</span> <span class="n">g</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span>
+        <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ptp</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">real</span><span class="p">))</span> <span class="o">+</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ptp</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">imag</span><span class="p">(</span><span class="n">c</span><span class="p">)))</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">comps</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_repr_html_</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>       <span class="c1"># Jupyter display (conatus.notebook)</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">..notebook</span><span class="w"> </span><span class="kn">import</span> <span class="n">explain_html</span>
@@ -1038,11 +1198,19 @@
                 <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">DT_FACTOR_MIN</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">DT_FACTOR_MAX</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">]; a step above tol is rejected and "</span>
                 <span class="sa">f</span><span class="s2">"retried with a smaller dt, </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">rejected</span><span class="si">}</span><span class="s2"> rejected so far)"</span>
                 <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">adapt</span> <span class="k">else</span> <span class="s2">"report only, dt unchanged"</span><span class="p">)</span>
-        <span class="n">over</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"the unknowns, tau variables excluded"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_physical</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-                <span class="k">else</span> <span class="s2">"the whole state"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"EmbeddedError(</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">scheme</span><span class="si">}</span><span class="s2"> vs </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">companion</span><span class="si">}</span><span class="s2">): relative max-norm "</span>
-                <span class="sa">f</span><span class="s2">"difference of one step over </span><span class="si">{</span><span class="n">over</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">mode</span><span class="si">}</span><span class="s2">; a temporal error estimate, "</span>
-                <span class="s2">"unrelated to CFL"</span><span class="p">)</span></div>
+        <span class="n">over</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"each unknown against its own variation on the grid (largest ratio; tau "</span>
+                <span class="s2">"variables and multipliers excluded; an unknown given nonzero is always "</span>
+                <span class="s2">"measured, whatever its size next to the others; an unknown exactly zero in the "</span>
+                <span class="s2">"first estimated state is left out while below "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">ROUNDING_LEVEL</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> of the largest one (round-off), named here"</span>
+                <span class="o">+</span> <span class="p">(</span><span class="s2">": left out so far: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">skipped</span><span class="p">))</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">skipped</span>
+                   <span class="k">else</span> <span class="s2">": none so far"</span><span class="p">)</span>
+                <span class="o">+</span> <span class="p">(</span><span class="s2">"; declared scales (floor of the denominator): "</span>
+                   <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">=</span><span class="si">{</span><span class="n">v</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">scales</span><span class="o">.</span><span class="n">items</span><span class="p">()))</span>
+                   <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">scales</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="s2">")"</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_physical</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">"the whole state (relative to its largest value)"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"EmbeddedError(</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">scheme</span><span class="si">}</span><span class="s2"> vs </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">companion</span><span class="si">}</span><span class="s2">): max-norm difference "</span>
+                <span class="sa">f</span><span class="s2">"of one step, </span><span class="si">{</span><span class="n">over</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">mode</span><span class="si">}</span><span class="s2">; a temporal error estimate, unrelated to CFL"</span><span class="p">)</span></div>
 </div>
 
 
@@ -1127,7 +1295,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1135,5 +1303,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

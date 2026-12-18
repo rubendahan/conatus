@@ -1,0 +1,26 @@
+# Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution
+
+*Family:* `validation` · *Script:* `examples/validation/check_convergence.py`
+
+```text
+For five problems (the four flows of check_reference.py and the published case Re = 10^4,
+alpha = 1), the eigenvalue is computed with N = 24 to 256 Chebyshev modes, with no filter, and the
+value nearest the oracle is compared with it.
+
+Oracle: the root of the dispersion relation obtained by integrating the equation across the channel
+(oracles.shooting_eigenvalue: compound matrices, Runge-Kutta of order 8, no discretisation matrix),
+started from the collocation value of oracles.py. It is good to about 1e-11.
+
+What must hold: the error falls to the level of the oracle once the mode is resolved, and stays
+there when N grows further (rounding does not build up with the size of the matrices). The printed
+table is the result; the two rows per problem only guard the plateau.
+
+Run: python examples/validation/check_convergence.py
+```
+
+Run it: `python examples/validation/check_convergence.py` (in the `conatus` environment).
+
+```{literalinclude} ../../../../examples/validation/check_convergence.py
+:language: python
+:linenos:
+```

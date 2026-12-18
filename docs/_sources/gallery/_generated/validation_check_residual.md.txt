@@ -1,0 +1,35 @@
+# Residual of the continuous equations, evaluated without any Conatus operator
+
+*Family:* `validation` · *Script:* `examples/validation/check_residual.py`
+
+```text
+A small backward residual of the matrix problem says that the discrete problem is solved. It does
+not say that the discrete problem is the Orr-Sommerfeld equation. Here the computed eigenfunction
+is taken on its grid (values at the Chebyshev points, nothing else), interpolated by NumPy
+(numpy.polynomial.chebyshev), differentiated by NumPy, and put into the continuous equations at
+2001 equally spaced points, walls included. The residual is divided by the largest sum of the
+magnitudes of the terms of the equation.
+
+Two forms of the same problem (plane Poiseuille flow, Re = 8000, alpha = 1):
+
+* the fourth-order equation for v: its residual needs v'''', and the fourth derivative of a
+  polynomial of degree N - 1 multiplies the rounding of its coefficients by about N^8 / 105 at the
+  walls, so the residual stops falling near N = 64 and then grows with N. The table shows both
+  the whole channel and the part |y| <= 0.9;
+* the equations in velocity and pressure (second derivatives only), where the residual keeps
+  falling to the rounding level.
+
+The conditions at the walls are evaluated from the same interpolant.
+
+Oracle: the equations themselves. The eigenvalue used is the computed one nearest the root of the
+dispersion relation found by oracles.shooting_eigenvalue.
+
+Run: python examples/validation/check_residual.py
+```
+
+Run it: `python examples/validation/check_residual.py` (in the `conatus` environment).
+
+```{literalinclude} ../../../../examples/validation/check_residual.py
+:language: python
+:linenos:
+```

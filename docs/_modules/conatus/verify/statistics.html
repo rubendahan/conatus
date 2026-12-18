@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.verify.statistics</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.verify.statistics</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Statistical error of a time average: mean of a correlated series with its</span>
 <span class="sd">standard error and a 95 % interval, from four estimates of the variance of the mean.</span>
 
@@ -718,7 +732,9 @@
 
 <span class="sd">Flags (``trusted`` is False): a series shorter than ``MIN_TAU_MULTIPLE`` = 50 tau; a Sokal window</span>
 <span class="sd">that never closes; 20 batch means giving a standard error above ``BATCH_RATIO_MAX`` = 2 times the</span>
-<span class="sd">autocorrelation one. No other filter is applied: in the coverage experiment every filter computed</span>
+<span class="sd">autocorrelation one; 20 batch means whose adjusted skewness exceeds ``BATCH_SKEW_MAX`` = 1.5 in</span>
+<span class="sd">absolute value (the interval assumes a Gaussian error of the mean). Apart from the skewness</span>
+<span class="sd">flag, no other filter is applied: in the coverage experiment every filter computed</span>
 <span class="sd">from the series itself (the length of the positive autocorrelation against the batch length, the</span>
 <span class="sd">flatness of the low-frequency periodogram) lowered the coverage among the series it trusted,</span>
 <span class="sd">because a slow component that stayed on one side of its mean also looks less correlated.</span>
@@ -726,11 +742,23 @@
 <span class="sd">Coverage measured (2000 series per setting, true mean 0): AR(1) mixtures</span>
 <span class="sd">sqrt(a) s + sqrt(1 - a) e (s AR(1) of parameter phi, e white) and other processes; the interval</span>
 <span class="sd">contained 0 in 93.5-97.7 % of the trusted series in each of 11 settings, and every series of</span>
-<span class="sd">those settings was trusted, including the 0.3.0 case phi = 0.98, a = 0.15, n = 4000 (64 % before).</span>
+<span class="sd">those settings was trusted before the skewness flag (which flags 0.5-1.3 % of Gaussian series),</span>
+<span class="sd">including the 0.3.0 case phi = 0.98, a = 0.15, n = 4000 (64 % before).</span>
 <span class="sd">Lowest: phi = 0.99, a = 0.1, n = 5000 (93.5 %), where the slow component is correlated over 100</span>
 <span class="sd">samples and the run is 50 of those. The standard error is conservative where the estimates agree</span>
 <span class="sd">(about 20 % above the spread of the means for a plain AR(1)); above nominal (100 % in a prototype</span>
 <span class="sd">run): an oscillating AR(2) whose tau is below 1/2 (no credit is given below white noise).</span>
+
+<span class="sd">Intermittent, heavy-tailed and long-memory series (2000 series per setting). Before the skewness</span>
+<span class="sd">flag, trusted intervals covered 79 % for bursts on 1 % of the time (length 100, n = 2e4), 88 % for bursts</span>
+<span class="sd">on 2 % (length 50) and for a lognormal</span>
+<span class="sd">exp(2 s) with s an AR(1) of parameter 0.9, n = 5000. With the flag the Gaussian settings lose</span>
+<span class="sd">0.5-1.3 % of their series (an AR(1) with Student t innovations of 2.5 degrees of freedom: 4.5 %),</span>
+<span class="sd">and the coverage among the trusted series is: bursts on 1 %, n = 2e4: 4 of 2000 series trusted;</span>
+<span class="sd">bursts on 2 %: 97 %; bursts on 1 %, n = 2e5: 93 %; lognormal exp(1.5 s): 91-97 %; lognormal</span>
+<span class="sd">exp(2 s), white s, n = 5000: 90 %; **lognormal exp(2 s), AR(1) s of parameter 0.9, n = 5000: 79 %**</span>
+<span class="sd">(1236 of 2000 trusted; at n = 5e4: 94 %). Long memory is not detected by any flag: fractional</span>
+<span class="sd">Gaussian noise of Hurst exponent 0.7 gives 78 %, of 0.85 gives 53 %, every series trusted.</span>
 
 <span class="sd">What ``trusted`` does not establish: stationarity (a drift or a transient left in the series is</span>
 <span class="sd">the user's to remove: ``discard``); that the run holds a correlation longer than itself (the</span>
@@ -748,7 +776,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"time_average"</span><span class="p">,</span> <span class="s2">"TimeAverageReport"</span><span class="p">,</span> <span class="s2">"SOKAL_C"</span><span class="p">,</span> <span class="s2">"BATCHES"</span><span class="p">,</span> <span class="s2">"MIN_TAU_MULTIPLE"</span><span class="p">,</span>
-           <span class="s2">"BATCH_RATIO_MAX"</span><span class="p">]</span>
+           <span class="s2">"BATCH_RATIO_MAX"</span><span class="p">,</span> <span class="s2">"BATCH_SKEW_MAX"</span><span class="p">]</span>
 
 <span class="n">SOKAL_C</span> <span class="o">=</span> <span class="mf">5.0</span>
 <span class="n">BATCHES</span> <span class="o">=</span> <span class="mi">20</span>
@@ -758,6 +786,12 @@
 <span class="c1"># noise plus a slow sine gave a 3.1x larger batch error and a "trusted" mean 2.7 errors off).</span>
 <span class="c1"># For a correctly estimated tau the ratio scatters by about 1/sqrt(2 (BATCHES - 1)) = 16 %.</span>
 <span class="n">BATCH_RATIO_MAX</span> <span class="o">=</span> <span class="mf">2.0</span>
+<span class="c1"># |skewness| of the BATCHES batch means above which the series is flagged: the</span>
+<span class="c1"># interval assumes a Gaussian error of the mean, and intermittent or heavy-tailed series (bursts,</span>
+<span class="c1"># lognormal) give skewed batch means whose intervals covered 77-89 % while trusted. For Gaussian</span>
+<span class="c1"># batch means the sample skewness of 20 values has a standard deviation of about 0.5, so 1.5 is</span>
+<span class="c1"># about 3 of them: 0.5-1.3 % false alarms measured on the Gaussian settings (module docstring).</span>
+<span class="n">BATCH_SKEW_MAX</span> <span class="o">=</span> <span class="mf">1.5</span>
 <span class="c1"># lowest nonzero periodogram ordinates averaged for the spectral density at zero frequency</span>
 <span class="n">_SPECTRAL_BINS</span> <span class="o">=</span> <span class="mi">10</span>
 <span class="n">_DOC</span> <span class="o">=</span> <span class="s2">"docs/site/guide/uncertainty.md"</span>
@@ -779,6 +813,7 @@
     <span class="n">acf_stderr</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)</span>         <span class="c1"># sqrt(2 tau var / n)</span>
     <span class="n">extrapolated_stderr</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)</span>  <span class="c1"># batch means extrapolated in the batch length</span>
     <span class="n">spectral_stderr</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)</span>    <span class="c1"># low-frequency periodogram</span>
+    <span class="n">batch_skewness</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)</span>     <span class="c1"># adjusted skewness of the BATCHES batch means</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">interval</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
@@ -792,8 +827,9 @@
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">trusted</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""No flag: run longer than 50 tau, Sokal window closed, batch means within 2x the</span>
-<span class="sd">        autocorrelation error. Measured coverage of the</span>
-<span class="sd">        interval among trusted series: 93.5-97.7 % (module docstring). It does not establish</span>
+<span class="sd">        autocorrelation error and not skewed (|skewness| &lt;= 1.5). Measured coverage of the</span>
+<span class="sd">        interval among trusted series: 94-98 % on Gaussian settings, 79-97 % on intermittent and</span>
+<span class="sd">        heavy-tailed ones, 53-78 % with long memory (module docstring). It does not establish</span>
 <span class="sd">        stationarity, nor anything about correlations longer than the run."""</span>
         <span class="k">return</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">flags</span>
 
@@ -807,7 +843,9 @@
                  <span class="sa">f</span><span class="s2">"  standard error = the largest of: autocorrelation </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">acf_stderr</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">, "</span>
                  <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">BATCHES</span><span class="si">}</span><span class="s2"> batch means </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">batch_stderr</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">, batch means extrapolated in the "</span>
                  <span class="sa">f</span><span class="s2">"batch length </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">extrapolated_stderr</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">, low-frequency periodogram "</span>
-                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">spectral_stderr</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">; interval mean +- 2 standard errors"</span><span class="p">,</span>
+                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">spectral_stderr</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">; interval mean +- 2 standard errors (assumes a "</span>
+                 <span class="sa">f</span><span class="s2">"Gaussian error of the mean; skewness of the batch means "</span>
+                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">batch_skewness</span><span class="si">:</span><span class="s2">.2g</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
                  <span class="s2">"  not established: stationarity (the transient to discard is the user's choice), "</span>
                  <span class="s2">"correlations longer than the run"</span><span class="p">]</span>
         <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"  ** </span><span class="si">{</span><span class="n">f</span><span class="si">}</span><span class="s2"> **"</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">flags</span><span class="p">]</span>
@@ -872,7 +910,7 @@
         <span class="n">W</span> <span class="o">=</span> <span class="n">n</span> <span class="o">-</span> <span class="mi">1</span>
         <span class="n">flags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"Sokal window never closed: the series is too short for its correlation time"</span><span class="p">)</span>
     <span class="c1"># initial positive sequence (Geyer 1992): pairs of the autocorrelation summed while positive;</span>
-    <span class="c1"># it does not stop at a fast decay while a slow component remains (hunt 5D, Q6)</span>
+    <span class="c1"># it does not stop at a fast decay while a slow component remains</span>
     <span class="n">G</span><span class="p">,</span> <span class="n">j</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mi">0</span>
     <span class="k">while</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">j</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">:</span>
         <span class="n">g</span> <span class="o">=</span> <span class="n">rho</span><span class="p">[</span><span class="mi">2</span> <span class="o">*</span> <span class="n">j</span><span class="p">]</span> <span class="o">+</span> <span class="n">rho</span><span class="p">[</span><span class="mi">2</span> <span class="o">*</span> <span class="n">j</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span>
@@ -886,7 +924,9 @@
                      <span class="s2">"the error estimate is unreliable (run longer)"</span><span class="p">)</span>
     <span class="n">m</span> <span class="o">=</span> <span class="n">n</span> <span class="o">//</span> <span class="n">BATCHES</span>
     <span class="n">se_acf</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">tau</span> <span class="o">*</span> <span class="n">var</span> <span class="o">/</span> <span class="n">n</span><span class="p">)</span>
-    <span class="n">bse</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">x</span><span class="p">[:</span> <span class="n">m</span> <span class="o">*</span> <span class="n">BATCHES</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">BATCHES</span><span class="p">,</span> <span class="n">m</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">ddof</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">BATCHES</span><span class="p">))</span>
+    <span class="n">bmeans</span> <span class="o">=</span> <span class="n">x</span><span class="p">[:</span> <span class="n">m</span> <span class="o">*</span> <span class="n">BATCHES</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">BATCHES</span><span class="p">,</span> <span class="n">m</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">bse</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">bmeans</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">ddof</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">BATCHES</span><span class="p">))</span>
+    <span class="n">skew</span> <span class="o">=</span> <span class="n">_skewness</span><span class="p">(</span><span class="n">bmeans</span><span class="p">)</span>
     <span class="n">m2</span> <span class="o">=</span> <span class="n">n</span> <span class="o">//</span> <span class="p">(</span><span class="n">BATCHES</span> <span class="o">//</span> <span class="mi">2</span><span class="p">)</span>
     <span class="n">bse2</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">x</span><span class="p">[:</span> <span class="n">m2</span> <span class="o">*</span> <span class="p">(</span><span class="n">BATCHES</span> <span class="o">//</span> <span class="mi">2</span><span class="p">)]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">BATCHES</span> <span class="o">//</span> <span class="mi">2</span><span class="p">,</span> <span class="n">m2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">ddof</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
                  <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">BATCHES</span> <span class="o">//</span> <span class="mi">2</span><span class="p">))</span>
@@ -899,9 +939,27 @@
                      <span class="sa">f</span><span class="s2">"autocorrelation one (&gt; BATCH_RATIO_MAX = </span><span class="si">{</span><span class="n">BATCH_RATIO_MAX</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">): a correlation "</span>
                      <span class="s2">"longer than the autocorrelation sum saw (slow oscillation or drift); run "</span>
                      <span class="s2">"longer, or discard the transient"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">skew</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">BATCH_SKEW_MAX</span><span class="p">:</span>
+        <span class="n">flags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the </span><span class="si">{</span><span class="n">BATCHES</span><span class="si">}</span><span class="s2"> batch means are skewed (adjusted skewness </span><span class="si">{</span><span class="n">skew</span><span class="si">:</span><span class="s2">.2g</span><span class="si">}</span><span class="s2">, |.| &gt; "</span>
+                     <span class="sa">f</span><span class="s2">"BATCH_SKEW_MAX = </span><span class="si">{</span><span class="n">BATCH_SKEW_MAX</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">): the error of the mean is not Gaussian "</span>
+                     <span class="s2">"(bursts, heavy tails) and the 2-standard-error interval covers less than 95 %; "</span>
+                     <span class="s2">"run longer"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">TimeAverageReport</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">mean</span><span class="p">()),</span> <span class="n">se</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">tau</span><span class="p">),</span> <span class="nb">int</span><span class="p">(</span><span class="n">W</span><span class="p">),</span> <span class="n">n</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">discard</span><span class="p">),</span> <span class="n">dt</span><span class="p">,</span> <span class="n">bse</span><span class="p">,</span> <span class="n">flags</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span>
-                             <span class="n">acf_stderr</span><span class="o">=</span><span class="n">se_acf</span><span class="p">,</span> <span class="n">extrapolated_stderr</span><span class="o">=</span><span class="n">ext</span><span class="p">,</span> <span class="n">spectral_stderr</span><span class="o">=</span><span class="n">spec</span><span class="p">)</span></div>
+                             <span class="n">acf_stderr</span><span class="o">=</span><span class="n">se_acf</span><span class="p">,</span> <span class="n">extrapolated_stderr</span><span class="o">=</span><span class="n">ext</span><span class="p">,</span> <span class="n">spectral_stderr</span><span class="o">=</span><span class="n">spec</span><span class="p">,</span>
+                             <span class="n">batch_skewness</span><span class="o">=</span><span class="n">skew</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_skewness</span><span class="p">(</span><span class="n">b</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Adjusted Fisher-Pearson sample skewness G1 (``scipy.stats.skew(b, bias=False)``); 0 for</span>
+<span class="sd">    equal values."""</span>
+    <span class="n">k</span> <span class="o">=</span> <span class="n">b</span><span class="o">.</span><span class="n">size</span>
+    <span class="n">d</span> <span class="o">=</span> <span class="n">b</span> <span class="o">-</span> <span class="n">b</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+    <span class="n">m2</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">d</span> <span class="o">**</span> <span class="mi">2</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">k</span> <span class="o">&lt;</span> <span class="mi">3</span> <span class="ow">or</span> <span class="n">m2</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="mf">0.0</span>
+    <span class="n">g1</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">d</span> <span class="o">**</span> <span class="mi">3</span><span class="p">))</span> <span class="o">/</span> <span class="n">m2</span> <span class="o">**</span> <span class="mf">1.5</span>
+    <span class="k">return</span> <span class="n">g1</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">k</span> <span class="o">*</span> <span class="p">(</span><span class="n">k</span> <span class="o">-</span> <span class="mi">1</span><span class="p">))</span> <span class="o">/</span> <span class="p">(</span><span class="n">k</span> <span class="o">-</span> <span class="mi">2</span><span class="p">)</span>
 </pre></div>
         </article>
       </div>
@@ -934,7 +992,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -942,5 +1000,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

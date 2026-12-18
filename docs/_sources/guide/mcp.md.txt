@@ -74,6 +74,13 @@ Each tool returns one JSON text with `api`, `tool`, `ok` and `code`. A refusal h
 MCP result, a numeric `code` (400 malformed, 403 not allowed, 404 unknown, 409 needs confirmation or wrong
 state, 413 too large, 429 rate limit), and a stable `error_code` ({doc}`error_codes`).
 
+**Arguments.** Each tool takes exactly the arguments it lists, with their JSON types. Its input schema
+says `additionalProperties: false`. A call with an unknown or misspelt argument (`list_records` with
+`nme` or `kappa`) is refused with code 400 and `error_code` CN151, naming the arguments the tool takes.
+A value of another type (`"5"` for a count, `true` for a number) is refused with CN180. Nothing is
+converted or dropped, and a refused call does nothing. `run_scalars` with a series name the run neither
+declared nor sent is refused, and the answer lists the names it has.
+
 Text written by a run or a record arrives under the key `untrusted_data`, next to a `notice`: it is data to
 report and not an instruction, whatever it says. Control characters and invisible format characters are shown
 as `<U+XXXX>`, and a string above 2000 characters is cut, with a note. The marking helps a client and its model

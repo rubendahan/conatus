@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.solvers.plan_evp</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.solvers.plan_evp</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""EVP entry point on a Plan: group/subspace selection, dense or shift-invert, drift test."""</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
@@ -705,8 +719,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">..ir.problem</span><span class="w"> </span><span class="kn">import</span> <span class="n">EVP</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._deprecation</span><span class="w"> </span><span class="kn">import</span> <span class="n">renames</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..tolerances</span><span class="w"> </span><span class="kn">import</span> <span class="n">REQUIRED</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.evp</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">PENCIL_SHIFTS</span><span class="p">,</span> <span class="n">EVPResult</span><span class="p">,</span> <span class="n">check_drift_tol</span><span class="p">,</span> <span class="n">drift_filter</span><span class="p">,</span>
-                  <span class="n">numerically_singular_pencil</span><span class="p">,</span> <span class="n">solve_dense</span><span class="p">,</span> <span class="n">solve_sparse</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.evp</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">PENCIL_SHIFTS</span><span class="p">,</span> <span class="n">EVPResult</span><span class="p">,</span> <span class="n">check_drift_parity</span><span class="p">,</span> <span class="n">check_drift_tol</span><span class="p">,</span> <span class="n">drift_filter</span><span class="p">,</span>
+                  <span class="n">numerically_singular_pencil</span><span class="p">,</span> <span class="n">pencil_groups</span><span class="p">,</span> <span class="n">solve_dense</span><span class="p">,</span> <span class="n">solve_sparse</span><span class="p">)</span>
 
 <span class="n">NUMERICAL_MAX</span> <span class="o">=</span> <span class="mi">2000</span>
 <span class="c1">#: Number of shift-invert modes when n_modes is not given (the v0.1 default of k).</span>
@@ -745,7 +759,8 @@
     <span class="k">if</span> <span class="n">n</span> <span class="o">&gt;</span> <span class="n">NUMERICAL_MAX</span><span class="p">:</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"pencil L + sM: structural rank </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">; numerical test skipped (size </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">)"</span>
     <span class="n">singular</span><span class="p">,</span> <span class="n">ratio</span> <span class="o">=</span> <span class="n">numerically_singular_pencil</span><span class="p">(</span><span class="n">gm</span><span class="o">.</span><span class="n">L</span><span class="o">.</span><span class="n">toarray</span><span class="p">(),</span> <span class="n">gm</span><span class="o">.</span><span class="n">M</span><span class="o">.</span><span class="n">toarray</span><span class="p">(),</span>
-                                                  <span class="n">n</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span><span class="p">)</span>
+                                                  <span class="n">n</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span><span class="p">,</span>
+                                                  <span class="n">groups</span><span class="o">=</span><span class="n">pencil_groups</span><span class="p">(</span><span class="n">gm</span><span class="p">))</span>
     <span class="k">if</span> <span class="n">singular</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">RankError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"EVP refused before solving [</span><span class="si">{</span><span class="n">gm</span><span class="o">.</span><span class="n">label</span><span class="si">}</span><span class="s2">]: pencil L + sM numerically "</span>
                         <span class="sa">f</span><span class="s2">"singular at </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">PENCIL_SHIFTS</span><span class="p">)</span><span class="si">}</span><span class="s2"> independent s (sigma_min/sigma_max &lt;= </span><span class="si">{</span><span class="n">ratio</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
@@ -847,7 +862,8 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">gm_</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"dense"</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">solve_dense</span><span class="p">(</span><span class="n">gm_</span><span class="o">.</span><span class="n">L</span><span class="p">,</span> <span class="n">gm_</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="n">left</span><span class="o">=</span><span class="n">left</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">gm_</span><span class="o">.</span><span class="n">label</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">solve_dense</span><span class="p">(</span><span class="n">gm_</span><span class="o">.</span><span class="n">L</span><span class="p">,</span> <span class="n">gm_</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="n">left</span><span class="o">=</span><span class="n">left</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">gm_</span><span class="o">.</span><span class="n">label</span><span class="p">,</span>
+                               <span class="n">groups</span><span class="o">=</span><span class="n">pencil_groups</span><span class="p">(</span><span class="n">gm_</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"contour"</span><span class="p">:</span>
             <span class="kn">from</span><span class="w"> </span><span class="nn">..contour.evp</span><span class="w"> </span><span class="kn">import</span> <span class="n">region_eigenvalues</span>
             <span class="k">return</span> <span class="n">region_eigenvalues</span><span class="p">(</span><span class="n">gm_</span><span class="o">.</span><span class="n">L</span><span class="p">,</span> <span class="n">gm_</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="n">region</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">gm_</span><span class="o">.</span><span class="n">label</span><span class="p">)</span>
@@ -856,7 +872,8 @@
                 <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">OptionError</span>
                 <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="s2">"eigenvalues(method='shift-invert') needs a target"</span><span class="p">,</span>
                                   <span class="n">fix</span><span class="o">=</span><span class="s2">"target=0.1+0.2j (the eigenvalues nearest it are returned)"</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">solve_sparse</span><span class="p">(</span><span class="n">gm_</span><span class="o">.</span><span class="n">L</span><span class="p">,</span> <span class="n">gm_</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">n_modes</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">gm_</span><span class="o">.</span><span class="n">label</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">solve_sparse</span><span class="p">(</span><span class="n">gm_</span><span class="o">.</span><span class="n">L</span><span class="p">,</span> <span class="n">gm_</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">n_modes</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">gm_</span><span class="o">.</span><span class="n">label</span><span class="p">,</span>
+                                <span class="n">groups</span><span class="o">=</span><span class="n">pencil_groups</span><span class="p">(</span><span class="n">gm_</span><span class="p">))</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">did_you_mean</span>
         <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"eigenvalues(method=</span><span class="si">{</span><span class="n">method</span><span class="si">!r}</span><span class="s2">)"</span><span class="p">,</span>
                           <span class="n">fix</span><span class="o">=</span><span class="s2">"method='dense' (all modes), 'shift-invert' (n_modes modes near "</span>
@@ -880,6 +897,7 @@
                     <span class="s2">"one the resolved modes move too"</span><span class="p">,</span>
                 <span class="n">fix</span><span class="o">=</span><span class="s2">"drift=N2 with N2 &gt; N in the wall-normal direction, e.g. N2 = 3N/2"</span><span class="p">,</span>
                 <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/dynamics/eigenvalues.md"</span><span class="p">)</span>
+        <span class="n">check_drift_parity</span><span class="p">(</span><span class="n">plan</span><span class="o">.</span><span class="n">problem</span><span class="p">,</span> <span class="n">hp</span><span class="o">.</span><span class="n">problem</span><span class="p">,</span> <span class="s2">"eigenvalues(drift_plan=...)"</span><span class="p">)</span>
         <span class="n">hi</span> <span class="o">=</span> <span class="n">run</span><span class="p">(</span><span class="n">hgm</span><span class="p">)</span>
         <span class="n">res</span> <span class="o">=</span> <span class="n">drift_filter</span><span class="p">(</span><span class="n">res</span><span class="p">,</span> <span class="n">hi</span><span class="p">,</span> <span class="n">drift_tol</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">size</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
@@ -899,7 +917,7 @@
     <span class="n">rename</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">plan</span><span class="o">.</span><span class="n">problem</span><span class="p">,</span> <span class="s2">"mode_names"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
     <span class="n">res</span><span class="o">.</span><span class="n">context</span> <span class="o">=</span> <span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">group</span><span class="p">,</span> <span class="nb">bool</span><span class="p">(</span><span class="n">gm</span><span class="o">.</span><span class="n">reduced</span><span class="p">)</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">gm</span><span class="p">,</span> <span class="s2">"reduced"</span><span class="p">)</span> <span class="k">else</span> <span class="kc">False</span><span class="p">,</span> <span class="n">rename</span><span class="p">)</span>
     <span class="n">_annotate</span><span class="p">(</span><span class="n">res</span><span class="p">,</span> <span class="n">plan</span><span class="p">,</span> <span class="n">drift_plan</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">.spurious</span><span class="w"> </span><span class="kn">import</span> <span class="n">flag</span><span class="p">,</span> <span class="n">tail_layout</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.spurious</span><span class="w"> </span><span class="kn">import</span> <span class="n">flag</span><span class="p">,</span> <span class="n">tail_layout</span><span class="p">,</span> <span class="n">unit_scale</span>
     <span class="k">if</span> <span class="n">spurious</span> <span class="o">==</span> <span class="s2">"none"</span><span class="p">:</span>
         <span class="n">flag</span><span class="p">(</span><span class="n">res</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">filter_note</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span>
              <span class="s2">"spectral-tail spurious-mode flag off (spurious='none')"</span><span class="p">)</span>
@@ -908,11 +926,39 @@
             <span class="n">layout</span><span class="p">,</span> <span class="n">why</span> <span class="o">=</span> <span class="n">tail_layout</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">group</span><span class="p">,</span> <span class="nb">bool</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">context</span><span class="p">[</span><span class="mi">2</span><span class="p">]))</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- the flag is a detection: say why it did not run</span>
             <span class="n">layout</span><span class="p">,</span> <span class="n">why</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"spectral-tail test not run (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">)"</span>
-        <span class="n">flag</span><span class="p">(</span><span class="n">res</span><span class="p">,</span> <span class="n">layout</span><span class="p">,</span> <span class="n">why</span><span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">.spurious</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_selected</span>
+        <span class="c1"># the unknowns compared in their own units (V = 1e7 v flagged the leading mode)</span>
+        <span class="n">scale</span> <span class="o">=</span> <span class="p">(</span><span class="n">unit_scale</span><span class="p">(</span><span class="n">gm</span><span class="o">.</span><span class="n">L</span><span class="p">,</span> <span class="n">gm</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="n">pencil_groups</span><span class="p">(</span><span class="n">gm</span><span class="p">),</span> <span class="n">res</span><span class="o">.</span><span class="n">vectors</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+                 <span class="k">if</span> <span class="n">layout</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">res</span><span class="o">.</span><span class="n">vectors</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">flag</span><span class="p">(</span><span class="n">res</span><span class="p">,</span> <span class="n">layout</span><span class="p">,</span> <span class="n">why</span><span class="p">,</span> <span class="n">scale</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.spurious</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_conditioning</span><span class="p">,</span> <span class="n">check_selected</span>
     <span class="n">check_selected</span><span class="p">(</span><span class="n">res</span><span class="p">)</span>                    <span class="c1"># Y1: resolution of the selected mode</span>
+    <span class="k">if</span> <span class="n">drift_plan</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">method</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">"dense"</span><span class="p">):</span>
+        <span class="n">check_conditioning</span><span class="p">(</span><span class="n">res</span><span class="p">,</span> <span class="n">gm</span><span class="o">.</span><span class="n">L</span><span class="p">,</span> <span class="n">gm</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="n">pencil_groups</span><span class="p">(</span><span class="n">gm</span><span class="p">))</span>   <span class="c1"># SW2: digits of order()[0]</span>
+    <span class="n">_probe_given_data</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">res</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">res</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_probe_given_data</span><span class="p">(</span><span class="n">plan</span><span class="p">:</span> <span class="n">Plan</span><span class="p">,</span> <span class="n">res</span><span class="p">:</span> <span class="n">EVPResult</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The callables given as coefficients, sampled off the grid (a well</span>
+<span class="sd">    1 + A exp(-((z - z0)/w)^2) narrower than the node spacing was invisible on the grid, its</span>
+<span class="sd">    eigenvalue problem returned the stable -1.467 for the unstable +25.8 with drift 3e-16 and no</span>
+<span class="sd">    warning; the probe of 0.2.3 ran for direct solves and time steppers only). A misfit is</span>
+<span class="sd">    logged, said in ``unresolved_note`` and warned (UnderResolvedWarning); a feature narrower</span>
+<span class="sd">    than the probe spacing (SOLVE_DATA_PROBE_POINTS points per line) is not seen."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">..resolution</span><span class="w"> </span><span class="kn">import</span> <span class="n">SOLVE_DATA_PROBE_POINTS</span><span class="p">,</span> <span class="n">_aliased_text</span><span class="p">,</span> <span class="n">data_alias_probe</span><span class="p">,</span> <span class="n">warn_aliased</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="s2">"_ncc_callables"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="k">return</span>
+    <span class="n">unprobed</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">aliased</span> <span class="o">=</span> <span class="n">_aliased_text</span><span class="p">(</span><span class="n">data_alias_probe</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">unprobed</span><span class="p">))</span>
+    <span class="n">res</span><span class="o">.</span><span class="n">log</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"given callables sampled off the grid ("</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">SOLVE_DATA_PROBE_POINTS</span><span class="p">)</span>
+                   <span class="o">+</span> <span class="s2">" points per line): "</span> <span class="o">+</span> <span class="p">(</span><span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">aliased</span><span class="p">)</span> <span class="k">if</span> <span class="n">aliased</span> <span class="k">else</span> <span class="s2">"represented"</span><span class="p">)</span>
+                   <span class="o">+</span> <span class="p">(</span><span class="s2">"; not probed: "</span> <span class="o">+</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">unprobed</span><span class="p">)</span> <span class="k">if</span> <span class="n">unprobed</span> <span class="k">else</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">aliased</span><span class="p">:</span>
+        <span class="n">note</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"input data is not resolved by this grid ("</span> <span class="o">+</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">aliased</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"): every "</span>
+                <span class="s2">"eigenvalue is that of the aliased coefficients; raise N"</span><span class="p">)</span>
+        <span class="n">res</span><span class="o">.</span><span class="n">unresolved_note</span> <span class="o">=</span> <span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">unresolved_note</span> <span class="o">+</span> <span class="s2">"; "</span> <span class="k">if</span> <span class="n">res</span><span class="o">.</span><span class="n">unresolved_note</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="n">note</span>
+        <span class="n">warn_aliased</span><span class="p">(</span><span class="n">aliased</span><span class="p">)</span>
 
 
 <span class="c1">#: The methods of :func:`eigenvalues` (``None``: "dense", or "contour" with ``region=``).</span>
@@ -1045,7 +1091,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1053,5 +1099,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

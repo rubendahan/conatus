@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Importing a Dedalus script" href="14_from_dedalus.html"><link rel="prev" title="Covariant Lyapunov vectors of Kuramoto–Sivashinsky: tangencies and the physical modes" href="15_ks_covariant.html">
+
+<meta name="description" content="Record a parameter scan, query its results and rerun a selected calculation. Recording is opt-in."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Importing a Dedalus script" href="14_from_dedalus.html"><link rel="prev" title="Covariant Lyapunov vectors of Kuramoto–Sivashinsky: tangencies and the physical modes" href="15_ks_covariant.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../guide/geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -709,7 +724,7 @@ several processes writing at once, and an unwritable registry leaving the run bi
 <strong>Guide:</strong> <a class="reference internal" href="../guide/runs.html"><span class="doc">The run registry</span></a>.</p>
 <section id="the-problem">
 <h2>The problem<a class="headerlink" href="#the-problem" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
@@ -725,7 +740,7 @@ several processes writing at once, and an unwritable registry leaving the run bi
 <p>The tutorial keeps its registry in a new temporary directory, so it does not read or delete a
 registry of yours. Point <code class="docutils literal notranslate"><span class="pre">CN_RUNS</span></code> at a scratch disk for your own work: a registry holds states, and
 states can be large.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">T_END</span><span class="p">,</span> <span class="n">DT</span> <span class="o">=</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">1e-3</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">T_END</span><span class="p">,</span> <span class="n">DT</span> <span class="o">=</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">1e-3</span>
 <span class="n">NSTEPS</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">T_END</span> <span class="o">/</span> <span class="n">DT</span><span class="p">)</span>
 
 
@@ -754,7 +769,7 @@ key, so two runs at different <span class="math notranslate nohighlight">\(\kapp
 <p>This tutorial works one level below <code class="docutils literal notranslate"><span class="pre">sim.run</span></code>. A simulation wraps a time stepper, <code class="docutils literal notranslate"><span class="pre">sim.solver</span></code>,
 and the registry works with that object: <code class="docutils literal notranslate"><span class="pre">sim.solver.run(n,</span> <span class="pre">record=run)</span></code> records a run, and
 <code class="docutils literal notranslate"><span class="pre">run.reproduce(solver)</span></code> runs it again.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">runs</span> <span class="o">=</span> <span class="p">{}</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">runs</span> <span class="o">=</span> <span class="p">{}</span>
 <span class="k">for</span> <span class="n">kappa</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.4</span><span class="p">):</span>
     <span class="n">sim</span> <span class="o">=</span> <span class="n">simulation</span><span class="p">(</span><span class="n">kappa</span><span class="p">)</span>
     <span class="k">with</span> <span class="n">cn</span><span class="o">.</span><span class="n">runs</span><span class="o">.</span><span class="n">track</span><span class="p">(</span><span class="sa">f</span><span class="s2">"heat_k</span><span class="si">{</span><span class="n">kappa</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"tutorial"</span><span class="p">])</span> <span class="k">as</span> <span class="n">run</span><span class="p">:</span>
@@ -777,7 +792,7 @@ evidence (the relative error against the closed form); the history of statuses i
 </section>
 <section id="query-and-compare">
 <h2>Query and compare<a class="headerlink" href="#query-and-compare" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">found</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">runs</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">kappa__gt</span><span class="o">=</span><span class="mf">0.15</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"certified"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="s2">"tutorial"</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s2">"created"</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">found</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">runs</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">kappa__gt</span><span class="o">=</span><span class="mf">0.15</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"certified"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="s2">"tutorial"</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="s2">"created"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
 <span class="n">cmp</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">runs</span><span class="o">.</span><span class="n">compare</span><span class="p">(</span><span class="n">runs</span><span class="p">[</span><span class="mf">0.2</span><span class="p">],</span> <span class="n">runs</span><span class="p">[</span><span class="mf">0.4</span><span class="p">])</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">cmp</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
@@ -789,7 +804,7 @@ supported names.</p>
 </section>
 <section id="reproduce">
 <h2>Reproduce<a class="headerlink" href="#reproduce" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">rep</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="mf">0.2</span><span class="p">]</span><span class="o">.</span><span class="n">reproduce</span><span class="p">(</span><span class="n">simulation</span><span class="p">(</span><span class="mf">0.2</span><span class="p">)</span><span class="o">.</span><span class="n">solver</span><span class="p">)</span>      <span class="c1"># same problem and numerics, checked</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">rep</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="mf">0.2</span><span class="p">]</span><span class="o">.</span><span class="n">reproduce</span><span class="p">(</span><span class="n">simulation</span><span class="p">(</span><span class="mf">0.2</span><span class="p">)</span><span class="o">.</span><span class="n">solver</span><span class="p">)</span>      <span class="c1"># same problem and numerics, checked</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">rep</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
 </pre></div>
 </div>
@@ -799,7 +814,7 @@ state compared bit for bit.</p>
 </section>
 <section id="the-cache-only-when-asked">
 <h2>The cache, only when asked<a class="headerlink" href="#the-cache-only-when-asked" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">plain</span> <span class="o">=</span> <span class="n">simulation</span><span class="p">(</span><span class="mf">0.4</span><span class="p">)</span><span class="o">.</span><span class="n">solver</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">plain</span> <span class="o">=</span> <span class="n">simulation</span><span class="p">(</span><span class="mf">0.4</span><span class="p">)</span><span class="o">.</span><span class="n">solver</span>
 <span class="n">again</span> <span class="o">=</span> <span class="n">plain</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">NSTEPS</span><span class="p">,</span> <span class="n">record</span><span class="o">=</span><span class="s2">"heat_k0.4_again"</span><span class="p">)</span>     <span class="c1"># identical call, cache off: computed</span>
 <span class="n">cached</span> <span class="o">=</span> <span class="n">simulation</span><span class="p">(</span><span class="mf">0.4</span><span class="p">)</span><span class="o">.</span><span class="n">solver</span>
 <span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">caught</span><span class="p">:</span>
@@ -823,7 +838,7 @@ state compared bit for bit.</p>
 <p>Every decay rate equals <span class="math notranslate nohighlight">\(9\kappa\)</span> to <span class="math notranslate nohighlight">\(&lt; 10^{-9}\)</span> relative (RK443, <span class="math notranslate nohighlight">\(\Delta t = 10^{-3}\)</span>, <span class="math notranslate nohighlight">\(t = 0.2\)</span>); the
 query returns the two certified runs in order; the reproduction and the cache hit give the recorded
 end state bit for bit, and the identical call without <code class="docutils literal notranslate"><span class="pre">cache=True</span></code> was computed again.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">kappa</span><span class="p">,</span> <span class="n">run</span> <span class="ow">in</span> <span class="n">runs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="k">for</span> <span class="n">kappa</span><span class="p">,</span> <span class="n">run</span> <span class="ow">in</span> <span class="n">runs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
     <span class="k">assert</span> <span class="n">run</span><span class="o">.</span><span class="n">results</span><span class="p">[</span><span class="s2">"rel_error"</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mf">1e-9</span><span class="p">,</span> <span class="p">(</span><span class="n">kappa</span><span class="p">,</span> <span class="n">run</span><span class="o">.</span><span class="n">results</span><span class="p">)</span>      <span class="c1"># exp(-9 kappa t), closed form</span>
 <span class="k">assert</span> <span class="p">[</span><span class="n">r</span><span class="o">.</span><span class="n">id</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">found</span><span class="p">]</span> <span class="o">==</span> <span class="p">[</span><span class="n">runs</span><span class="p">[</span><span class="mf">0.2</span><span class="p">]</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">runs</span><span class="p">[</span><span class="mf">0.4</span><span class="p">]</span><span class="o">.</span><span class="n">id</span><span class="p">]</span>
 <span class="k">assert</span> <span class="n">rep</span><span class="o">.</span><span class="n">identical</span> <span class="ow">and</span> <span class="n">rep</span><span class="o">.</span><span class="n">max_abs_diff</span> <span class="o">==</span> <span class="mf">0.0</span>
@@ -836,28 +851,29 @@ end state bit for bit, and the identical call without <code class="docutils lite
 </section>
 <section id="output-as-executed">
 <h2>Output (as executed)<a class="headerlink" href="#output-as-executed" title="Link to this heading">¶</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># t11_runs: PASS (exit 0) in 2.2 s | 2026-11-11 | script sha256 8a4e7db6a6b083fd
-Run (heat_k0.1): state completed, status provisional, 0.0532 s
-Run (heat_k0.2): state completed, status provisional, 0.0345 s
-Run (heat_k0.4): state completed, status provisional, 0.0339 s
-  completed certified   rate=1.8000000002184402, rel_error=1.2135564158515738e-10
-  completed certified   rate=3.600000003494189, rel_error=9.706080383864446e-10
-compare (a) vs (b)
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t11_runs: PASS (exit 0) in 2.1 s | 2026-12-18 | script sha256 8a4e7db6a6b083fd
+Run &lt;run id&gt; (heat_k0.1): state completed, status provisional, 0.0519 s
+Run &lt;run id&gt; (heat_k0.2): state completed, status provisional, 0.0347 s
+Run &lt;run id&gt; (heat_k0.4): state completed, status provisional, 0.0332 s
+&lt;run id&gt;  completed certified   rate=1.8000000002184402, rel_error=1.2135564158515738e-10
+&lt;run id&gt;  completed certified   rate=3.600000003494189, rel_error=9.706080383864446e-10
+compare &lt;run id&gt; (a) vs &lt;run id&gt; (b)
   problem: same structural hash
   params kappa: 0.2 -&gt; 0.4
   numerics problem.parameters.kappa: 0.2 -&gt; 0.4
   result rate: a=1.8000000002184402 b=3.600000003494189 (rel. diff 5.000e-01)
   result rel_error: a=1.2135564158515738e-10 b=9.706080383864446e-10 (rel. diff 8.750e-01)
-  code: identical executed tree; git a4cda12932 -&gt; a4cda12932
-reproduce -&gt; bit-for-bit identical
+  code: identical executed tree; git 7215bf9fed -&gt; 7215bf9fed
+reproduce &lt;run id&gt; -&gt; &lt;run id&gt;: bit-for-bit identical
   code: identical to the recorded code
   steps: 200
   compared: end state: X, multistep history (), t, iteration
   differ: nothing
-conatus.runs cache hit: nothing computed; state after 200 steps read from run (took 0.033578 s); key 8f8e26f2b8f5, report in run.cache_report
-{'hit': True, 'reused_from': '', 'computed': 'nothing: 0 steps taken'}
- (this run)
-  └─ (cache reuse)
+  independent check: recorded state_end.npz vs solver state now: identical (2 entries, sha256 of the bytes of every array); file against file (&lt;run id&gt; vs &lt;run id&gt; state_end.npz): identical (2 entries, sha256 of the bytes of every array)
+conatus.runs cache hit: nothing computed; state after 200 steps read from run &lt;run id&gt; (took 0.034544 s); key fe46c6b934c9, report in run &lt;run id&gt;.cache_report
+{'hit': True, 'reused_from': '&lt;run id&gt;', 'computed': 'nothing: 0 steps taken'}
+&lt;run id&gt; (this run)
+  └─ &lt;run id&gt; (cache reuse)
 OK: decay rates exact, query, bit-for-bit reproduce, cache only on request
 </pre></div>
 </div>
@@ -948,7 +964,7 @@ return value as results) and reuses identical calls on request.</p></li>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -985,5 +1001,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

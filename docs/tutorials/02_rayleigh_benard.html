@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Polar geometry: the modes of a drum" href="08_polar.html"><link rel="prev" title="Convection between two plates: from onset to simulation" href="00_getting_started.html">
+
+<meta name="description" content="Goal. Write the Boussinesq equations once, time-step them on the CPU, check that a small perturbation grows at the rate predicted by the eigenvalue problem..."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Polar geometry: the modes of a drum" href="08_polar.html"><link rel="prev" title="Convection between two plates: from onset to simulation" href="00_getting_started.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../guide/geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -701,7 +716,7 @@ run the same plan on a GPU.
 <strong>Expected.</strong> Growth rate <span class="math notranslate nohighlight">\(\sigma = 5.5425059\)</span> of the <span class="math notranslate nohighlight">\(k = \pi\)</span> roll at <span class="math notranslate nohighlight">\(Ra = 2500\)</span>, <span class="math notranslate nohighlight">\(Pr = 1\)</span>
 (EVP of the same equations; the streamfunction formulation gives the same value); onset is at
 <span class="math notranslate nohighlight">\(Ra_c = 1707.762\)</span> (Reid &amp; Harris 1958). CPU and GPU agree to rounding (<span class="math notranslate nohighlight">\(\le 10^{-11}\)</span> relative).
-<strong>Time:</strong> about 10 s of CPU (2a); about a minute on one GPU, mostly start-up (2b).
+<strong>Time:</strong> about 10 s of CPU (2a); about 15 s on one GPU, start-up included (2b).
 <strong>Scripts:</strong> <a class="reference download internal" download="" href="../_downloads/7d5d20e406aedae4a4c11f1745603936/t02a_rayleigh_benard_cpu.py"><span class="xref download myst"><code class="docutils literal notranslate"><span class="pre">t02a_rayleigh_benard_cpu.py</span></code></span></a>,
 <a class="reference download internal" download="" href="../_downloads/fc0258fba056c24729b3e9ce7783b5fc/t02b_rayleigh_benard_gpu.py"><span class="xref download myst"><code class="docutils literal notranslate"><span class="pre">t02b_rayleigh_benard_gpu.py</span></code></span></a></p>
 <section id="the-equations">
@@ -720,12 +735,12 @@ the split (override with <code class="docutils literal notranslate"><span class=
 </section>
 <section id="write-the-problem">
 <h2>Write the problem<a class="headerlink" href="#write-the-problem" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">box</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">periodic</span><span class="p">(</span><span class="mf">2.0</span><span class="p">),</span> <span class="n">z</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))</span>   <span class="c1"># one roll pair: k = 2 pi / 2 = pi</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">box</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">periodic</span><span class="p">(</span><span class="mf">2.0</span><span class="p">),</span> <span class="n">z</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))</span>   <span class="c1"># one roll pair: k = 2 pi / 2 = pi</span>
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="n">box</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Rayleigh-Benard 2D"</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mi">2500</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 <span class="n">u</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">T</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">velocity</span><span class="p">(</span><span class="s2">"u"</span><span class="p">),</span> <span class="n">m</span><span class="o">.</span><span class="n">pressure</span><span class="p">(</span><span class="s2">"p"</span><span class="p">),</span> <span class="n">m</span><span class="o">.</span><span class="n">scalar</span><span class="p">(</span><span class="s2">"T"</span><span class="p">)</span>
 <span class="n">m</span><span class="o">.</span><span class="n">equations</span><span class="p">(</span><span class="s2">"""</span>
@@ -751,7 +766,7 @@ order of the unknowns.</p></li>
 </section>
 <section id="the-eigenvalue-problem-of-the-same-equations">
 <h2>The eigenvalue problem of the same equations<a class="headerlink" href="#the-eigenvalue-problem-of-the-same-equations" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">lin</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">linearize</span><span class="p">(</span><span class="n">about</span><span class="o">=</span><span class="p">{</span><span class="n">u</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="n">T</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">z</span><span class="p">:</span> <span class="o">-</span><span class="n">z</span><span class="p">})</span>          <span class="c1"># conduction state T0 = -z</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">lin</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">linearize</span><span class="p">(</span><span class="n">about</span><span class="o">=</span><span class="p">{</span><span class="n">u</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="n">T</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">z</span><span class="p">:</span> <span class="o">-</span><span class="n">z</span><span class="p">})</span>          <span class="c1"># conduction state T0 = -z</span>
 <span class="n">modes</span> <span class="o">=</span> <span class="n">lin</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">24</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>                     <span class="c1"># 24 Chebyshev modes, wavenumber pi</span>
 <span class="n">sigma_evp</span> <span class="o">=</span> <span class="n">modes</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">lin</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
@@ -766,7 +781,7 @@ this model and the supplied base state.
 </section>
 <section id="time-step-with-the-error-and-the-cfl-kept-apart">
 <h2>Time-step, with the error and the CFL kept apart<a class="headerlink" href="#time-step-with-the-error-and-the-cfl-kept-apart" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">sim</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="p">(</span><span class="mi">16</span><span class="p">,</span> <span class="mi">24</span><span class="p">),</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"RK443"</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">5e-4</span><span class="p">)</span>   <span class="c1"># resolution, scheme, dt: explicit</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">sim</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="p">(</span><span class="mi">16</span><span class="p">,</span> <span class="mi">24</span><span class="p">),</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"RK443"</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">5e-4</span><span class="p">)</span>   <span class="c1"># resolution, scheme, dt: explicit</span>
 <span class="n">sim</span><span class="o">.</span><span class="n">initial</span><span class="p">(</span><span class="n">T</span><span class="o">=</span><span class="k">lambda</span> <span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">:</span> <span class="o">-</span><span class="n">z</span> <span class="o">+</span> <span class="mf">1e-6</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">x</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">z</span><span class="p">))</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sim</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
 
@@ -796,7 +811,7 @@ their bands and how they are solved.</p></li>
 </section>
 <section id="measure-the-growth-rate-and-write-the-methods-paragraph">
 <h2>Measure the growth rate, and write the Methods paragraph<a class="headerlink" href="#measure-the-growth-rate-and-write-the-methods-paragraph" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">a2</span><span class="p">,</span> <span class="n">t2</span> <span class="o">=</span> <span class="n">roll_amplitude</span><span class="p">(</span><span class="n">sim</span><span class="p">),</span> <span class="n">sim</span><span class="o">.</span><span class="n">t</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">a2</span><span class="p">,</span> <span class="n">t2</span> <span class="o">=</span> <span class="n">roll_amplitude</span><span class="p">(</span><span class="n">sim</span><span class="p">),</span> <span class="n">sim</span><span class="o">.</span><span class="n">t</span>
 <span class="n">sigma_ivp</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">a2</span> <span class="o">/</span> <span class="n">a1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">t2</span> <span class="o">-</span> <span class="n">t1</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"IVP: measured growth rate sigma = </span><span class="si">{</span><span class="n">sigma_ivp</span><span class="si">:</span><span class="s2">.10f</span><span class="si">}</span><span class="s2"> over t in [</span><span class="si">{</span><span class="n">t1</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">t2</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">]"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sim</span><span class="o">.</span><span class="n">methods</span><span class="p">()</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>               <span class="c1"># the "Methods" paragraph for a paper</span>
@@ -822,7 +837,7 @@ bit-for-bit restart files; <code class="docutils literal notranslate"><span clas
 output file is created on a fresh start and continued after a restart. On a fresh start an existing
 file is refused; give <code class="docutils literal notranslate"><span class="pre">mode=&quot;w&quot;</span></code> to replace it. After a restart, rows written after the checkpoint
 are dropped and written again by the restarted run.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="n">work</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"rb_chain_"</span><span class="p">))</span>   <span class="c1"># a real run: a directory of your project space</span>
@@ -862,7 +877,7 @@ the formats).</p>
 <p><span class="caption-text">The jobs block of the page: job 2 resumes from the checkpoint that job 1 wrote at iteration 600 (t = 0.3) and runs to t = 0.8 (iteration 1600). Its final state is identical to that of the uninterrupted run: np.array_equal is True over the 1531 coefficients, largest difference 0. The output file holds 17 rows, t = 0 included.</span><a class="headerlink" href="#id2" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">SIGMA</span> <span class="o">=</span> <span class="mf">5.5425059</span>                            <span class="c1"># EVP of the same equations (tests/ivp/test_psi_theta.py)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">SIGMA</span> <span class="o">=</span> <span class="mf">5.5425059</span>                            <span class="c1"># EVP of the same equations (tests/ivp/test_psi_theta.py)</span>
 <span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">sigma_evp</span> <span class="o">-</span> <span class="n">SIGMA</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-6</span><span class="p">,</span> <span class="n">sigma_evp</span>
 <span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">sigma_ivp</span> <span class="o">-</span> <span class="n">sigma_evp</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-5</span><span class="p">,</span> <span class="p">(</span><span class="n">sigma_ivp</span><span class="p">,</span> <span class="n">sigma_evp</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">np</span><span class="o">.</span><span class="n">array_equal</span><span class="p">(</span><span class="n">chain</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">X</span><span class="p">,</span> <span class="n">sim</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">X</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">sim_time</span><span class="p">)</span> <span class="o">==</span> <span class="mi">17</span>   <span class="c1"># two jobs = one run (t = 0 row included)</span>
@@ -872,7 +887,7 @@ the formats).</p>
 </div>
 <section id="output-as-executed">
 <h3>Output (as executed)<a class="headerlink" href="#output-as-executed" title="Link to this heading">¶</a></h3>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># t02a_rayleigh_benard_cpu: PASS (exit 0) in 17.0 s | 2026-11-11 | script sha256 90eb240188d497ff
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t02a_rayleigh_benard_cpu: PASS (exit 0) in 14.8 s | 2026-12-18 | script sha256 90eb240188d497ff
 Model 'Rayleigh-Benard 2D': Box(x=periodic((0, 2)), z=walls(-0.5, 0.5)) (Cartesian box)
 Unknowns: u (velocity), p (pressure), T (scalar); parameters: Ra = 2500, Pr = 1
 Equations as written:
@@ -903,19 +918,21 @@ Dealiasing: x: 3/2, z: 3/2 (declared default for products of degree 2)
 Initial state: T given; u, p start at zero
 IVPSolver(scheme=RK443, dt=0.0005, constant step, backend=cpu)
   scheme: RK443: IMEX Runge–Kutta (4 stages), implicit L-stable SDIRK3 on L, explicit 4-stage Runge–Kutta on F; global order 3 (Ascher, Ruuth &amp; Spiteri 1997, (4,4,3))
+  algebraic rows: 451 rows without time derivative (boundary conditions, constraints, gauges) imposed exactly at the time of each solve
+  unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers)
   finite-state check: every 100 steps (default), at the end of each run call and before each checkpoint/output write (NaN/inf -&gt; NumericalError naming step, time and unknown; check_finite=False turns it off)
   resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far)
 (compiler decisions, tau by tau and term by term, and the solver layout: sim.explain(full=True))
 CFL time step at safety 0.5: 2.18e+01  (a stability indicator, not an error)
-IVP: measured growth rate sigma = 5.5425080071 over t in [0.30, 0.80]
+IVP: measured growth rate sigma = 5.5425080072 over t in [0.30, 0.80]
 Methods paragraph generated from the plan (edit before publishing):
 
 The IVP 'Rayleigh-Benard 2D' for (u, p, T) was solved with Conatus. The domain is discretized as follows: x ∈ [0, 2) is periodic and expanded in a real (cosine/sine) Fourier series of 16 modes; z ∈ [-0.5, 0.5] is expanded in 24 Chebyshev polynomials of the first kind. Derivatives, basis conversions and multiplications by non-constant coefficients use the sparse, banded ultraspherical operators of Olver &amp; Townsend, and boundary conditions are imposed with the generalized tau method (4 tau variable(s), each entering through a lift polynomial), following Burns et al. The Fourier directions decouple, giving 8 independent systems, one per wavenumber. Nonlinear terms are evaluated pseudospectrally with dealiasing factors 3/2 in x, 3/2 in z. The structural rank of every system was checked before factorization. Time integration uses the third-order, four-stage IMEX Runge–Kutta scheme (4,4,3) of Ascher, Ruuth &amp; Spiteri, whose implicit diagonal is constant so that a single factorization serves all stages, with a constant step Δt = 0.0005. The implicit systems are solved by banded LU factorization with a low-rank (Woodbury) correction for the tau rows, batched over wavenumbers on CPU, in float64 arithmetic. The equations were declared in the native layer of Conatus as written on paper; the implicit-explicit split, the 4 tau term(s) (each in the equation where its unknown has its highest wall-normal order) and the pressure gauge and its integral constraint were placed by fixed, declared rules (listed by explain()). The dealiasing factor 3/2 is the declared default of the native layer ((p+1)/2 for the highest polynomial degree p = 2 of the equations in the unknowns and given fields, at least 3/2).
 
 Citations: olver2013, burns2020, ascher1997
 Facts used: kind=IVP, groups=8, N_x=16, N_z=24, zbasis=Chebyshev, taus=4, dealias={'x': 1.5, 'z': 1.5}, scheme=RK443, dt=0.0005, backend=cpu, native=True, dealias_default=True
-resume_or_start('&lt;path&gt;/rb_chain_icjwlgct/chk'): continued from checkpoint_000000600.h5 (iteration 600, t = 0.3); outputs without mode= continue their file (mode='resume')
-AnalysisFile &lt;path&gt;/rb_chain_icjwlgct/rb.h5 (HDF5, conatus.analysis/1): every 100 steps (= 0.05 time units), 17 write(s) so far [mode 'resume' chosen by resume_or_start (restart)]
+resume_or_start('&lt;path&gt;/rb_chain_bzd00v1t/chk'): continued from checkpoint_000000600.h5 (iteration 600, t = 0.3); outputs without mode= continue their file (mode='resume')
+AnalysisFile &lt;path&gt;/rb_chain_bzd00v1t/rb.h5 (HDF5, conatus.analysis/1): every 100 steps (= 0.05 time units), 17 write(s) so far [mode 'resume' chosen by resume_or_start (restart)]
 17 rows, t = 0.00 ... 0.80, kinetic energy at the end 1.028e-06
 OK: the IVP grows at the EVP rate; the EVP matches the psi-theta formulation; the two-job chain is the uninterrupted run bit for bit
 </pre></div>
@@ -930,14 +947,14 @@ state, the batched banded solves and the transforms to the device; <code class="
 nonlinear terms with fused kernels (the NumPy <code class="docutils literal notranslate"><span class="pre">&quot;evaluator&quot;</span></code> remains the oracle). <code class="docutils literal notranslate"><span class="pre">sim.solver.run_graph(n)</span></code>
 captures one step as a CUDA graph and replays it, which removes the launch latency.</p>
 <p>The GPU script starts from the same model, at <span class="math notranslate nohighlight">\(Ra = 10^5\)</span>. Its last three blocks need a CUDA device.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">rayleigh_benard</span><span class="p">(</span><span class="n">Ra</span><span class="p">):</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="k">def</span><span class="w"> </span><span class="nf">rayleigh_benard</span><span class="p">(</span><span class="n">Ra</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The model of tutorial 2a (same equations, same conditions), at Rayleigh number Ra."""</span>
     <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">periodic</span><span class="p">(</span><span class="mf">2.0</span><span class="p">),</span> <span class="n">z</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)),</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Rayleigh-Benard 2D"</span><span class="p">,</span>
                  <span class="n">Ra</span><span class="o">=</span><span class="n">Ra</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -958,7 +975,7 @@ captures one step as a CUDA graph and replays it, which removes the launch laten
 <span class="n">T_init</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">:</span> <span class="o">-</span><span class="n">z</span> <span class="o">+</span> <span class="mf">1e-2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">x</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">z</span><span class="p">)</span>  <span class="c1"># noqa: E731</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># requires: gpu</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="c1"># requires: gpu</span>
 <span class="n">runs</span><span class="p">,</span> <span class="n">early</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{}</span>
 <span class="k">for</span> <span class="n">label</span><span class="p">,</span> <span class="n">kw</span> <span class="ow">in</span> <span class="p">[(</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)),</span>
                   <span class="p">(</span><span class="s2">"gpu"</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="s2">"cuda"</span><span class="p">,</span> <span class="n">f_backend</span><span class="o">=</span><span class="s2">"fused"</span><span class="p">))]:</span>   <span class="c1"># both choices explicit</span>
@@ -973,7 +990,7 @@ captures one step as a CUDA graph and replays it, which removes the launch laten
 <span class="nb">print</span><span class="p">(</span><span class="n">runs</span><span class="p">[</span><span class="s2">"gpu"</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># requires: gpu</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="c1"># requires: gpu</span>
 <span class="n">g</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="p">(</span><span class="mi">128</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"RK443"</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">2e-4</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">"cuda"</span><span class="p">,</span> <span class="n">f_backend</span><span class="o">=</span><span class="s2">"fused"</span><span class="p">)</span>
 <span class="n">g</span><span class="o">.</span><span class="n">initial</span><span class="p">(</span><span class="n">T</span><span class="o">=</span><span class="n">T_init</span><span class="p">)</span>
 <span class="n">g</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">run_graph</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span>                               <span class="c1"># expert: capture one step, replay it</span>
@@ -983,7 +1000,7 @@ captures one step as a CUDA graph and replays it, which removes the launch laten
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"gpu + CUDA graph: </span><span class="si">{</span><span class="mf">1e3</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t0</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">180</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> ms per step"</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># requires: gpu</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="c1"># requires: gpu</span>
 <span class="n">Tc</span><span class="p">,</span> <span class="n">Tg</span> <span class="o">=</span> <span class="n">early</span><span class="p">[</span><span class="s2">"cpu"</span><span class="p">],</span> <span class="n">early</span><span class="p">[</span><span class="s2">"gpu"</span><span class="p">]</span>
 <span class="n">diff_gpu</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">Tc</span> <span class="o">-</span> <span class="n">Tg</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">Tc</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
 <span class="n">diff_graph</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">graph_early</span> <span class="o">-</span> <span class="n">Tg</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">Tg</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
@@ -1002,11 +1019,11 @@ steps. Any rounding difference is amplified with it: after 200 steps two <em>CPU
 same nonlinear terms (NumPy evaluator vs fused kernels) differ by <span class="math notranslate nohighlight">\(4\times10^{-6}\)</span>, as do CPU and
 GPU. Comparing trajectories of an unstable flow needs a
 time horizon, stated with the tolerance.</p>
-<p><strong>Check.</strong> After 20 steps CPU and GPU (fused kernels) agree to <span class="math notranslate nohighlight">\(1.0\times10^{-14}\)</span> relative; the CUDA-graph
+<p><strong>Check.</strong> After 20 steps CPU and GPU (fused kernels) agree to <span class="math notranslate nohighlight">\(8.6\times10^{-15}\)</span> relative; the CUDA-graph
 replay equals plain GPU steps exactly.</p>
-<section id="output-as-executed-one-l40s">
-<h3>Output (as executed, one L40S)<a class="headerlink" href="#output-as-executed-one-l40s" title="Link to this heading">¶</a></h3>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># t02b_rayleigh_benard_gpu: PASS (exit 0) in 14.5 s | 2026-10-02
+<section id="output-as-executed-one-l40s-2-october-2026-before-0-1-0-not-rerun-for-this-release">
+<h3>Output (as executed, one L40S, 2 October 2026, before 0.1.0; not rerun for this release)<a class="headerlink" href="#output-as-executed-one-l40s-2-october-2026-before-0-1-0-not-rerun-for-this-release" title="Link to this heading">¶</a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t02b_rayleigh_benard_gpu: PASS (exit 0) in 14.5 s | 2026-10-02
 cpu: 27.98 ms per step
 gpu: 0.61 ms per step
 Simulation of 'Rayleigh-Benard 2D' (native model) at N = x: 128, z: 64
@@ -1145,7 +1162,7 @@ OK: CPU and GPU agree to rounding; the graph replay is the same computation
 </ul>
 </li>
 <li><a class="reference internal" href="#the-same-run-on-a-gpu">The same run on a GPU</a><ul>
-<li><a class="reference internal" href="#output-as-executed-one-l40s">Output (as executed, one L40S)</a></li>
+<li><a class="reference internal" href="#output-as-executed-one-l40s-2-october-2026-before-0-1-0-not-rerun-for-this-release">Output (as executed, one L40S, 2 October 2026, before 0.1.0; not rerun for this release)</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#going-further">Going further</a></li>
@@ -1160,7 +1177,7 @@ OK: CPU and GPU agree to rounding; the graph replay is the same computation
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1197,5 +1214,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Recipes" href="recipes.html"><link rel="prev" title="The Studio" href="studio.html">
+
+<meta name="description" content="Studio hub, agent channel and MCP server: Experimental. Experimental features may change in a minor release without a deprecation. What each level means,..."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Recipes" href="recipes.html"><link rel="prev" title="The Studio" href="studio.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,8 +710,12 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="pilot-a-run-from-a-script-or-an-agent">
 <h1>Pilot a run from a script or an agent<a class="headerlink" href="#pilot-a-run-from-a-script-or-an-agent" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Studio hub, agent channel and MCP server: <strong>Experimental</strong>. Experimental features may change in a minor release without a deprecation. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>Everything the Studio shows about a run, a script can read as JSON, and the commands of the
-Controls sheet, a script can send (experimental, like the Studio: <a class="reference internal" href="experimental.html"><span class="doc">Experimental features</span></a>). The same channel serves a person on a phone, a shell script
+Controls sheet, a script can send. This channel and the Studio are <a class="reference internal" href="experimental.html"><span class="doc">experimental</span></a>. The same channel serves a person on a phone, a shell script
 and an AI agent that follows a long run and acts on it. The command schema
 (<code class="docutils literal notranslate"><span class="pre">conatus.telemetry.protocol</span></code>) lists the supported actions and the confirmation fields each one
 needs. A run changes only what it declared changeable, and every command is written to an audit
@@ -705,7 +724,7 @@ log.</p>
 <h2>Declare what may be changed<a class="headerlink" href="#declare-what-may-be-changed" title="Link to this heading">¶</a></h2>
 <p>By default a watched run can be paused, resumed, checkpointed, stopped or forked from outside. To
 let the time step be changed too, declare it with its bounds:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">rayleigh_benard</span><span class="p">(</span><span class="n">Lx</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mf">2e4</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -733,7 +752,7 @@ is a new run (fork from a checkpoint), not a <code class="docutils literal notra
 </section>
 <section id="read-and-act-from-the-command-line">
 <h2>Read and act from the command line<a class="headerlink" href="#read-and-act-from-the-command-line" title="Link to this heading">¶</a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>studio<span class="w"> </span>runs<span class="w">                       </span><span class="c1"># every run, live first</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre tabindex="0"><span></span>python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>studio<span class="w"> </span>runs<span class="w">                       </span><span class="c1"># every run, live first</span>
 python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>studio<span class="w"> </span>status<span class="w"> </span>rb_demo<span class="w">             </span><span class="c1"># state, step, time, dt, scalars, alerts, log tail</span>
 python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>studio<span class="w"> </span>watch<span class="w"> </span>rb_demo<span class="w">              </span><span class="c1"># one JSON line per change, until the run ends</span>
 python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>studio<span class="w"> </span>frame<span class="w"> </span>rb_demo<span class="w"> </span>--png<span class="w"> </span>rb.png<span class="w"> </span><span class="c1"># the latest picture of the default view</span>
@@ -814,7 +833,7 @@ not cross the network in clear text.</p></li>
 <section id="tokens-for-agents">
 <h2>Tokens for agents<a class="headerlink" href="#tokens-for-agents" title="Link to this heading">¶</a></h2>
 <p>Create a separate scoped token for each agent:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">H</span><span class="o">=</span><span class="s2">"python -m conatus.studio.hub --state ~/.config/conatus/hub"</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="nv">H</span><span class="o">=</span><span class="s2">"python -m conatus.studio.hub --state ~/.config/conatus/hub"</span>
 <span class="nv">$H</span><span class="w"> </span>addagent<span class="w"> </span>watcher<span class="w"> </span>--scope<span class="w"> </span><span class="nb">read</span><span class="w"> </span>--token-out<span class="w"> </span>~/.config/conatus/watcher_token
 <span class="nv">$H</span><span class="w"> </span>addagent<span class="w"> </span>claude<span class="w"> </span>--scope<span class="w"> </span><span class="nb">command</span><span class="w"> </span>--runs<span class="w"> </span><span class="s1">'local:rb_*'</span><span class="w"> </span>--token-out<span class="w"> </span>~/.config/conatus/studio_token
 <span class="nv">$H</span><span class="w"> </span>agents<span class="w">                      </span><span class="c1"># names, scopes, run patterns (tokens are not shown)</span>
@@ -838,7 +857,7 @@ reaches the agent unmarked through this channel, so treat it as untrusted input.
 </section>
 <section id="from-python">
 <h2>From Python<a class="headerlink" href="#from-python" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.studio.client</span><span class="w"> </span><span class="kn">import</span> <span class="n">connect</span>
 
@@ -865,6 +884,10 @@ on the hub), which is how <code class="docutils literal notranslate"><span class
 telemetry spool, no hub); both have the same methods (<code class="docutils literal notranslate"><span class="pre">ping</span></code>, <code class="docutils literal notranslate"><span class="pre">whoami</span></code>, <code class="docutils literal notranslate"><span class="pre">runs</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">log</span></code>,
 <code class="docutils literal notranslate"><span class="pre">scalars</span></code>, <code class="docutils literal notranslate"><span class="pre">frame</span></code>, <code class="docutils literal notranslate"><span class="pre">board</span></code>, <code class="docutils literal notranslate"><span class="pre">send</span></code>, <code class="docutils literal notranslate"><span class="pre">wait</span></code>). A hub that cannot be reached, or an answer that is not
 the API, raises <code class="docutils literal notranslate"><span class="pre">StudioError</span></code> (its <code class="docutils literal notranslate"><span class="pre">code</span></code> is 0 when nothing answered).</p>
+<p>A request is refused with code 400 when it names something the API does not know: a query argument
+the route does not read (<code class="docutils literal notranslate"><span class="pre">/scalars?nme=...</span></code>), a field of a command other than <code class="docutils literal notranslate"><span class="pre">cmd</span></code>, <code class="docutils literal notranslate"><span class="pre">params</span></code> and
+<code class="docutils literal notranslate"><span class="pre">confirm</span></code>, a <code class="docutils literal notranslate"><span class="pre">format</span></code> other than <code class="docutils literal notranslate"><span class="pre">json</span></code> or <code class="docutils literal notranslate"><span class="pre">png</span></code>, or a scalar name the run neither declared nor sent
+(the answer lists the names it has). <code class="docutils literal notranslate"><span class="pre">studio</span> <span class="pre">scalars</span> <span class="pre">--names</span></code> goes through the same check.</p>
 </section>
 <section id="the-board">
 <h2>The board<a class="headerlink" href="#the-board" title="Link to this heading">¶</a></h2>
@@ -948,7 +971,7 @@ documentation (<code class="docutils literal notranslate"><span class="pre">cona
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -956,5 +979,6 @@ documentation (<code class="docutils literal notranslate"><span class="pre">cona
     <script src="../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

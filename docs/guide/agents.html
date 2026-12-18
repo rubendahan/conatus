@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Notebooks" href="notebook.html"><link rel="prev" title="Studio limits and timings" href="studio_limits.html">
+
+<meta name="description" content="Studio hub, agent channel and MCP server: Experimental. Experimental features may change in a minor release without a deprecation. What each level means,..."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Notebooks" href="notebook.html"><link rel="prev" title="Studio limits and timings" href="studio_limits.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="for-ai-agents">
 <h1>For AI agents<a class="headerlink" href="#for-ai-agents" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Studio hub, agent channel and MCP server: <strong>Experimental</strong>. Experimental features may change in a minor release without a deprecation. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>What an AI coding agent reads before using Conatus, and the JSON interface it uses while it works.</p>
 <p>An agent that writes and runs Conatus code should be given one page,
 <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code>, at the root of the repository and of this website (<code class="docutils literal notranslate"><span class="pre">/AGENTS.md</span></code>, with <code class="docutils literal notranslate"><span class="pre">/llms.txt</span></code>
@@ -708,7 +727,7 @@ exist, the major public elements are listed, and its example runs.</p>
 <p>Three commands answer an agent without any prose to parse. Each prints one JSON object (keys
 sorted, <code class="docutils literal notranslate"><span class="pre">&quot;api&quot;:</span> <span class="pre">1</span></code>; within an API version fields are only added) and says what happened by its
 exit code.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>agent<span class="w">                          </span><span class="c1"># versions, CPU/GPU, the user layer, watched runs</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre tabindex="0"><span></span>python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>agent<span class="w">                          </span><span class="c1"># versions, CPU/GPU, the user layer, watched runs</span>
 python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>agent<span class="w"> </span>explain<span class="w"> </span>cn.Model.simulate<span class="w">     </span><span class="c1"># signature, required arguments and tolerances</span>
 <span class="w">                                                      </span><span class="c1"># (and "deprecated": former argument names)</span>
 python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>agent<span class="w"> </span>explain<span class="w"> </span>cn.problems.native.rayleigh_benard<span class="w">   </span><span class="c1"># a ready model: its unknowns too</span>
@@ -738,7 +757,7 @@ that catches the stop (a bare <code class="docutils literal notranslate"><span c
 error, since the lines after it ran for real. The timeout cannot interrupt a long call inside
 compiled code. Check only scripts you would run yourself.</p>
 <p>For this script, where the drift test of an eigenvalue solve was asked for without its tolerance,</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="linenos"> 1</span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="linenos"> 1</span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 <span class="linenos"> 2</span>
 <span class="linenos"> 3</span><span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">y</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Orr-Sommerfeld"</span><span class="p">,</span> <span class="n">Re</span><span class="o">=</span><span class="mf">1e4</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
 <span class="linenos"> 4</span><span class="n">m</span><span class="o">.</span><span class="n">scalar</span><span class="p">(</span><span class="s2">"v"</span><span class="p">)</span>
@@ -751,7 +770,7 @@ compiled code. Check only scripts you would run yourself.</p>
 </pre></div>
 </div>
 <p>the report says what is missing, where, and the value Conatus suggests (exit code 1):</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<div class="highlight-json notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="p">{</span>
 <span class="w"> </span><span class="nt">"api"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
 <span class="w"> </span><span class="nt">"calls"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">  </span><span class="p">{</span>
@@ -837,7 +856,7 @@ tokens: see <a class="reference internal" href="studio_agents.html"><span class=
 the surface by task and the rules. The rest of
 <a class="reference external" href="https://github.com/rubendahan/conatus/blob/main/AGENTS.md"><code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code></a> covers live runs
 (<a class="reference internal" href="studio_agents.html"><span class="doc">Pilot a run from a script or an agent</span></a>) and the JSON contract described above.</p>
-<p>Conatus: spectral PDEs and dynamical systems on CPU and GPU (0.2; the API is young, see the deprecation notes below).
+<p>Conatus: spectral PDEs and dynamical systems on CPU and GPU (the API is young, see the deprecation notes below).
 You write equations as on paper; Conatus discretises (Fourier/Chebyshev/curvilinear bases, taus
 placed for you), integrates, solves eigenproblems and finds structure (orbits, bifurcations, Floquet, optimal perturbations).
 Declare numerical choices explicitly. When a call lacks one, Conatus raises an error that says what to write.
@@ -845,7 +864,7 @@ A few older inferences remain (the meaning of a declared name <code class="docut
 </section>
 <section id="install-verify-orient-machine-readable">
 <h2>1. Install, verify, orient (machine-readable)<a class="headerlink" href="#install-verify-orient-machine-readable" title="Link to this heading">¶</a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">".[tutorials]"</span><span class="w">             </span><span class="c1"># or installed (Python 3.11-3.13; h5py + matplotlib); writes only under ~/.cache/conatus</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre tabindex="0"><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">".[tutorials]"</span><span class="w">             </span><span class="c1"># or installed (Python 3.11-3.13; h5py + matplotlib); writes only under ~/.cache/conatus</span>
 python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>doctor<span class="w"> </span>--json<span class="w">        </span><span class="c1"># what this machine can run; exit 1 if something required is missing</span>
 python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>agent<span class="w">                </span><span class="c1"># JSON: versions, CPU/GPU, user-layer names, watched runs</span>
 python<span class="w"> </span>-m<span class="w"> </span>conatus<span class="w"> </span>agent<span class="w"> </span>explain<span class="w"> </span>cn.Model.simulate<span class="w">     </span><span class="c1"># signature, required args, required tolerances (+ unknowns of a ready model)</span>
@@ -871,7 +890,7 @@ a former name is refused with an error that names the new one (<code class="docu
 </section>
 <section id="minimal-working-example-executed-by-the-test-suite">
 <h2>3. Minimal working example (executed by the test suite)<a class="headerlink" href="#minimal-working-example-executed-by-the-test-suite" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">periodic</span><span class="p">(</span><span class="mf">22.0</span><span class="p">)),</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Kuramoto-Sivashinsky"</span><span class="p">)</span>
@@ -895,7 +914,7 @@ a former name is refused with an error that names the new one (<code class="docu
 </pre></div>
 </div>
 <p>Critical point of a ready linearization, and its mode (Rayleigh–Bénard, no-slip walls):</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">X</span>
 
@@ -979,7 +998,7 @@ a former name is refused with an error that names the new one (<code class="docu
 <td><p><code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">=</span> <span class="pre">m.parametric(N,</span> <span class="pre">over=(&quot;Re&quot;,</span> <span class="pre">&quot;alpha&quot;),</span> <span class="pre">drift=N2,</span> <span class="pre">drift_tol=1e-6)</span></code> (drift: modes that move between resolutions are removed); ready linearizations: <code class="docutils literal notranslate"><span class="pre">lin.parametric(N,</span> <span class="pre">over=(&quot;Ra&quot;,</span> <span class="pre">&quot;k&quot;),</span> <span class="pre">drift=N2,</span> <span class="pre">drift_tol=1e-6)</span></code> (<code class="docutils literal notranslate"><span class="pre">k</span></code> = the wavenumber, <code class="docutils literal notranslate"><span class="pre">lin.wavenumber_names()</span></code>), <code class="docutils literal notranslate"><span class="pre">X.critical(P,</span> <span class="pre">&quot;Re&quot;,</span> <span class="pre">bracket=(a,</span> <span class="pre">b),</span> <span class="pre">xtol=1e-9)</span></code> (the growth must change sign between <code class="docutils literal notranslate"><span class="pre">a</span></code> and <code class="docutils literal notranslate"><span class="pre">b</span></code>: checked at both ends, else refused with the sub-brackets where it does; a neutral curve can have two branches, e.g. Orr–Sommerfeld at alpha = 1 between Re = 5000 and 40000: bracket each; growth from the eigenvalue’s declaration <code class="docutils literal notranslate"><span class="pre">m.eigenvalue(&quot;c&quot;,</span> <span class="pre">growth=&quot;imag&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">lin</span></code>: Re s; only modes passing the spectral-tail test are selected; without a drift pencil the tail of the critical mode is printed and an under-resolved one warns (<code class="docutils literal notranslate"><span class="pre">crit.unresolved_note</span></code>); missing parameters take the model’s values), <code class="docutils literal notranslate"><span class="pre">P.least_stable(...)</span></code>, <code class="docutils literal notranslate"><span class="pre">P.track(...)</span></code>, <code class="docutils literal notranslate"><span class="pre">P.sensitivity(mode,</span> <span class="pre">&quot;Re&quot;)</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Transient growth</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">lin.optimal_gain(N,</span> <span class="pre">k=k,</span> <span class="pre">t0=0,</span> <span class="pre">T=T,</span> <span class="pre">steps=n,</span> <span class="pre">scheme=&quot;RK443&quot;)</span></code> → <code class="docutils literal notranslate"><span class="pre">.G</span></code>; <code class="docutils literal notranslate"><span class="pre">X.max_growth(ss,</span> <span class="pre">(t1,</span> <span class="pre">t2),</span> <span class="pre">xtol=)</span></code> (<code class="docutils literal notranslate"><span class="pre">n_scan=64</span></code> declared default), <code class="docutils literal notranslate"><span class="pre">X.optimal_growth</span></code>, <code class="docutils literal notranslate"><span class="pre">conatus.growth.growth_at</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lin.optimal_gain(N,</span> <span class="pre">k=k,</span> <span class="pre">t0=0,</span> <span class="pre">T=T,</span> <span class="pre">steps=n,</span> <span class="pre">scheme=&quot;RK443&quot;)</span></code> → <code class="docutils literal notranslate"><span class="pre">.G</span></code>; <code class="docutils literal notranslate"><span class="pre">X.max_growth(ss,</span> <span class="pre">(t1,</span> <span class="pre">t2),</span> <span class="pre">xtol=)</span></code> (<code class="docutils literal notranslate"><span class="pre">n_scan=64</span></code> declared default)</p></td>
 </tr>
 <tr class="row-even"><td><p>Floquet / Hill (periodic base)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">m.linearize(about={u:</span> <span class="pre">base(y,</span> <span class="pre">t)},</span> <span class="pre">period=1.0)</span></code>, <code class="docutils literal notranslate"><span class="pre">lin.floquet(N,</span> <span class="pre">k=k,</span> <span class="pre">method=&quot;hill&quot;,</span> <span class="pre">Nh=16,</span> <span class="pre">targets=[0.0],</span> <span class="pre">tol=1e-12)</span></code> (the exponents nearest the targets, <code class="docutils literal notranslate"><span class="pre">n_modes</span></code> distinct ones per target; a Hill matrix of at most <code class="docutils literal notranslate"><span class="pre">dense_check=1500</span></code> rows is also solved densely so <code class="docutils literal notranslate"><span class="pre">fl.leading</span></code> is the leading exponent, above that <code class="docutils literal notranslate"><span class="pre">fl.explain()</span></code> says larger ones are not excluded; <code class="docutils literal notranslate"><span class="pre">fl.harmonic_tails</span></code>; a leading mode with more than <code class="docutils literal notranslate"><span class="pre">cn.tolerances.HILL_TAIL_TOL</span></code> of its weight in the outermost harmonics warns “truncated in Nh”: raise Nh) or <code class="docutils literal notranslate"><span class="pre">method=&quot;monodromy&quot;,</span> <span class="pre">steps=,</span> <span class="pre">scheme=</span></code>; <code class="docutils literal notranslate"><span class="pre">lin.harmonics</span></code>, <code class="docutils literal notranslate"><span class="pre">lin.periodic_operator(N,</span> <span class="pre">k=k)</span></code>; <code class="docutils literal notranslate"><span class="pre">X.HillBlocks</span></code>, <code class="docutils literal notranslate"><span class="pre">X.shell_floquet</span></code></p></td>
@@ -1005,7 +1024,7 @@ a former name is refused with an error that names the new one (<code class="docu
 <tr class="row-odd"><td><p>Symmetry</p></td>
 <td><p>native parities: <code class="docutils literal notranslate"><span class="pre">cn.walls(a,</span> <span class="pre">b,</span> <span class="pre">basis=&quot;sincos&quot;)</span></code> (parity read from the BCs); expert <code class="docutils literal notranslate"><span class="pre">X.SymmetrySubspace(X.Reflection(x),</span> <span class="pre">u=X.EVEN,</span> <span class="pre">T=X.ODD)</span></code>; check what a subspace hides: <code class="docutils literal notranslate"><span class="pre">X.symmetry_breaking_check</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>GPU, distributed</p></td>
+<tr class="row-even"><td><p>GPU</p></td>
 <td><p>install: <code class="docutils literal notranslate"><span class="pre">docs/site/install.md</span></code> (GPU section, tested CUDA 12.9 / CuPy 14.2); <code class="docutils literal notranslate"><span class="pre">m.simulate(...,</span> <span class="pre">backend=&quot;cuda&quot;,</span> <span class="pre">f_backend=&quot;fused&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">X.gpu_available()</span></code>, <code class="docutils literal notranslate"><span class="pre">X.gpu_report()</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Memory, cost</p></td>
@@ -1179,7 +1198,7 @@ say so in what you report. <code class="docutils literal notranslate"><span clas
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1187,5 +1206,6 @@ say so in what you report. <code class="docutils literal notranslate"><span clas
     <script src="../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

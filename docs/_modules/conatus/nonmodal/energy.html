@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.nonmodal.energy</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.nonmodal.energy</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Transient growth and abscissae in the declared energy norm.</span>
 
 <span class="sd">All quantities are 2-norms of the generator Ã in energy-orthonormal coordinates</span>
@@ -729,8 +743,54 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">energy_growth</span><span class="p">(</span><span class="n">ss</span><span class="p">:</span> <span class="n">StateSpace</span><span class="p">,</span> <span class="n">t</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""G(t) = max over initial states of E(t)/E(0) = ‖e^{tA}‖²_E."""</span>
-    <span class="k">return</span> <span class="n">exp_norm</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
+<span class="w">    </span><span class="sd">"""G(t) = max over initial states of E(t)/E(0) = ‖e^{tA}‖²_E. On a tau generator</span>
+<span class="sd">    (``state_space(generator="tau")``) the value is compared with the energy-method bound</span>
+<span class="sd">    exp(2 ω t) (:func:`energy_bound_check`) and a value above it is warned."""</span>
+    <span class="n">g</span> <span class="o">=</span> <span class="n">exp_norm</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
+    <span class="n">energy_bound_check</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="n">g</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">g</span>
+
+
+<span class="c1">#: energy_bound_check: relative excess of G(t) over exp(2 ω_Galerkin t) that is warned.</span>
+<span class="n">ENERGY_BOUND_TOL</span> <span class="o">=</span> <span class="mf">1e-6</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">energy_bound_check</span><span class="p">(</span><span class="n">ss</span><span class="p">:</span> <span class="n">StateSpace</span><span class="p">,</span> <span class="n">g</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">t</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Compare G(t) of a tau generator with the energy-method bound exp(2 ω t), ω the Galerkin</span>
+<span class="sd">    numerical abscissa of the descriptor (computed once per state space): no admissible state of</span>
+<span class="sd">    the problem grows faster (Reynolds-Orr). The tau rows are not energy-consistent, so the tau</span>
+<span class="sd">    generator has a numerical range far in the right half plane and grows spuriously at short</span>
+<span class="sd">    times (plane Poiseuille Re = 20, kz = 5, max_growth on (0, 10) gave G = 30.7 at</span>
+<span class="sd">    t = 2.7e-6 at N = 96, where G &lt;= 1 for all t). Above the bound by more than</span>
+<span class="sd">    ENERGY_BOUND_TOL: a CorrectnessWarning, the sentence returned. "" for a Galerkin generator</span>
+<span class="sd">    (the bound holds by construction), when the bound holds, or when it cannot be computed (the</span>
+<span class="sd">    reason in ``ss.energy_bound_note``). Lot wrote the first version (0.5.1)."""</span>
+    <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="s2">"generator"</span><span class="p">,</span> <span class="s2">"tau"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"tau"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="n">om</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="s2">"_galerkin_omega"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">om</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">om</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span>
+        <span class="n">ss</span><span class="o">.</span><span class="n">energy_bound_note</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">om</span> <span class="o">=</span> <span class="n">galerkin_numerical_abscissa</span><span class="p">(</span><span class="n">ss</span><span class="o">.</span><span class="n">descriptor</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- a check that cannot run is said, not fatal</span>
+            <span class="n">ss</span><span class="o">.</span><span class="n">energy_bound_note</span> <span class="o">=</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"energy bound not computed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">): G(t) "</span>
+                                    <span class="s2">"at short times may include the spurious growth of the tau "</span>
+                                    <span class="s2">"generator"</span><span class="p">)</span>
+        <span class="n">ss</span><span class="o">.</span><span class="n">_galerkin_omega</span> <span class="o">=</span> <span class="n">om</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">om</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">t</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="n">bound</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="mf">2.0</span> <span class="o">*</span> <span class="n">om</span> <span class="o">*</span> <span class="n">t</span><span class="p">,</span> <span class="mf">700.0</span><span class="p">)))</span>
+    <span class="k">if</span> <span class="n">g</span> <span class="o">&lt;=</span> <span class="n">bound</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">ENERGY_BOUND_TOL</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"G(t = </span><span class="si">{</span><span class="n">t</span><span class="si">:</span><span class="s2">.4g</span><span class="si">}</span><span class="s2">) = </span><span class="si">{</span><span class="n">g</span><span class="si">:</span><span class="s2">.6g</span><span class="si">}</span><span class="s2"> exceeds the energy-method bound exp(2 omega t) = "</span>
+           <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">bound</span><span class="si">:</span><span class="s2">.6g</span><span class="si">}</span><span class="s2"> (omega = </span><span class="si">{</span><span class="n">om</span><span class="si">:</span><span class="s2">.6g</span><span class="si">}</span><span class="s2">, Galerkin numerical abscissa of the descriptor): no "</span>
+           <span class="s2">"state of the problem grows that fast; the excess is the short-time growth of the "</span>
+           <span class="s2">"tau generator (its numerical range lies far in the right half plane), not physics. "</span>
+           <span class="s2">"Use state_space(desc) (generator='galerkin', energy-consistent)"</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CorrectnessWarning</span><span class="p">,</span> <span class="n">_warn_user</span>
+    <span class="n">_warn_user</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="n">CorrectnessWarning</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">msg</span>
 
 
 <span class="c1">#: Declared default of ``max_growth(n_scan=)``: points of the</span>
@@ -758,10 +818,10 @@
         <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"max_growth: n_scan = </span><span class="si">{</span><span class="n">n_scan</span><span class="si">!r}</span><span class="s2"> must be an integer &gt;= 3"</span><span class="p">,</span>
                           <span class="n">fix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"n_scan=</span><span class="si">{</span><span class="n">MAX_GROWTH_N_SCAN</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">ts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="n">t0</span><span class="p">,</span> <span class="n">t1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">n_scan</span><span class="p">))</span>
-    <span class="n">g</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">energy_growth</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">ts</span><span class="p">])</span>
+    <span class="n">g</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">exp_norm</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">ts</span><span class="p">])</span>
     <span class="n">i</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">g</span><span class="p">))</span>
     <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">ts</span><span class="p">[</span><span class="nb">max</span><span class="p">(</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="n">ts</span><span class="p">[</span><span class="nb">min</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n_scan</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)]</span>
-    <span class="n">r</span> <span class="o">=</span> <span class="n">so</span><span class="o">.</span><span class="n">minimize_scalar</span><span class="p">(</span><span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="o">-</span><span class="n">energy_growth</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="n">t</span><span class="p">),</span> <span class="n">bounds</span><span class="o">=</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">),</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bounded"</span><span class="p">,</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">so</span><span class="o">.</span><span class="n">minimize_scalar</span><span class="p">(</span><span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="o">-</span><span class="n">exp_norm</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">),</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bounded"</span><span class="p">,</span>
                            <span class="n">options</span><span class="o">=</span><span class="p">{</span><span class="s2">"xatol"</span><span class="p">:</span> <span class="n">xtol</span><span class="p">})</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">r</span><span class="o">.</span><span class="n">success</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">ConvergenceError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"max_growth: bounded Brent failed on [</span><span class="si">{</span><span class="n">lo</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">hi</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">]: </span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">message</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
@@ -770,6 +830,10 @@
     <span class="n">cands</span> <span class="o">=</span> <span class="p">[(</span><span class="nb">float</span><span class="p">(</span><span class="n">g</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">ts</span><span class="p">[</span><span class="mi">0</span><span class="p">])),</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">g</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">ts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])),</span>
              <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">g</span><span class="p">[</span><span class="n">i</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">])),</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="o">-</span><span class="n">r</span><span class="o">.</span><span class="n">fun</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">x</span><span class="p">))]</span>
     <span class="n">best</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">cands</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="c1"># the whole scan against the energy-method bound on a tau generator (PH6), warned once</span>
+    <span class="k">for</span> <span class="n">gi</span><span class="p">,</span> <span class="n">ti</span> <span class="ow">in</span> <span class="p">[</span><span class="n">best</span><span class="p">]</span> <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">g</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span> <span class="n">ts</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="n">energy_bound_check</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="n">gi</span><span class="p">,</span> <span class="n">ti</span><span class="p">):</span>
+            <span class="k">break</span>
     <span class="k">return</span> <span class="n">best</span></div>
 
 
@@ -779,10 +843,10 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">numerical_abscissa</span><span class="p">(</span><span class="n">ss</span><span class="p">:</span> <span class="n">StateSpace</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""ω(Ã) = max eig((Ã + Ãᴴ)/2) = d/dt ‖e^{tÃ}‖ at t = 0⁺, of *this matrix*.</span>
 
-<span class="sd">    On the full tau generator this is dominated by the unresolved top modes (the tau rows are not</span>
-<span class="sd">    energy-consistent: measured ω grows with N). Use</span>
-<span class="sd">    ``restrict(ss, cutoff=...)`` (declared truncation) or ``galerkin_numerical_abscissa``</span>
-<span class="sd">    (variational, converges) for the physical value."""</span>
+<span class="sd">    On the Galerkin generator (the default of ``state_space``) this is the energy-method rate of</span>
+<span class="sd">    the discretized states and converges with N. On a tau generator it is dominated by the</span>
+<span class="sd">    unresolved top modes (the tau rows are not energy-consistent: measured ω grows with N); use</span>
+<span class="sd">    ``galerkin_numerical_abscissa`` for the physical value there."""</span>
     <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigvalsh</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">ss</span><span class="o">.</span><span class="n">A</span> <span class="o">+</span> <span class="n">ss</span><span class="o">.</span><span class="n">A</span><span class="o">.</span><span class="n">conj</span><span class="p">()</span><span class="o">.</span><span class="n">T</span><span class="p">))[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span></div>
 
 
@@ -798,59 +862,22 @@
     <span class="k">if</span> <span class="n">kept</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"restrict: no eigenvalue with Re λ &gt; </span><span class="si">{</span><span class="n">cutoff</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">out</span> <span class="o">=</span> <span class="n">StateSpace</span><span class="p">(</span><span class="n">T</span><span class="p">[:</span><span class="n">kept</span><span class="p">,</span> <span class="p">:</span><span class="n">kept</span><span class="p">],</span> <span class="n">ss</span><span class="o">.</span><span class="n">to_state</span> <span class="o">@</span> <span class="n">U</span><span class="p">[:,</span> <span class="p">:</span><span class="n">kept</span><span class="p">],</span> <span class="n">ss</span><span class="o">.</span><span class="n">descriptor</span><span class="p">,</span> <span class="n">ss</span><span class="o">.</span><span class="n">n_infinite</span><span class="p">,</span>
-                     <span class="n">ss</span><span class="o">.</span><span class="n">gap</span><span class="p">,</span> <span class="n">ss</span><span class="o">.</span><span class="n">cond_Re</span><span class="p">,</span> <span class="n">ss</span><span class="o">.</span><span class="n">infinite_tol</span><span class="p">)</span>
+                     <span class="n">ss</span><span class="o">.</span><span class="n">gap</span><span class="p">,</span> <span class="n">ss</span><span class="o">.</span><span class="n">cond_Re</span><span class="p">,</span> <span class="n">ss</span><span class="o">.</span><span class="n">infinite_tol</span><span class="p">,</span> <span class="n">ss</span><span class="o">.</span><span class="n">generator</span><span class="p">,</span> <span class="n">ss</span><span class="o">.</span><span class="n">note</span><span class="p">)</span>
     <span class="n">out</span><span class="o">.</span><span class="n">restricted</span> <span class="o">=</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">cutoff</span><span class="p">),</span> <span class="nb">int</span><span class="p">(</span><span class="n">kept</span><span class="p">),</span> <span class="nb">int</span><span class="p">(</span><span class="n">ss</span><span class="o">.</span><span class="n">k</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">out</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">galerkin_numerical_abscissa</span><span class="p">(</span><span class="n">desc</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">quad_points</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">galerkin_numerical_abscissa</span><span class="p">(</span><span class="n">desc</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">quad_points</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""sup Re⟨u, A u⟩_E / ⟨u, u⟩_E over admissible polynomial states (continuity + BCs), with the</span>
 <span class="sd">    operator applied *exactly* in weak form (Gauss–Legendre with ``quad_points`` nodes: exact for</span>
-<span class="sd">    polynomial coefficients once quad_points ≥ N + deg c / 2 + 1). The multiplier (pressure) term</span>
-<span class="sd">    is checked to vanish on admissible states (⟨u, G p⟩ = ⟨C u, p⟩ = 0), else refused. This is the</span>
-<span class="sd">    energy-method rate (Reynolds–Orr) of the discretized mode, variational, converging in N."""</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">sympy</span>
-
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedError</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">.system</span><span class="w"> </span><span class="kn">import</span> <span class="n">Y</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">.transient</span><span class="w"> </span><span class="kn">import</span> <span class="n">steady_operator</span>
-    <span class="n">sysm</span><span class="p">,</span> <span class="n">N</span> <span class="o">=</span> <span class="n">desc</span><span class="o">.</span><span class="n">system</span><span class="p">,</span> <span class="n">desc</span><span class="o">.</span><span class="n">N</span>
-    <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">sysm</span><span class="o">.</span><span class="n">bounds</span>
-    <span class="n">xg</span><span class="p">,</span> <span class="n">wg</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">polynomial</span><span class="o">.</span><span class="n">legendre</span><span class="o">.</span><span class="n">leggauss</span><span class="p">(</span><span class="n">quad_points</span><span class="p">)</span>
-    <span class="n">yg</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">b</span> <span class="o">-</span> <span class="n">a</span><span class="p">)</span> <span class="o">*</span> <span class="n">xg</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">a</span> <span class="o">+</span> <span class="n">b</span><span class="p">)</span>
-    <span class="n">wq</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">b</span> <span class="o">-</span> <span class="n">a</span><span class="p">)</span> <span class="o">*</span> <span class="n">wg</span>
-    <span class="n">I</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
-    <span class="n">D</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">polynomial</span><span class="o">.</span><span class="n">chebyshev</span><span class="o">.</span><span class="n">chebval</span><span class="p">(</span><span class="n">xg</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">polynomial</span><span class="o">.</span><span class="n">chebyshev</span><span class="o">.</span><span class="n">chebder</span><span class="p">(</span><span class="n">I</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-                                         <span class="k">if</span> <span class="n">k</span> <span class="k">else</span> <span class="n">I</span><span class="p">)</span><span class="o">.</span><span class="n">T</span> <span class="o">*</span> <span class="p">(</span><span class="mf">2.0</span> <span class="o">/</span> <span class="p">(</span><span class="n">b</span> <span class="o">-</span> <span class="n">a</span><span class="p">))</span> <span class="o">**</span> <span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">)]</span>
-    <span class="n">V</span> <span class="o">=</span> <span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">gal</span><span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="n">wrow</span><span class="p">):</span>                 <span class="c1"># ∫ T_m (op T_n) · ½ w_row</span>
-        <span class="n">G</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">N</span><span class="p">,</span> <span class="n">N</span><span class="p">),</span> <span class="nb">complex</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">op</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="n">cv</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">sympy</span><span class="o">.</span><span class="n">lambdify</span><span class="p">(</span><span class="n">Y</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="s2">"numpy"</span><span class="p">)(</span><span class="n">yg</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">)</span> <span class="o">+</span> <span class="mi">0</span> <span class="o">*</span> <span class="n">yg</span>
-            <span class="n">G</span> <span class="o">+=</span> <span class="n">V</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="p">((</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">wrow</span> <span class="o">*</span> <span class="n">wq</span> <span class="o">*</span> <span class="n">cv</span><span class="p">)[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">D</span><span class="p">[</span><span class="n">k</span><span class="p">])</span>
-        <span class="k">return</span> <span class="n">G</span>
-
-    <span class="n">ns</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">sysm</span><span class="o">.</span><span class="n">state</span><span class="p">)</span>
-    <span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">ns</span> <span class="o">*</span> <span class="n">N</span><span class="p">,</span> <span class="n">ns</span> <span class="o">*</span> <span class="n">N</span><span class="p">),</span> <span class="nb">complex</span><span class="p">)</span>
-    <span class="k">for</span> <span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">),</span> <span class="n">op</span> <span class="ow">in</span> <span class="n">sysm</span><span class="o">.</span><span class="n">A</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">ii</span><span class="p">,</span> <span class="n">jj</span> <span class="o">=</span> <span class="n">sysm</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">i</span><span class="p">),</span> <span class="n">sysm</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">j</span><span class="p">)</span>
-        <span class="n">Q</span><span class="p">[</span><span class="n">ii</span> <span class="o">*</span> <span class="n">N</span><span class="p">:(</span><span class="n">ii</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">N</span><span class="p">,</span> <span class="n">jj</span> <span class="o">*</span> <span class="n">N</span><span class="p">:(</span><span class="n">jj</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">N</span><span class="p">]</span> <span class="o">+=</span> <span class="n">gal</span><span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="n">sysm</span><span class="o">.</span><span class="n">weights</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
-    <span class="n">Z</span> <span class="o">=</span> <span class="n">steady_operator</span><span class="p">(</span><span class="n">desc</span><span class="p">)</span><span class="o">.</span><span class="n">admissible_basis</span><span class="p">()</span>
-    <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">sysm</span><span class="o">.</span><span class="n">multipliers</span><span class="p">:</span>         <span class="c1"># pressure work on admissible states must vanish</span>
-        <span class="n">P</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">ns</span> <span class="o">*</span> <span class="n">N</span><span class="p">,</span> <span class="n">N</span><span class="p">),</span> <span class="nb">complex</span><span class="p">)</span>
-        <span class="k">for</span> <span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">mm</span><span class="p">),</span> <span class="n">op</span> <span class="ow">in</span> <span class="n">sysm</span><span class="o">.</span><span class="n">G</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="k">if</span> <span class="n">mm</span> <span class="o">==</span> <span class="n">m</span><span class="p">:</span>
-                <span class="n">ii</span> <span class="o">=</span> <span class="n">sysm</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
-                <span class="n">P</span><span class="p">[</span><span class="n">ii</span> <span class="o">*</span> <span class="n">N</span><span class="p">:(</span><span class="n">ii</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">N</span><span class="p">]</span> <span class="o">+=</span> <span class="n">gal</span><span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="n">sysm</span><span class="o">.</span><span class="n">weights</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
-        <span class="n">leak</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">Z</span><span class="o">.</span><span class="n">conj</span><span class="p">()</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">P</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">P</span><span class="p">),</span> <span class="mf">1e-300</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">leak</span> <span class="o">&gt;</span> <span class="mf">1e-8</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">UnsupportedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"multiplier '</span><span class="si">{</span><span class="n">m</span><span class="si">}</span><span class="s2">' does work on admissible states "</span>
-                                   <span class="sa">f</span><span class="s2">"(relative </span><span class="si">{</span><span class="n">leak</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">): the energy method needs G* = C"</span><span class="p">)</span>
-    <span class="n">H</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">Q</span> <span class="o">+</span> <span class="n">Q</span><span class="o">.</span><span class="n">conj</span><span class="p">()</span><span class="o">.</span><span class="n">T</span><span class="p">)</span>
-    <span class="n">B</span> <span class="o">=</span> <span class="n">Z</span><span class="o">.</span><span class="n">conj</span><span class="p">()</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">H</span> <span class="o">@</span> <span class="n">Z</span>
-    <span class="n">Wz</span> <span class="o">=</span> <span class="n">Z</span><span class="o">.</span><span class="n">conj</span><span class="p">()</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">desc</span><span class="o">.</span><span class="n">W</span> <span class="o">@</span> <span class="n">Z</span>
-    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">sla</span><span class="o">.</span><span class="n">eigh</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">Wz</span><span class="p">,</span> <span class="n">eigvals_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+<span class="sd">    polynomial coefficients once quad_points ≥ N + deg c / 2 + 1; default: exact for polynomial</span>
+<span class="sd">    coefficients, refined until converged otherwise). The multiplier (pressure) term is checked to</span>
+<span class="sd">    vanish on admissible states (⟨u, G p⟩ = ⟨C u, p⟩ = 0), else refused. This is the</span>
+<span class="sd">    energy-method rate (Reynolds–Orr) of the discretized mode, variational, converging in N: the</span>
+<span class="sd">    numerical abscissa of the Galerkin generator (``nonmodal.galerkin``)."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.galerkin</span><span class="w"> </span><span class="kn">import</span> <span class="n">galerkin_generator</span>
+    <span class="n">A</span> <span class="o">=</span> <span class="n">galerkin_generator</span><span class="p">(</span><span class="n">desc</span><span class="p">,</span> <span class="n">quad_points</span><span class="o">=</span><span class="n">quad_points</span><span class="p">)</span><span class="o">.</span><span class="n">A</span>
+    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigvalsh</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">A</span> <span class="o">+</span> <span class="n">A</span><span class="o">.</span><span class="n">conj</span><span class="p">()</span><span class="o">.</span><span class="n">T</span><span class="p">))[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">spectral_abscissa</span><span class="p">(</span><span class="n">ss</span><span class="p">:</span> <span class="n">StateSpace</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
@@ -891,7 +918,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -899,5 +926,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

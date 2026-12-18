@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Bases and domains" href="bases.html"><link rel="prev" title="The expert layer" href="expert.html">
+
+<meta name="description" content="Expert layer: IR, operators, tau terms: Beta. What each level means, and why each feature has its level: Status of features."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Bases and domains" href="bases.html"><link rel="prev" title="The expert layer" href="expert.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,11 +710,15 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="ir-and-operators">
 <h1>IR and operators<a class="headerlink" href="#ir-and-operators" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Expert layer: IR, operators, tau terms: <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>The expert layer writes problems with Python objects: fields, parameters and operators that build an exact symbolic expression.</p>
 <p>A Conatus script is written in a small symbolic language, the <strong>IR</strong> (intermediate representation):
 fields, parameters and operators build an immutable, hashed expression tree. Nothing is discretized
 until you call <code class="docutils literal notranslate"><span class="pre">discretize</span></code>. Everything below comes from a single import:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>        <span class="c1"># IR, bases, problems, solvers, time stepping, dynamics toolkit</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>        <span class="c1"># IR, bases, problems, solvers, time stepping, dynamics toolkit</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">conatus.expert</span></code> re-exports the documented public objects of the user-facing modules.
@@ -707,7 +726,7 @@ until you call <code class="docutils literal notranslate"><span class="pre">disc
 (<code class="docutils literal notranslate"><span class="pre">conatus.&lt;module&gt;.&lt;name&gt;</span></code>).</p>
 <section id="fields-and-parameters">
 <h2>Fields and parameters<a class="headerlink" href="#fields-and-parameters" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">Parameter</span><span class="p">,</span>
                             <span class="n">RealFourier</span><span class="p">,</span> <span class="n">TensorField</span><span class="p">,</span> <span class="n">VectorField</span><span class="p">)</span>
 
@@ -789,20 +808,24 @@ that reaches it.</p>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">exp</span></code>, <code class="docutils literal notranslate"><span class="pre">log</span></code>, <code class="docutils literal notranslate"><span class="pre">sin</span></code>, <code class="docutils literal notranslate"><span class="pre">cos</span></code>, <code class="docutils literal notranslate"><span class="pre">tanh</span></code>, <code class="docutils literal notranslate"><span class="pre">sqrt</span></code>, <code class="docutils literal notranslate"><span class="pre">absolute</span></code>, <code class="docutils literal notranslate"><span class="pre">sign</span></code></p></td>
 <td><p>pointwise functions</p></td>
-<td><p>evaluated on the dealiased grid; non-polynomial functions are <em>not</em> alias-free and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> says so</p></td>
+<td><p>evaluated on the dealiased grid; non-polynomial functions are <em>not</em> alias-free and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> says so. <code class="docutils literal notranslate"><span class="pre">abs</span></code> and <code class="docutils literal notranslate"><span class="pre">sign</span></code> of the fields are not smooth where their argument changes sign: the first <code class="docutils literal notranslate"><span class="pre">run()</span></code> of a simulation states it with a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> (the error of such a term falls slowly with N and not with dt)</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>In Cartesian coordinates named <code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code> the cross product uses the physical frame
-<span class="math notranslate nohighlight">\(e_x \times e_y = e_z\)</span> whatever the order in which the axes are declared (other names: the order of
-declaration is taken as right-handed). An implicit Coriolis term couples the velocity components in
+<p>In Cartesian coordinates named <code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code> the cross product and the 3D curl use the physical
+frame <span class="math notranslate nohighlight">\(e_x \times e_y = e_z\)</span> whatever the order in which the axes are declared, so identities such as
+<span class="math notranslate nohighlight">\(u\cdot\nabla u = \nabla(|u|^2/2) - u \times (\nabla \times u)\)</span> hold in every order (other names: the
+order of declaration is taken as right-handed; before 0.5.1 the 3D curl followed the order of
+declaration and had the opposite sign for <code class="docutils literal notranslate"><span class="pre">(x,</span> <span class="pre">z,</span> <span class="pre">y)</span></code>, <code class="docutils literal notranslate"><span class="pre">(y,</span> <span class="pre">x,</span> <span class="pre">z)</span></code> and <code class="docutils literal notranslate"><span class="pre">(z,</span> <span class="pre">y,</span> <span class="pre">x)</span></code>). The 2D curl
+follows the order of declaration <span class="math notranslate nohighlight">\((a, b)\)</span>: <code class="docutils literal notranslate"><span class="pre">curl(psi)</span></code> <span class="math notranslate nohighlight">\(= (\partial_b \psi, -\partial_a \psi)\)</span> and
+<code class="docutils literal notranslate"><span class="pre">curl(u)</span></code> <span class="math notranslate nohighlight">\(= \partial_a u_b - \partial_b u_a\)</span>. An implicit Coriolis term couples the velocity components in
 each group of the banded solve and stays stable at any <span class="math notranslate nohighlight">\(\Omega\,\Delta t\)</span>, but the L-stable implicit
 stages damp the inertial waves of frequency <span class="math notranslate nohighlight">\(2\Omega\cdot k/|k|\)</span> when <span class="math notranslate nohighlight">\(2\Omega\,\Delta t \gg 1\)</span>
 (RK443: 1.7 % of the amplitude per step at <span class="math notranslate nohighlight">\(\omega\,\Delta t = 1\)</span>, 13 % at 2): stability is not
 accuracy, resolve the rotation period to follow the waves. <code class="docutils literal notranslate"><span class="pre">explain()</span></code> gives <span class="math notranslate nohighlight">\(|W|\,\Delta t\)</span> for
 every implicit rotation term, and above 1 the solver warns once (<code class="docutils literal notranslate"><span class="pre">UnderResolvedWarning</span></code>).</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
@@ -829,13 +852,13 @@ every implicit rotation term, and above 1 the solver warns once (<code class="do
 <span class="nb">print</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">caught</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span> <span class="o">+</span> <span class="s2">":"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">caught</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="p">)[:</span><span class="mi">72</span><span class="p">],</span> <span class="s2">"..."</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>implicit rotation 2*Om*cross(ez, u): |W| = 2, |W| dt = 0.02 (stable at any dt; dt is below the rotation time 1/|W|; the scheme still damps and slows its waves by its own error, of order (|W| dt)^p: halve dt to measure it)
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>implicit rotation 2*Om*cross(ez, u): |W| = 2, |W| dt = 0.02 (stable at any dt; dt is below the rotation time 1/|W|; the scheme still damps and slows its waves by its own error, of order (|W| dt)^p: halve dt to measure it)
 UnderResolvedWarning: implicit rotation 2*Om*cross(ez, u): |W| = 100, |W| dt = 5 (stable at an ...
 </pre></div>
 </div>
 <p>Each node knows its differential order in every coordinate, its parity under a reflection, its
 Fréchet derivative and its formal transpose. <code class="docutils literal notranslate"><span class="pre">expr.explain()</span></code> prints them:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">RealFourier</span><span class="p">,</span> <span class="n">diff</span><span class="p">,</span>
                             <span class="n">exp</span><span class="p">)</span>
 
@@ -889,7 +912,7 @@ Fréchet derivative and its formal transpose. <code class="docutils literal notr
 <p>The left-hand side must be linear in the unknowns. A nonlinear left-hand side raises
 <code class="docutils literal notranslate"><span class="pre">NonlinearLHSError</span></code>; write the intended explicit term on the right-hand side. The RHS of an IVP is
 treated explicitly (IMEX).</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">IVP</span><span class="p">,</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">Parameter</span><span class="p">,</span> <span class="n">diff</span><span class="p">,</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">IVP</span><span class="p">,</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">Parameter</span><span class="p">,</span> <span class="n">diff</span><span class="p">,</span>
                             <span class="n">dt</span><span class="p">,</span> <span class="n">interp</span><span class="p">,</span> <span class="n">lap</span><span class="p">)</span>
 
 <span class="n">cs1</span> <span class="o">=</span> <span class="n">CartesianCoordinates</span><span class="p">(</span><span class="s2">"x"</span><span class="p">);</span> <span class="n">x1</span> <span class="o">=</span> <span class="n">cs1</span><span class="p">[</span><span class="s2">"x"</span><span class="p">]</span>
@@ -911,7 +934,7 @@ result is an <code class="docutils literal notranslate"><span class="pre">EVP</s
 perturbation unknowns are named <code class="docutils literal notranslate"><span class="pre">d&lt;name&gt;</span></code>. The symmetry of the nonlinear problem is <em>not</em>
 inherited (a perturbation may break it): pass <code class="docutils literal notranslate"><span class="pre">symmetry=</span></code> explicitly
 (<a class="reference internal" href="../tutorials/03_symmetries.html"><span class="doc">Symmetries and symmetry subspaces</span></a>). At the expression level:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">RealFourier</span><span class="p">,</span> <span class="n">diff</span><span class="p">,</span>
                             <span class="n">exp</span><span class="p">)</span>
 
@@ -926,7 +949,7 @@ inherited (a perturbation may break it): pass <code class="docutils literal notr
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">expr.transpose(u,</span> <span class="pre">w)</span></code> returns the formal transpose of the linear map <code class="docutils literal notranslate"><span class="pre">u</span> <span class="pre">-&gt;</span> <span class="pre">expr</span></code> with the
 boundary term of the integration by parts:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">IVP</span><span class="p">,</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">Parameter</span><span class="p">,</span> <span class="n">diff</span><span class="p">,</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">IVP</span><span class="p">,</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">Parameter</span><span class="p">,</span> <span class="n">diff</span><span class="p">,</span>
                             <span class="n">dt</span><span class="p">,</span> <span class="n">interp</span><span class="p">,</span> <span class="n">lap</span><span class="p">)</span>
 
 <span class="n">cs1</span> <span class="o">=</span> <span class="n">CartesianCoordinates</span><span class="p">(</span><span class="s2">"x"</span><span class="p">);</span> <span class="n">x1</span> <span class="o">=</span> <span class="n">cs1</span><span class="p">[</span><span class="s2">"x"</span><span class="p">]</span>
@@ -952,7 +975,7 @@ constant unknowns get weight 0. Its <code class="docutils literal notranslate"><
 \[ A^\dagger = W^{-1} A^{H} W , \]</div>
 </div>
 <p>refused when <span class="math notranslate nohighlight">\(W\)</span> is singular, which is the case as soon as the group has tau columns:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ValueError: Gram matrix is singular (tau or zero-weight unknowns): the adjoint for this inner
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>OptionError: Gram matrix is singular (tau or zero-weight unknowns): the adjoint for this inner
 product is not defined on the full column space. Use left eigenvectors (solve_dense(..., left=True))
 for eigenvalue sensitivities, or a tau-free (Galerkin) formulation.
 </pre></div>
@@ -1040,7 +1063,7 @@ spherical shell and for optimal perturbations see <a class="reference internal" 
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1077,5 +1100,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

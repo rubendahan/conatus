@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="User guide" href="../guide/index.html"><link rel="prev" title="Record, query, reproduce: the run registry" href="11_runs.html">
+
+<meta name="description" content="Write a convection cell as a Conatus model, import the same cell from a Dedalus 3 script, and check that the two agree."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="User guide" href="../guide/index.html"><link rel="prev" title="Record, query, reproduce: the run registry" href="11_runs.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../guide/geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -721,14 +736,14 @@ check script finds the translation equal to its result to rounding (<span class=
 <p>The driver is <a class="reference download internal" download="" href="../_downloads/212c578fd716482a203721a9bf79a6da/t14_from_dedalus.py"><span class="xref download myst"><code class="docutils literal notranslate"><span class="pre">t14_from_dedalus.py</span></code></span></a>. To run the blocks of this page
 yourself, save <a class="reference download internal" download="" href="../_downloads/c1a491ef3dcb75ed9f2af997a8faf2d7/rb_cell_dedalus.py"><span class="xref download myst"><code class="docutils literal notranslate"><span class="pre">rb_cell_dedalus.py</span></code></span></a> in your working directory first:
 the translation reads it. The driver starts with its imports:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Onset of convection in diffusive units: th is the temperature minus the conduction profile 1 - z,</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="c1"># Onset of convection in diffusive units: th is the temperature minus the conduction profile 1 - z,</span>
 <span class="c1"># so it vanishes on both walls; u.ez carries the conduction profile into the heat equation.</span>
 <span class="n">RA</span><span class="p">,</span> <span class="n">PR</span><span class="p">,</span> <span class="n">PERIOD</span><span class="p">,</span> <span class="n">NX</span><span class="p">,</span> <span class="n">DT</span> <span class="o">=</span> <span class="mf">3000.0</span><span class="p">,</span> <span class="mf">7.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mi">24</span><span class="p">,</span> <span class="mf">5e-4</span>
 
@@ -774,7 +789,7 @@ It is a separate file: the driver reads it but does not run it, so do not paste 
 driver. It reduces the equations to first order and declares its own tau fields and lifts:</p>
 <div class="literal-block-wrapper docutils container" id="id1">
 <div class="code-block-caption"><span class="caption-text">rb_cell_dedalus.py (separate file, not run by the driver)</span><a class="headerlink" href="#id1" title="Link to this code">¶</a></div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">plane</span> <span class="o">=</span> <span class="n">d3</span><span class="o">.</span><span class="n">CartesianCoordinates</span><span class="p">(</span><span class="s1">'x'</span><span class="p">,</span> <span class="s1">'z'</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">plane</span> <span class="o">=</span> <span class="n">d3</span><span class="o">.</span><span class="n">CartesianCoordinates</span><span class="p">(</span><span class="s1">'x'</span><span class="p">,</span> <span class="s1">'z'</span><span class="p">)</span>
 <span class="n">mesh</span> <span class="o">=</span> <span class="n">d3</span><span class="o">.</span><span class="n">Distributor</span><span class="p">(</span><span class="n">plane</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
 <span class="n">horiz</span> <span class="o">=</span> <span class="n">d3</span><span class="o">.</span><span class="n">RealFourier</span><span class="p">(</span><span class="n">plane</span><span class="p">[</span><span class="s1">'x'</span><span class="p">],</span> <span class="n">size</span><span class="o">=</span><span class="n">N_x</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">period</span><span class="p">),</span> <span class="n">dealias</span><span class="o">=</span><span class="mf">1.5</span><span class="p">)</span>
 <span class="n">vert</span> <span class="o">=</span> <span class="n">d3</span><span class="o">.</span><span class="n">ChebyshevT</span><span class="p">(</span><span class="n">plane</span><span class="p">[</span><span class="s1">'z'</span><span class="p">],</span> <span class="n">size</span><span class="o">=</span><span class="n">N_z</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">dealias</span><span class="o">=</span><span class="mf">1.5</span><span class="p">)</span>
@@ -820,7 +835,7 @@ driver. It reduces the equations to first order and declares its own tau fields 
 </section>
 <section id="translate-and-read-the-report">
 <h2>Translate and read the report<a class="headerlink" href="#translate-and-read-the-report" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">SCRIPT</span> <span class="o">=</span> <span class="s2">"rb_cell_dedalus.py"</span>         <span class="c1"># the Dedalus script, in the working directory</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">SCRIPT</span> <span class="o">=</span> <span class="s2">"rb_cell_dedalus.py"</span>         <span class="c1"># the Dedalus script, in the working directory</span>
 <span class="n">tr</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">from_dedalus</span><span class="p">(</span><span class="n">SCRIPT</span><span class="p">)</span>          <span class="c1"># read with `ast`, never executed; Dedalus is not imported</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">tr</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
 <span class="n">counts</span> <span class="o">=</span> <span class="n">tr</span><span class="o">.</span><span class="n">counts</span><span class="p">()</span>
@@ -840,7 +855,7 @@ the source default of 1 explicitly and reports it.</p></li>
 </section>
 <section id="run-the-translation">
 <h2>Run the translation<a class="headerlink" href="#run-the-translation" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">solver</span> <span class="o">=</span> <span class="n">tr</span><span class="o">.</span><span class="n">ivp_solver</span><span class="p">(</span><span class="n">startup</span><span class="o">=</span><span class="s2">"lower_order"</span><span class="p">)</span>      <span class="c1"># the script's SBDF2, dt and initial th</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">solver</span> <span class="o">=</span> <span class="n">tr</span><span class="o">.</span><span class="n">ivp_solver</span><span class="p">(</span><span class="n">startup</span><span class="o">=</span><span class="s2">"lower_order"</span><span class="p">)</span>      <span class="c1"># the script's SBDF2, dt and initial th</span>
 <span class="n">solver</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">tr</span><span class="o">.</span><span class="n">steps</span><span class="p">())</span>                              <span class="c1"># 40 steps, no Python time loop</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"translation: t = </span><span class="si">{</span><span class="n">solver</span><span class="o">.</span><span class="n">t</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> after </span><span class="si">{</span><span class="n">tr</span><span class="o">.</span><span class="n">steps</span><span class="p">()</span><span class="si">}</span><span class="s2"> steps, "</span>
       <span class="sa">f</span><span class="s2">"max|u| = </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">solver</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="s1">'u'</span><span class="p">))</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -852,7 +867,7 @@ step, as the source script does.</p>
 </section>
 <section id="native-model-and-translation-side-by-side">
 <h2>Native model and translation, side by side<a class="headerlink" href="#native-model-and-translation-side-by-side" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">translated</span><span class="p">(</span><span class="n">nz</span><span class="p">):</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="k">def</span><span class="w"> </span><span class="nf">translated</span><span class="p">(</span><span class="n">nz</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""The same script at another wall-normal resolution (a declared, reported override)."""</span>
     <span class="n">t</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">from_dedalus</span><span class="p">(</span><span class="n">SCRIPT</span><span class="p">,</span> <span class="n">overrides</span><span class="o">=</span><span class="p">{</span><span class="s2">"N_z"</span><span class="p">:</span> <span class="n">nz</span><span class="p">})</span>
     <span class="n">s</span> <span class="o">=</span> <span class="n">t</span><span class="o">.</span><span class="n">ivp_solver</span><span class="p">(</span><span class="n">startup</span><span class="o">=</span><span class="s2">"lower_order"</span><span class="p">)</span>
@@ -888,7 +903,7 @@ change.</p>
 </section>
 <section id="check">
 <h2>Check<a class="headerlink" href="#check" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">P</span> <span class="o">=</span> <span class="n">tr</span><span class="o">.</span><span class="n">numbers</span><span class="p">()</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">P</span> <span class="o">=</span> <span class="n">tr</span><span class="o">.</span><span class="n">numbers</span><span class="p">()</span>
 <span class="k">assert</span> <span class="n">counts</span><span class="p">[</span><span class="s2">"unsupported"</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">tr</span><span class="o">.</span><span class="n">scheme</span> <span class="o">==</span> <span class="s2">"SBDF2"</span> <span class="ow">and</span> <span class="n">tr</span><span class="o">.</span><span class="n">steps</span><span class="p">()</span> <span class="o">==</span> <span class="mi">40</span>
 <span class="k">assert</span> <span class="n">P</span><span class="p">[</span><span class="s2">"Ra"</span><span class="p">]</span> <span class="o">==</span> <span class="n">RA</span> <span class="ow">and</span> <span class="n">P</span><span class="p">[</span><span class="s2">"Pr"</span><span class="p">]</span> <span class="o">==</span> <span class="n">PR</span> <span class="ow">and</span> <span class="n">P</span><span class="p">[</span><span class="s2">"tstep"</span><span class="p">]</span> <span class="o">==</span> <span class="n">DT</span>       <span class="c1"># same physics, same step</span>
 <span class="k">assert</span> <span class="nb">max</span><span class="p">(</span><span class="n">gap</span><span class="p">[</span><span class="mi">32</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1e-12</span> <span class="ow">and</span> <span class="nb">max</span><span class="p">(</span><span class="n">gap</span><span class="p">[</span><span class="mi">32</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1e-3</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="n">gap</span><span class="p">[</span><span class="mi">12</span><span class="p">])</span>   <span class="c1"># spectral convergence</span>
@@ -898,12 +913,12 @@ change.</p>
 </section>
 <section id="output-as-executed">
 <h2>Output (as executed)<a class="headerlink" href="#output-as-executed" title="Link to this heading">¶</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># t14_from_dedalus: PASS (exit 0) in 3.2 s | 2026-11-11 | script sha256 5a740420eb488748
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t14_from_dedalus: PASS (exit 0) in 2.5 s | 2026-12-18 | script sha256 5a740420eb488748
 native model: t = 0.020, max|u| = 4.225e-02
 Dedalus -&gt; Conatus: rb_cell_dedalus.py
   39 translated, 0 approximated, 0 unsupported, 0 skipped (output only)
   problem: IVP with 8 equations, variables u, p, th, u_bot, u_top, th_bot, th_top, gauge
-  time stepping: SBDF2, dt = 0.0005, stop_sim_time = None; ivp_solver() imposes time-dependent boundary data as Dedalus does (bc_time='step'; bc_time='auto' for the Conatus default, which keeps the order of the scheme)
+  time stepping: SBDF2, dt = 0.0005, stop_sim_time = None; ivp_solver() imposes time-dependent boundary data as Dedalus does (bc_time='step'; bc_time='auto' for the Conatus default, which keeps the order of the scheme) and steps from the initial state as Dedalus does (start='as_given': not checked against the boundary conditions; pressure and taus as Dedalus returns them, the raw solve of the last stage, which for CNAB/CNLF/RKGFY is not the pressure at the state's time; start='auto' for the Conatus convention, which returns it)
   data: th (translated)
 Line-by-line report:
   20  translated   import numpy as np
@@ -952,12 +967,16 @@ Line-by-line report:
   66  translated   th['g'] = 1e-3*np.cos(2*np.pi*x/period)*np.sin(np.pi*z)
                   -&gt; grid data of th: initial condition / given field (tr.data)
   67  translated   while run.proceed:
-                  -&gt; time loop -&gt; solver.run(n) with a fixed dt = 0.0005 (no Python loop); the loop body (logging, analysis) is not translated
+                  -&gt; time loop -&gt; solver.run(n) with a fixed dt = 0.0005 (no Python loop); n replays Dedalus's stop rule on its float sim_time (tr.steps()); the loop body (logging, analysis) is not translated
 translation: t = 0.020 after 40 steps, max|u| = 4.225e-02
 nz = 12: native vs translated, relative difference th 1.2e-06, u 3.0e-07
 nz = 16: native vs translated, relative difference th 7.2e-09, u 2.2e-10
 nz = 32: native vs translated, relative difference th 3.8e-15, u 2.8e-15
 PASS
+
+[stderr]
+&lt;conatus&gt;/python/conatus/timestep/integrator.py:935: InitialDataWarning: Start: the initial state violates the algebraic rows (boundary conditions, constraints) by 2.18e-13 (relative 2.2e-10); it is kept as given, not projected, and every step imposes the rows at its new time, so the state satisfies them from the first step on; the scheme's implicit part annihilates the wall layer of such data (R(infinity) = 0). The first steps then carry the layer of the mismatch; give initial data that satisfy the boundary conditions and constraints to avoid it.
+  self.step()
 </pre></div>
 </div>
 </section>
@@ -968,7 +987,7 @@ installed (<code class="docutils literal notranslate"><span class="pre">micromam
 translation:</p>
 <div class="literal-block-wrapper docutils container" id="id3">
 <div class="code-block-caption"><span class="caption-text">t14b_dedalus_check.py (separate script, needs Dedalus)</span><a class="headerlink" href="#id3" title="Link to this code">¶</a></div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"OMP_NUM_THREADS"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">)</span>      <span class="c1"># Dedalus asks for it before its import</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"OMP_NUM_THREADS"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">)</span>      <span class="c1"># Dedalus asks for it before its import</span>
 <span class="k">try</span><span class="p">:</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">dedalus</span>  <span class="c1"># noqa: F401  (comparison oracle only; the conatus package never imports it)</span>
     <span class="n">have_dedalus</span> <span class="o">=</span> <span class="kc">True</span>
@@ -993,11 +1012,11 @@ translation:</p>
 <p>The translation keeps the script’s bases, tau terms, lifts, scheme, start-up and dealiasing, so
 the difference is rounding.</p>
 <p>Its output:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># t14b_dedalus_check: PASS (exit 0) in 5.8 s | 2026-11-11 | script sha256 763cece2d005a63e
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t14b_dedalus_check: PASS (exit 0) in 3.8 s | 2026-12-18 | script sha256 763cece2d005a63e
 Conatus: t = 0.020 after 40 steps
-2026-11-11 09:24:07,440 dedalus 0/1 WARNING :: Threading has not been disabled. This may massively degrade Dedalus performance.
-2026-11-11 09:24:07,440 dedalus 0/1 WARNING :: We strongly suggest setting the "OMP_NUM_THREADS" environment variable to "1".
-Dedalus: t = 0.020; relative difference th 2.3e-14, u 5.6e-15
+2026-12-18 00:29:44,745 dedalus 0/1 WARNING :: Threading has not been disabled. This may massively degrade Dedalus performance.
+2026-12-18 00:29:44,745 dedalus 0/1 WARNING :: We strongly suggest setting the "OMP_NUM_THREADS" environment variable to "1".
+Dedalus: t = 0.020; relative difference th 8.9e-15, u 5.3e-15
 PASS
 </pre></div>
 </div>
@@ -1091,7 +1110,7 @@ eigenvalue problem and 5e-14 for the pipe-flow eigenvalues on the disk.</p></li>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1128,5 +1147,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

@@ -3,7 +3,8 @@
 > Spectral PDEs and dynamical systems on CPU and GPU, in Python. Equations are written as on paper
 > (`cn.Model`, conditions by boundary name); Conatus discretises them, integrates, solves
 > eigenproblems and finds invariant solutions, bifurcations, Floquet spectra and optimal
-> perturbations. It never changes a numerical choice silently: it refuses and says what to write.
+> perturbations. A missing numerical choice is refused with the line to write; a few older
+> inferences warn instead.
 
 Agents: read [AGENTS.md](AGENTS.md) first (the whole usable surface, one call per line, and the
 rules that prevent mistakes). Dry-run a script up to its first expensive call: `python -m conatus agent
@@ -18,17 +19,26 @@ mcp`, read-only by default. Every page in one JSON file: `docs-bundle.json`.
 - [MCP server](docs/guide/mcp.html): `python -m conatus mcp` is a server for the Model Context Protocol. An MCP client, such as a coding agent or an editor, starts it as a child process and talks to it on stdin and stdout.
 - [Error codes](docs/guide/error_codes.html): Every typed error of Conatus carries a stable code in its attribute `error_code`. A program can branch on the code.
 - [Errors and what they mean](docs/guide/errors.html): A `ConatusError` states what is wrong, where (equation, term, variable, group), why the call is refused, and a suggested fix.
-- [Pilot a run from a script or an agent](docs/guide/studio_agents.html): Everything the Studio shows about a run, a script can read as JSON, and the commands of the Controls sheet, a script can send (experimental, like the Studio: experimental).
+- [Pilot a run from a script or an agent](docs/guide/studio_agents.html): Everything the Studio shows about a run, a script can read as JSON, and the commands of the Controls sheet, a script can send. This channel and the Studio are experimental.
 - [explain() and the Methods paragraph](docs/guide/explain.html): Models, results and solvers describe, in plain text, what they are and which numerical choices they carry. A simulation can also draft the *Methods* paragraph of a paper from the settings it ran with.
 - [Experimental features](docs/guide/experimental.html): Most of the Conatus API changes only through a declared deprecation. The experimental APIs below may change in a minor release without a deprecation cycle.
+- [Status of features](docs/guide/status.html): Each public feature of Conatus has one of three levels. The level says how far a result can be trusted without checking it yourself, from the tests that exist and the bugs found so far.
+- [Validation checks you can rerun](docs/guide/validation.html): The scripts of `examples/validation/` check Conatus against methods that share no code with it, on problems that no example, tutorial or test of the repository uses.
 
 Experimental features (shipped, tested, not promised; first use warns `ExperimentalWarning`): Orbits of 3-D channel and pipe flow; Large spherical shells; The Studio; The Studio hub.
+
+Status of features (checked 2026-12-17; stable, beta, experimental; docs/guide/status.html says why):
+
+- Stable: .
+- Beta: Equations written as text (cn.Model); Fourier, Chebyshev and Legendre bases on boxes and channels; Disks, annuli, pipes, spheres and balls; Spherical shells up to 64 x 48 x 48; Channels between two surfaces (mapped geometries); Ready problems; Units and conventions; Time integration with a fixed step; Adaptive time step (EmbeddedError); Resolution checks (spectral tails, verify); Snapshots, checkpoints and restarts; Diagnostics, particles and dye; Benchmark suite and cost estimate; Linear boundary-value problems (m.solve); Nonlinear boundary-value problems (NewtonSolver); Eigenvalue problems (dense and shift-invert); Critical parameters and parametric studies (critical, parametric); Eigenvalues in a region (contour counting); Non-modal growth (energy_growth, max_growth, optimal_gain); Adjoints and sensitivity; Floquet analysis; Continuation and bifurcations; Periodic orbits and travelling waves of ODEs and 1-D or 2-D PDEs; Lyapunov exponents and ensembles; Poincare sections; Invariant manifolds and slices; Symmetry subspaces; Data-driven analysis (DMD, POD, SPOD); explain() and the Methods paragraph; Numerical uncertainty (cn.uncertainty, time_average); Run registry and reproduction; Installation check (doctor); Typed errors and error codes; Importing Dedalus scripts (from_dedalus); Expert layer: IR, operators, tau terms; Notebook display.
+- Experimental: Spherical shells larger than the tested grid; One GPU; The Studio; Studio hub, agent channel and MCP server; Orbits of 3-D channel and pipe flow.
 
 ## Start
 
 - [Citing Conatus](docs/citing.html): If Conatus contributes to your work, please cite the software. The repository carries a `CITATION.cff` file (GitHub shows it as "Cite this repository"); the same entry in BibTeX:
 - [Conatus](docs/index.html): Define a PDE model, then simulate it, compute its stability and search for its invariant solutions. Conatus is experimental research software for fluid instability and dynamical systems.
 - [Installation](docs/install.html): Install Conatus from a binary wheel: no compiler is needed. The CPU wheel is on PyPI (`pip install conatus`); the CUDA 12 wheel (beta) is attached to the GitHub release.
+- [Known limitations and wrong results fixed](docs/limitations.html): This page has two lists, both taken from the changelog when the documentation is built. The changelog itself is the full record: CHANGELOG.md.
 - [Principles](docs/principles.html): Conatus is written for people who publish the numbers it computes. This page lists the library's design goals. Each section says which checks the code implements for them.
 
 ## User guide
@@ -36,6 +46,7 @@ Experimental features (shipped, tested, not promised; first use warns `Experimen
 - [Bases and domains](docs/guide/bases.html): In the expert layer a domain is a coordinate system with one spectral basis per coordinate, each with its size and dealiasing factor.
 - [Benchmarks](docs/guide/benchmarks.html): The benchmark suite is a fixed set of problems that covers the main code paths. Each case checks its answer against an oracle that does not come from Conatus.
 - [Boundary conditions](docs/guide/boundary_conditions.html): Conditions are declared by boundary name, as on paper; Conatus decides how each one enters the discrete system and prints that decision.
+- [Compound intervals and interfaces](docs/guide/compound_intervals.html): `cn.walls(a, c, ..., b)` splits a bounded axis into pieces $[a, c], \dots$, each with its own Chebyshev series and its own size (`N=(N_1, N_2, ...)` along that axis).
 - [Importing Dedalus scripts](docs/guide/dedalus.html): `cn.from_dedalus(script)` builds a Conatus problem from the supported subset of a Dedalus 3 script and reports translated, approximated and unsupported constructs.
 - [Diagnostics and visualization](docs/guide/diagnostics.html): Eulerian, Lagrangian and mixing diagnostics computed from the fields of a run, on the CPU or the GPU.
 - [Checking an installation](docs/guide/doctor.html): `python -m conatus doctor` says what your machine can run (compiled core, GPU) and, for anything missing, what to do.
@@ -56,7 +67,7 @@ Experimental features (shipped, tested, not promised; first use warns `Experimen
 - [Equations](docs/guide/equations.html): A model is written as on paper: unknowns, parameters, known fields and equations in text, with terms on whichever side you like.
 - [The expert layer](docs/guide/expert.html): Under every native model there is an explicit problem that you can read, modify or write yourself: bases with their sizes, tau terms, the left and right sides of each equation.
 - [Geometries](docs/guide/geometries.html): A geometry says where the problem lives: its coordinates, which directions are periodic, where the walls are and what they are called.
-- [GPU](docs/guide/gpu.html): The same model runs on an NVIDIA GPU by adding `backend="cuda"`. The GPU path uses double precision.
+- [GPU](docs/guide/gpu.html): The same model runs on an NVIDIA GPU by adding `backend="cuda"`. The GPU path uses double precision. It is experimental (status table: ../install, "Release status and extras").
 - [User guide](docs/guide/index.html): This guide is organised by task. Use it to find the supported arguments, the returned fields and the failure conditions of each part of Conatus.
 - [Input and output](docs/guide/io.html): Conatus writes two kinds of HDF5 files. Analysis files hold what you asked to see (fields, derived quantities, numbers) at a fixed cadence.
 - [Channels between two surfaces](docs/guide/mapped.html): A channel whose walls are not flat: a wavy bottom, a bump, a corrugated lid.

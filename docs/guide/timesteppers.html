@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Resolution" href="resolution.html"><link rel="prev" title="Units and conventions" href="units.html">
+
+<meta name="description" content="Time integration with a fixed step: Beta; Adaptive time step (EmbeddedError): Beta. What each level means, and why each feature has its level: Status of..."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Resolution" href="resolution.html"><link rel="prev" title="Units and conventions" href="units.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,9 +710,13 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="simulations-and-time-steppers">
 <h1>Simulations and time steppers<a class="headerlink" href="#simulations-and-time-steppers" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status of the features on this page</p>
+<p>Time integration with a fixed step: <strong>Beta</strong>; Adaptive time step (EmbeddedError): <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>A model with <code class="docutils literal notranslate"><span class="pre">dt(...)</span></code> is integrated by <code class="docutils literal notranslate"><span class="pre">m.simulate(...)</span></code>, with the resolution, the scheme and the
 time step written in the call.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">rayleigh_benard</span><span class="p">(</span><span class="n">Lx</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mi">2500</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -721,7 +740,10 @@ warns and names the simulations that keep the old value, and <code class="docuti
 use. <code class="docutils literal notranslate"><span class="pre">sim.evaluate(&quot;dz(T)&quot;)</span></code> gives grid values of an
 expression written as in the equations; an expression constant in space (<code class="docutils literal notranslate"><span class="pre">&quot;integ(u&#64;u)/2&quot;</span></code>) is
 returned as a number. The stop time of <code class="docutils literal notranslate"><span class="pre">run(until=t)</span></code> must be a whole number of time steps from
-the current time. Otherwise the call is refused and the message gives the number of steps to use.</p>
+the current time. Otherwise the call is refused and the message gives the number of steps to use.
+When a callback changes dt during the run (a CFL loop), the steps left are counted again. If the
+new dt does not divide the time left, the run stops with an error that names a dt that lands on
+<code class="docutils literal notranslate"><span class="pre">until</span></code>. Every <code class="docutils literal notranslate"><span class="pre">run(until=)</span></code> checks at its end that t equals <code class="docutils literal notranslate"><span class="pre">until</span></code>.</p>
 <p>Callable initial data are checked before the run starts. The callable is sampled a second time on
 a grid twice as fine along each direction in turn, and the part of the data that the resolution
 cannot hold is measured (the largest Fourier coefficient at <code class="docutils literal notranslate"><span class="pre">|k|</span> <span class="pre">&gt;=</span> <span class="pre">N/2</span></code>, or Chebyshev coefficient
@@ -814,7 +836,7 @@ Runge–Kutta schemes only and refuse the CN family with an explicit <code class
 <p>The observed orders of the Crank–Nicolson family and of the two low-storage Runge–Kutta schemes,
 on a heat equation with a nonlinear source (implicit <span class="math notranslate nohighlight">\(u_{xx}\)</span>, explicit <span class="math notranslate nohighlight">\(-u^2\)</span>), against a
 reference computed with RK443 at a ten times smaller step:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -834,7 +856,7 @@ reference computed with RK443 at a ten times smaller step:</p>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">scheme</span><span class="si">:</span><span class="s2">&gt;6</span><span class="si">}</span><span class="s2">: error </span><span class="si">{</span><span class="n">e2</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> at dt = 0.01, observed order </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">log2</span><span class="p">(</span><span class="n">e1</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">e2</span><span class="p">)</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span> CNAB1: error 6.02e-04 at dt = 0.01, observed order 1.01
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span> CNAB1: error 6.02e-04 at dt = 0.01, observed order 1.01
  CNAB2: error 1.49e-06 at dt = 0.01, observed order 2.02
 MCNAB2: error 1.10e-06 at dt = 0.01, observed order 2.03
  CNLF2: error 1.94e-05 at dt = 0.01, observed order 2.00
@@ -944,7 +966,7 @@ Checkpoints record the mode, and a restart in another mode is refused. The tange
 maps of <code class="docutils literal notranslate"><span class="pre">FlowMap</span></code> are unaffected, because the boundary rows do not depend on the state. The polar
 and spherical solvers follow the same rule.</p>
 <p>In the native layer <code class="docutils literal notranslate"><span class="pre">t</span></code> is the time: a boundary value is written as text or as a function of <code class="docutils literal notranslate"><span class="pre">t</span></code>.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">y</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">)),</span> <span class="n">name</span><span class="o">=</span><span class="s2">"moving walls"</span><span class="p">)</span>
@@ -958,7 +980,7 @@ and spherical solvers follow the same rule.</p>
 </pre></div>
 </div>
 <p>In the expert layer the same problem reads</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">ex</span>
 
 <span class="n">cs</span> <span class="o">=</span> <span class="n">ex</span><span class="o">.</span><span class="n">CartesianCoordinates</span><span class="p">(</span><span class="s2">"y"</span><span class="p">)</span>
@@ -977,7 +999,7 @@ and spherical solvers follow the same rule.</p>
 operator it can reduce the observed order of RK443 too (measured about 1.8 on
 <span class="math notranslate nohighlight">\(u_t = u_{yy} + f(y, t)\)</span> with <span class="math notranslate nohighlight">\(N = 8\)</span>, independently of <code class="docutils literal notranslate"><span class="pre">bc_time</span></code>): the classical order reduction of
 Runge–Kutta methods on stiff forced problems.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">rayleigh_benard</span><span class="p">(</span><span class="n">Lx</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mi">2500</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -985,6 +1007,51 @@ Runge–Kutta methods on stiff forced problems.</p>
 </pre></div>
 </div>
 <p>Either way the choice is printed by <code class="docutils literal notranslate"><span class="pre">explain()</span></code> and written in the <em>Methods</em> paragraph.</p>
+</section>
+<section id="time-dependent-coefficients">
+<h3>Time-dependent coefficients<a class="headerlink" href="#time-dependent-coefficients" title="Link to this heading">¶</a></h3>
+<p>A coefficient or source of the right-hand side that depends on <code class="docutils literal notranslate"><span class="pre">t</span></code> (an advecting base flow
+<code class="docutils literal notranslate"><span class="pre">cos(t)*dx(u)</span></code>, a forcing <code class="docutils literal notranslate"><span class="pre">f(y)*sin(t)</span></code>) is evaluated at the time of each stage
+(<span class="math notranslate nohighlight">\(t_n + c_i\,\Delta t\)</span> for Runge–Kutta schemes) or of each history level (multistep schemes), never
+frozen at the start of the step. Every scheme keeps its order on smooth data: the observed order
+on <span class="math notranslate nohighlight">\(u_t + \cos(t)\,u_x = \nu u_{xx}\)</span> (exact solution by characteristics) and on a wall-bounded
+manufactured case is tested for the 13 schemes. <code class="docutils literal notranslate"><span class="pre">explain()</span></code> states it.</p>
+</section>
+<section id="equations-without-a-time-derivative">
+<h3>Equations without a time derivative<a class="headerlink" href="#equations-without-a-time-derivative" title="Link to this heading">¶</a></h3>
+<p>Boundary conditions, <code class="docutils literal notranslate"><span class="pre">div(u)</span> <span class="pre">=</span> <span class="pre">0</span></code>, gauges, tau rows and constraints such as <code class="docutils literal notranslate"><span class="pre">lap(psi)</span> <span class="pre">+</span> <span class="pre">w</span> <span class="pre">=</span> <span class="pre">0</span></code>
+have no time derivative. Every scheme imposes them exactly at the time of the state it computes.
+Up to 0.5.0, the Crank–Nicolson multistep schemes and RKGFY carried them through the scheme’s
+history instead: from an initial state that violated them, a wall value flipped sign every step
+and <code class="docutils literal notranslate"><span class="pre">div(u)</span></code> kept its initial value.</p>
+<ul class="simple">
+<li><p><strong>At the start.</strong> Unknowns fixed by such equations and not given (<code class="docutils literal notranslate"><span class="pre">psi</span></code> when only <code class="docutils literal notranslate"><span class="pre">w</span></code> is given)
+are computed from the given ones at <span class="math notranslate nohighlight">\(t_0\)</span>. A given state that violates them (a temperature of 1
+with <span class="math notranslate nohighlight">\(T = 0\)</span> at the walls, a velocity with nonzero divergence) is kept as given, and every step
+imposes them at its new time, so the state satisfies them from the first step on; an
+<code class="docutils literal notranslate"><span class="pre">InitialDataWarning</span></code> and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> give the residual and say what is done. The exact solution
+of such data is the limit <span class="math notranslate nohighlight">\(t \to t_0^+\)</span>: a wall layer of width <span class="math notranslate nohighlight">\(\sqrt{\kappa (t - t_0)}\)</span> that
+SBDF, RK111, RK222 and RK443 resolve at their order. CNAB1, CNAB2, CNLF2, MCNAB2, RKSMR and RKGFY
+do not annihilate stiff modes, so they take their first two steps with RK443 substeps
+(<code class="docutils literal notranslate"><span class="pre">startup_substeps</span></code> each) and start their history after them; without that, CNAB2 was wrong by
+56-100 % at every <span class="math notranslate nohighlight">\(\Delta t\)</span> in 0.5.0. Observed orders against the exact series of the heat
+equation on an interval and a disk: every scheme at its stated order (CN family 2). A
+projection of the data at <span class="math notranslate nohighlight">\(t_0\)</span> is not done:
+any projection that holds the rows exactly changes the data in a layer whose width is set by
+<span class="math notranslate nohighlight">\(\Delta t\)</span>, and costs every scheme its order.</p></li>
+<li><p><strong>Pressure and taus.</strong> An unknown without time derivative that only acts as a multiplier
+(pressure, tau variables) is determined by a step only as a mean over the step. The value
+returned with the state is that mean extrapolated to the state’s time (second order; first
+order on the first step after a new state or restart). SBDF schemes and RK111 solve it at the
+new time. Flow maps (<code class="docutils literal notranslate"><span class="pre">sim.flowmap</span></code>), their tangents and adjoints, and ensembles
+(<code class="docutils literal notranslate"><span class="pre">sim.lyapunov</span></code>) return the step mean itself, which does not depend on the multipliers of the
+input state, so they add no spurious neutral direction. One exception is stated by
+<code class="docutils literal notranslate"><span class="pre">explain()</span></code>: under CNAB1, CNAB2, CNLF2 and RKGFY a tau unknown that an algebraic equation also
+ties to the velocity (the first-order form of <code class="docutils literal notranslate"><span class="pre">div(u)</span> <span class="pre">=</span> <span class="pre">0</span></code> in the native Rayleigh–Bénard
+problem) carries an undamped mode of the scheme’s own map. The solution is not affected, but a
+tangent map sees a multiplier of 1, so <code class="docutils literal notranslate"><span class="pre">sim.lyapunov</span></code> refuses RKGFY there; use MCNAB2, SBDF or
+RK443 for tangent dynamics.</p></li>
+</ul>
 </section>
 </section>
 <section id="choosing-the-time-step">
@@ -998,15 +1065,19 @@ stability. It does not estimate the temporal error.</p></li>
 <li><p><strong>Temporal error</strong>: <code class="docutils literal notranslate"><span class="pre">EmbeddedError(sim.solver)</span></code> compares one step with a lower-order companion
 on the same data (SBDF<span class="math notranslate nohighlight">\(q\)</span> against SBDF<span class="math notranslate nohighlight">\(q{-}1\)</span>, RK443 against RK222, RKSMR or RKGFY against
 RK111; refused for the CN family, which has no companion) and reports the
-difference: max |X - X_low| / max |X| over the unknowns. The tau variables are left out: they
-hold the constraint rows, whose round-off grows as <code class="docutils literal notranslate"><span class="pre">dt</span></code> shrinks. The ratio does not change
-when time or the state is rescaled. It adapts <code class="docutils literal notranslate"><span class="pre">dt</span></code> only if you ask, with <code class="docutils literal notranslate"><span class="pre">adapt=True</span></code> and an explicit <code class="docutils literal notranslate"><span class="pre">tol=</span></code> and
+difference: the largest, over the unknowns, of max |X_k - X_low,k| over the variation of
+unknown k on its grid. The tau variables and multipliers (pressure) are left out: they hold the
+constraint rows, whose round-off grows as <code class="docutils literal notranslate"><span class="pre">dt</span></code> shrinks. Every unknown given nonzero is measured
+on its own scale, however small next to the others; an unknown exactly zero at the first
+estimate (the velocity of a conduction state) is left out while it stays at round-off level
+(below 1e-13 of the largest unknown), named in a warning and in <code class="docutils literal notranslate"><span class="pre">explain()</span></code>, and measured once
+it grows. The ratio does not change when time, the state or any one unknown is rescaled. It adapts <code class="docutils literal notranslate"><span class="pre">dt</span></code> only if you ask, with <code class="docutils literal notranslate"><span class="pre">adapt=True</span></code> and an explicit <code class="docutils literal notranslate"><span class="pre">tol=</span></code> and
 <code class="docutils literal notranslate"><span class="pre">safety=</span></code> (Runge–Kutta schemes): a step whose estimate exceeds <code class="docutils literal notranslate"><span class="pre">tol</span></code> is rejected, the state
 restored and the step retried with a smaller <code class="docutils literal notranslate"><span class="pre">dt</span></code>; an accepted step proposes the next <code class="docutils literal notranslate"><span class="pre">dt</span></code>.
 If <code class="docutils literal notranslate"><span class="pre">tol</span></code> cannot be met at <code class="docutils literal notranslate"><span class="pre">dt_min</span></code> (or after 20 rejections in a row) a <code class="docutils literal notranslate"><span class="pre">ConvergenceError</span></code> is
 raised, so no step above <code class="docutils literal notranslate"><span class="pre">tol</span></code> is kept.</p></li>
 </ul>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">rayleigh_benard</span><span class="p">(</span><span class="n">Lx</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mi">2500</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -1028,7 +1099,7 @@ unknown and the last iteration checked finite, and suggests fixes (smaller <code
 higher <code class="docutils literal notranslate"><span class="pre">N</span></code>). One reduction over the state per check (one host synchronisation on
 the GPU, none inside a replayed CUDA graph): measured at about 0.1 % of the step cost on one CPU core (Kuramoto–Sivashinsky N = 64 and Rayleigh–Bénard up to 256×64). <code class="docutils literal notranslate"><span class="pre">check_finite=10</span></code> checks more
 often, <code class="docutils literal notranslate"><span class="pre">check_finite=False</span></code> turns the check off; <code class="docutils literal notranslate"><span class="pre">sim.explain()</span></code> says which.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">rayleigh_benard</span><span class="p">(</span><span class="n">Lx</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mi">2500</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -1057,7 +1128,7 @@ terms: a term that is a number times derivatives of the evolved unknown (<code c
 contributes <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">(ik)^p</span></code> along each coordinate. If the leading power gives a growth rate that
 increases without bound with the wavenumber, a <code class="docutils literal notranslate"><span class="pre">cn.errors.IllPosedWarning</span></code> names the term and the
 sign that would make the problem well-posed, and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> keeps it:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ill-posed: in [eq0] the implicit term kappa*lap(T) makes dt(T) grow like +1 k^2 along x (...);
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>ill-posed: in [eq0] the implicit term kappa*lap(T) makes dt(T) grow like +1 k^2 along x (...);
 did you mean -kappa*lap(T) on the left side, that is dt(T) = kappa*lap(T) + ...?
 </pre></div>
 </div>
@@ -1070,7 +1141,7 @@ equation.</p>
 <h2>Restarting exactly<a class="headerlink" href="#restarting-exactly" title="Link to this heading">¶</a></h2>
 <p>A checkpoint stores the state and the multistep history, so a restarted run continues bit for bit,
 including a restart during the start-up phase:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">rayleigh_benard</span><span class="p">(</span><span class="n">Lx</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mi">2500</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -1086,7 +1157,9 @@ including a restart during the start-up phase:</p>
 </div>
 <p>A checkpoint loaded into a simulation with different numerics (another <code class="docutils literal notranslate"><span class="pre">dt</span></code>, scheme or start-up)
 is refused with the difference, and so is a checkpoint of another model, other equations, other
-parameter values, other given-field data, another box or another resolution (<a class="reference internal" href="io.html"><span class="doc">Input and output</span></a>); <code class="docutils literal notranslate"><span class="pre">restart(path,</span> <span class="pre">allow=(&quot;kappa&quot;,))</span></code>
+parameter values, other given-field data, another box, another resolution or another
+discretisation option that changes the operators (<code class="docutils literal notranslate"><span class="pre">ncc_cutoff</span></code>, <code class="docutils literal notranslate"><span class="pre">assembly</span></code>), for every scheme
+(<a class="reference internal" href="io.html"><span class="doc">Input and output</span></a>); <code class="docutils literal notranslate"><span class="pre">restart(path,</span> <span class="pre">allow=(&quot;kappa&quot;,))</span></code>
 continues the state at a new value of a named parameter, declared by <code class="docutils literal notranslate"><span class="pre">explain()</span></code>. Periodic
 checkpoints, snapshots and runs split over several jobs: <a class="reference internal" href="io.html"><span class="doc">Input and output</span></a>.</p>
 </section>
@@ -1099,7 +1172,7 @@ has no default. The number of steps and the period must be integers.
 A callback ends a run early by raising <code class="docutils literal notranslate"><span class="pre">cn.StopRun</span></code> (the Studio’s <em>stop</em> raises the same); with
 <code class="docutils literal notranslate"><span class="pre">on_stop=&quot;return&quot;</span></code> the run returns and <code class="docutils literal notranslate"><span class="pre">sim.stopped</span></code> says why, with the default <code class="docutils literal notranslate"><span class="pre">&quot;raise&quot;</span></code> the
 exception leaves <code class="docutils literal notranslate"><span class="pre">run</span></code>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">sim</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">kuramoto_sivashinsky</span><span class="p">(</span><span class="n">L</span><span class="o">=</span><span class="mf">22.0</span><span class="p">)</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"RK443"</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">0.01</span><span class="p">)</span>
@@ -1122,7 +1195,7 @@ controls), use the <a class="reference internal" href="studio.html"><span class=
 <section id="on-a-gpu">
 <h2>On a GPU<a class="headerlink" href="#on-a-gpu" title="Link to this heading">¶</a></h2>
 <p>Add <code class="docutils literal notranslate"><span class="pre">backend=&quot;cuda&quot;</span></code>: the same model, scheme and time step run on the device (<a class="reference internal" href="gpu.html"><span class="doc">GPU</span></a>).</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># requires: gpu</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="c1"># requires: gpu</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -1200,6 +1273,8 @@ out (<code class="docutils literal notranslate"><span class="pre">&quot;auto&quo
 <li><a class="reference internal" href="#">Simulations and time steppers</a><ul>
 <li><a class="reference internal" href="#schemes">Schemes</a><ul>
 <li><a class="reference internal" href="#time-dependent-boundary-data">Time-dependent boundary data</a></li>
+<li><a class="reference internal" href="#time-dependent-coefficients">Time-dependent coefficients</a></li>
+<li><a class="reference internal" href="#equations-without-a-time-derivative">Equations without a time derivative</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#choosing-the-time-step">Choosing the time step</a></li>
@@ -1220,7 +1295,7 @@ out (<code class="docutils literal notranslate"><span class="pre">&quot;auto&quo
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1257,5 +1332,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

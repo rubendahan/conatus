@@ -16,6 +16,11 @@ dot-product test holds to rounding:
 :dedent: 4
 ```
 
+The multipliers of the map's output (pressure, taus) are those the solver writes: extrapolated
+to the last step's time from the step before. `fm.extrapolated(Y, Y_prev, x0)` is that output
+rule, for a last state or tangent `Y` and the one a step before, `Y_prev`; `jvp`, `trajectory`
+and the shooting maps of `cn.ecs` all apply it.
+
 The transpose is taken in the plain pairing $\langle a, b\rangle = \sum_i a_i b_i$ of the
 coefficients. In an inner product of weight $W$ (the kinetic energy, for instance), the physical
 adjoint is
@@ -89,7 +94,10 @@ except VJPSuspended:
 
 The discrete adjoint (adjoint of the discretised operator) and the continuous adjoint
 (discretisation of the adjoint equations, derived symbolically with their boundary conditions) are
-both available, and compared:
+both available, and compared. With the tau generator (`generator="tau"`, shown here) the two
+converge together as N grows. With the default Galerkin generator (since 0.5.1) they agree to
+rounding at every N: the Galerkin projection is adjoint-consistent, so discretising the adjoint
+equations gives exactly the adjoint of the discrete operator.
 
 ```{literalinclude} _check.py
 :language: python

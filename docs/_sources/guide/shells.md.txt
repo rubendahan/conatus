@@ -78,7 +78,8 @@ With a Runge–Kutta scheme, `sim.solver.run_graph(n)` captures one whole step a
 replays it `n` times, also when the right-hand side depends on time: before each
 replay the time factors of the step are written to the GPU, so the replayed steps give the same
 numbers as `sim.run`, and the two can be mixed. Time-dependent wall data are not captured (use
-`sim.run`).
+`sim.run`). A simulation with outputs, particles, checkpoints, properties or a watch attached is
+refused by `run_graph`, which would not call them ({doc}`gpu`); use `sim.run` there.
 
 ## Gradients, adjoints and optimal perturbations
 

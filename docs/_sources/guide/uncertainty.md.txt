@@ -1,8 +1,9 @@
 # Numerical uncertainty
 
 A number computed by a simulation (a growth rate, a mean, a value at a point) depends on the
-resolution and on the time step. `cn.uncertainty` reports it with an error estimate. Supply three
-resolutions and three time steps to estimate the spatial and temporal errors.
+resolution and on the time step. `cn.uncertainty` reports it with an error estimate. Supply four
+or more resolutions and three time steps to estimate the spatial and temporal errors (with three
+resolutions the estimate is given but flagged: `rep.trusted` is false).
 
 ## A value with its error
 
@@ -71,10 +72,14 @@ about 50 correlation times, or whose autocorrelation stays positive over more th
 
 What `trusted` means, measured: over 2000 series per setting of 11 test processes (white noise,
 AR(1), a slow AR(1) component carrying 5 to 15 % of the variance under white noise, heavy-tailed
-noise), every series was trusted and the interval contained the true mean in 93.5 to 97.7 % of
-them (95 % nominal). The lowest values come from runs only about 50 correlation lengths of the slow
-component long. It does not establish stationarity: a drift or a transient left in the series is
-yours to remove.
+noise), the interval contained the true mean in 93.5 to 97.7 % of them (95 % nominal). The lowest
+values come from runs only about 50 correlation lengths of the slow component long. Since 0.5.1 a
+series whose 20 batch means are skewed (adjusted skewness above `BATCH_SKEW_MAX` = 1.5: bursts, heavy
+tails) is not trusted, because the interval assumes a Gaussian error of the mean; this flags 0.5 to
+1.3 % of Gaussian series, and bursts on 2 % of the time then reach 97 % coverage among the series
+still trusted (79-88 % before). A strongly skewed series with memory (79 %) and long memory
+(fractional Gaussian noise, 53 to 78 %) are not detected. It does not establish stationarity: a
+drift or a transient left in the series is yours to remove.
 
 ```python
 import numpy as np

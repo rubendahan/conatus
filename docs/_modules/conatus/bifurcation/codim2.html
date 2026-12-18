@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.bifurcation.codim2</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.bifurcation.codim2</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Two-parameter continuation of fold and Hopf curves by minimally augmented systems (Govaerts,</span>
 <span class="sd">*Numerical Methods for Bifurcations of Dynamical Equilibria*, SIAM 2000, ch. 4; as in MatCont).</span>
 
@@ -730,7 +744,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">..continuation.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContinuationSettings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConvergenceError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">UnsupportedError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.driver</span><span class="w"> </span><span class="kn">import</span> <span class="n">ArclengthDriver</span><span class="p">,</span> <span class="n">Curve</span><span class="p">,</span> <span class="n">Factors</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.driver</span><span class="w"> </span><span class="kn">import</span> <span class="n">ArclengthDriver</span><span class="p">,</span> <span class="n">Curve</span><span class="p">,</span> <span class="n">Factors</span><span class="p">,</span> <span class="n">state_units</span><span class="p">,</span> <span class="n">term_scale</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.equilibria</span><span class="w"> </span><span class="kn">import</span> <span class="n">_rounding</span><span class="p">,</span> <span class="n">generalized_eigenvalues</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.normal_form</span><span class="w"> </span><span class="kn">import</span> <span class="n">normal_form</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.system</span><span class="w"> </span><span class="kn">import</span> <span class="n">DynamicalSystem</span>
@@ -738,12 +752,19 @@
 <span class="c1"># kernel tolerance of the first Lyapunov coefficient l1 computed along a Hopf curve (diagnostic</span>
 <span class="c1"># column; declared default: conatus.tolerances.DECLARED); a failure is recorded in l1_error</span>
 <span class="n">L1_KERNEL_TOL</span> <span class="o">=</span> <span class="mf">1e-6</span>
-<span class="c1">#: A zero-Hopf test zero on a Hopf curve with |κ| = ω² &lt;= BT_KAPPA_TOL x max(1, |λ|max²) is the</span>
-<span class="c1">#: Bogdanov–Takens point (ω → 0), not a fold–Hopf point (classification; declared).</span>
+<span class="c1">#: A zero-Hopf test zero on a Hopf curve is the Bogdanov–Takens point (ω → 0), not a fold–Hopf</span>
+<span class="c1">#: point, when κ = ω² vanishes there along the curve: |κ| at the event is at most BT_KAPPA_TOL</span>
+<span class="c1">#: times |κ| at the curve point just before it (classification; declared). Lot (GPT review GL5, supersedes's ω0² threshold, which the reviewer will</span>
+<span class="c1">#: reconcile): 0.5.0 compared |κ| with BT_KAPPA_TOL x max(1, |λ|max²), so a stable spectator</span>
+<span class="c1">#: K = 1e4 turned a fold–Hopf point into BT's BT_KAPPA_TOL x ω0² (ω at the start of the</span>
+<span class="c1">#: curve) depends on where the curve starts and on how ω varies along it. The local ratio depends</span>
+<span class="c1">#: on neither (ω would have to change 1e6-fold within one step), nor on time units (κ scales as</span>
+<span class="c1">#: e² at both points), spectators or the order of the variables.</span>
 <span class="n">BT_KAPPA_TOL</span> <span class="o">=</span> <span class="mf">1e-6</span>
-<span class="c1">#: A point of a Hopf curve is kept only when the eigenvalues of J hold ±iω, ω = √κ, within</span>
-<span class="c1">#: HOPF_PAIR_TOL x max(1, |λ|max) (each of the pair; an independent check of the augmented</span>
-<span class="c1">#: system; declared).</span>
+<span class="c1">#: A point of a Hopf curve is kept only when the eigenvalues of J hold ±iω, ω = √κ: the distance</span>
+<span class="c1">#: of each of ±iω to the spectrum, less the rounding level of the eigenvalues (10 n eps |λ|max),</span>
+<span class="c1">#: is at most HOPF_PAIR_TOL x ω (an independent check of the augmented system; declared). 0.5.0</span>
+<span class="c1">#: divided by max(1, |λ|max): the check was void beside a stiff mode or for slow time units.</span>
 <span class="n">HOPF_PAIR_TOL</span> <span class="o">=</span> <span class="mf">1e-6</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"continue_codim2"</span><span class="p">]</span>
@@ -797,6 +818,7 @@
         <span class="n">q</span><span class="p">[</span><span class="n">p1</span><span class="p">],</span> <span class="n">q</span><span class="p">[</span><span class="n">p2</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">z</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">z</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
         <span class="k">return</span> <span class="n">q</span>
 
+    <span class="n">kappa_start</span> <span class="o">=</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">]</span>          <span class="c1"># κ0 = ω0² of a Hopf curve (fallback of the BT test)</span>
     <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"fold"</span><span class="p">:</span>
         <span class="n">i0</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmin</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">lam</span><span class="p">)))</span>
         <span class="n">state</span><span class="p">[</span><span class="s2">"b"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">vl</span><span class="p">[:,</span> <span class="n">i0</span><span class="p">])</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">vl</span><span class="p">[:,</span> <span class="n">i0</span><span class="p">]))</span>
@@ -866,11 +888,19 @@
         <span class="n">state</span><span class="p">[</span><span class="s2">"B"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">qr</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">pv</span><span class="o">.</span><span class="n">real</span><span class="p">,</span> <span class="n">pv</span><span class="o">.</span><span class="n">imag</span><span class="p">]))[</span><span class="mi">0</span><span class="p">]</span>
         <span class="n">state</span><span class="p">[</span><span class="s2">"C"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">qr</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">qv</span><span class="o">.</span><span class="n">real</span><span class="p">,</span> <span class="n">qv</span><span class="o">.</span><span class="n">imag</span><span class="p">]))[</span><span class="mi">0</span><span class="p">]</span>
         <span class="n">I</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+        <span class="c1"># J² + κ I divided by its size at the start: the borders B, C are unit</span>
+        <span class="c1"># vectors, so in a time unit c the bordered matrix mixed blocks of size c² and 1 and its</span>
+        <span class="c1"># rounding depended on c (a Hopf curve beside a spectator 1e8 times faster stopped at</span>
+        <span class="c1"># c = 1e-12, "the eigenvalues of J do not hold ±iω", and ran at c = 1). G is divided by</span>
+        <span class="c1"># the same constant: same zeros, one bordered matrix for every time unit</span>
+        <span class="n">J0</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">J</span><span class="p">(</span><span class="n">x0</span><span class="p">,</span> <span class="n">base</span><span class="p">)</span>
+        <span class="n">sA</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">J0</span> <span class="o">@</span> <span class="n">J0</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">initial</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)),</span> <span class="n">w0</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
+        <span class="n">sA</span> <span class="o">=</span> <span class="n">sA</span> <span class="k">if</span> <span class="n">sA</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="mf">1.0</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">bordered</span><span class="p">(</span><span class="n">z</span><span class="p">):</span>
             <span class="n">x</span><span class="p">,</span> <span class="n">kap</span><span class="p">,</span> <span class="n">q</span> <span class="o">=</span> <span class="n">z</span><span class="p">[:</span><span class="n">n</span><span class="p">],</span> <span class="n">z</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">pars</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
             <span class="n">J</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">J</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">q</span><span class="p">)</span>
-            <span class="n">A</span> <span class="o">=</span> <span class="n">J</span> <span class="o">@</span> <span class="n">J</span> <span class="o">+</span> <span class="n">kap</span> <span class="o">*</span> <span class="n">I</span>
+            <span class="n">A</span> <span class="o">=</span> <span class="p">(</span><span class="n">J</span> <span class="o">@</span> <span class="n">J</span> <span class="o">+</span> <span class="n">kap</span> <span class="o">*</span> <span class="n">I</span><span class="p">)</span> <span class="o">/</span> <span class="n">sA</span>
             <span class="n">K</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">block</span><span class="p">([[</span><span class="n">A</span><span class="p">,</span> <span class="n">state</span><span class="p">[</span><span class="s2">"B"</span><span class="p">]],</span> <span class="p">[</span><span class="n">state</span><span class="p">[</span><span class="s2">"C"</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">))]])</span>
             <span class="n">rhs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n</span> <span class="o">+</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
             <span class="n">rhs</span><span class="p">[</span><span class="n">n</span><span class="p">:]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
@@ -902,7 +932,7 @@
                     <span class="n">out</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">w</span> <span class="o">@</span> <span class="n">v</span>
                     <span class="n">out</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">w</span> <span class="o">@</span> <span class="n">dps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
                     <span class="n">out</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">w</span> <span class="o">@</span> <span class="n">dps</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-            <span class="k">return</span> <span class="n">out</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">3</span><span class="p">),</span> <span class="n">Gm</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+            <span class="k">return</span> <span class="n">out</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">3</span><span class="p">)</span> <span class="o">/</span> <span class="n">sA</span><span class="p">,</span> <span class="n">Gm</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">top_rows</span><span class="p">(</span><span class="n">z</span><span class="p">):</span>
             <span class="n">x</span><span class="p">,</span> <span class="n">q</span> <span class="o">=</span> <span class="n">z</span><span class="p">[:</span><span class="n">n</span><span class="p">],</span> <span class="n">pars</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
@@ -911,11 +941,17 @@
                               <span class="n">system</span><span class="o">.</span><span class="n">Gp</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">p2</span><span class="p">,</span> <span class="n">q</span><span class="p">)[:,</span> <span class="kc">None</span><span class="p">]])</span>
 
         <span class="n">z0</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">x0</span><span class="p">,</span> <span class="p">[</span><span class="n">w0</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">base</span><span class="p">[</span><span class="n">p1</span><span class="p">],</span> <span class="n">base</span><span class="p">[</span><span class="n">p2</span><span class="p">]]])</span>
+        <span class="n">kappa_start</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">w0</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
         <span class="c1"># choose the two entries of G once (best-conditioned augmented Jacobian), declared</span>
         <span class="n">dg</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">dG</span><span class="p">(</span><span class="n">z0</span><span class="p">)</span>
         <span class="n">best</span><span class="p">,</span> <span class="n">pick</span> <span class="o">=</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">a_</span><span class="p">,</span> <span class="n">b_</span> <span class="ow">in</span> <span class="n">combinations</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">),</span> <span class="mi">2</span><span class="p">):</span>
             <span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">top_rows</span><span class="p">(</span><span class="n">z0</span><span class="p">),</span> <span class="n">dg</span><span class="p">[[</span><span class="n">a_</span><span class="p">,</span> <span class="n">b_</span><span class="p">]]])</span>
+            <span class="c1"># rows equilibrated first: the top rows scale with the time unit c and the</span>
+            <span class="c1"># G rows do not, so at c = 1e-12 every pair had smin ~ c and rounding chose a pair</span>
+            <span class="c1"># that does not sense Re λ (a point 1.6e-4 off the Hopf curve was accepted)</span>
+            <span class="n">rs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">A</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+            <span class="n">A</span> <span class="o">=</span> <span class="n">A</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">rs</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">rs</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)[:,</span> <span class="kc">None</span><span class="p">]</span>
             <span class="n">smin</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">svd</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">compute_uv</span><span class="o">=</span><span class="kc">False</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
             <span class="k">if</span> <span class="n">smin</span> <span class="o">&gt;</span> <span class="n">best</span><span class="p">:</span>
                 <span class="n">best</span><span class="p">,</span> <span class="n">pick</span> <span class="o">=</span> <span class="n">smin</span><span class="p">,</span> <span class="p">(</span><span class="n">a_</span><span class="p">,</span> <span class="n">b_</span><span class="p">)</span>
@@ -930,6 +966,7 @@
             <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">top_rows</span><span class="p">(</span><span class="n">z</span><span class="p">),</span> <span class="n">dg</span><span class="p">[</span><span class="nb">list</span><span class="p">(</span><span class="n">pick</span><span class="p">)]])</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">on_accept</span><span class="p">(</span><span class="n">pt</span><span class="p">):</span>
+            <span class="n">state</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"kappas"</span><span class="p">,</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">pt</span><span class="o">.</span><span class="n">z</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>   <span class="c1"># κ of every curve point (BT test)</span>
             <span class="n">x</span><span class="p">,</span> <span class="n">kap</span><span class="p">,</span> <span class="n">q</span> <span class="o">=</span> <span class="n">pt</span><span class="o">.</span><span class="n">z</span><span class="p">[:</span><span class="n">n</span><span class="p">],</span> <span class="n">pt</span><span class="o">.</span><span class="n">z</span><span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">pars</span><span class="p">(</span><span class="n">pt</span><span class="o">.</span><span class="n">z</span><span class="p">)</span>
             <span class="n">J</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">J</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">q</span><span class="p">)</span>
             <span class="n">A</span> <span class="o">=</span> <span class="n">J</span> <span class="o">@</span> <span class="n">J</span> <span class="o">+</span> <span class="n">kap</span> <span class="o">*</span> <span class="n">I</span>
@@ -953,9 +990,8 @@
             <span class="n">d</span><span class="p">[</span><span class="s2">"det_sign"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">slogdet</span><span class="p">(</span><span class="n">J</span><span class="p">)[</span><span class="mi">0</span><span class="p">]))</span>
             <span class="k">if</span> <span class="n">kap</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>          <span class="c1"># distance of ±iω from the spectrum (independent of G = 0)</span>
                 <span class="n">w</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">kap</span><span class="p">)</span>
-                <span class="n">d</span><span class="p">[</span><span class="s2">"hopf_pair_error"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">ev</span> <span class="o">-</span> <span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">w</span><span class="p">)),</span>
-                                                 <span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">ev</span> <span class="o">+</span> <span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">w</span><span class="p">)))</span>
-                                             <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">ev</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">())))</span>
+                <span class="n">dist</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">ev</span> <span class="o">-</span> <span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">w</span><span class="p">)),</span> <span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">ev</span> <span class="o">+</span> <span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">w</span><span class="p">)))</span>
+                <span class="n">d</span><span class="p">[</span><span class="s2">"hopf_pair_error"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">dist</span> <span class="o">-</span> <span class="n">_rounding</span><span class="p">(</span><span class="n">ev</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">/</span> <span class="n">w</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">d</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">stop</span><span class="p">(</span><span class="n">pt</span><span class="p">):</span>
@@ -1003,9 +1039,14 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">classify</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">ev</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"zh"</span> <span class="ow">and</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"hopf"</span><span class="p">:</span>
             <span class="c1"># det J = 0 also where ω → 0 (the Bogdanov–Takens point): not a fold–Hopf point</span>
-            <span class="n">kap</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">point</span><span class="o">.</span><span class="n">z</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
-            <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">kap</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">BT_KAPPA_TOL</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">ev</span><span class="o">.</span><span class="n">point</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="s2">"eigenvalues"</span><span class="p">])</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">**</span> <span class="mi">2</span><span class="p">):</span>
-                <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"det J = 0 with κ = ω² = </span><span class="si">{</span><span class="n">kap</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">: the Bogdanov–Takens point"</span>
+            <span class="n">kap</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">ev</span><span class="o">.</span><span class="n">point</span><span class="o">.</span><span class="n">z</span><span class="p">[</span><span class="n">n</span><span class="p">])</span>
+            <span class="n">hist</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kappas"</span><span class="p">,</span> <span class="p">[])</span>
+            <span class="n">i0</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">between</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="n">kref</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">hist</span><span class="p">[</span><span class="n">i0</span><span class="p">]))</span> <span class="k">if</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">i0</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">hist</span><span class="p">)</span> <span class="k">else</span> <span class="nb">abs</span><span class="p">(</span><span class="n">kappa_start</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+            <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">kap</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">BT_KAPPA_TOL</span> <span class="o">*</span> <span class="n">kref</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"det J = 0 with κ = ω² = </span><span class="si">{</span><span class="n">kap</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">, which vanishes there along the "</span>
+                              <span class="sa">f</span><span class="s2">"curve (|κ| &lt;= BT_KAPPA_TOL x |κ| = </span><span class="si">{</span><span class="n">kref</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2"> at the point before "</span>
+                              <span class="s2">"the event): the Bogdanov–Takens point"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"zh"</span><span class="p">,</span> <span class="s2">"hh"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"fold"</span> <span class="ow">or</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"hh"</span><span class="p">:</span>
             <span class="n">lam_</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">point</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="s2">"eigenvalues"</span><span class="p">]</span>
             <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"fold"</span><span class="p">:</span>
@@ -1035,8 +1076,17 @@
 
     <span class="c1"># the crossing count is compared with the events when every test of the curve is active (H1:</span>
     <span class="c1"># a neutral-saddle sign change and a zero-Hopf point in one step cancelled in the zh product)</span>
+    <span class="c1"># corrector residual row by row against the size of the terms of each row (0.5.0:</span>
+    <span class="c1"># an absolute test max|H| &lt;= tolerance, never reached at a time unit 1e6 and void at 1e-12):</span>
+    <span class="c1"># s_i = Σ_j |H_z,ij| (|z_j| + u_j), u_j = |z0_j| (a state component starting at 0 takes the</span>
+    <span class="c1"># largest |x0_j|, ds_max if x0 = 0 up to rounding (D7); the two parameters at least ds_max),</span>
+    <span class="c1"># as continue_equilibria's corrector</span>
+    <span class="n">scale</span> <span class="o">=</span> <span class="n">term_scale</span><span class="p">(</span><span class="n">Hz</span><span class="p">,</span> <span class="n">state_units</span><span class="p">(</span><span class="n">z0</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">n_par</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">par_floor</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">ds_max</span><span class="p">,</span>
+                                       <span class="n">check</span><span class="o">=</span><span class="p">(</span><span class="n">H</span><span class="p">,</span> <span class="n">Hz</span><span class="p">,</span> <span class="mi">10</span> <span class="o">*</span> <span class="n">settings</span><span class="o">.</span><span class="n">tolerance</span><span class="p">)))</span>
+
     <span class="n">drv</span> <span class="o">=</span> <span class="n">ArclengthDriver</span><span class="p">(</span><span class="n">H</span><span class="p">,</span> <span class="n">Hz</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">tests</span><span class="o">=</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">all_tests</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">tests</span><span class="p">},</span> <span class="n">data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
-                          <span class="n">classify</span><span class="o">=</span><span class="n">classify</span><span class="p">,</span> <span class="n">on_accept</span><span class="o">=</span><span class="n">on_accept</span><span class="p">,</span>
+                          <span class="n">classify</span><span class="o">=</span><span class="n">classify</span><span class="p">,</span> <span class="n">on_accept</span><span class="o">=</span><span class="n">on_accept</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="n">scale</span><span class="p">,</span>
+                          <span class="n">scale_text</span><span class="o">=</span><span class="s2">"(Σ_j |H_z,ij| (|z_j| + u_j), row by row)"</span><span class="p">,</span>
                           <span class="n">count_check</span><span class="o">=</span><span class="nb">set</span><span class="p">(</span><span class="n">tests</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="nb">set</span><span class="p">(</span><span class="n">all_tests</span><span class="p">))</span>
     <span class="n">t0</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">z0</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
     <span class="n">t0</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sign</span><span class="p">(</span><span class="n">direction</span><span class="p">)</span> <span class="ow">or</span> <span class="mf">1.0</span>
@@ -1090,7 +1140,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1098,5 +1148,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

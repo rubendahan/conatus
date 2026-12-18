@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.ensembles.ensemble</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.ensembles.ensemble</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Ensembles: a batch of initial conditions and/or parameter values advanced together.</span>
 
 <span class="sd">``Ensemble(solver, B)`` advances B copies of the discretized problem of ``solver`` from B initial</span>
@@ -774,6 +788,20 @@
                        <span class="n">fix</span><span class="o">=</span><span class="s2">"build the member solvers with an SBDF1-4 or IMEX Runge–Kutta scheme "</span>
                            <span class="s2">"(RK111, RK222, RK443, RKSMR, RKGFY); the CN multistep family "</span>
                            <span class="s2">"(CNAB1/2, MCNAB2, CNLF2) runs with IVPSolver only"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">solvers</span><span class="p">:</span>
+            <span class="c1"># the ensemble step solves without the projection a curvilinear step applies after</span>
+            <span class="c1"># every solve (m = 0 real fields, shift-reflect: IVPSolver._solve_state), on a system</span>
+            <span class="c1"># layout of Cartesian plans: refused, never stepped differently from a single run</span>
+            <span class="c1"># (a disk solver raised a bare AttributeError from the batched system)</span>
+            <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="s2">"_m0proj"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span>
+                    <span class="nb">getattr</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">system</span><span class="p">,</span> <span class="s2">"host"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">system</span><span class="p">),</span> <span class="s2">"_cbuckets"</span><span class="p">):</span>
+                <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedError</span>
+                <span class="k">raise</span> <span class="n">UnsupportedError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Ensemble: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">s</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> on a </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">plan</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> is not supported"</span><span class="p">,</span>
+                    <span class="n">why</span><span class="o">=</span><span class="s2">"the ensemble step mirrors the Cartesian IVPSolver step; curvilinear plans "</span>
+                        <span class="s2">"project the state after every solve (m = 0 real fields), which the "</span>
+                        <span class="s2">"batched step does not do"</span><span class="p">,</span>
+                    <span class="n">fix</span><span class="o">=</span><span class="s2">"run the members as single IVPSolver runs, or use a Cartesian plan"</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">solvers</span><span class="p">[</span><span class="mi">1</span><span class="p">:]:</span>
             <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"scheme"</span><span class="p">,</span> <span class="s2">"dt"</span><span class="p">,</span> <span class="s2">"startup"</span><span class="p">,</span> <span class="s2">"startup_substeps"</span><span class="p">,</span> <span class="s2">"backend"</span><span class="p">):</span>
                 <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">s0</span><span class="p">,</span> <span class="n">a</span><span class="p">):</span>
@@ -812,7 +840,8 @@
             <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Ensemble.set_states: expected shape </span><span class="si">{</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">B</span><span class="p">,</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">n</span><span class="p">)</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">X</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">iteration</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t0</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">t</span><span class="p">),</span> <span class="mi">0</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">t</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_MXh</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_Fh</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_MXh</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_Fh</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_mult_prev</span> <span class="o">=</span> <span class="kc">None</span></div>
 
 
 <div class="viewcode-block" id="Ensemble.F">
@@ -848,9 +877,98 @@
                     <span class="n">rhs</span> <span class="o">+=</span> <span class="p">(</span><span class="n">dt</span> <span class="o">*</span> <span class="n">A</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">k</span><span class="p">])</span> <span class="o">*</span> <span class="n">Fs</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
                 <span class="k">if</span> <span class="n">H</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
                     <span class="n">rhs</span> <span class="o">-=</span> <span class="p">(</span><span class="n">dt</span> <span class="o">*</span> <span class="n">H</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">k</span><span class="p">])</span> <span class="o">*</span> <span class="n">LX</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
-            <span class="n">X</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">sysm</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">H</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">i</span><span class="p">],</span> <span class="n">rhs</span><span class="p">))</span>
+            <span class="n">X</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">sysm</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">H</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">i</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">_impose_alg</span><span class="p">(</span><span class="n">rhs</span><span class="p">,</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">H</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">i</span><span class="p">])))</span>
+        <span class="n">X</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mean_mult</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">H</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">X</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_extrapolate_mult</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">Y</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""``IVPSolver``'s rule for the multipliers of a step (timestep/algebraic.py, rule 3, same</span>
+<span class="sd">        arithmetic): the step mean ``P`` written by :meth:`_mean_mult`, centred at</span>
+<span class="sd">        ``t_new - theta dt``, extrapolated to ``t_new`` with the previous step's mean when that</span>
+<span class="sd">        step produced the current state (``P`` itself on the first step after ``set_states``).</span>
+<span class="sd">        The tangent maps (``chaos``) use ``rk_stages`` and keep the mean itself."""</span>
+        <span class="n">groups</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_mult_groups"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">groups</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_mean_mult</span><span class="p">([</span><span class="n">Y</span><span class="p">],</span> <span class="p">[[</span><span class="mf">1.0</span><span class="p">]])</span>              <span class="c1"># builds the groups (no change for 1 stage)</span>
+            <span class="n">groups</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_mult_groups</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">groups</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Y</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">algebraic</span>
+        <span class="n">A</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rk</span>
+        <span class="n">th</span> <span class="o">=</span> <span class="n">algebraic</span><span class="o">.</span><span class="n">theta_rk</span><span class="p">(</span><span class="n">H</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">th</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Y</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span>
+        <span class="n">lag</span> <span class="o">=</span> <span class="n">th</span> <span class="o">*</span> <span class="n">h</span>
+        <span class="n">prev</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_mult_prev"</span><span class="p">)</span>
+        <span class="n">w</span> <span class="o">=</span> <span class="p">(</span><span class="n">algebraic</span><span class="o">.</span><span class="n">ext_weight</span><span class="p">(</span><span class="n">lag</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">prev</span><span class="p">[</span><span class="s2">"lag"</span><span class="p">])</span>
+             <span class="k">if</span> <span class="n">prev</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">prev</span><span class="p">[</span><span class="s2">"it"</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">iteration</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">Ps</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">gi</span><span class="p">,</span> <span class="p">(</span><span class="n">members</span><span class="p">,</span> <span class="n">mc</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">groups</span><span class="p">):</span>
+            <span class="n">sub</span> <span class="o">=</span> <span class="n">Y</span><span class="p">[</span><span class="n">members</span><span class="p">]</span>
+            <span class="n">P</span> <span class="o">=</span> <span class="n">sub</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">mc</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+            <span class="n">Ps</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">P</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">sub</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">mc</span><span class="p">]</span> <span class="o">=</span> <span class="n">P</span> <span class="o">+</span> <span class="n">w</span> <span class="o">*</span> <span class="p">(</span><span class="n">P</span> <span class="o">-</span> <span class="n">prev</span><span class="p">[</span><span class="s2">"P"</span><span class="p">][</span><span class="n">gi</span><span class="p">])</span>
+                <span class="n">Y</span><span class="p">[</span><span class="n">members</span><span class="p">]</span> <span class="o">=</span> <span class="n">sub</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_mult_prev</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"lag"</span><span class="p">:</span> <span class="n">lag</span><span class="p">,</span> <span class="s2">"P"</span><span class="p">:</span> <span class="n">Ps</span><span class="p">,</span> <span class="s2">"it"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">iteration</span> <span class="o">+</span> <span class="mi">1</span><span class="p">}</span>
+        <span class="k">return</span> <span class="n">Y</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_mean_mult</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stages</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">H</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The last stage with the multipliers of every member (pressure, taus: unknowns without</span>
+<span class="sd">        time derivative that no right-hand side reads, timestep/algebraic.py rule 3) replaced by</span>
+<span class="sd">        the step mean ``sum_k H_sk S_k / sum_k H_sk``, as ``FlowMap`` writes it. The stage value</span>
+<span class="sd">        depends on the step's input multipliers through ``H_s0`` (RKGFY, RKSMR: a multiplier</span>
+<span class="sd">        ``-H_s0 / H_ss`` of modulus about 1, a spurious neutral direction of the tangent map and</span>
+<span class="sd">        positive Lyapunov exponents of a stable state); the mean does not (it is fixed by the</span>
+<span class="sd">        unknowns with a time derivative). The same linear map for states and tangent vectors</span>
+<span class="sd">        (``chaos.tangent.rk_tangent_step``); unchanged for RK111 (``H_s0 = 0``)."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">algebraic</span>
+        <span class="n">groups</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_mult_groups"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">groups</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">groups</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">sv</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solvers</span><span class="p">):</span>
+                <span class="n">mc</span> <span class="o">=</span> <span class="n">algebraic</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="n">sv</span><span class="p">)[</span><span class="s2">"mult_cols"</span><span class="p">]</span>
+                <span class="n">members</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">member_of</span><span class="p">)</span> <span class="o">==</span> <span class="n">i</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="k">if</span> <span class="n">mc</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">members</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
+                    <span class="n">groups</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">xp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">members</span><span class="p">),</span> <span class="n">mc</span><span class="p">))</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_mult_groups</span> <span class="o">=</span> <span class="n">groups</span>
+        <span class="n">s</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">stages</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">groups</span> <span class="ow">or</span> <span class="n">s</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">stages</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+        <span class="n">Y</span> <span class="o">=</span> <span class="n">stages</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">members</span><span class="p">,</span> <span class="n">mc</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">:</span>                  <span class="c1"># the arithmetic of algebraic.rk_mean</span>
+            <span class="n">P</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">s</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">H</span><span class="p">[</span><span class="n">s</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="n">term</span> <span class="o">=</span> <span class="n">H</span><span class="p">[</span><span class="n">s</span><span class="p">][</span><span class="n">k</span><span class="p">]</span> <span class="o">*</span> <span class="n">stages</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">members</span><span class="p">][</span><span class="o">...</span><span class="p">,</span> <span class="n">mc</span><span class="p">]</span>
+                    <span class="n">P</span> <span class="o">=</span> <span class="n">term</span> <span class="k">if</span> <span class="n">P</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">P</span> <span class="o">+</span> <span class="n">term</span>
+            <span class="n">sub</span> <span class="o">=</span> <span class="n">Y</span><span class="p">[</span><span class="n">members</span><span class="p">]</span>
+            <span class="n">sub</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">mc</span><span class="p">]</span> <span class="o">=</span> <span class="n">P</span> <span class="o">/</span> <span class="nb">sum</span><span class="p">(</span><span class="n">H</span><span class="p">[</span><span class="n">s</span><span class="p">])</span>
+            <span class="n">Y</span><span class="p">[</span><span class="n">members</span><span class="p">]</span> <span class="o">=</span> <span class="n">sub</span>
+        <span class="k">return</span> <span class="n">Y</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_impose_alg</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">rhs</span><span class="p">,</span> <span class="n">beta</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The constant algebraic rows of every member (boundary conditions, constraints,</span>
+<span class="sd">        gauges) set to ``beta g`` of that member's solver, as ``IVPSolver.impose_bc`` does</span>
+<span class="sd">        (timestep/algebraic.py, rule 1; ``beta = 0``: the tangent's rows). ``rhs``: (B, n) or</span>
+<span class="sd">        (B, k, n)."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">algebraic</span>
+        <span class="n">groups</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_alg_groups"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">groups</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">groups</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">sv</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solvers</span><span class="p">):</span>
+                <span class="n">d</span> <span class="o">=</span> <span class="n">algebraic</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="n">sv</span><span class="p">)</span>
+                <span class="n">members</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">member_of</span><span class="p">)</span> <span class="o">==</span> <span class="n">i</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="k">if</span> <span class="n">d</span><span class="p">[</span><span class="s2">"rows"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">members</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
+                    <span class="n">groups</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">xp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">members</span><span class="p">),</span> <span class="n">d</span><span class="p">[</span><span class="s2">"rows_dev"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"G_dev"</span><span class="p">]))</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_alg_groups</span> <span class="o">=</span> <span class="n">groups</span>
+        <span class="k">for</span> <span class="n">members</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">G</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">:</span>
+            <span class="n">sub</span> <span class="o">=</span> <span class="n">rhs</span><span class="p">[</span><span class="n">members</span><span class="p">]</span>
+            <span class="n">sub</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">rows</span><span class="p">]</span> <span class="o">=</span> <span class="n">beta</span> <span class="o">*</span> <span class="n">G</span> <span class="k">if</span> <span class="n">beta</span> <span class="o">!=</span> <span class="mi">0</span> <span class="k">else</span> <span class="mi">0</span>
+            <span class="n">rhs</span><span class="p">[</span><span class="n">members</span><span class="p">]</span> <span class="o">=</span> <span class="n">sub</span>
+        <span class="k">return</span> <span class="n">rhs</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_sbdf_step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">q_max</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Mirror of ``IVPSolver._sbdf_step`` (history of M X and F, newest first)."""</span>
@@ -863,7 +981,7 @@
         <span class="n">rhs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">xp</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">B</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">n</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">q</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
             <span class="n">rhs</span> <span class="o">+=</span> <span class="n">c</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_Fh</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">/</span> <span class="n">dt</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">_MXh</span><span class="p">[</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">X</span> <span class="o">=</span> <span class="n">sysm</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">dt</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">rhs</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">X</span> <span class="o">=</span> <span class="n">sysm</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">dt</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_impose_alg</span><span class="p">(</span><span class="n">rhs</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span>
 
 <div class="viewcode-block" id="Ensemble.step">
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.Ensemble.html#conatus.expert.Ensemble.step">[docs]</a>
@@ -883,7 +1001,7 @@
             <span class="k">else</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_sbdf_step</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">X</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">rk_stages</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">X</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rk</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">X</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_extrapolate_mult</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">rk_stages</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">X</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rk</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">iteration</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t0</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">iteration</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span></div>
 
@@ -954,7 +1072,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -962,5 +1080,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

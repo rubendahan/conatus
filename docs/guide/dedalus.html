@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="The expert layer" href="expert.html"><link rel="prev" title="Experimental features" href="experimental.html">
+
+<meta name="description" content="Importing Dedalus scripts (from_dedalus): Beta. What each level means, and why each feature has its level: Status of features."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="The expert layer" href="expert.html"><link rel="prev" title="Validation checks you can rerun" href="validation.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="importing-dedalus-scripts">
 <h1>Importing Dedalus scripts<a class="headerlink" href="#importing-dedalus-scripts" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Importing Dedalus scripts (from_dedalus): <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">cn.from_dedalus(script)</span></code> builds a Conatus problem from the supported subset of a Dedalus 3 script
 and reports translated, approximated and unsupported constructs. It reports, line by line, what it translated. <a class="reference internal" href="../tutorials/14_from_dedalus.html"><span class="doc">Importing a Dedalus script</span></a> goes
 through one complete example.</p>
@@ -707,7 +726,7 @@ through one complete example.</p>
 <li><p>the initial and given data;</p></li>
 <li><p>a <strong>line-by-line report</strong>.</p></li>
 </ul>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -735,7 +754,7 @@ through one complete example.</p>
 <span class="nb">print</span><span class="p">(</span><span class="n">tr</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>                               <span class="c1"># counts + one line per statement</span>
 <span class="n">tr</span><span class="o">.</span><span class="n">problem</span>                                        <span class="c1"># an ordinary Conatus Problem</span>
 <span class="n">solver</span> <span class="o">=</span> <span class="n">tr</span><span class="o">.</span><span class="n">ivp_solver</span><span class="p">(</span><span class="n">startup</span><span class="o">=</span><span class="s2">"lower_order"</span><span class="p">)</span>     <span class="c1"># scheme and fixed dt from the script</span>
-<span class="n">solver</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">tr</span><span class="o">.</span><span class="n">steps</span><span class="p">())</span>                            <span class="c1"># stop_sim_time / dt steps, no Python loop</span>
+<span class="n">solver</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">tr</span><span class="o">.</span><span class="n">steps</span><span class="p">())</span>                            <span class="c1"># Dedalus's step count (11), no Python loop</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">tr</span><span class="o">.</span><span class="n">to_script</span><span class="p">())</span>                             <span class="c1"># a runnable program, report as comments</span>
 </pre></div>
 </div>
@@ -796,9 +815,13 @@ written after the time loop or the solve is unsupported. An <code class="docutil
 <code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">__name__</span> <span class="pre">==</span> <span class="pre">&quot;__main__&quot;:</span></code> or an MPI guard: the rank of <code class="docutils literal notranslate"><span class="pre">MPI.COMM_WORLD</span></code> or <code class="docutils literal notranslate"><span class="pre">dist.comm</span></code>
 compared with 0, with branches that change no data or problem. The translation is serial, so
 the body runs. Any other condition is unsupported.</p>
-<p><code class="docutils literal notranslate"><span class="pre">tr.steps()</span></code> is the first limit reached, <code class="docutils literal notranslate"><span class="pre">stop_iteration</span></code> or <code class="docutils literal notranslate"><span class="pre">stop_sim_time</span> <span class="pre">/</span> <span class="pre">dt</span></code>, because Dedalus
-checks every limit. The time loop must be <code class="docutils literal notranslate"><span class="pre">while</span> <span class="pre">solver.proceed:</span></code>. Any other loop condition is
-unsupported.</p>
+<p><code class="docutils literal notranslate"><span class="pre">tr.steps()</span></code> is the first limit reached, <code class="docutils literal notranslate"><span class="pre">stop_iteration</span></code> or <code class="docutils literal notranslate"><span class="pre">stop_sim_time</span></code>, because Dedalus
+checks every limit. The time is summed step by step in floating point, as Dedalus does, and the
+loop stops once that sum reaches <code class="docutils literal notranslate"><span class="pre">stop_sim_time</span></code>: the example above takes 11 steps, because ten
+steps of 2.5e-3 sum to 0.024999999999999998, just below 0.025. The time loop must be
+<code class="docutils literal notranslate"><span class="pre">while</span> <span class="pre">solver.proceed:</span></code>. Any other loop condition is unsupported. The step must stay the same:
+a step that changes inside the loop or between loops, a stop rule or step read from a module the
+translator does not read, and a second solver after the loop are unsupported.</p>
 <p><code class="docutils literal notranslate"><span class="pre">**options</span></code> in a call are expanded. A problem’s own <code class="docutils literal notranslate"><span class="pre">namespace={...}</span></code> alone resolves the names of
 its equations. <code class="docutils literal notranslate"><span class="pre">tr.to_script()</span></code> returns a runnable program. It translates the embedded script
 again and refuses to run if a line is unsupported. It then runs the IVP or solves the LBVP. For an
@@ -850,7 +873,15 @@ choice.</p>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">add_equation(&quot;...&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">add_equation((lhs,</span> <span class="pre">rhs))</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">add_equation</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">u*v</span></code> of two tensors is <code class="docutils literal notranslate"><span class="pre">outer(u,</span> <span class="pre">v)</span></code> (as in the source language, reported)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">u*v</span></code> of two tensors is <code class="docutils literal notranslate"><span class="pre">outer(u,</span> <span class="pre">v)</span></code> (as in the source language, reported); <code class="docutils literal notranslate"><span class="pre">d3.Integrate(b,</span> <span class="pre">x)</span></code>, <code class="docutils literal notranslate"><span class="pre">np.exp(b)</span></code>, <code class="docutils literal notranslate"><span class="pre">np.pi</span></code> inside the string are read as <code class="docutils literal notranslate"><span class="pre">integ(b,</span> <span class="pre">x)</span></code>, <code class="docutils literal notranslate"><span class="pre">exp(b)</span></code> and the number (reported); other module names are unsupported</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CartesianCoordinates(...,</span> <span class="pre">right_handed=False)</span></code>, or x, y, z declared in an odd order (<code class="docutils literal notranslate"><span class="pre">'x',</span> <span class="pre">'z',</span> <span class="pre">'y'</span></code>)</p></td>
+<td><p>—</p></td>
+<td><p><strong>unsupported</strong>: Dedalus orients a frame by the order of declaration, Conatus orients x, y, z by their names; declare x, y, z in a cyclic order</p></td>
+</tr>
+<tr class="row-even"><td><p>LBVP right-hand side nonlinear in given data, with <code class="docutils literal notranslate"><span class="pre">dealias</span></code> other than 1</p></td>
+<td><p>evaluated on the basis grid</p></td>
+<td><p><strong>approximated</strong>: the source evaluates it on the dealias grid</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Lift(A,</span> <span class="pre">basis.derivative_basis(q),</span> <span class="pre">n)</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">lift(A,</span> <span class="pre">basis,</span> <span class="pre">n,</span> <span class="pre">lam=q)</span></code></p></td>
@@ -897,12 +928,15 @@ translated with <code class="docutils literal notranslate"><span class="pre">fro
 </section>
 <section id="checking-a-translation">
 <h2>Checking a translation<a class="headerlink" href="#checking-a-translation" title="Link to this heading">¶</a></h2>
-<p>The translator is tested on every official Dedalus 3 example, read unmodified. Six of them were
+<p>The translator is tested on every official Dedalus 3 example, read unmodified. Seven of them were
 also run in both forms on a reduced case (smaller sizes, a short time, a deterministic initial
 condition, a fixed <code class="docutils literal notranslate"><span class="pre">dt</span></code>): KdV–Burgers, Rayleigh–Bénard, the 2D shear flow, the Poisson problem, the
-Rayleigh–Bénard eigenvalue problem and the pipe-flow eigenvalues. The two results agree to
-rounding. The spherical examples (sphere, shell, ball) are not translated automatically; write
-them as native models (<a class="reference internal" href="geometries.html"><span class="doc">Geometries</span></a>). To check your own translation, run the original script
+Rayleigh–Bénard eigenvalue problem, the pipe-flow eigenvalues and the disk libration. The two
+results agree to rounding, except the disk libration at its reduced radial resolution (<code class="docutils literal notranslate"><span class="pre">Nr</span> <span class="pre">=</span> <span class="pre">32</span></code>):
+its Ekman-layer base flow is not resolved there and each code interpolates it on its own radial
+grid; the harness also runs it at <code class="docutils literal notranslate"><span class="pre">Nr</span> <span class="pre">=</span> <span class="pre">96</span></code> and with a thicker layer (<code class="docutils literal notranslate"><span class="pre">Ekman</span> <span class="pre">=</span> <span class="pre">0.125</span></code>). The annulus example is translated and
+its report checked, but not run. The spherical examples (sphere, shell, ball) are not translated
+automatically; write them as native models (<a class="reference internal" href="geometries.html"><span class="doc">Geometries</span></a>). To check your own translation, run the original script
 and the translated problem on a small case and compare one output quantity, as the optional
 check script of <a class="reference internal" href="../tutorials/14_from_dedalus.html"><span class="doc">Importing a Dedalus script</span></a> does.</p>
 </section>
@@ -922,14 +956,14 @@ check script of <a class="reference internal" href="../tutorials/14_from_dedalus
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="experimental.html">
+          <a class="prev-page" href="validation.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">Experimental features</div>
+                <div class="title">Validation checks you can rerun</div>
                 
               </div>
             </a>
@@ -979,7 +1013,7 @@ check script of <a class="reference internal" href="../tutorials/14_from_dedalus
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1016,5 +1050,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

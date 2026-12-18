@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Tau terms by hand" href="taus.html"><link rel="prev" title="IR and operators" href="operators.html">
+
+<meta name="description" content="Fourier, Chebyshev and Legendre bases on boxes and channels: Beta. What each level means, and why each feature has its level: Status of features."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Tau terms by hand" href="taus.html"><link rel="prev" title="IR and operators" href="operators.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="bases-and-domains">
 <h1>Bases and domains<a class="headerlink" href="#bases-and-domains" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Fourier, Chebyshev and Legendre bases on boxes and channels: <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>In the expert layer a domain is a coordinate system with one spectral basis per coordinate, each with its size and dealiasing factor.</p>
 <p>A <code class="docutils literal notranslate"><span class="pre">Domain</span></code> is a coordinate system and one basis per coordinate. Fourier directions are separable:
 the discrete problem splits into independent <strong>groups</strong> (one per wavenumber, or per azimuthal
@@ -703,7 +722,7 @@ number <span class="math notranslate nohighlight">\(m\)</span> in polar geometry
 <h2>Dealiasing factors<a class="headerlink" href="#dealiasing-factors" title="Link to this heading">¶</a></h2>
 <p>Expert-layer bases require an explicit <code class="docutils literal notranslate"><span class="pre">dealias</span></code> factor; there is no default. Native models
 select a default and report it in <code class="docutils literal notranslate"><span class="pre">explain()</span></code>.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span>
 
 <span class="n">z</span> <span class="o">=</span> <span class="n">CartesianCoordinates</span><span class="p">(</span><span class="s2">"z"</span><span class="p">)[</span><span class="s2">"z"</span><span class="p">]</span>
 <span class="k">try</span><span class="p">:</span>
@@ -724,7 +743,7 @@ select a default and report it in <code class="docutils literal notranslate"><sp
 <code class="docutils literal notranslate"><span class="pre">floor(N</span> <span class="pre">*</span> <span class="pre">dealias)</span></code>. With <code class="docutils literal notranslate"><span class="pre">grid=&quot;smooth7&quot;</span></code> the grid is raised to the
 smallest size whose FFT length has no prime factor larger than 7, so dealiasing stays exact and
 the FFTs avoid large-prime lengths:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">RealFourier</span>
 
 <span class="n">x</span> <span class="o">=</span> <span class="n">CartesianCoordinates</span><span class="p">(</span><span class="s2">"x"</span><span class="p">)[</span><span class="s2">"x"</span><span class="p">]</span>
@@ -768,7 +787,7 @@ the FFTs avoid large-prime lengths:</p>
 </tbody>
 </table>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">MappedChebyshev</span><span class="p">,</span> <span class="n">TanhMap</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">MappedChebyshev</span><span class="p">,</span> <span class="n">TanhMap</span>
 
 <span class="n">z</span> <span class="o">=</span> <span class="n">CartesianCoordinates</span><span class="p">(</span><span class="s2">"z"</span><span class="p">)[</span><span class="s2">"z"</span><span class="p">]</span>
 <span class="n">y</span> <span class="o">=</span> <span class="n">CartesianCoordinates</span><span class="p">(</span><span class="s2">"y"</span><span class="p">)[</span><span class="s2">"y"</span><span class="p">]</span>
@@ -893,7 +912,7 @@ derives each unknown’s parity from its wall conditions and checks that they ar
 </div>
 <p>The same model text runs with <code class="docutils literal notranslate"><span class="pre">basis=&quot;chebyshev&quot;</span></code> (taus) and <code class="docutils literal notranslate"><span class="pre">basis=&quot;sincos&quot;</span></code>. Free-slip
 Rayleigh–Bénard onset, at <span class="math notranslate nohighlight">\(k_c = \pi/\sqrt{2}\)</span>, on both sides of <span class="math notranslate nohighlight">\(Ra_c = 27\pi^4/4\)</span>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -922,7 +941,7 @@ Rayleigh–Bénard onset, at <span class="math notranslate nohighlight">\(k_c = 
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"chebyshev  Ra/Ra_c = </span><span class="si">{</span><span class="n">Ra</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">Ra_c</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">: s = </span><span class="si">{</span><span class="n">s</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="si">:</span><span class="s2">+.15f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>sincos     Ra/Ra_c = 0.99: s = -0.074208019189859
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>sincos     Ra/Ra_c = 0.99: s = -0.074208019189859
 chebyshev  Ra/Ra_c = 0.99: s = -0.074208019189847
 sincos     Ra/Ra_c = 1.01: s = +0.073837897458271
 chebyshev  Ra/Ra_c = 1.01: s = +0.073837897458280
@@ -932,13 +951,13 @@ chebyshev  Ra/Ra_c = 1.01: s = +0.073837897458280
 <span class="math notranslate nohighlight">\(-0.07420801918986\)</span> and <span class="math notranslate nohighlight">\(+0.07383789745827\)</span>: the sine/cosine result is exact to round-off (each
 group holds one vertical wavenumber, <code class="docutils literal notranslate"><span class="pre">n=1</span></code> selects it; without <code class="docutils literal notranslate"><span class="pre">n=</span></code> all of them are gathered),
 the Chebyshev one is spectrally accurate. <code class="docutils literal notranslate"><span class="pre">m.explain()</span></code> declares the choices:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">m</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">T</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="s2">"sincos"</span><span class="p">,</span> <span class="n">Ra_c</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">m</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">T</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="s2">"sincos"</span><span class="p">,</span> <span class="n">Ra_c</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">m</span><span class="o">.</span><span class="n">explain</span><span class="p">(</span><span class="n">full</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span> <span class="k">if</span> <span class="n">l</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"z:"</span><span class="p">,</span> <span class="s2">"u:"</span><span class="p">,</span> <span class="s2">"p:"</span><span class="p">,</span> <span class="s2">"T:"</span><span class="p">))))</span>
 <span class="n">m</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">T</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="s2">"chebyshev"</span><span class="p">,</span> <span class="n">Ra_c</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">m</span><span class="o">.</span><span class="n">explain</span><span class="p">(</span><span class="n">full</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span> <span class="k">if</span> <span class="p">(</span><span class="s2">"free-slip"</span> <span class="ow">in</span> <span class="n">l</span> <span class="ow">and</span> <span class="s2">"tau"</span> <span class="ow">in</span> <span class="n">l</span><span class="p">)</span> <span class="ow">or</span> <span class="n">l</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"divergence tau"</span><span class="p">)))</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>z: walls at 0, 1 -&gt; sine/cosine bases (N_z wavenumbers n pi/L, n &lt; N_z, L = 1), realised as the reflection subspace of RealFourier(2 N_z) on [0, 2); no tau
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>z: walls at 0, 1 -&gt; sine/cosine bases (N_z wavenumbers n pi/L, n &lt; N_z, L = 1), realised as the reflection subspace of RealFourier(2 N_z) on [0, 2); no tau
 u: cosine/sine by component (x: cosine, z: sine) (free-slip (u·n = 0, dz(u_t) = 0) at walls)
 T: sine series (T = 0 at walls)
 p: cosine series (deduced from the equivariance of momentum)
@@ -997,9 +1016,10 @@ it of the order of the width of the solution. On the half line an
 equation of order <span class="math notranslate nohighlight">\(q\)</span> is written in the derivative basis <span class="math notranslate nohighlight">\(L^{(q)}_n e^{-y/2}\)</span> (bidiagonal
 derivative and conversions, the Laguerre analogue of the ultraspherical method) and takes <span class="math notranslate nohighlight">\(q/2\)</span>
 conditions at its wall. On a compound interval, for each unknown of order <span class="math notranslate nohighlight">\(q\)</span> the value and the
-derivatives up to <span class="math notranslate nohighlight">\(q-1\)</span> are continuous at every interface; each piece receives <span class="math notranslate nohighlight">\(q\)</span> tau terms in
+derivatives up to <span class="math notranslate nohighlight">\(q-1\)</span> are continuous at every interface (the fluxes replace the highest
+derivatives where a coefficient jumps: <a class="reference internal" href="compound_intervals.html"><span class="doc">Compound intervals and interfaces</span></a>); each piece receives <span class="math notranslate nohighlight">\(q\)</span> tau terms in
 its last modes, and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> lists every one of them.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -1039,19 +1059,19 @@ its last modes, and <code class="docutils literal notranslate"><span class="pre"
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">:</span><span class="s2">&gt;26</span><span class="si">}</span><span class="s2">: max error </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">sol</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="s1">'u'</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">np</span><span class="o">.</span><span class="n">tanh</span><span class="p">(</span><span class="n">k</span><span class="o">*</span><span class="n">sol</span><span class="o">.</span><span class="n">coordinate</span><span class="p">(</span><span class="s1">'x'</span><span class="p">))))</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>E_0..4 = [1. 3. 5. 7. 9.]  max error (n &lt; 20): 2.8e-14
-half line, t = 0.5: max error 7.1e-08
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>E_0..4 = [1. 3. 5. 7. 9.]  max error (n &lt; 20): 2.8e-14
+half line, t = 0.5: max error 5.1e-08
               walls(-1, 1): max error 1.3e-07
  walls(-1, -0.15, 0.15, 1): max error 2.5e-14
 </pre></div>
 </div>
 <p>The half-line error is the time error of CNAB2 at <code class="docutils literal notranslate"><span class="pre">dt</span> <span class="pre">=</span> <span class="pre">1e-3</span></code> (second order); the spatial error
 is below <span class="math notranslate nohighlight">\(10^{-9}\)</span> at <span class="math notranslate nohighlight">\(N = 40\)</span>. What <code class="docutils literal notranslate"><span class="pre">m.explain(N=(64,</span> <span class="pre">64,</span> <span class="pre">64))</span></code> says about the compound layer:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">m</span><span class="o">.</span><span class="n">explain</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">))</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">m</span><span class="o">.</span><span class="n">explain</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">))</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
                 <span class="k">if</span> <span class="n">l</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"x:"</span><span class="p">,</span> <span class="s2">"u = "</span><span class="p">,</span> <span class="s2">"u continuous"</span><span class="p">,</span> <span class="s2">"dx(u) continuous"</span><span class="p">))))</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>
 </pre></div>
 </div>
 <p>When to use which: a compound interval pays off for a <strong>localized</strong> feature (interior layer,
@@ -1143,7 +1163,7 @@ matrices on the device).</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1180,5 +1200,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

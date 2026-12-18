@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Convection between two plates: from onset to simulation" href="00_getting_started.html"><link rel="prev" title="First steps: the Burgers equation in ten minutes" href="first_steps.html">
+
+<meta name="description" content="Goal. Compute the least stable mode of plane Poiseuille flow at Re = 10^4, \alpha = 1, and the critical Reynolds number, with a residual for every number...."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Convection between two plates: from onset to simulation" href="00_getting_started.html"><link rel="prev" title="First steps: the Burgers equation in ten minutes" href="first_steps.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../guide/geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -715,11 +730,11 @@ the critical Reynolds number, with a residual for every number.
 </section>
 <section id="write-the-problem">
 <h2>Write the problem<a class="headerlink" href="#write-the-problem" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">critical</span><span class="p">,</span> <span class="n">verify</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">line</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">y</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>               <span class="c1"># wall-normal coordinate y in [-1, 1]</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">line</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">y</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>               <span class="c1"># wall-normal coordinate y in [-1, 1]</span>
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Orr-Sommerfeld"</span><span class="p">,</span> <span class="n">Re</span><span class="o">=</span><span class="mf">1e4</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
 <span class="n">m</span><span class="o">.</span><span class="n">scalar</span><span class="p">(</span><span class="s2">"v"</span><span class="p">)</span>                                  <span class="c1"># v(y) exp(i alpha (x - c t)), wall-normal velocity</span>
 <span class="n">m</span><span class="o">.</span><span class="n">given</span><span class="p">(</span><span class="n">U</span><span class="o">=</span><span class="k">lambda</span> <span class="n">y</span><span class="p">:</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">y</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span>                  <span class="c1"># plane Poiseuille base flow (depends on y)</span>
@@ -748,7 +763,7 @@ growth is the sign of <span class="math notranslate nohighlight">\(\operatorname
 </section>
 <section id="solve-and-reject-spurious-modes">
 <h2>Solve and reject spurious modes<a class="headerlink" href="#solve-and-reject-spurious-modes" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">res</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">drift</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">drift_tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>   <span class="c1"># keep modes found again at N = 96</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">res</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">drift</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">drift_tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>   <span class="c1"># keep modes found again at N = 96</span>
 <span class="n">i</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">imag</span><span class="o">.</span><span class="n">argmax</span><span class="p">())</span>                     <span class="c1"># least stable surviving mode</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">explain</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="s2">"imag"</span><span class="p">))</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"c = </span><span class="si">{</span><span class="n">res</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="si">:</span><span class="s2">.10f</span><span class="si">}</span><span class="s2">   backward residual </span><span class="si">{</span><span class="n">res</span><span class="o">.</span><span class="n">residuals</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -772,7 +787,7 @@ its drift.</p>
 </section>
 <section id="plot-the-eigenfunction">
 <h2>Plot the eigenfunction<a class="headerlink" href="#plot-the-eigenfunction" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">mode</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">mode</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>                             <span class="c1"># the eigenfunction on the grid, taus left out</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">mode</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">mode</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>                             <span class="c1"># the eigenfunction on the grid, taus left out</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">mode</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>                          <span class="c1"># unknowns, grid, declared normalisation</span>
 <span class="n">y</span><span class="p">,</span> <span class="n">v</span> <span class="o">=</span> <span class="n">mode</span><span class="o">.</span><span class="n">coordinate</span><span class="p">(</span><span class="s2">"y"</span><span class="p">),</span> <span class="n">mode</span><span class="p">[</span><span class="s2">"v"</span><span class="p">]</span>         <span class="c1"># Chebyshev points, complex v(y)</span>
 </pre></div>
@@ -793,7 +808,7 @@ the channel). The physical perturbation is <span class="math notranslate nohighl
 </section>
 <section id="critical-reynolds-number-sensitivity-verification">
 <h2>Critical Reynolds number, sensitivity, verification<a class="headerlink" href="#critical-reynolds-number-sensitivity-verification" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># L(Re, alpha) + c M(Re, alpha), exact in the parameters; the same pencil at N = 96 rejects the</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="c1"># L(Re, alpha) + c M(Re, alpha), exact in the parameters; the same pencil at N = 96 rejects the</span>
 <span class="c1"># spurious tau modes (drift test, as for eigenvalues above); growth = Im c (the phase speed c)</span>
 <span class="n">P</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">parametric</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">over</span><span class="o">=</span><span class="p">(</span><span class="s2">"Re"</span><span class="p">,</span> <span class="s2">"alpha"</span><span class="p">),</span> <span class="n">drift</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">drift_tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>
 <span class="n">least</span> <span class="o">=</span> <span class="n">P</span><span class="o">.</span><span class="n">least_stable</span><span class="p">(</span><span class="n">Re</span><span class="o">=</span><span class="mf">1e4</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
@@ -830,7 +845,7 @@ sign is refused with the growth at both ends and a suggested bracket.</p>
 <p><strong>Check.</strong> <span class="math notranslate nohighlight">\(c = 0.2375264888 + 0.0037396706\,i\)</span> with backward residual <span class="math notranslate nohighlight">\(4\times10^{-16}\)</span>, equal to Orszag’s
 <span class="math notranslate nohighlight">\(0.23752649 + 0.00373967\,i\)</span> to all eight published digits; <span class="math notranslate nohighlight">\(Re_c = 5772.2218\)</span> (Orszag: 5772.22),
 <span class="math notranslate nohighlight">\(\alpha_c = 1.020547\)</span> (Orszag: 1.02056).</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">C_ORSZAG</span> <span class="o">=</span> <span class="mf">0.23752649</span> <span class="o">+</span> <span class="mf">0.00373967</span><span class="n">j</span>          <span class="c1"># Orszag (1971), Re = 1e4, alpha = 1</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">C_ORSZAG</span> <span class="o">=</span> <span class="mf">0.23752649</span> <span class="o">+</span> <span class="mf">0.00373967</span><span class="n">j</span>          <span class="c1"># Orszag (1971), Re = 1e4, alpha = 1</span>
 <span class="n">RE_C</span><span class="p">,</span> <span class="n">ALPHA_C</span> <span class="o">=</span> <span class="mf">5772.22</span><span class="p">,</span> <span class="mf">1.02056</span>             <span class="c1"># Orszag (1971); accurate value 1.020547</span>
 <span class="k">assert</span> <span class="nb">abs</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">-</span> <span class="n">C_ORSZAG</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-8</span><span class="p">,</span> <span class="n">res</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
 <span class="k">assert</span> <span class="n">res</span><span class="o">.</span><span class="n">residuals</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mf">1e-12</span>
@@ -842,7 +857,7 @@ sign is refused with the growth at both ends and a suggested bracket.</p>
 </section>
 <section id="output-as-executed">
 <h2>Output (as executed)<a class="headerlink" href="#output-as-executed" title="Link to this heading">¶</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># t01_orr_sommerfeld: PASS (exit 0) in 6.4 s | 2026-11-11 | script sha256 2f9874f5c6622a51
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t01_orr_sommerfeld: PASS (exit 0) in 15.0 s | 2026-12-18 | script sha256 2f9874f5c6622a51
 Model 'Orr-Sommerfeld'
 Geometry: Box(y=walls(-1, 1)) (Cartesian box)
   bases (fixed per geometry, sizes given at discretization):
@@ -878,15 +893,15 @@ EVP result [single group (no Fourier direction)] (dense QZ (scipy.linalg.eig)): 
   kept 7 of 60 modes: resolution drift &lt;= 1e-06 against 92 modes at the finer resolution; 53 unresolved or spurious (tau) modes removed
   growth: growth = Im c, declared with the eigenvalue c
   modes sorted by decreasing imag part:
-  c =  2.375264888190e-01+3.739670622253e-03j  residual 1.4e-16, drift 6.9e-12
-  c =  9.646309154726e-01-3.516727756364e-02j  residual 1.1e-16, drift 7.3e-11
-  c =  9.646425099829e-01-3.518658363628e-02j  residual 2.4e-16, drift 1.7e-10
-  c =  2.772043438891e-01-5.089872753274e-02j  residual 1.9e-16, drift 1.0e-09
-  c =  9.363165149228e-01-6.320147641683e-02j  residual 1.1e-16, drift 3.0e-08
-  c =  9.363517179150e-01-6.325156402158e-02j  residual 1.8e-16, drift 6.8e-08
-  (2 more log line(s): pencil and infinite-eigenvalue checks, solver settings: explain(full=True))
-c = 0.2375264888+0.0037396706j   backward residual 1.4e-16
-EVPMode 0 [single group (no Fourier direction)]: eigenvalue 0.237526488819+0.00373967062225j, residual 1.4e-16
+  c =  2.375264888190e-01+3.739670622253e-03j  residual 4.5e-16, drift 6.9e-12
+  c =  9.646309154726e-01-3.516727756364e-02j  residual 4.8e-16, drift 7.3e-11
+  c =  9.646425099829e-01-3.518658363628e-02j  residual 4.9e-16, drift 1.7e-10
+  c =  2.772043438891e-01-5.089872753274e-02j  residual 5.4e-16, drift 1.0e-09
+  c =  9.363165149228e-01-6.320147641683e-02j  residual 3.9e-16, drift 3.0e-08
+  c =  9.363517179150e-01-6.325156402158e-02j  residual 3.9e-16, drift 6.8e-08
+  (4 more log line(s): pencil and infinite-eigenvalue checks, solver settings: explain(full=True))
+c = 0.2375264888+0.0037396706j   backward residual 4.5e-16
+EVPMode 0 [single group (no Fourier direction)]: eigenvalue 0.237526488819+0.00373967062225j, residual 4.5e-16
   unknowns: v (complex grid values on the non-dealiased grid, y: 64; tau variables left out)
   normalisation: max |q| = 1 for the first non-zero unknown (declaration order), real and positive at its largest grid value; the other unknowns scaled by the same complex factor (here: v, max |v| = 1 at its largest grid value)
 CriticalPoint Re_c = 5772.221816 at alpha=1.02054745 (20 neutral-curve evaluations)
@@ -896,24 +911,24 @@ CriticalPoint Re_c = 5772.221816 at alpha=1.02054745 (20 neutral-curve evaluatio
   minimum over alpha: neutral Re at 9 points of (0.98, 1.06) (OVER_SCAN_POINTS = 9, spacing 0.01); a minimum narrower than the spacing is not seen (raise over_points)
   local minima of the scan refined (1): Re = 5772.221816 at alpha = 1.02054745
   scan of 10 points of the bracket (BRACKET_SCAN_POINTS = 8 interior): 1 sign change(s) of the growth of the least stable admissible mode, in (5666.67, 5888.89); the returned Re_c = 5772.221816: growth increases through 0 as Re increases
-  bracket ends (least stable admissible mode, full QZ): growth -1.513e-03 at Re = 5000, 1.578e-03 at Re = 7000: a sign change, so a neutral point lies inside
-  spectral-tail test passed 35 of 60 (SPURIOUS_TAIL_TOL = 0.001); the spectral-tail test set aside 2 mode(s) of larger growth than every mode it kept (largest: sigma = 0.01803591734+2500.18117j, growth 2.500e+03, tail 1.0e+00): spurious tau or unresolved modes; raise N, or spurious='none' to select them; drift test kept 14 of 60 (resolution drift &lt;= 1e-06 against the finer pencil [single group (no Fourier direction)] size (100, 100)) finite modes (8 infinite)
-  at the critical point: spectral-tail test passed 35 of 60 (SPURIOUS_TAIL_TOL = 0.001); the spectral-tail test set aside 2 mode(s) of larger growth than every mode it kept (largest: sigma = 0.01678227803+2495.520292j, growth 2.496e+03, tail 1.0e+00): spurious tau or unresolved modes; raise N, or spurious='none' to select them; drift test kept 14 of 60 (resolution drift &lt;= 1e-06 against the finer pencil [single group (no Fourier direction)] size (100, 100)) finite modes (8 infinite)
-  ParametricEVP [single group (no Fourier direction)] size (68, 68): Re: exponents -1..0 (nominal 10000.0), alpha: exponents -1..3 (nominal 1.0); 5 coefficient matrices from 10 plans at roots of unity (5 matrices and 15399 entries at rounding level discarded: |entry| &lt;= 1e-13 x its largest modulus over the plans; an evaluation where they could exceed RECON_TOL of the pencil is refused); reconstruction error at an independent real point 1.1e-16 (refused above 1e-10); pencil L + sM: structural rank 68/68, regular at a generic s (equilibrated sigma_min/sigma_max = 1.1e-07); mode tracking: bordered Newton, declared defaults TRACK_TOL = 1e-13, TRACK_MAX_ITERATIONS = 30
-  verification: full QZ at the critical point, tracked mode is the least stable admissible one (max growth 5.1e-16), residual 6.5e-20
-  TrackedMode sigma = 2.640002605979e-01+6.386968122467e-19j at {'alpha': 1.020547450306678, 'Re': np.float64(5772.221816218035)}: residual 6.5e-20 after 2 bordered-Newton iterations; left vector available (sensitivities)
+  bracket ends (least stable admissible mode, full QZ): growth -1.513e-03 at Re = 5000, 1.578e-03 at Re = 7000; 1 sign change(s) at the 10 scan points
+  spectral-tail test passed 35 of 60 (SPURIOUS_TAIL_TOL = 0.001); the spectral-tail test set aside 2 mode(s) of larger growth than every mode it kept (largest: sigma = 0.01803591901+2454.723332j, growth 2.455e+03, tail 1.0e+00): spurious tau or unresolved modes; raise N, or spurious='none' to select them; drift test kept 13 of 60 (resolution drift &lt;= 1e-06 against the finer pencil [single group (no Fourier direction)] size (100, 100)) finite modes (8 infinite)
+  at the critical point: spectral-tail test passed 35 of 60 (SPURIOUS_TAIL_TOL = 0.001); the spectral-tail test set aside 2 mode(s) of larger growth than every mode it kept (largest: sigma = 0.01678228984+2495.520292j, growth 2.496e+03, tail 1.0e+00): spurious tau or unresolved modes; raise N, or spurious='none' to select them; drift test kept 14 of 60 (resolution drift &lt;= 1e-06 against the finer pencil [single group (no Fourier direction)] size (100, 100)) finite modes (8 infinite)
+  ParametricEVP [single group (no Fourier direction)] size (68, 68): Re: exponents -1..0 (nominal 10000.0), alpha: exponents -1..3 (nominal 1.0); 5 coefficient matrices from 10 plans at roots of unity (5 matrices and 15399 entries at rounding level discarded: |entry| &lt;= 1e-13 x its largest modulus over the plans; an evaluation where they could exceed RECON_TOL of the pencil is refused); reconstruction error at an independent real point 3.5e-16 (refused above 1e-10); pencil L + sM: structural rank 68/68, regular at a generic s (equilibrated sigma_min/sigma_max = 3.8e-04); mode tracking: bordered Newton, declared defaults TRACK_TOL = 1e-13, TRACK_MAX_ITERATIONS = 30
+  verification: full QZ at the critical point, tracked mode is the least stable admissible one (max growth 1.4e-15), residual 5.7e-20
+  TrackedMode sigma = 2.640002606002e-01-3.668649369756e-17j at {'alpha': 1.0205474503265919, 'Re': np.float64(5772.221816218037)}: residual 5.7e-20 after 1 bordered-Newton iterations; left vector available (sensitivities)
 Re_c = 5772.2218   alpha_c = 1.020547
 dc/dRe = -4.213e-06+3.428e-07j
 Verification report: 9 checks, 0 to investigate by hand
-  [PASS] pencil reconstruction: 1.15e-16 (threshold 1e-10) — parametric L(p), M(p) vs a directly assembled plan
-  [PASS] pencil regular: 0.00e+00 (threshold 5e-01) — pencil L + sM: structural rank 68/68, regular at a generic s (equilibrated sigma_min/sigma_max = 1.1e-07)
-  [PASS] right residual: 6.49e-20 (threshold 1e-12) — ||(L + sigma M) x|| backward error, measured on the current vector
-  [PASS] left residual: 1.83e-20 (threshold 1e-12) — ||y^H (L + sigma M)|| backward error, measured on the current vector
+  [PASS] pencil reconstruction: 3.48e-16 (threshold 1e-10) — parametric L(p), M(p) vs a directly assembled plan
+  [PASS] pencil regular: 0.00e+00 (threshold 5e-01) — pencil L + sM: structural rank 68/68, regular at a generic s (equilibrated sigma_min/sigma_max = 3.8e-04)
+  [PASS] right residual: 5.70e-20 (threshold 1e-12) — ||(L + sigma M) x|| backward error, measured on the current vector
+  [PASS] left residual: 1.42e-20 (threshold 1e-12) — ||y^H (L + sigma M)|| backward error, measured on the current vector
   [PASS] spectral tail: 1.72e-10 (threshold 1e-08) — last 4 coefficients / max along the non-periodic axis, per component, Fourier line and piece of each unknown (NaN: not measured). A small tail is necessary for a resolved mode, not sufficient: it does not measure the eigenvalue error, the Fourier directions or aliasing
   [PASS] d sigma/d Re Taylor test: 4.44e-09 (threshold 1e-05) — exact sensitivity vs central difference of tracked sigma
   [PASS] d sigma/d alpha Taylor test: 7.60e-09 (threshold 1e-05) — exact sensitivity vs central difference of tracked sigma
   [PASS] critical point mode: 0.00e+00 (threshold 5e-01) — recorded by critical(): its full QZ at the critical point found the tracked mode the least stable (not repeated here)
-  [PASS] critical growth: 6.39e-19 (threshold 1e-10) — growth of the critical mode at the neutral value, measured on its current eigenvalue
+  [PASS] critical growth: 3.67e-17 (threshold 1e-10) — growth of the critical mode at the neutral value, measured on its current eigenvalue
 OK: c and Re_c agree with Orszag (1971) to the published digits; alpha_c within 2e-5
 </pre></div>
 </div>
@@ -1003,7 +1018,7 @@ OK: c and Re_c agree with Orszag (1971) to the published digits; alpha_c within 
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1040,5 +1055,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

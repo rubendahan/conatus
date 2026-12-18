@@ -1,0 +1,30 @@
+# The same Orr-Sommerfeld problem under changed normalisations and units
+
+*Family:* `validation` · *Script:* `examples/validation/check_units.py`
+
+```text
+The dimensionless spectrum c / U0 of a channel flow depends only on Re = U0 h / nu, alpha = a h and
+the profile shape. This script writes one problem (plane Poiseuille flow at Re = 8000, alpha = 1,
+then an asymmetric Couette-Poiseuille flow at Re = 5000, alpha = 1.1) in physical units of very
+different sizes, with the walls at other positions, with another velocity scale, with the
+frequency or the growth rate as the eigenvalue instead of the wave speed, and as the linearised
+Navier-Stokes equations in velocity and pressure. Every version must return the reference spectrum
+(the dimensionless fourth-order equation) once its eigenvalues are converted back.
+
+Oracle: the exact scaling law of the equation, not a number from Conatus. The reference spectrum
+itself is checked against independent methods by check_reference.py.
+
+Two parts. With the second resolution the documentation recommends (drift=), the 10 least stable
+modes are compared. Without it, only the mode that the result ranks first is compared: this is
+where the limitation stated in the changelog of 0.3.1 (velocity and pressure with a velocity scale
+of 1e-3 or less) appears.
+
+Run: python examples/validation/check_units.py
+```
+
+Run it: `python examples/validation/check_units.py` (in the `conatus` environment).
+
+```{literalinclude} ../../../../examples/validation/check_units.py
+:language: python
+:linenos:
+```

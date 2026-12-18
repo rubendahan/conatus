@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Invariant solutions: Kuramoto–Sivashinsky, L = 22" href="05_ks_orbits.html"><link rel="prev" title="Where a global mode is born, and what the data say about it" href="13_sensitivity_data.html">
+
+<meta name="description" content="Goal. Solve the Bratu problem u&#x27;&#x27; + \lambda e^u = 0 by Newton, see quadratic convergence reported, then follow the solution branch by pseudo-arclength..."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Invariant solutions: Kuramoto–Sivashinsky, L = 22" href="05_ks_orbits.html"><link rel="prev" title="Where a global mode is born, and what the data say about it" href="13_sensitivity_data.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../guide/geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../guide/operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -716,14 +731,14 @@ because the Jacobian is singular there. Pseudo-arclength continuation parametris
 </section>
 <section id="write-the-problem">
 <h2>Write the problem<a class="headerlink" href="#write-the-problem" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">scipy.optimize</span><span class="w"> </span><span class="kn">import</span> <span class="n">brentq</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContinuationSettings</span><span class="p">,</span> <span class="n">NewtonSolver</span><span class="p">,</span> <span class="n">NLBVPContinuation</span><span class="p">,</span> <span class="n">grid</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Bratu"</span><span class="p">,</span> <span class="n">lam</span><span class="o">=</span><span class="mf">0.3</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Bratu"</span><span class="p">,</span> <span class="n">lam</span><span class="o">=</span><span class="mf">0.3</span><span class="p">)</span>
 <span class="n">u</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">scalar</span><span class="p">(</span><span class="s2">"u"</span><span class="p">)</span>
 <span class="n">m</span><span class="o">.</span><span class="n">equations</span><span class="p">(</span><span class="s2">"bratu: dx(dx(u)) + lam*exp(u) = 0"</span><span class="p">)</span>   <span class="c1"># no dt(): a nonlinear boundary-value problem</span>
 <span class="n">m</span><span class="o">.</span><span class="n">at</span><span class="p">(</span><span class="s2">"walls"</span><span class="p">,</span> <span class="n">u</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
@@ -746,7 +761,7 @@ left to the native default; resolution is then checked by convergence in <span c
 </section>
 <section id="newton">
 <h2>Newton<a class="headerlink" href="#newton" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">newton</span> <span class="o">=</span> <span class="n">NewtonSolver</span><span class="p">(</span><span class="n">pb</span><span class="o">.</span><span class="n">problem</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-13</span><span class="p">,</span> <span class="n">damping</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">max_iterations</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">params</span><span class="o">=</span><span class="p">{</span><span class="s2">"lam"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">})</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">newton</span> <span class="o">=</span> <span class="n">NewtonSolver</span><span class="p">(</span><span class="n">pb</span><span class="o">.</span><span class="n">problem</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-13</span><span class="p">,</span> <span class="n">damping</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">max_iterations</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">params</span><span class="o">=</span><span class="p">{</span><span class="s2">"lam"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">})</span>
 <span class="n">sol</span> <span class="o">=</span> <span class="n">newton</span><span class="o">.</span><span class="n">solve</span><span class="p">({</span><span class="n">pb</span><span class="o">.</span><span class="n">fields</span><span class="p">[</span><span class="s2">"u"</span><span class="p">]:</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="mi">0</span> <span class="o">*</span> <span class="n">x</span><span class="p">})</span>   <span class="c1"># initial guess u = 0</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sol</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>                             <span class="c1"># residual per iteration, observed orders</span>
 </pre></div>
@@ -789,7 +804,7 @@ quadratic convergence of Newton’s method. Non-convergence raises <code class="
 </section>
 <section id="continuation-through-the-fold">
 <h2>Continuation through the fold<a class="headerlink" href="#continuation-through-the-fold" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">settings</span> <span class="o">=</span> <span class="n">ContinuationSettings</span><span class="p">(</span><span class="n">ds</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">ds_min</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">,</span> <span class="n">ds_max</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">adapt</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span> <span class="n">fast_iterations</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">settings</span> <span class="o">=</span> <span class="n">ContinuationSettings</span><span class="p">(</span><span class="n">ds</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">ds_min</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">,</span> <span class="n">ds_max</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">adapt</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span> <span class="n">fast_iterations</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
                                 <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-12</span><span class="p">,</span> <span class="n">max_newton</span><span class="o">=</span><span class="mi">15</span><span class="p">,</span> <span class="n">max_points</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span> <span class="n">dp_fd</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>
 <span class="n">cont</span> <span class="o">=</span> <span class="n">NLBVPContinuation</span><span class="p">(</span><span class="n">newton</span><span class="p">,</span> <span class="s2">"lam"</span><span class="p">,</span> <span class="n">settings</span><span class="p">)</span>
 <span class="n">branch</span> <span class="o">=</span> <span class="n">cont</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">sol</span><span class="o">.</span><span class="n">coeffs</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="o">+</span><span class="mi">1</span><span class="p">,</span> <span class="n">p_bounds</span><span class="o">=</span><span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span>
@@ -822,7 +837,7 @@ each step-size change.</p>
 <h2>Check against the closed form<a class="headerlink" href="#check-against-the-closed-form" title="Link to this heading">¶</a></h2>
 <p>Newton converges quadratically to the closed-form lower-branch solution, and the located fold
 agrees with the root of <span class="math notranslate nohighlight">\(a\tanh a = 1\)</span> to rounding.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">a_star</span> <span class="o">=</span> <span class="n">brentq</span><span class="p">(</span><span class="k">lambda</span> <span class="n">a</span><span class="p">:</span> <span class="n">a</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">tanh</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="n">xtol</span><span class="o">=</span><span class="mf">1e-15</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">a_star</span> <span class="o">=</span> <span class="n">brentq</span><span class="p">(</span><span class="k">lambda</span> <span class="n">a</span><span class="p">:</span> <span class="n">a</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">tanh</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="n">xtol</span><span class="o">=</span><span class="mf">1e-15</span><span class="p">)</span>
 <span class="n">LAM_C</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">a_star</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">cosh</span><span class="p">(</span><span class="n">a_star</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>   <span class="c1"># 0.87845767978129...</span>
 <span class="n">a03</span> <span class="o">=</span> <span class="n">brentq</span><span class="p">(</span><span class="k">lambda</span> <span class="n">a</span><span class="p">:</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">a</span> <span class="o">*</span> <span class="n">a</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">cosh</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">-</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">1e-12</span><span class="p">,</span> <span class="n">a_star</span><span class="p">,</span> <span class="n">xtol</span><span class="o">=</span><span class="mf">1e-15</span><span class="p">)</span>
 <span class="n">exact</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">X</span><span class="p">:</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">cosh</span><span class="p">(</span><span class="n">a03</span><span class="p">)</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">cosh</span><span class="p">(</span><span class="n">a03</span> <span class="o">*</span> <span class="n">X</span><span class="p">))</span>   <span class="c1"># lower branch</span>
@@ -837,7 +852,7 @@ agrees with the root of <span class="math notranslate nohighlight">\(a\tanh a = 
 </section>
 <section id="output-as-executed">
 <h2>Output (as executed)<a class="headerlink" href="#output-as-executed" title="Link to this heading">¶</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># t04_bratu: PASS (exit 0) in 6.3 s | 2026-11-11 | script sha256 997fc91ce53266ca
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t04_bratu: PASS (exit 0) in 5.2 s | 2026-12-18 | script sha256 997fc91ce53266ca
 Model 'Bratu': Box(x=walls(-1, 1)) (Cartesian box)
 Unknowns: u (scalar); parameters: lam = 0.3
 Equations as written:
@@ -850,11 +865,11 @@ Resolution: not chosen yet (simulate/eigenvalues/discretize(N=...))
 (compiler decisions, tau by tau and term by term: m.explain(full=True))
 Newton on NLBVP 'Newton step of Bratu': converged in 3 iteration(s)
   settings: tolerance=1e-13, damping=1.0, max_iterations=20
-  k= 0  |F|=3.000e-01  |F|/scale=1.000e+00  |dx|=8.568e-02
-  k= 1  |F|=3.366e-03  |F|/scale=1.135e-02  |dx|=9.786e-04
-  k= 2  |F|=4.634e-07  |F|/scale=1.564e-06  |dx|=1.347e-07
-  k= 3  |F|=8.715e-15  |F|/scale=2.941e-14  |dx|=-
-  observed orders: 1.99
+  k= 0  |F|=3.000e-01  |F|/scale=1.000e+00  |dx|=8.568e-02  worst: equation [0] lift(tau_u1, x, -1) + lam*exp(u) + dx(dx(u)) + lift(tau_u2, 
+  k= 1  |F|=3.366e-03  |F|/scale=5.190e-03  |dx|=9.786e-04  worst: equation [0] lift(tau_u1, x, -1) + lam*exp(u) + dx(dx(u)) + lift(tau_u2, 
+  k= 2  |F|=4.634e-07  |F|/scale=7.102e-07  |dx|=1.347e-07  worst: equation [0] lift(tau_u1, x, -1) + lam*exp(u) + dx(dx(u)) + lift(tau_u2, 
+  k= 3  |F|=8.715e-15  |F|/scale=1.336e-14  |dx|=-  worst: equation [0] lift(tau_u1, x, -1) + lam*exp(u) + dx(dx(u)) + lift(tau_u2, 
+  observed orders: 1.98
   note: trivial-state check: max |u| = 8.665e-02 vs 1e-08 x the guess (0.000e+00)
   note: resolution check: largest spectral tail 9.7e-21 (u along x, N = 64), below SOLVE_TAIL_TOL = 0.0001; a tail is a necessary sign of convergence, not a proof
 Pseudo-arclength branch: 7 points, p in [0.3, 0.87704], stop: max_points = 6 reached
@@ -863,7 +878,7 @@ Pseudo-arclength branch: 7 points, p in [0.3, 0.87704], stop: max_points = 6 rea
   max points 6
   events: secant budget event_max_iterations = 60 (default), fold_tol = 1e-12 (default) (|t_p|), crossing_tol = 1e-11 (default) (sign bracket / step; PseudoArclength: |Re λ| / max(|λ|, 1e-3 median |λ|)), hopf_imag_tol = 1e-08 (default) (|Im λ| / max(|λ|, 1e-3 median |λ|))
   corrector failures (step halved): 0
-  fold at p = 0.878457679781 between points (2, 3): |t_p| = 1.8e-17 at the located point, |G|/scale = 3.2e-16 [located by |t_p| &lt;= fold_tol = 1e-12 (default)]
+  fold at p = 0.878457679781 between points (2, 3): |t_p| = 1.8e-17 at the located point, |G|/scale = 1.5e-16 [located by |t_p| &lt;= fold_tol = 1e-12 (default)]
 fold: lam_c = 0.87845767978129
 OK: lam_c within 1.1e-16 of the closed form 0.87845767978129
 </pre></div>
@@ -956,7 +971,7 @@ OK: lam_c within 1.1e-16 of the closed form 0.87845767978129
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -993,5 +1008,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

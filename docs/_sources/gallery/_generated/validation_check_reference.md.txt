@@ -1,0 +1,34 @@
+# Orr-Sommerfeld spectra outside the shipped examples, against two independent methods
+
+*Family:* `validation` · *Script:* `examples/validation/check_reference.py`
+
+```text
+Four flows that no example, tutorial or test of the repository uses: plane Poiseuille flow at
+Re = 8000 (unstable), plane Couette flow, an asymmetric Couette-Poiseuille flow, and a cosine
+profile (a coefficient that is not a polynomial). For each, the spectrum computed by Conatus
+(128 Chebyshev modes, modes kept when found again with 160) is compared with
+
+* the spectrum of a Chebyshev collocation code written in oracles.py with NumPy (the 12 least
+  stable modes, both ways: every Conatus mode has a collocation neighbour, and every collocation
+  mode has a Conatus neighbour, so a missing or an extra mode would show);
+* the root of the dispersion relation obtained by integrating the equation across the channel
+  (compound matrices, Runge-Kutta of order 8), for the least stable mode (started from the
+  collocation value) and for each of the six least stable Conatus modes (started from the Conatus
+  value: a wrong value would move by more than the tolerance).
+
+The collocation oracle loses digits to rounding; its own change between 129 and 161 points is
+measured for each flow, and the collocation rows use the larger of 1e-6 and ten times that change
+(printed). The shooting rows keep 1e-9 whatever the flow.
+
+Both oracles are first checked on the value printed by Orszag (1971) for Re = 10^4, alpha = 1,
+c = 0.23752649 + 0.00373967i (doi:10.1017/S0022112071002842).
+
+Run: python examples/validation/check_reference.py
+```
+
+Run it: `python examples/validation/check_reference.py` (in the `conatus` environment).
+
+```{literalinclude} ../../../../examples/validation/check_reference.py
+:language: python
+:linenos:
+```

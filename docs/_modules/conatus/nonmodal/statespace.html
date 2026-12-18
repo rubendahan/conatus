@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,14 +704,20 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.nonmodal.statespace</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.nonmodal.statespace</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""From the descriptor pencil M x' + L x = 0 to the generator on the admissible states.</span>
 
-<span class="sd">The tau discretization of an incompressible problem is a DAE: continuity, boundary rows and taus</span>
-<span class="sd">have no mass, and the pencil (−L, M) has infinite eigenvalues. The dynamics lives on the right</span>
-<span class="sd">deflating subspace of the *finite* eigenvalues. We take it from an ordered generalized Schur form</span>
-<span class="sd">(QZ, unitary, no eigenvectors: robust even when the eigenvectors are nearly parallel, which is the</span>
-<span class="sd">non-normal case of interest):</span>
+<span class="sd">Two generators, named by ``state_space(desc, generator=...)``:</span>
+
+<span class="sd">``"galerkin"`` (default since 0.5.1): the Galerkin projection of the operator table of the</span>
+<span class="sd">``ModalSystem`` on the admissible states (boundary and constraint rows hold), in the declared</span>
+<span class="sd">energy (``galerkin.py``). Its numerical range is that of the operator on those states, so</span>
+<span class="sd">‖e^{tÃ}‖ ≤ e^{ω t} with ω ≤ the energy-method rate, and G(t) converges with N at every t.</span>
+
+<span class="sd">``"tau"``: the tau pencil itself. The tau discretization of an incompressible problem is a DAE:</span>
+<span class="sd">continuity, boundary rows and taus have no mass, and the pencil (−L, M) has infinite eigenvalues.</span>
+<span class="sd">The dynamics lives on the right deflating subspace of the *finite* eigenvalues, taken from an</span>
+<span class="sd">ordered generalized Schur form (QZ, unitary, no eigenvectors):</span>
 
 <span class="sd">    (−L) Z = Q S,   M Z = Q T,   finite eigenvalues first  =&gt;  x = Z₁ q,   T₁₁ q' = S₁₁ q.</span>
 
@@ -706,9 +726,14 @@
 
 <span class="sd">    Ã = R_e T₁₁⁻¹ S₁₁ R_e⁻¹,     ‖(z − A)⁻¹‖_E = ‖(z − Ã)⁻¹‖₂,   ‖e^{tA}‖_E = ‖e^{tÃ}‖₂.</span>
 
-<span class="sd">The finite/infinite split uses |β| &gt; infinite_tol·|α| on the QZ pairs (mandatory tolerance);</span>
-<span class="sd">the gap between the largest finite and the smallest infinite |λ| is reported, and a split with a</span>
-<span class="sd">gap under 1e4 is refused (it would depend on the tolerance).</span>
+<span class="sd">The finite/infinite split is the one of ``solve_dense`` (numerical rank of M on the balanced</span>
+<span class="sd">pencil; a regular pencil with M = I has no infinite eigenvalue however large its roots); the</span>
+<span class="sd">mandatory ``infinite_tol`` (|β| ≤ infinite_tol·|α| in the eigenvalue unit) is compared with it and</span>
+<span class="sd">a disagreement is warned. The gap between the largest finite and the smallest infinite |λ| is</span>
+<span class="sd">reported, and a split with a gap under 1e4 is refused. The tau rows are not energy-consistent:</span>
+<span class="sd">the numerical abscissa of this generator grows like N⁴ and G(t) at short times is that of the</span>
+<span class="sd">tau polynomial, not of the problem (before 0.5.1 it was the only generator);</span>
+<span class="sd">``energy_growth`` and ``max_growth`` on it warn above the energy-method bound.</span>
 <span class="sd">"""</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
@@ -717,6 +742,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">scipy.linalg</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sla</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">OptionError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.pencil</span><span class="w"> </span><span class="kn">import</span> <span class="n">reduce_pencil</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.system</span><span class="w"> </span><span class="kn">import</span> <span class="n">Descriptor</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._repr</span><span class="w"> </span><span class="kn">import</span> <span class="n">compact_repr</span>
@@ -735,7 +761,9 @@
     <span class="n">n_infinite</span><span class="p">:</span> <span class="nb">int</span>
     <span class="n">gap</span><span class="p">:</span> <span class="nb">float</span>                     <span class="c1"># min |λ_inf| / max |λ_fin|</span>
     <span class="n">cond_Re</span><span class="p">:</span> <span class="nb">float</span>                 <span class="c1"># condition number of R_e (energy vs unitary coordinates)</span>
-    <span class="n">infinite_tol</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">infinite_tol</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">generator</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"tau"</span>         <span class="c1"># "galerkin" (energy-consistent) or "tau" (the tau pencil)</span>
+    <span class="n">note</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>                 <span class="c1"># how the generator was built (explain)</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">k</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
@@ -753,19 +781,63 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">explain</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="n">d</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">descriptor</span>
-        <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"StateSpace of '</span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">' (N = </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">N</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">k</span><span class="si">}</span><span class="s2"> finite eigenvalues kept, "</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">n_infinite</span><span class="si">}</span><span class="s2"> infinite removed (|beta| &lt;= </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">infinite_tol</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> |alpha|, gap "</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">gap</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">); energy-orthonormal coordinates (cond R_e = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">cond_Re</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">); "</span>
-                <span class="s2">"norms of resolvent and exponential are 2-norms of the generator here."</span><span class="p">)</span>
+        <span class="n">restricted</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"restricted"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">cut</span> <span class="o">=</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; restricted to Re λ &gt; </span><span class="si">{</span><span class="n">restricted</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">restricted</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">restricted</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="si">}</span><span class="s2"> "</span>
+               <span class="s2">"directions)"</span> <span class="k">if</span> <span class="n">restricted</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">generator</span> <span class="o">==</span> <span class="s2">"galerkin"</span><span class="p">:</span>
+            <span class="n">tol</span> <span class="o">=</span> <span class="p">(</span><span class="s2">""</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">infinite_tol</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span>
+                   <span class="sa">f</span><span class="s2">"; infinite_tol = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">infinite_tol</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> not used (no QZ split)"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"StateSpace of '</span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">' (N = </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">N</span><span class="si">}</span><span class="s2">): energy-consistent Galerkin "</span>
+                    <span class="sa">f</span><span class="s2">"generator on </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">k</span><span class="si">}</span><span class="s2"> admissible directions (</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">note</span><span class="si">}</span><span class="s2">)</span><span class="si">{</span><span class="n">tol</span><span class="si">}{</span><span class="n">cut</span><span class="si">}</span><span class="s2">; "</span>
+                    <span class="s2">"energy-orthonormal coordinates; norms of resolvent and exponential are "</span>
+                    <span class="s2">"2-norms of the generator here, and G(t) &lt;= exp(2 omega t) with omega the "</span>
+                    <span class="s2">"energy-method rate of the discretized states."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"StateSpace of '</span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">system</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">' (N = </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">N</span><span class="si">}</span><span class="s2">): tau generator, </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">k</span><span class="si">}</span><span class="s2"> finite "</span>
+                <span class="sa">f</span><span class="s2">"eigenvalues kept, </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">n_infinite</span><span class="si">}</span><span class="s2"> infinite removed (numerical rank of M on "</span>
+                <span class="sa">f</span><span class="s2">"the balanced pencil, the rule of solve_dense; infinite_tol = "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">infinite_tol</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> compared with it, a disagreement warned; gap "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">gap</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">); energy-orthonormal coordinates (cond R_e = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">cond_Re</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">)"</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">cut</span><span class="si">}</span><span class="s2">; norms of resolvent and exponential are 2-norms of the generator here. "</span>
+                <span class="s2">"The tau rows are not energy-consistent: G(t) at short times and the resolvent at "</span>
+                <span class="s2">"large |z| include the work of the tau polynomial (generator='galerkin' does not)."</span><span class="p">)</span>
+
+
+<span class="n">GENERATORS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"galerkin"</span><span class="p">,</span> <span class="s2">"tau"</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="state_space">
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.state_space.html#conatus.expert.state_space">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">state_space</span><span class="p">(</span><span class="n">desc</span><span class="p">:</span> <span class="n">Descriptor</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">infinite_tol</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">StateSpace</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Reduce M x' + L x = 0 to q̃' = Ã q̃ in energy-orthonormal coordinates (see module doc)."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">state_space</span><span class="p">(</span><span class="n">desc</span><span class="p">:</span> <span class="n">Descriptor</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">infinite_tol</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+                <span class="n">generator</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"galerkin"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">StateSpace</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Reduce M x' + L x = 0 to q̃' = Ã q̃ in energy-orthonormal coordinates (see module doc).</span>
+
+<span class="sd">    ``generator="galerkin"`` (default): energy-consistent, from the operator table; no QZ split,</span>
+<span class="sd">    ``infinite_tol`` is not needed (recorded if given). ``generator="tau"``: the tau pencil,</span>
+<span class="sd">    ``infinite_tol`` mandatory (compared with the numerical-rank split, a disagreement warned)."""</span>
+    <span class="k">if</span> <span class="n">generator</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">GENERATORS</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"generator=</span><span class="si">{</span><span class="n">generator</span><span class="si">!r}</span><span class="s2">: expected one of </span><span class="si">{</span><span class="n">GENERATORS</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                          <span class="n">fix</span><span class="o">=</span><span class="s2">"generator='galerkin' (energy-consistent) or 'tau' (the tau pencil)"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">infinite_tol</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">numbers</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">infinite_tol</span><span class="p">,</span> <span class="p">(</span><span class="nb">bool</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">bool_</span><span class="p">))</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">infinite_tol</span><span class="p">,</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Real</span><span class="p">)</span> \
+                <span class="ow">or</span> <span class="ow">not</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">infinite_tol</span><span class="p">))</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">float</span><span class="p">(</span><span class="n">infinite_tol</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"infinite_tol=</span><span class="si">{</span><span class="n">infinite_tol</span><span class="si">!r}</span><span class="s2"> must be a finite number &gt; 0"</span><span class="p">,</span>
+                              <span class="n">fix</span><span class="o">=</span><span class="s2">"infinite_tol=1e-10, for example"</span><span class="p">)</span>
+        <span class="n">infinite_tol</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">infinite_tol</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">generator</span> <span class="o">==</span> <span class="s2">"galerkin"</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.galerkin</span><span class="w"> </span><span class="kn">import</span> <span class="n">galerkin_generator</span>
+        <span class="n">g</span> <span class="o">=</span> <span class="n">galerkin_generator</span><span class="p">(</span><span class="n">desc</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">StateSpace</span><span class="p">(</span><span class="n">g</span><span class="o">.</span><span class="n">A</span><span class="p">,</span> <span class="n">g</span><span class="o">.</span><span class="n">to_state</span><span class="p">,</span> <span class="n">desc</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"inf"</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">infinite_tol</span><span class="p">,</span>
+                          <span class="s2">"galerkin"</span><span class="p">,</span> <span class="n">g</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
+    <span class="k">if</span> <span class="n">infinite_tol</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="s2">"state_space(generator='tau') needs infinite_tol (declared: compared "</span>
+                          <span class="s2">"with the finite/infinite split of the QZ pairs)"</span><span class="p">,</span>
+                          <span class="n">fix</span><span class="o">=</span><span class="s2">"state_space(desc, generator='tau', infinite_tol=1e-10)"</span><span class="p">)</span>
     <span class="n">At</span><span class="p">,</span> <span class="n">to_state</span><span class="p">,</span> <span class="n">n_inf</span><span class="p">,</span> <span class="n">gap</span><span class="p">,</span> <span class="n">cond</span> <span class="o">=</span> <span class="n">reduce_pencil</span><span class="p">(</span><span class="n">desc</span><span class="o">.</span><span class="n">M</span><span class="p">,</span> <span class="n">desc</span><span class="o">.</span><span class="n">L</span><span class="p">,</span> <span class="n">desc</span><span class="o">.</span><span class="n">cols</span><span class="p">,</span> <span class="n">desc</span><span class="o">.</span><span class="n">energy_factor</span><span class="p">(),</span>
                                                    <span class="n">infinite_tol</span><span class="o">=</span><span class="n">infinite_tol</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">StateSpace</span><span class="p">(</span><span class="n">At</span><span class="p">,</span> <span class="n">to_state</span><span class="p">,</span> <span class="n">desc</span><span class="p">,</span> <span class="n">n_inf</span><span class="p">,</span> <span class="n">gap</span><span class="p">,</span> <span class="n">cond</span><span class="p">,</span> <span class="n">infinite_tol</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">StateSpace</span><span class="p">(</span><span class="n">At</span><span class="p">,</span> <span class="n">to_state</span><span class="p">,</span> <span class="n">desc</span><span class="p">,</span> <span class="n">n_inf</span><span class="p">,</span> <span class="n">gap</span><span class="p">,</span> <span class="n">cond</span><span class="p">,</span> <span class="n">infinite_tol</span><span class="p">,</span> <span class="s2">"tau"</span><span class="p">,</span>
+                      <span class="s2">"ordered QZ of the tau pencil"</span><span class="p">)</span></div>
 
 </pre></div>
         </article>
@@ -799,7 +871,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -807,5 +879,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

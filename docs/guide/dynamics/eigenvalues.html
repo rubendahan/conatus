@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Onset of convection" href="onset.html"><link rel="prev" title="Dynamics" href="index.html">
+
+<meta name="description" content="Eigenvalue problems (dense and shift-invert): Beta; Critical parameters and parametric studies (critical, parametric): Beta. What each level means, and why..."><link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Onset of convection" href="onset.html"><link rel="prev" title="Dynamics" href="index.html">
         <link rel="prefetch" href="../../_static/logo.svg" as="image">
         <link rel="prefetch" href="../../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="../index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="../geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="eigenvalues-and-stability">
 <h1>Eigenvalues and stability<a class="headerlink" href="#eigenvalues-and-stability" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status of the features on this page</p>
+<p>Eigenvalue problems (dense and shift-invert): <strong>Beta</strong>; Critical parameters and parametric studies (critical, parametric): <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="../status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>Normal modes of a linear problem, each with its backward residual, and the tests that flag or remove spurious modes.</p>
 <p>A linear model with an eigenvalue, or the linearization of a nonlinear model about a base
 state, is discretised into the generalized eigenvalue problem</p>
@@ -712,7 +731,7 @@ relative to <span class="math notranslate nohighlight">\(|\alpha|\)</span> in it
 <h2>An eigenvalue problem written as on paper<a class="headerlink" href="#an-eigenvalue-problem-written-as-on-paper" title="Link to this heading">¶</a></h2>
 <p>The Orr–Sommerfeld equation for plane Poiseuille flow: the eigenvalue <code class="docutils literal notranslate"><span class="pre">c</span></code> is declared, the base
 flow <code class="docutils literal notranslate"><span class="pre">U(y)</span></code> is a given field, the conditions are named by boundary.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -728,7 +747,7 @@ flow <code class="docutils literal notranslate"><span class="pre">U(y)</span></c
 </section>
 <section id="solving-with-a-drift-test">
 <h2>Solving, with a drift test<a class="headerlink" href="#solving-with-a-drift-test" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">res</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">drift</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">drift_tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>   <span class="c1"># keep modes found again at N = 96</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">res</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">drift</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">drift_tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>   <span class="c1"># keep modes found again at N = 96</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">explain</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="s2">"imag"</span><span class="p">))</span>                        <span class="c1"># filter log, residual of every mode</span>
 <span class="n">i</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">imag</span><span class="o">.</span><span class="n">argmax</span><span class="p">())</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">res</span><span class="o">.</span><span class="n">residuals</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
@@ -773,7 +792,16 @@ and warns when it is above the level (the case above gives <span class="math not
 <p>The drift test itself is checked before any solve: <code class="docutils literal notranslate"><span class="pre">drift</span></code> must be finer than <code class="docutils literal notranslate"><span class="pre">N</span></code> (equal keeps every
 mode, coarser removes resolved ones), <code class="docutils literal notranslate"><span class="pre">drift_tol</span></code> must lie in <span class="math notranslate nohighlight">\((0, 10^{-2}]\)</span>
 (<code class="docutils literal notranslate"><span class="pre">cn.tolerances.DRIFT_TOL_MAX</span></code>: above it most modes find a neighbour and nothing is filtered), and a
-drift test that removes every mode raises <code class="docutils literal notranslate"><span class="pre">ResolutionError</span></code> instead of returning an empty result.</p>
+drift test that removes every mode raises <code class="docutils literal notranslate"><span class="pre">ResolutionError</span></code> instead of returning an empty result.
+On a wall (Chebyshev or Legendre) axis <code class="docutils literal notranslate"><span class="pre">drift</span></code> must be at least <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">+</span> <span class="pre">2</span></code>: <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">+</span> <span class="pre">1</span></code> changes the
+resolution of one parity class only, and is refused. Eigenvalues much smaller than their
+neighbours are compared with a floor taken from the eight nearest eigenvalues; a selected mode
+below that floor is not tested, and the result says so. A mode removed by the drift test that
+grows faster than the returned one is reported in <code class="docutils literal notranslate"><span class="pre">res.set_aside_note</span></code> with a warning.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">drift=</span></code>, the dense solve also estimates the condition number of the least stable mode;
+when it leaves fewer than six correct digits, <code class="docutils literal notranslate"><span class="pre">res.accuracy_note</span></code> says so with a warning. Data
+given as a function (a base flow, a coefficient) is sampled off the grid as well: a coefficient
+narrower than the grid is reported in <code class="docutils literal notranslate"><span class="pre">res.unresolved_note</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">res.order()</span></code> ranks the modes from the least stable by the growth convention of the eigenvalue
 (here the phase speed <code class="docutils literal notranslate"><span class="pre">c</span></code>, declared <code class="docutils literal notranslate"><span class="pre">m.eigenvalue(&quot;c&quot;,</span> <span class="pre">growth=&quot;imag&quot;)</span></code>: the mode <span class="math notranslate nohighlight">\(e^{i\alpha(x-ct)}\)</span> grows as
 <span class="math notranslate nohighlight">\(e^{\alpha\operatorname{Im}(c)\,t}\)</span>, so the sign of <span class="math notranslate nohighlight">\(\operatorname{Im} c\)</span> decides for <span class="math notranslate nohighlight">\(\alpha &gt; 0\)</span>), and
@@ -781,7 +809,7 @@ drift test that removes every mode raises <code class="docutils literal notransl
 </section>
 <section id="eigenfunctions-on-the-grid">
 <h2>Eigenfunctions on the grid<a class="headerlink" href="#eigenfunctions-on-the-grid" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">mode</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">mode</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>                                    <span class="c1"># eigenfunction on the grid, no taus</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">mode</span> <span class="o">=</span> <span class="n">res</span><span class="o">.</span><span class="n">mode</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>                                    <span class="c1"># eigenfunction on the grid, no taus</span>
 <span class="n">y</span><span class="p">,</span> <span class="n">v</span> <span class="o">=</span> <span class="n">mode</span><span class="o">.</span><span class="n">coordinate</span><span class="p">(</span><span class="s2">"y"</span><span class="p">),</span> <span class="n">mode</span><span class="p">[</span><span class="s2">"v"</span><span class="p">]</span>                <span class="c1"># Chebyshev points, complex v(y)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">mode</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>                                 <span class="c1"># declared normalisation</span>
 </pre></div>
@@ -800,7 +828,7 @@ not scaled to 1. The same works on
 <section id="what-a-result-holds">
 <h2>What a result holds<a class="headerlink" href="#what-a-result-holds" title="Link to this heading">¶</a></h2>
 <p>Everything <code class="docutils literal notranslate"><span class="pre">res.explain()</span></code> prints is also an attribute, for a script or a notebook:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">orr_sommerfeld</span><span class="p">(</span><span class="n">Re</span><span class="o">=</span><span class="mf">1e4</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">flow</span><span class="o">=</span><span class="s2">"poiseuille"</span><span class="p">)</span>
 <span class="n">res</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">drift</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">drift_tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>
@@ -811,6 +839,9 @@ not scaled to 1. The same works on
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">growth_note</span><span class="p">)</span>                    <span class="c1"># where that rule comes from (the declared growth=)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">filter_note</span><span class="p">)</span>                    <span class="c1"># the spurious-mode filter that ran (drift here)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">drift</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span>                      <span class="c1"># drift ratio of each kept mode</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">drift_floored</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span>              <span class="c1"># kept only because of the floor near 0 (GL3 rule above)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">set_aside</span><span class="p">[:</span><span class="mi">3</span><span class="p">],</span> <span class="n">res</span><span class="o">.</span><span class="n">set_aside_note</span><span class="p">)</span>  <span class="c1"># removed by the drift test; a note if one grows faster</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">unit</span><span class="p">)</span>                           <span class="c1"># eigenvalue unit of the balanced pencil QZ solved</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">vectors</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">res</span><span class="o">.</span><span class="n">left</span><span class="p">)</span>        <span class="c1"># right eigenvectors; left ones with left=True</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">context</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)</span>            <span class="c1"># what res.mode(i) needs to unpack a vector</span>
 
@@ -819,6 +850,7 @@ not scaled to 1. The same works on
 <span class="nb">print</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">flagged</span><span class="p">,</span> <span class="n">raw</span><span class="o">.</span><span class="n">spurious</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>    <span class="c1"># indices flagged (kept, ranked last), boolean flag</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">tails</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span>                      <span class="c1"># relative tail energy of each mode</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">unresolved</span><span class="p">,</span> <span class="n">raw</span><span class="o">.</span><span class="n">unresolved_note</span><span class="p">)</span>   <span class="c1"># passing modes with a large tail; a note if selected</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">accuracy_note</span><span class="p">)</span>                  <span class="c1"># ill-conditioned least stable mode; empty here</span>
 </pre></div>
 </div>
 </section>
@@ -827,7 +859,7 @@ not scaled to 1. The same works on
 <p>A model with time derivatives is linearized about a base state given by value or as a function of
 the coordinates. Here Rayleigh–Bénard convection about the conduction state, for the wavenumber
 <span class="math notranslate nohighlight">\(k = \pi\)</span>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">box</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">periodic</span><span class="p">(</span><span class="mf">2.0</span><span class="p">),</span> <span class="n">z</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">box</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Box</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">periodic</span><span class="p">(</span><span class="mf">2.0</span><span class="p">),</span> <span class="n">z</span><span class="o">=</span><span class="n">cn</span><span class="o">.</span><span class="n">walls</span><span class="p">(</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))</span>
 <span class="n">rb</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">Model</span><span class="p">(</span><span class="n">box</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Rayleigh-Benard"</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mi">1708</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 <span class="n">u</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">T</span> <span class="o">=</span> <span class="n">rb</span><span class="o">.</span><span class="n">velocity</span><span class="p">(</span><span class="s2">"u"</span><span class="p">),</span> <span class="n">rb</span><span class="o">.</span><span class="n">pressure</span><span class="p">(</span><span class="s2">"p"</span><span class="p">),</span> <span class="n">rb</span><span class="o">.</span><span class="n">scalar</span><span class="p">(</span><span class="s2">"T"</span><span class="p">)</span>
 <span class="n">rb</span><span class="o">.</span><span class="n">equations</span><span class="p">(</span><span class="s2">"""</span>
@@ -854,7 +886,9 @@ base is not a solution: about <span class="math notranslate nohighlight">\(T = +
 plane Poiseuille without its driving force has 1 in the momentum equation. Such a base is
 refused with <code class="docutils literal notranslate"><span class="pre">OptionError</span></code> since 0.3; a base that
 knowingly is not a solution (a frozen or forced profile) is declared with
-<code class="docutils literal notranslate"><span class="pre">m.linearize(about=...,</span> <span class="pre">base_residual=&quot;accept&quot;)</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">m.linearize(about=...,</span> <span class="pre">base_residual=&quot;accept&quot;)</span></code>. On a disk, annulus, cylinder, sphere, shell,
+ball or mapped box the steady residual is not computed: <code class="docutils literal notranslate"><span class="pre">explain()</span></code> says so, and the base state is
+not checked there.</p>
 <p>Each wavenumber of a periodic direction is its own set of modes, chosen with <code class="docutils literal notranslate"><span class="pre">k=</span></code>. This holds for
 <code class="docutils literal notranslate"><span class="pre">m.eigenvalues(N,</span> <span class="pre">k=...)</span></code> on a model with a periodic axis too: without <code class="docutils literal notranslate"><span class="pre">k=</span></code> the call is refused, since
 0.3. <code class="docutils literal notranslate"><span class="pre">k</span></code> is always a
@@ -863,7 +897,7 @@ wavenumber; the number of modes of <code class="docutils literal notranslate"><s
 </section>
 <section id="what-a-linearization-holds">
 <h2>What a linearization holds<a class="headerlink" href="#what-a-linearization-holds" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 <span class="n">lin</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">rayleigh_benard_evp</span><span class="p">(</span><span class="n">k</span><span class="o">=</span><span class="mf">3.1</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mf">1000.0</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>   <span class="c1"># below onset</span>
@@ -880,7 +914,7 @@ wavenumber; the number of modes of <code class="docutils literal notranslate"><s
 <p><code class="docutils literal notranslate"><span class="pre">m.parametric(N,</span> <span class="pre">over=...)</span></code> keeps the parameters symbolic in the matrices, so that the neutral
 curve and its minimum are found by root finding on derivatives with respect to the parameters (a linearization has the same
 call, with its wavenumber <code class="docutils literal notranslate"><span class="pre">k</span></code> as a parameter: <a class="reference internal" href="onset.html"><span class="doc">Onset of convection</span></a>):</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">critical</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">critical</span>
 
 <span class="c1"># L(Re, alpha) + c M(Re, alpha); tau modes rejected by the same drift test at N = 96</span>
 <span class="n">P</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">parametric</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">over</span><span class="o">=</span><span class="p">(</span><span class="s2">"Re"</span><span class="p">,</span> <span class="s2">"alpha"</span><span class="p">),</span> <span class="n">drift</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">drift_tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>
@@ -903,12 +937,15 @@ neither; logged): a bracket in which it does not change sign is refused with the
 ends and the sub-brackets where a scan of the bracket finds a sign change. A neutral curve can
 cross a bracket twice (Orr–Sommerfeld at <span class="math notranslate nohighlight">\(\alpha = 1\)</span> between <span class="math notranslate nohighlight">\(Re = 5000\)</span> and <span class="math notranslate nohighlight">\(40000\)</span>: the
 lower branch near 5815 and the upper one near 31956): the refusal names both, and each branch is
-found from its own bracket.</p>
+found from its own bracket. The side of the instability is read from the scan: when the mode
+grows above the neutral value (a Rayleigh or Reynolds number) the lowest crossing is returned and
+<code class="docutils literal notranslate"><span class="pre">over=</span></code> minimises; when it grows below (a viscosity or a diffusivity) the highest crossing is
+returned and <code class="docutils literal notranslate"><span class="pre">over=</span></code> maximises. The log says which.</p>
 </section>
 <section id="left-eigenvectors-and-sensitivity">
 <h2>Left eigenvectors and sensitivity<a class="headerlink" href="#left-eigenvectors-and-sensitivity" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">left</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">left</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>                 <span class="c1"># right and left eigenvectors</span>
-<span class="n">j</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">left</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">imag</span><span class="o">.</span><span class="n">argmax</span><span class="p">())</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">left</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">left</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>                 <span class="c1"># right and left eigenvectors</span>
+<span class="n">j</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">left</span><span class="o">.</span><span class="n">order</span><span class="p">()[</span><span class="mi">0</span><span class="p">])</span>                              <span class="c1"># least stable; spurious modes ranked last</span>
 <span class="n">mode</span> <span class="o">=</span> <span class="n">P</span><span class="o">.</span><span class="n">least_stable</span><span class="p">(</span><span class="n">Re</span><span class="o">=</span><span class="mf">1e4</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"dc/dRe = </span><span class="si">{</span><span class="n">P</span><span class="o">.</span><span class="n">sensitivity</span><span class="p">(</span><span class="n">mode</span><span class="p">,</span><span class="w"> </span><span class="s1">'Re'</span><span class="p">)</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>    <span class="c1"># from the left and right eigenvectors</span>
 </pre></div>
@@ -932,6 +969,12 @@ give the derivative of an eigenvalue with respect to any parameter,
 <h2>Validation<a class="headerlink" href="#validation" title="Link to this heading">¶</a></h2>
 <p>Read the residual of the mode you use and its drift between two resolutions. The spectral tail
 of the eigenvector is checked by <code class="docutils literal notranslate"><span class="pre">verify</span></code> (see <a class="reference internal" href="../resolution.html"><span class="doc">Resolution</span></a>).</p>
+<p>On a <code class="docutils literal notranslate"><span class="pre">ParametricEVP</span></code>, <code class="docutils literal notranslate"><span class="pre">pevp.branch_slopes(mode,</span> <span class="pre">name)</span></code> gives the slope <span class="math notranslate nohighlight">\(d\sigma/dp\)</span> of every branch
+through a tracked eigenvalue: one value for a simple eigenvalue, one per branch at a semisimple
+multiple eigenvalue (where a single <code class="docutils literal notranslate"><span class="pre">sensitivity</span></code> would be arbitrary).
+<code class="docutils literal notranslate"><span class="pre">pevp.check_path(values,</span> <span class="pre">sigma,</span> <span class="pre">growth)</span></code> checks a mode selected on a deformed contour: on the path shifted by half as much
+it must be found again and no admissible mode may be less stable; it returns a note, or raises
+<code class="docutils literal notranslate"><span class="pre">SpectralError</span></code> when the contour crossed a critical point.</p>
 <p><strong>See also:</strong> tutorial <a class="reference internal" href="../../tutorials/01_orr_sommerfeld.html"><span class="doc">A first eigenvalue problem: Orr–Sommerfeld</span></a> (Orszag 1971);
 <a class="reference internal" href="../../api/_generated/_stubs/conatus.expert.eigenvalues.html"><span class="doc">eigenvalues</span></a>, <a class="reference internal" href="../../api/_generated/_stubs/conatus.expert.EVPResult.html"><span class="doc">EVPResult</span></a>,
 <a class="reference internal" href="../../api/_generated/_stubs/conatus.expert.ParametricEVP.html"><span class="doc">ParametricEVP</span></a>, <a class="reference internal" href="../../api/_generated/_stubs/conatus.expert.critical.html"><span class="doc">critical</span></a>.</p>
@@ -1015,7 +1058,7 @@ of the eigenvector is checked by <code class="docutils literal notranslate"><spa
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1052,5 +1095,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

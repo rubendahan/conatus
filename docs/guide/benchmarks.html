@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="GPU" href="gpu.html"><link rel="prev" title="Resolution" href="resolution.html">
+
+<meta name="description" content="Benchmark suite and cost estimate: Beta. What each level means, and why each feature has its level: Status of features."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="GPU" href="gpu.html"><link rel="prev" title="Resolution" href="resolution.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,11 +710,15 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="benchmarks">
 <h1>Benchmarks<a class="headerlink" href="#benchmarks" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Benchmark suite and cost estimate: <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>The benchmark suite is a fixed set of problems that covers the main code paths. Each case checks its
 answer against an oracle that does not come from Conatus. A timing is only reported for a run whose
 accuracy check passed in the same process. Speed figures for Conatus, on this site or in the paper,
 come from this suite.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>examples/benchmarks/suite.py<span class="w"> </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">8</span><span class="w">            </span><span class="c1"># all cases, default sizes</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre tabindex="0"><span></span>python<span class="w"> </span>examples/benchmarks/suite.py<span class="w"> </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">8</span><span class="w">            </span><span class="c1"># all cases, default sizes</span>
 python<span class="w"> </span>examples/benchmarks/suite.py<span class="w"> </span>--cases<span class="w"> </span>ivp2d_rb<span class="w"> </span>--size<span class="w"> </span>large<span class="w"> </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="m">8</span>
 </pre></div>
 </div>
@@ -802,7 +821,7 @@ files (<code class="docutils literal notranslate"><span class="pre">kind</span> 
 <h2>How to read the numbers<a class="headerlink" href="#how-to-read-the-numbers" title="Link to this heading">¶</a></h2>
 <p>A shared node gives noisy times. The suite records the minimum next to the median, and a
 comparison between two versions is made on the same node type, at the same thread count, with each
-case’s accuracy check passing in both runs. A speed-up is stated with the two run identifiers.</p>
+case’s accuracy check passing in both runs.</p>
 </section>
 <section id="threads">
 <h2>Threads<a class="headerlink" href="#threads" title="Link to this heading">¶</a></h2>
@@ -814,24 +833,24 @@ the state after a step does not depend on the number of threads, bit for bit
 <p>The number of solve threads allowed is <code class="docutils literal notranslate"><span class="pre">CONATUS_SOLVE_THREADS</span></code> if set, else <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> if
 set, else 1, and never more than the CPUs the process may use. A batch of B systems of n unknowns
 uses min(allowed, B, √(B n / 900)) threads, and one thread when that is below 2 (fewer than about
-3600 unknowns). The rule comes from measurement (run ``,
-<code class="docutils literal notranslate"><span class="pre">benchmarks/suite/tune_threads.py</span></code>, one AMD EPYC 9654 node): a batched solve costs about 30 ns per
+3600 unknowns). The rule comes from measurement (one AMD EPYC
+9654 node): a batched solve costs about 30 ns per
 unknown whatever the band width (3 to 12 diagonals each side), and each thread a call starts costs
 about 27 µs, so that t threads take about T₁/t + 27 µs × t. Measured gains at the chosen count:
 1.1 at 4096 unknowns, 2.2 at 16 384, 4 at 65 536; 16 threads were never the fastest on 16 CPUs.
 <code class="docutils literal notranslate"><span class="pre">explain()</span></code> of a solver bucket says how many threads a solve uses.</p>
 <p><strong>Thread safety.</strong> The threaded solve calls OpenBLAS’s LAPACK (<code class="docutils literal notranslate"><span class="pre">gbtrs</span></code>, <code class="docutils literal notranslate"><span class="pre">getrs</span></code>) from several
 threads at once on separate systems; the factors are only read. The only data a solve writes is
-built on the first transposed solve of each system; since the core builds it for the
+built on the first transposed solve of each system; since 0.4.0 the core builds it for the
 whole batch with the Python lock held, before any thread starts. Before that change, eight Python
 threads making the first transposed solve of one batch at the same time corrupted the heap and
-aborted the process (<code class="docutils literal notranslate"><span class="pre">free():</span> <span class="pre">invalid</span> <span class="pre">pointer</span></code>, with the core). With the change, <code class="docutils literal notranslate"><span class="pre">benchmarks/suite/stress_threads.py</span></code> found no differing bit in 30
+aborted the process (<code class="docutils literal notranslate"><span class="pre">free():</span> <span class="pre">invalid</span> <span class="pre">pointer</span></code>, with the core before that change). With the change, a stress script found no differing bit in 30
 repetitions at 2, 8, 32 and 128 threads, forward and transposed, real and complex (96 systems of
 2000 unknowns, 12 diagonals each side), with OpenBLAS on 1 and on 16 threads, nor between eight
 Python threads solving one batch at once.
 A ThreadSanitizer build of the core running the same script (2, 8 and 32 threads, eight Python
-threads) reported no race with the current core and 107 with the core all in the lazy
-build of the transposed data. ThreadSanitizer sees only the
+threads) reported no race with the current core and 107 with the core before the change, all in the
+lazy build of the transposed data. ThreadSanitizer sees only the
 compiled core, not OpenBLAS. In the same run, eight Python threads each stepping its own
 convection solver at the same time (256 × 64 with 4 solve threads, 16 × 16 × 24 with 8) gave
 final states equal byte for byte to the same solvers stepped one after the other on one thread.</p>
@@ -844,7 +863,7 @@ right-hand side does not read this setting.</p>
 <h2>Cost estimate before a run<a class="headerlink" href="#cost-estimate-before-a-run" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">conatus.cost.estimate</span></code> predicts the time per step, the run time and the memory of a CPU run
 before it starts:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.cost</span><span class="w"> </span><span class="kn">import</span> <span class="n">estimate</span>
 
 <span class="n">m</span> <span class="o">=</span> <span class="n">cn</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">native</span><span class="o">.</span><span class="n">rayleigh_benard</span><span class="p">(</span><span class="n">Lx</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">Ra</span><span class="o">=</span><span class="mf">1e5</span><span class="p">,</span> <span class="n">Pr</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
@@ -866,9 +885,9 @@ coefficients to the machine at hand.</p>
 each run is in its records), Python 3.12.14, NumPy 2.5.3, SciPy 1.17.1, OpenBLAS 0.3.34. Every
 accuracy check passed in every run listed. Suite times are medians over three repetitions, each in
 a fresh process, with 8 CPUs allocated.</p>
-<p><strong>Version 0.3.0 and the 0.4 code, three rounds on one node.</strong> Run ``:
-0.3.0 (A) and the head of the 0.4 work (B) alternate on one node (AMD EPYC 9654, 16 CPUs
-allocated), A B A B A B, ms per step, one value per round:</p>
+<p><strong>Version 0.3.0 and the 0.4 code, three rounds on one node.</strong> 0.3.0 (A) and the 0.4 code (B)
+alternate on one node (AMD EPYC 9654, 16 CPUs allocated), A B A B A
+B, ms per step, one value per round:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -924,7 +943,7 @@ state, byte for byte (SHA-256 recorded by the suite), and every accuracy check p
 the slowest B round with the fastest A round, B is 1.02 to 1.11 times faster on one thread and
 1.04 to 1.72 times faster on 8 threads. The largest gains are the 3D and the 256 × 64 convection
 cases.</p>
-<p><strong>Version 0.3.0 and the threaded solves, default sizes.</strong> Run <code class="docutils literal notranslate"><span class="pre">(0.3.0)</span> <span class="pre">and</span></code> (threaded solves), both on the same node, an AMD EPYC
+<p><strong>Version 0.3.0 and the threaded solves, default sizes.</strong> Both on the same node, an AMD EPYC
 9654.</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -974,8 +993,8 @@ cases.</p>
 the 3D case gains a factor 1.6 because its solve batches are large; the 2D cases at these sizes
 stay below the threading threshold. The 0.3.0 times at 8 threads are no better than at one thread:
 in 0.3.0, more threads only reach the BLAS calls, which a time step barely uses.</p>
-<p><strong>Larger grids, before and after on one node.</strong> Run ``: 0.3.0 and the
-threaded solves alternate on the same node (AMD EPYC 9654), two rounds each, ms per step:</p>
+<p><strong>Larger grids, before and after on one node.</strong> 0.3.0 and the threaded solves alternate on the
+same node (AMD EPYC 9654), two rounds each, ms per step:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1011,13 +1030,12 @@ threaded solves alternate on the same node (AMD EPYC 9654), two rounds each, ms 
 <p>Errors are identical in all runs. With 8 threads the threaded solves are at least 1.19 times faster
 on the 256 × 64 convection case (the best 0.3.0 round against the slower threaded round) and 1.22
 times on Taylor–Green; on one thread the two versions are the same within the noise, which reaches
-a factor 1.35 between rounds of the same code. The Poisson solve does not use these batches.
+a factor 1.37 between rounds of the same code. The Poisson solve does not use these batches.
 Separate runs on other nodes of the same CPU model were 1.4 times
 slower for both versions alike, so a speed-up is only read from one node.</p>
-<p><strong>Right-hand side and thread rule, before and after on one node.</strong> Run
-``: the head of (A) and (B: the right-hand side
-changes and the measured thread rule) alternate on one node (AMD EPYC 9654), two rounds each, ms
-per step:</p>
+<p><strong>Right-hand side and thread rule, before and after on one node.</strong> The threaded solves alone (A)
+and with the right-hand side changes and the measured thread rule (B) alternate on one node (AMD
+EPYC 9654), two rounds each, ms per step:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1070,25 +1088,30 @@ per step:</p>
 </div>
 <p>The final state of every run is the same, byte for byte (SHA-256 of the state recorded by the
 suite), and every accuracy check passed. Comparing the slower B round with the faster A round, B
-is 1.04 to 1.10 times faster on one thread, and 1.13 to 1.17 times on 8 threads for the 2D
+is 1.03 to 1.10 times faster on one thread, and 1.13 to 1.17 times on 8 threads for the 2D
 convection and the large Taylor-Green cases, where the thread rule now threads batches the fixed
 threshold left serial; the 3D case is unchanged at 8 threads. The 256 × 64 convection case on one
 thread varied between rounds of the same code (54 and 72 ms) and is not read as a gain.</p>
-<p><strong>Where a step goes (0.3.0, one thread).</strong> Run ``,
-<code class="docutils literal notranslate"><span class="pre">benchmarks/suite/profile_step.py</span></code>: at 64 × 32 the right-hand side takes 61 % of a step (grid
+<p><strong>Where a step goes (0.3.0, one thread).</strong> A profile of the 2D convection case gives this: at 64 × 32 the right-hand side takes 61 % of a step (grid
 transforms and the Python code around them) and the banded solves 27 %; at 256 × 64 the solves
 take 55 %.</p>
-<p><strong>Cost estimate.</strong> Calibration run <code class="docutils literal notranslate"><span class="pre">v04_cost_c</span></code>: on the nine held-out configurations, the predicted
+<p><strong>Cost estimate.</strong> On the nine configurations that the calibration held out, the predicted
 time per step is within a factor 1.38 of the measured one, and the predicted memory within a
 factor 2.22 (1.37 for the 2D and 3D cases).</p>
-<p><strong>MPI on CPU.</strong> Run `` (AMD EPYC 9654, 32 cores allocated), plane channel 64 × 49 × 64, RK443, one thread per
-rank, slab decomposition: 2.49 s/step on 1 rank, 0.80 on 4, 0.28 on 16 and 0.144 on 32 (17 times
+</section>
+<section id="mpi-on-cpu-development-code-not-in-this-release">
+<h2>MPI on CPU (development code, not in this release)<a class="headerlink" href="#mpi-on-cpu-development-code-not-in-this-release" title="Link to this heading">¶</a></h2>
+<p>The distributed solver (<code class="docutils literal notranslate"><span class="pre">DistributedIVPSolver</span></code>: MPI on CPUs, several GPUs) is development code
+and is not in this release; the Coming next page of the site lists it. The figures of this
+section were measured with it on the development tree, and they cannot be reproduced from the
+released package.</p>
+<p>One AMD EPYC 9654 node (32 cores allocated), plane channel 64 × 49 ×
+64, RK443, one thread per rank, slab decomposition: 2.49 s/step on 1 rank, 0.80 on 4, 0.28 on 16 and 0.144 on 32 (17 times
 faster than 1 rank). Every rank count gives the single-process solution to 1.8e-15 on a velocity of
 order 0.5. Weak scaling with 16 × 49 × 32 per rank: 0.34 s/step on 1 rank, 0.43 on 4, 0.69 on 8 and
 0.68 on 32, single samples on a shared node.</p>
-<p><strong>MPI on CPU, other combinations.</strong> Run `` (AMD EPYC 9654, 32 cores
-allocated, <code class="docutils literal notranslate"><span class="pre">benchmarks/suite/mpi_scaling.py</span></code>), the same channel at 64 × 49 × 64, 10 steps, one
-thread per rank, s/step; every run is compared with the single-process solver from the same state:</p>
+<p><strong>Other combinations.</strong> The same channel at 64 × 49 × 64 on the same node type (32 cores
+allocated), 10 steps, one thread per rank, s/step; every run is compared with the single-process solver from the same state:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1146,8 +1169,7 @@ single-process states differed by at most 8e-12. From the same state, dt = 4e-3,
 also diverged, while the smaller grids and a state of amplitude 10⁻⁶ ran 40 to 60 steps without
 trouble. The benchmark now starts the poloidal-toroidal form from potentials periodic in z, and it
 refuses an initial state whose advective CFL number exceeds 1. From the periodic state at
-dt = 5e-3, 20 steps on 1, 4 and 16 ranks agree with one process to 1.2e-14 (run
-``; 1.35, 0.50 and 0.13 s/step on a node shared with other jobs,
+dt = 5e-3, 20 steps on 1, 4 and 16 ranks agree with one process to 1.2e-14 (1.35, 0.50 and 0.13 s/step on a node shared with other jobs,
 with ranks not bound to cores). At dt = 1e-3 (same node type), s/step:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1188,25 +1210,27 @@ with ranks not bound to cores). At dt = 1e-3 (same node type), s/step:</p>
 <p>There φ is of order 0.026, so the difference is 1.5e-10 relative, the same at every rank count
 including one rank: it separates the distributed right-hand side of this form from the
 single-process one, not one rank count from another. 32 ranks run 23 to 28 times faster than one.</p>
-<p>The distributed solver takes only three-axis domains with one Chebyshev axis and two Fourier axes
-(RealFourier or ComplexFourier), and only the right-hand side -u·grad(u) plus constant or
-time-dependent forcing terms (primitive form), or the poloidal-toroidal form. It refuses, with a
-typed error, every other domain (one or two axes, all-Fourier boxes, two bounded axes, the
+<p>On the development tree, the distributed solver takes only three-axis domains with one Chebyshev
+axis and two Fourier axes (RealFourier or ComplexFourier), and only the right-hand side
+-u·grad(u) plus constant or time-dependent forcing terms (primitive form), or the
+poloidal-toroidal form. It refuses, with a typed error, every other domain (one or two axes, all-Fourier boxes, two bounded axes, the
 Legendre, Hermite, Laguerre and compound bases, curvilinear domains), any other right-hand side
 (for example the temperature advection of a Boussinesq problem), and symmetry subspaces. The
 grouped transforms take the poloidal-toroidal form on slab grids only.</p>
 </section>
 <section id="gpu">
 <h2>GPU<a class="headerlink" href="#gpu" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">benchmarks/suite/run_suite_gpu.py</span></code> runs the four initial-value cases above on the CPU and on one
-GPU. The problem, resolution, scheme, time step, oracle and tolerance are the case’s own; only the
+<p>A GPU variant of the suite (a development script, not in the public source tree) runs the four
+initial-value cases above on the CPU and on one GPU. The problem, resolution, scheme, time step, oracle and tolerance are the case’s own; only the
 backend changes (<code class="docutils literal notranslate"><span class="pre">backend=&quot;cuda&quot;</span></code>, optionally <code class="docutils literal notranslate"><span class="pre">f_backend=&quot;fused&quot;</span></code>, or each timed block replayed with
 <code class="docutils literal notranslate"><span class="pre">sim.solver.run_graph(n)</span></code>). A GPU time is compared with a CPU time only when both runs pass the
 case’s oracle check and their errors agree to 5 % of the error. Time per step is the median 10-step
 block, the GPU synchronised before each block ends; each configuration ran in two interleaved rounds
 and the table gives the median of the rounds.</p>
-<p>Run <code class="docutils literal notranslate"><span class="pre">:</span> <span class="pre">one</span> <span class="pre">NVIDIA</span> <span class="pre">L40S</span> <span class="pre">(driver</span> <span class="pre">580.178.04)</span> <span class="pre">and</span> <span class="pre">4</span> <span class="pre">cores</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">same</span> <span class="pre">node</span> <span class="pre">(AMD</span> <span class="pre">EPYC</span> <span class="pre">9254),</span> <span class="pre">both</span> <span class="pre">CPU</span> <span class="pre">right-hand-side</span> <span class="pre">paths</span> <span class="pre">at</span> <span class="pre">4</span> <span class="pre">threads,</span> <span class="pre">the</span> <span class="pre">fastest</span> <span class="pre">kept.</span> <span class="pre">The</span> <span class="pre">genoa</span> <span class="pre">column</span> <span class="pre">is</span> <span class="pre">the</span> <span class="pre">fastest</span> <span class="pre">figure</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">same</span> <span class="pre">code</span> <span class="pre">on</span> <span class="pre">an</span> <span class="pre">AMD</span> <span class="pre">EPYC</span> <span class="pre">9654</span> <span class="pre">node</span> <span class="pre">at</span> <span class="pre">8</span> <span class="pre">threads,</span> <span class="pre">run</span> </code> (quiet node, two rounds); blank where that run did not have the case.
-ms per step:</p>
+<p>One NVIDIA L40S (driver 580.178.04) and 4 cores of the same node (AMD EPYC 9254), both CPU right-hand-side paths at 4 threads, the fastest
+kept. The EPYC 9654 column is column “B, 8 threads” of the 0.4 table above (the 0.4 code, whose
+CPU solvers 0.5.0 does not change; quiet node, two rounds); blank
+where that run did not have the case. ms per step:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1278,15 +1302,20 @@ ms per step:</p>
 </tbody>
 </table>
 </div>
-<p>The errors of the two backends differ by at most 1.1 % of the error (Burgers, at round-off level)
-and by less than 2e-5 of it elsewhere. Without a fused right-hand side or a CUDA graph, a GPU step
+<p>The errors of the two backends differ by at most 1.1 % of the error for Burgers (at round-off
+level), 0.2 % for Taylor–Green, and less than 2e-5 of it for the convection cases. Without a fused right-hand side or a CUDA graph, a GPU step
 costs about 2 ms in 1D and 4 to 11 ms in 2D and 3D whatever the size: on the small cases the GPU is
-then slower than the CPU (Burgers 2.0 ms against 0.40 ms). A whole EPYC 9654 node scanned from 1 to
-96 threads is queued; a scan on a node shared with other jobs
-ran 1.5 to 1.9 times slower than the quiet-node figures above and
+then slower than the CPU (Burgers 2.0 ms against 0.40 ms). A scan from 1 to 96 threads on an
+EPYC 9654 node shared with other jobs ran 1.5 to 1.9 times slower than the quiet-node figures above and
 is not used. In that scan no case gained more than 3 % beyond 8 threads.</p>
-<p><strong>Several GPUs.</strong> Plane channel, RK443, dt = 1e-3, <code class="docutils literal notranslate"><span class="pre">DistributedIVPSolver</span></code> on one node with three
-L40S. Before timing, the job compares the
+</section>
+<section id="several-gpus-development-code-not-in-this-release">
+<h2>Several GPUs (development code, not in this release)<a class="headerlink" href="#several-gpus-development-code-not-in-this-release" title="Link to this heading">¶</a></h2>
+<p>The distributed solver (<code class="docutils literal notranslate"><span class="pre">DistributedIVPSolver</span></code>: MPI on CPUs, several GPUs) is development code
+and is not in this release; the Coming next page of the site lists it. The figures of this
+section were measured with it on the development tree, and they cannot be reproduced from the
+released package.</p>
+<p>Plane channel, RK443, dt = 1e-3, <code class="docutils literal notranslate"><span class="pre">DistributedIVPSolver</span></code> on one node with three L40S. Before timing, the job compares the
 distributed results at 1, 2 and 3 ranks with the single-GPU <code class="docutils literal notranslate"><span class="pre">IVPSolver</span></code> (largest difference
 7.4e-14) and with each other (bitwise equal). Efficiency is given against the plain single-GPU
 solver, then against the distributed solver on one GPU. ms per step:</p>
@@ -1337,9 +1366,8 @@ solver, then against the distributed solver on one GPU. ms per step:</p>
 <p>Across two nodes, two GPUs reach 67 % (64 × 65 × 64 per GPU) and 69 % (128 × 65 × 128) of the
 single-GPU solver for the poloidal-toroidal form. The
 exchange between nodes is limited by the node’s network path, about 18.7 GB/s.</p>
-<p>Eight L40S over four nodes (ranks 1, 3, 2, 2 per node; agreement checks in run
-<code class="docutils literal notranslate"><span class="pre">:</span> <span class="pre">378</span> <span class="pre">records</span> <span class="pre">at</span> <span class="pre">1</span> <span class="pre">to</span> <span class="pre">8</span> <span class="pre">ranks,</span> <span class="pre">largest</span> <span class="pre">difference</span> <span class="pre">from</span> <span class="pre">`IVPSolver`</span> <span class="pre">7.4e-14,</span> <span class="pre">bitwise</span> <span class="pre">equal</span> <span class="pre">across</span> <span class="pre">rank</span> <span class="pre">counts;</span> <span class="pre">timings</span> <span class="pre">in</span> <span class="pre">run</span> </code>). ms
-per step, efficiency at 8 GPUs against <code class="docutils literal notranslate"><span class="pre">IVPSolver</span></code>, then against the distributed solver on one GPU:</p>
+<p>Eight L40S over four nodes, with ranks 1, 3, 2, 2 per node. The agreement checks compare 378 records at 1 to 8 ranks: largest difference from
+<code class="docutils literal notranslate"><span class="pre">IVPSolver</span></code> 7.4e-14, bitwise equal across rank counts. Timings, ms per step, efficiency at 8 GPUs against <code class="docutils literal notranslate"><span class="pre">IVPSolver</span></code>, then against the distributed solver on one GPU:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1455,7 +1483,9 @@ exchange between nodes; the primitive form does more work per exchanged byte.</p
 <li><a class="reference internal" href="#threads">Threads</a></li>
 <li><a class="reference internal" href="#cost-estimate-before-a-run">Cost estimate before a run</a></li>
 <li><a class="reference internal" href="#results">Results</a></li>
+<li><a class="reference internal" href="#mpi-on-cpu-development-code-not-in-this-release">MPI on CPU (development code, not in this release)</a></li>
 <li><a class="reference internal" href="#gpu">GPU</a></li>
+<li><a class="reference internal" href="#several-gpus-development-code-not-in-this-release">Several GPUs (development code, not in this release)</a></li>
 </ul>
 </li>
 </ul>
@@ -1467,7 +1497,7 @@ exchange between nodes; the primitive form does more work per exchanged byte.</p
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1475,5 +1505,6 @@ exchange between nodes; the primitive form does more work per exchanged byte.</p
     <script src="../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

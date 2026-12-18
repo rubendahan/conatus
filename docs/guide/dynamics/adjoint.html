@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Tangent, adjoint and optimal perturbations" href="optimal_perturbations.html"><link rel="prev" title="Symmetry subspaces" href="symmetry.html">
+
+<meta name="description" content="Adjoints and sensitivity: Beta. What each level means, and why each feature has its level: Status of features."><link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Tangent, adjoint and optimal perturbations" href="optimal_perturbations.html"><link rel="prev" title="Symmetry subspaces" href="symmetry.html">
         <link rel="prefetch" href="../../_static/logo.svg" as="image">
         <link rel="prefetch" href="../../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="../index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="../geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="adjoints-and-sensitivity">
 <h1>Adjoints and sensitivity<a class="headerlink" href="#adjoints-and-sensitivity" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Adjoints and sensitivity: <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="../status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p>Tangent and adjoint of the discrete time stepper, adjoint eigenmodes in a declared inner product, the wavemaker and the sensitivity to the base flow.</p>
 <section id="tangent-and-adjoint-of-the-time-stepper">
 <h2>Tangent and adjoint of the time stepper<a class="headerlink" href="#tangent-and-adjoint-of-the-time-stepper" title="Link to this heading">¶</a></h2>
@@ -702,7 +721,7 @@
 tangent <span class="math notranslate nohighlight">\(\mathrm d\Phi\,V\)</span> and <code class="docutils literal notranslate"><span class="pre">vjp</span></code> its transpose <span class="math notranslate nohighlight">\(\mathrm d\Phi^{\mathsf T} W\)</span>. Both are the
 derivatives of the discrete scheme itself (same stages, same solves, same dealiasing), so the
 dot-product test holds to rounding:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">FlowMap</span>
@@ -724,6 +743,10 @@ dot-product test holds to rounding:</p>
 <span class="nb">print</span><span class="p">(</span><span class="n">phi</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
 </pre></div>
 </div>
+<p>The multipliers of the map’s output (pressure, taus) are those the solver writes: extrapolated
+to the last step’s time from the step before. <code class="docutils literal notranslate"><span class="pre">fm.extrapolated(Y,</span> <span class="pre">Y_prev,</span> <span class="pre">x0)</span></code> is that output
+rule, for a last state or tangent <code class="docutils literal notranslate"><span class="pre">Y</span></code> and the one a step before, <code class="docutils literal notranslate"><span class="pre">Y_prev</span></code>; <code class="docutils literal notranslate"><span class="pre">jvp</span></code>, <code class="docutils literal notranslate"><span class="pre">trajectory</span></code>
+and the shooting maps of <code class="docutils literal notranslate"><span class="pre">cn.ecs</span></code> all apply it.</p>
 <p>The transpose is taken in the plain pairing <span class="math notranslate nohighlight">\(\langle a, b\rangle = \sum_i a_i b_i\)</span> of the
 coefficients. In an inner product of weight <span class="math notranslate nohighlight">\(W\)</span> (the kinetic energy, for instance), the physical
 adjoint is</p>
@@ -755,7 +778,7 @@ wherever the base does not vanish) and refuses <code class="docutils literal not
 reverse sweep (or an optimal-perturbation iteration) can be cut by a time budget and resumed by the
 next job. Each store, and each cut-and-resume, gives the same result bit for bit as the
 uninterrupted device run, because a copy moves the bits unchanged.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">conatus.adjoint</span><span class="w"> </span><span class="kn">import</span> <span class="n">FlowMap</span><span class="p">,</span> <span class="n">VJPSuspended</span>
@@ -797,12 +820,16 @@ sweep or the line search, and <code class="docutils literal notranslate"><span c
 <h2>Discrete and continuous adjoint modes<a class="headerlink" href="#discrete-and-continuous-adjoint-modes" title="Link to this heading">¶</a></h2>
 <p>The discrete adjoint (adjoint of the discretised operator) and the continuous adjoint
 (discretisation of the adjoint equations, derived symbolically with their boundary conditions) are
-both available, and compared:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">Y</span><span class="p">,</span> <span class="n">compare_adjoints</span><span class="p">,</span> <span class="n">parallel_shear_flow</span>
+both available, and compared. With the tau generator (<code class="docutils literal notranslate"><span class="pre">generator=&quot;tau&quot;</span></code>, shown here) the two
+converge together as N grows. With the default Galerkin generator (since 0.5.1) they agree to
+rounding at every N: the Galerkin projection is adjoint-consistent, so discretising the adjoint
+equations gives exactly the adjoint of the discrete operator.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="n">Y</span><span class="p">,</span> <span class="n">compare_adjoints</span><span class="p">,</span> <span class="n">parallel_shear_flow</span>
 
 <span class="n">flow</span> <span class="o">=</span> <span class="n">parallel_shear_flow</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">Y</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="n">kx</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">kz</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">Re</span><span class="o">=</span><span class="mf">2000.0</span><span class="p">,</span> <span class="n">walls</span><span class="o">=</span><span class="s2">"no-slip"</span><span class="p">)</span>
 <span class="n">bcs</span> <span class="o">=</span> <span class="p">[(</span><span class="n">f</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">side</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"u"</span><span class="p">,</span> <span class="s2">"v"</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">for</span> <span class="n">side</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"left"</span><span class="p">,</span> <span class="s2">"right"</span><span class="p">)]</span>
-<span class="n">cmp</span> <span class="o">=</span> <span class="n">compare_adjoints</span><span class="p">(</span><span class="n">flow</span><span class="p">,</span> <span class="n">bcs</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="n">target</span><span class="o">=-</span><span class="mf">0.05</span> <span class="o">+</span> <span class="mf">0.3</span><span class="n">j</span><span class="p">,</span> <span class="n">infinite_tol</span><span class="o">=</span><span class="mf">1e-10</span><span class="p">)</span>
+<span class="n">cmp</span> <span class="o">=</span> <span class="n">compare_adjoints</span><span class="p">(</span><span class="n">flow</span><span class="p">,</span> <span class="n">bcs</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="n">target</span><span class="o">=-</span><span class="mf">0.05</span> <span class="o">+</span> <span class="mf">0.3</span><span class="n">j</span><span class="p">,</span> <span class="n">infinite_tol</span><span class="o">=</span><span class="mf">1e-10</span><span class="p">,</span>
+                       <span class="n">generator</span><span class="o">=</span><span class="s2">"tau"</span><span class="p">)</span>       <span class="c1"># the tau discretization: they converge with N</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">cmp</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>                           <span class="c1"># discrete adjoint vs continuous adjoint</span>
 </pre></div>
 </div>
@@ -813,7 +840,7 @@ both available, and compared:</p>
 <span class="math notranslate nohighlight">\(S(x) = \|\hat q^\dagger(x)\|\,\|\hat q(x)\|\)</span> locates where a localized feedback changes the
 eigenvalue most (the wavemaker). The sensitivity to the base flow gives the eigenvalue drift for
 any modification of it. On the linear Ginzburg–Landau equation both have closed forms:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">Y</span><span class="p">,</span> <span class="n">base_flow_sensitivity</span><span class="p">,</span> <span class="n">ginzburg_landau_exact</span><span class="p">,</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">conatus.expert</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">Y</span><span class="p">,</span> <span class="n">base_flow_sensitivity</span><span class="p">,</span> <span class="n">ginzburg_landau_exact</span><span class="p">,</span>
                             <span class="n">linear_ginzburg_landau</span><span class="p">,</span> <span class="n">structural_sensitivity</span><span class="p">)</span>
 
 <span class="n">NU</span><span class="p">,</span> <span class="n">GAMMA</span><span class="p">,</span> <span class="n">MU_C</span><span class="p">,</span> <span class="n">MU_2</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">+</span> <span class="mf">0.4</span><span class="n">j</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">1</span><span class="n">j</span><span class="p">,</span> <span class="mf">0.34</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.01</span>
@@ -909,7 +936,7 @@ any modification of it. On the linear Ginzburg–Landau equation both have close
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -946,5 +973,6 @@ window.MathJax = {
 </script>
     <script defer="defer" src="../../_static/vendor/mathjax/tex-chtml.js?v=4ea4c670"></script>
     <script defer="defer" src="../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

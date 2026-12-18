@@ -1,0 +1,20 @@
+# Rows and verdict of one validation check (shared by the check_*.py scripts)
+
+*Family:* `validation` · *Script:* `examples/validation/_report.py`
+
+```text
+A row compares a measured number with a tolerance written in the script. A row marked ``known``
+documents a limitation the changelog already states: it is printed with what was measured and
+never changes the verdict. The last line of a check is
+
+    RESULT <name>: <n> passed, <n> failed, <n> known limitation(s) reproduced
+
+and the script exits 1 when a row failed.
+```
+
+Run it: `python examples/validation/_report.py` (in the `conatus` environment).
+
+```{literalinclude} ../../../../examples/validation/_report.py
+:language: python
+:linenos:
+```

@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.model.run</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.model.run</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Solving a native model: time integration (:class:`Simulation`) and normal modes</span>
 <span class="sd">(:class:`Linearization`, defined in :mod:`conatus.model.linearization` and re-exported here).</span>
 <span class="sd">Thin, declared wrappers over IVPSolver, linearize and eigenvalues: the expert objects stay</span>
@@ -699,6 +713,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numbers</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">weakref</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
@@ -736,6 +751,9 @@
 
 
 <span class="n">_DOC</span> <span class="o">=</span> <span class="s2">"docs/site/guide/timesteppers.md"</span>   <span class="c1"># public guide page (never an internal design note)</span>
+<span class="c1">#: the Simulation method that attached each per-step hook (names in run_graph's refusal)</span>
+<span class="n">_HOOK_KIND</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"AnalysisFile"</span><span class="p">:</span> <span class="s2">"sim.output"</span><span class="p">,</span> <span class="s2">"Tracers"</span><span class="p">:</span> <span class="s2">"sim.particles"</span><span class="p">,</span> <span class="s2">"DyeFile"</span><span class="p">:</span> <span class="s2">"sim.dye"</span><span class="p">,</span>
+              <span class="s2">"CheckpointSeries"</span><span class="p">:</span> <span class="s2">"sim.checkpoints"</span><span class="p">,</span> <span class="s2">"FlowProperties"</span><span class="p">:</span> <span class="s2">"sim.properties"</span><span class="p">}</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_native_sentence</span><span class="p">(</span><span class="n">comp</span><span class="p">:</span> <span class="n">Compiled</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -838,6 +856,9 @@
         <span class="n">check_given_data</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">plan</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">solver</span> <span class="o">=</span> <span class="n">IVPSolver</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">plan</span><span class="p">,</span> <span class="n">scheme</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="p">,</span> <span class="o">**</span><span class="n">solver_kw</span><span class="p">)</span>
         <span class="n">plan_cache</span><span class="o">.</span><span class="n">remember</span><span class="p">(</span><span class="n">comp</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">plan</span><span class="p">,</span> <span class="n">cache_key</span><span class="p">)</span>
+        <span class="c1"># the solver knows its Simulation (weakly) so that run_graph can refuse while per-step</span>
+        <span class="c1"># hooks are attached (_per_step_hooks; up to 0.5.0 they were skipped in silence)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">_simulation</span> <span class="o">=</span> <span class="n">weakref</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">watching</span> <span class="o">=</span> <span class="kc">None</span>                       <span class="c1"># a conatus.model.watch.Watch, or None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>                    <span class="c1"># AnalysisFile / CheckpointSeries (cn.io)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">stopped</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>            <span class="c1"># reason of a Studio stop (run(on_stop="return"))</span>
@@ -917,6 +938,7 @@
 <span class="sd">        states it. In a model with an unknown named ``t`` (which then has no time), ``t=`` is</span>
 <span class="sd">        that unknown's data."""</span>
         <span class="n">t0</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initial_time</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="s2">"initial"</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_refuse_second_trajectory</span><span class="p">()</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">check</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"initial(check=</span><span class="si">{</span><span class="n">check</span><span class="si">!r}</span><span class="s2">)"</span><span class="p">,</span>
                               <span class="n">why</span><span class="o">=</span><span class="s2">"check is on (True, the default) or off (False)"</span><span class="p">,</span>
@@ -943,6 +965,8 @@
             <span class="n">f</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">compiled</span><span class="o">.</span><span class="n">fields</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
             <span class="k">if</span> <span class="nb">callable</span><span class="p">(</span><span class="n">v</span><span class="p">):</span>
                 <span class="n">data</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="o">=</span> <span class="n">_on_all_grids</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">_coord_args</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">names</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"initial </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">"</span><span class="p">),</span> <span class="n">names</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">rank</span><span class="p">:</span>
+                    <span class="n">data</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="o">=</span> <span class="n">_components_required</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="n">f</span><span class="p">],</span> <span class="n">k</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">names</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">check</span><span class="p">:</span>
                     <span class="kn">from</span><span class="w"> </span><span class="nn">.initial_check</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_callable</span>
                     <span class="n">more</span><span class="p">,</span> <span class="n">warn</span> <span class="o">=</span> <span class="n">check_callable</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">data</span><span class="p">[</span><span class="n">f</span><span class="p">])</span>
@@ -957,6 +981,17 @@
                                              <span class="s2">"only steps later by the finite-state check"</span><span class="p">,</span>
                                          <span class="n">fix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"a finite value for </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
                 <span class="n">data</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="p">(</span><span class="k">lambda</span> <span class="o">*</span><span class="n">g</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">c</span><span class="p">)))(</span><span class="n">v</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="ow">and</span> <span class="n">f</span><span class="o">.</span><span class="n">rank</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">v</span>
+                  <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Number</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">v</span><span class="p">)):</span>
+                <span class="c1"># a uniform vector, one number per component, as m.at(..., u=(1, 0)) takes it</span>
+                <span class="c1"># (6D: refused here while at() accepted it)</span>
+                <span class="n">n</span> <span class="o">=</span> <span class="n">_components</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">))[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">!=</span> <span class="n">n</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="nb">complex</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="n">real</span><span class="p">)</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="nb">complex</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="n">imag</span><span class="p">)</span>
+                                          <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">v</span><span class="p">):</span>
+                    <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"initial(</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">=</span><span class="si">{</span><span class="n">v</span><span class="si">!r}</span><span class="s2">): </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2"> has </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> components; give "</span>
+                                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> finite numbers"</span><span class="p">,</span> <span class="n">fix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"initial(</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">=(</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s1">'0'</span><span class="p">]</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="si">}</span><span class="s2">))"</span><span class="p">,</span>
+                                         <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
+                <span class="n">data</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">cs</span><span class="p">:</span> <span class="p">(</span><span class="k">lambda</span> <span class="o">*</span><span class="n">g</span><span class="p">:</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">cs</span><span class="p">]))(</span><span class="n">v</span><span class="p">)</span>
             <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="nb">hasattr</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="s2">"shape"</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="s2">"dtype"</span><span class="p">)</span>
                                                 <span class="ow">and</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="s2">"layout"</span><span class="p">)):</span>
                 <span class="n">data</span><span class="p">[</span><span class="n">f</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_grid_array</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">layout</span><span class="p">)</span>
@@ -1002,6 +1037,48 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">set_state</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">t</span><span class="o">=</span><span class="mf">0.0</span> <span class="k">if</span> <span class="n">t0</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">t0</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_attach</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">out</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Attach an output to the runs of this simulation, noting the step it was attached at."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">_cn_attached_at</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">iteration</span><span class="p">)</span>
+            <span class="c1"># rows already in a file opened with mode='a' belong to an earlier job: only rows</span>
+            <span class="c1"># written by this simulation count as its trajectory (_refuse_second_trajectory)</span>
+            <span class="n">w0</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="s2">"writes"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">_cn_attached_writes</span> <span class="o">=</span> <span class="n">w0</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">w0</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="k">else</span> <span class="mi">0</span>
+        <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>
+            <span class="k">pass</span>                                   <span class="c1"># an object without attributes: not tracked</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_refuse_second_trajectory</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refuse ``initial()`` while an attached output, tracer set, checkpoint series or watch</span>
+<span class="sd">        already holds the trajectory that the new state would end (a notebook re-run</span>
+<span class="sd">        of ``initial()`` appended a second trajectory to the file of the first, times</span>
+<span class="sd">        0, .1, .2, .3, .1, .2, .3 and no t = 0 row; ``to_xarray`` gave a non-unique time index).</span>
+<span class="sd">        Properties keep only their last evaluation and are not concerned."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..diagnostics.properties</span><span class="w"> </span><span class="kn">import</span> <span class="n">FlowProperties</span>
+        <span class="n">it</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">iteration</span><span class="p">)</span>
+        <span class="n">used</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">FlowProperties</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">writes</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"writes"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="k">if</span> <span class="p">((</span><span class="n">writes</span> <span class="o">&gt;</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"_cn_attached_writes"</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">writes</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span>
+                    <span class="k">else</span> <span class="n">it</span> <span class="o">!=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"_cn_attached_at"</span><span class="p">,</span> <span class="n">it</span><span class="p">)):</span>
+                <span class="n">used</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">(</span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span><span class="w"> </span><span class="s1">'path'</span><span class="p">,</span><span class="w"> </span><span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span><span class="w"> </span><span class="s1">'directory'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)))</span><span class="si">!r}</span><span class="s2">)"</span><span class="p">)</span>
+        <span class="n">w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">watching</span>
+        <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="s2">"closed"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span> <span class="ow">and</span> <span class="n">it</span> <span class="o">!=</span> <span class="nb">getattr</span><span class="p">(</span>
+                <span class="bp">self</span><span class="p">,</span> <span class="s2">"_watch_attached_at"</span><span class="p">,</span> <span class="n">it</span><span class="p">):</span>
+            <span class="n">used</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"watch(</span><span class="si">{</span><span class="n">w</span><span class="o">.</span><span class="n">run_id</span><span class="si">!r}</span><span class="s2">)"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">used</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span>
+                <span class="s2">"initial(): this simulation already wrote a trajectory to "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">used</span><span class="p">),</span>
+                <span class="n">why</span><span class="o">=</span><span class="s2">"a new initial state starts another trajectory at t = 0; the attached outputs "</span>
+                    <span class="s2">"would append it to the rows of the first one (times not increasing, no "</span>
+                    <span class="s2">"row of the new start, two runs read as one series)"</span><span class="p">,</span>
+                <span class="n">fix</span><span class="o">=</span><span class="s2">"build a new simulation (m.simulate(...)) for the new trajectory, with its own "</span>
+                    <span class="s2">"outputs (mode='w' replaces a file); or sim.unwatch() and a new watch id"</span><span class="p">,</span>
+                <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_grid_array</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">f</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">v</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">layout</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""An array of grid values for ``initial(name=array)``: the shape of ``sim.grid(name)``</span>
@@ -1083,6 +1160,13 @@
 <span class="sd">        the watch every ``poll`` steps; a ``stop`` from the Studio raises ``StopRun`` out of</span>
 <span class="sd">        here (the run ends where it is).</span>
 
+<span class="sd">        A callback (or a settable watch) may change dt (``sim.solver.set_dt``, the CFL loop of</span>
+<span class="sd">        Dedalus scripts): with ``until``, the steps left are recounted after each callback, the</span>
+<span class="sd">        new dt must divide the time left (else a ResolutionError naming until and dt, before</span>
+<span class="sd">        the next step), and the run ends at ``t == until`` (checked: a ResolutionError</span>
+<span class="sd">        otherwise; up to 0.5.0 the step count fixed at the start ended such a run far from</span>
+<span class="sd">        until without a word). ``steps=n`` takes n steps whatever dt becomes.</span>
+
 <span class="sd">        ``record`` / ``cache``: the run registry, as ``IVPSolver.run`` (``conatus.runs``): with</span>
 <span class="sd">        ``record`` given, the recorded run is returned; otherwise this Simulation (chaining).</span>
 
@@ -1102,12 +1186,21 @@
                 <span class="bp">self</span><span class="o">.</span><span class="n">stopped</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">stop</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"stopped from the Studio"</span>
                 <span class="k">return</span> <span class="bp">self</span>
         <span class="n">steps</span> <span class="o">=</span> <span class="n">n</span>
+        <span class="n">t_start</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span>
+        <span class="c1"># where the steps left are recounted (0.5.1): with run(until=), at the iterations</span>
+        <span class="c1"># where a user callback or a settable watch may change dt (solver.set_dt, Studio set)</span>
+        <span class="n">recount</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">until</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">callback</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">recount</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">every</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_state_nonsmooth</span><span class="p">()</span>                    <span class="c1"># V7: once, at the first run</span>
         <span class="k">if</span> <span class="n">callback</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>                   <span class="c1"># the native callback sees the Simulation</span>
             <span class="n">user</span> <span class="o">=</span> <span class="n">callback</span>
             <span class="n">callback</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">_solver</span><span class="p">:</span> <span class="n">user</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>  <span class="c1"># noqa: E731</span>
         <span class="n">w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">watching</span>
         <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">w</span><span class="o">.</span><span class="n">closed</span><span class="p">:</span>
             <span class="n">callback</span><span class="p">,</span> <span class="n">every</span> <span class="o">=</span> <span class="n">_combine</span><span class="p">(</span><span class="n">w</span><span class="o">.</span><span class="n">callback</span><span class="p">,</span> <span class="n">w</span><span class="o">.</span><span class="n">poll</span><span class="p">,</span> <span class="n">callback</span><span class="p">,</span> <span class="n">every</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">w</span><span class="o">.</span><span class="n">settable</span><span class="p">:</span>
+                <span class="n">recount</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">w</span><span class="o">.</span><span class="n">poll</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">:</span>                 <span class="c1"># particles: the velocity at the start</span>
                 <span class="n">begin</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"begin_run"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
@@ -1119,11 +1212,16 @@
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">:</span>                       <span class="c1"># cn.io files, each on its own cadence</span>
                 <span class="kn">from</span><span class="w"> </span><span class="nn">..io.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">_combine</span> <span class="k">as</span> <span class="n">_combine_io</span>
                 <span class="n">callback</span><span class="p">,</span> <span class="n">every</span> <span class="o">=</span> <span class="n">_combine_io</span><span class="p">([(</span><span class="n">callback</span><span class="p">,</span> <span class="n">every</span><span class="p">)]</span> <span class="o">+</span> <span class="p">[(</span><span class="n">o</span><span class="p">,</span> <span class="n">o</span><span class="o">.</span><span class="n">every</span><span class="p">)</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">])</span>
-            <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">w</span><span class="o">.</span><span class="n">closed</span> <span class="ow">and</span> <span class="n">w</span><span class="o">.</span><span class="n">settable</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">recount</span> <span class="ow">and</span> <span class="n">record</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">cache</span><span class="p">:</span>
                 <span class="k">try</span><span class="p">:</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">_run_settable</span><span class="p">(</span><span class="n">until</span><span class="p">,</span> <span class="n">steps</span><span class="p">,</span> <span class="n">callback</span><span class="p">,</span> <span class="n">every</span><span class="p">,</span> <span class="n">w</span><span class="o">.</span><span class="n">poll</span><span class="p">)</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_run_chunked</span><span class="p">(</span><span class="n">until</span><span class="p">,</span> <span class="n">steps</span><span class="p">,</span> <span class="n">callback</span><span class="p">,</span> <span class="n">every</span><span class="p">,</span> <span class="n">recount</span><span class="p">)</span>
                 <span class="k">finally</span><span class="p">:</span>
                     <span class="bp">self</span><span class="o">.</span><span class="n">_write_sidecars</span><span class="p">()</span>
+                <span class="k">if</span> <span class="n">until</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep.run_checks</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_landed</span>
+                    <span class="n">check_landed</span><span class="p">(</span><span class="n">until</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="n">t_start</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"run(until=</span><span class="si">{</span><span class="n">until</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">w</span><span class="o">.</span><span class="n">end_of_run</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="p">)</span>      <span class="c1"># V4: the final state, whatever the throttles</span>
                 <span class="k">return</span> <span class="bp">self</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">steps</span><span class="p">,</span> <span class="n">callback</span><span class="p">,</span> <span class="n">every</span><span class="p">,</span> <span class="n">record</span><span class="o">=</span><span class="n">record</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
@@ -1136,7 +1234,14 @@
             <span class="kn">from</span><span class="w"> </span><span class="nn">..telemetry.sink</span><span class="w"> </span><span class="kn">import</span> <span class="n">StopRun</span>
             <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">w</span><span class="o">.</span><span class="n">closed</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">err</span><span class="p">,</span> <span class="n">StopRun</span><span class="p">):</span>
                 <span class="n">w</span><span class="o">.</span><span class="n">tel</span><span class="o">.</span><span class="n">fail</span><span class="p">(</span><span class="n">err</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>                    <span class="c1"># a stop: the state where the run ended</span>
+                <span class="n">w</span><span class="o">.</span><span class="n">end_of_run</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="p">)</span>
             <span class="k">raise</span>
+        <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">w</span><span class="o">.</span><span class="n">end_of_run</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="p">)</span>              <span class="c1"># V4: the final state, whatever the throttles</span>
+        <span class="k">if</span> <span class="n">until</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>                      <span class="c1"># every run(until=) ends at until</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep.run_checks</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_landed</span>
+            <span class="n">check_landed</span><span class="p">(</span><span class="n">until</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="n">t_start</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"run(until=</span><span class="si">{</span><span class="n">until</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span> <span class="k">if</span> <span class="n">out</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">out</span></div>
 
 
@@ -1197,6 +1302,22 @@
                               <span class="n">fix</span><span class="o">=</span><span class="s2">"drop record=/cache=, or watch without settable="</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">steps</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_per_step_hooks</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""What :meth:`run` calls between steps, named as the user attached it: outputs,</span>
+<span class="sd">        particles, dye, checkpoints, properties (``self.outputs``) and an open watch. Read by</span>
+<span class="sd">        ``IVPSolver.run_graph``, which refuses while this list is not empty (a replayed CUDA</span>
+<span class="sd">        graph never calls them)."""</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">:</span>
+            <span class="n">kind</span> <span class="o">=</span> <span class="n">_HOOK_KIND</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">o</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
+            <span class="n">where</span> <span class="o">=</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"directory"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+                     <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"file"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">"path"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+            <span class="n">names</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">(</span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">where</span><span class="p">)</span><span class="si">!r}</span><span class="s2">)"</span> <span class="k">if</span> <span class="n">where</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">(...)"</span><span class="p">)</span>
+        <span class="n">w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">watching</span>
+        <span class="k">if</span> <span class="n">w</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">w</span><span class="o">.</span><span class="n">closed</span><span class="p">:</span>
+            <span class="n">names</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"sim.watch(</span><span class="si">{</span><span class="n">w</span><span class="o">.</span><span class="n">run_id</span><span class="si">!r}</span><span class="s2">)"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">names</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_write_sidecars</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""XDMF sidecars of the analysis files: rewritten at the end of each run call;</span>
 <span class="sd">        a geometry the sidecar does not cover is declared by the output's explain()."""</span>
@@ -1205,29 +1326,29 @@
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">AnalysisFile</span><span class="p">)</span> <span class="ow">and</span> <span class="n">o</span><span class="o">.</span><span class="n">writes</span><span class="p">:</span>
                 <span class="n">o</span><span class="o">.</span><span class="n">write_xdmf</span><span class="p">()</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_run_settable</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">until</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">steps</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">callback</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">every</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
-                      <span class="n">poll</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The run of a watch with a settable dt: the same steps and callbacks as one</span>
-<span class="sd">        ``solver.run(steps)`` (callbacks fire on iteration multiples, whatever the chunks), in</span>
-<span class="sd">        chunks ending where the watch reads the commands, so that after a ``set dt`` the steps</span>
-<span class="sd">        left are recounted: ``until`` stays exact (the setter refuses a dt that would not land</span>
-<span class="sd">        on it), ``steps=n`` keeps n."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep.integrator</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_whole</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_run_chunked</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">until</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">steps</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">callback</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">every</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+                     <span class="n">periods</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A run whose dt may change on the way: a watch with a settable dt (the Studio ``set``)</span>
+<span class="sd">        or, with ``until``, a user callback (``sim.solver.set_dt``, the CFL loop of Dedalus</span>
+<span class="sd">        scripts). The same steps and callbacks as one ``solver.run(steps)`` (callbacks fire on</span>
+<span class="sd">        iteration multiples, whatever the chunks), in chunks ending at the multiples of each of</span>
+<span class="sd">        ``periods`` (where the watch reads its commands, where the user callback runs), so that</span>
+<span class="sd">        after a change of dt the steps left are recounted: ``until`` stays exact (a dt that</span>
+<span class="sd">        does not divide the time left is refused: ``run_checks.steps_to``, the watch's setter</span>
+<span class="sd">        refuses it first), ``steps=n`` keeps n. Earlier versions recounted after a Studio</span>
+<span class="sd">        ``set`` only: a callback halving dt at t = 0.1 ended ``run(until=1)`` at t = 0.55."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep.run_checks</span><span class="w"> </span><span class="kn">import</span> <span class="n">steps_to</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_until</span> <span class="o">=</span> <span class="n">until</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">done</span> <span class="o">=</span> <span class="mi">0</span>
             <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
                 <span class="k">if</span> <span class="n">until</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="n">n</span> <span class="o">=</span> <span class="p">(</span><span class="n">until</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">)</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span>
-                    <span class="n">left</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
-                    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_whole</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>          <span class="c1"># never: the setter checks it</span>
-                        <span class="k">raise</span> <span class="n">ResolutionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"run(until=</span><span class="si">{</span><span class="n">until</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">n</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2"> steps left after a "</span>
-                                              <span class="s2">"change of dt"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
+                    <span class="n">left</span> <span class="o">=</span> <span class="n">steps_to</span><span class="p">(</span><span class="n">until</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"run(until=</span><span class="si">{</span><span class="n">until</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
                 <span class="k">else</span><span class="p">:</span>
                     <span class="n">left</span> <span class="o">=</span> <span class="n">steps</span> <span class="o">-</span> <span class="n">done</span>
                 <span class="k">if</span> <span class="n">left</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
                     <span class="k">return</span>
-                <span class="n">chunk</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">left</span><span class="p">,</span> <span class="n">poll</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">iteration</span> <span class="o">%</span> <span class="n">poll</span><span class="p">)</span>
+                <span class="n">chunk</span> <span class="o">=</span> <span class="nb">min</span><span class="p">([</span><span class="n">left</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">p</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">iteration</span> <span class="o">%</span> <span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">periods</span><span class="p">])</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">chunk</span><span class="p">,</span> <span class="n">callback</span><span class="p">,</span> <span class="n">every</span><span class="p">)</span>
                 <span class="n">done</span> <span class="o">+=</span> <span class="n">chunk</span>
         <span class="k">finally</span><span class="p">:</span>
@@ -1262,6 +1383,7 @@
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">watching</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">watching</span><span class="o">.</span><span class="n">closed</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"watch(</span><span class="si">{</span><span class="n">run_id</span><span class="si">!r}</span><span class="s2">): already watched as </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">watching</span><span class="o">.</span><span class="n">run_id</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
                               <span class="n">fix</span><span class="o">=</span><span class="s2">"sim.unwatch() first"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_watch_attached_at</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">iteration</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">watching</span> <span class="o">=</span> <span class="n">Watch</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="n">film</span><span class="o">=</span><span class="n">film</span><span class="p">,</span> <span class="n">stats</span><span class="o">=</span><span class="n">stats</span><span class="p">,</span> <span class="n">every_s</span><span class="o">=</span><span class="n">every_s</span><span class="p">,</span>
                               <span class="n">scalars_every_s</span><span class="o">=</span><span class="n">scalars_every_s</span><span class="p">,</span> <span class="n">poll</span><span class="o">=</span><span class="n">poll</span><span class="p">,</span> <span class="n">film_mb</span><span class="o">=</span><span class="n">film_mb</span><span class="p">,</span>
                               <span class="n">max_px</span><span class="o">=</span><span class="n">max_px</span><span class="p">,</span> <span class="n">max_px3d</span><span class="o">=</span><span class="n">max_px3d</span><span class="p">,</span> <span class="n">spool</span><span class="o">=</span><span class="n">spool</span><span class="p">,</span>
@@ -1288,7 +1410,7 @@
         <span class="n">mode</span><span class="p">,</span> <span class="n">note</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_chain_mode</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">mode</span><span class="p">,</span> <span class="s2">"output"</span><span class="p">)</span>
         <span class="n">out</span> <span class="o">=</span> <span class="n">AnalysisFile</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">tasks</span><span class="p">,</span> <span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="n">mode</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="n">initial</span><span class="p">)</span>
         <span class="n">out</span><span class="o">.</span><span class="n">chain_note</span> <span class="o">=</span> <span class="n">note</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_attach</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">out</span></div>
 
 
@@ -1336,7 +1458,7 @@
         <span class="n">mode</span><span class="p">,</span> <span class="n">_note</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_chain_mode</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">mode</span><span class="p">,</span> <span class="s2">"particles"</span><span class="p">)</span>
         <span class="n">out</span> <span class="o">=</span> <span class="n">Tracers</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">positions</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">,</span> <span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">,</span> <span class="n">velocity</span><span class="o">=</span><span class="n">velocity</span><span class="p">,</span>
                         <span class="n">at_walls</span><span class="o">=</span><span class="n">at_walls</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="n">mode</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="n">initial</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_attach</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">out</span></div>
 
 
@@ -1352,7 +1474,7 @@
         <span class="n">mode</span><span class="p">,</span> <span class="n">note</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_chain_mode</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">mode</span><span class="p">,</span> <span class="s2">"dye"</span><span class="p">)</span>
         <span class="n">out</span> <span class="o">=</span> <span class="n">DyeFile</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="n">mode</span><span class="p">,</span> <span class="n">initial</span><span class="o">=</span><span class="n">initial</span><span class="p">,</span> <span class="n">field</span><span class="o">=</span><span class="n">field</span><span class="p">)</span>
         <span class="n">out</span><span class="o">.</span><span class="n">chain_note</span> <span class="o">=</span> <span class="n">note</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_attach</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">out</span></div>
 
 
@@ -1365,7 +1487,7 @@
 <span class="sd">        ``conatus.io.checkpoint.CHECKPOINT_KEEP`` = 2: the latest and the one before it). The next job resumes with ``sim.restart(cn.io.latest(directory))``."""</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">..io</span><span class="w"> </span><span class="kn">import</span> <span class="n">CheckpointSeries</span>
         <span class="n">out</span> <span class="o">=</span> <span class="n">CheckpointSeries</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="p">,</span> <span class="n">directory</span><span class="p">,</span> <span class="n">every</span><span class="o">=</span><span class="n">every</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">keep</span><span class="p">,</span> <span class="n">grids</span><span class="o">=</span><span class="n">grids</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_attach</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">out</span></div>
 
 
@@ -1378,7 +1500,7 @@
 <span class="sd">        function ``f(sim)`` of grid values (``conatus.diagnostics.properties``)."""</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">..diagnostics.properties</span><span class="w"> </span><span class="kn">import</span> <span class="n">FlowProperties</span>
         <span class="n">out</span> <span class="o">=</span> <span class="n">FlowProperties</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">every</span><span class="p">,</span> <span class="o">**</span><span class="n">props</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_attach</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">out</span></div>
 
 
@@ -1769,6 +1891,7 @@
                 <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"  "</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">operators_note</span><span class="p">)</span>
             <span class="n">lines</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_parameter_lines</span><span class="p">()</span>
             <span class="n">lines</span> <span class="o">+=</span> <span class="n">comp</span><span class="o">.</span><span class="n">summary</span><span class="p">()</span>
+            <span class="n">lines</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nonsmooth_lines</span><span class="p">()</span>
             <span class="n">lines</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_state_lines</span><span class="p">()</span>
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">sol</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
             <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="n">o</span><span class="o">.</span><span class="n">explain</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" [</span><span class="si">{</span><span class="n">o</span><span class="o">.</span><span class="n">chain_note</span><span class="si">}</span><span class="s2">]"</span> <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span>
@@ -1782,6 +1905,7 @@
                  <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">c</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">comp</span><span class="o">.</span><span class="n">N</span><span class="o">.</span><span class="n">items</span><span class="p">())]</span>
         <span class="n">lines</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_parameter_lines</span><span class="p">()</span>
         <span class="n">lines</span> <span class="o">+=</span> <span class="n">comp</span><span class="o">.</span><span class="n">decisions</span><span class="p">()</span>
+        <span class="n">lines</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nonsmooth_lines</span><span class="p">()</span>
         <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"operators_note"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"  "</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">operators_note</span><span class="p">)</span>
         <span class="n">lines</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_state_lines</span><span class="p">()</span>
@@ -1793,6 +1917,29 @@
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">watching</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
         <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_nonsmooth_lines</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The statement on non-smooth pointwise terms (empty when there is none)."""</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="n">_nonsmooth_functions</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">compiled</span><span class="o">.</span><span class="n">problem</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">names</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="n">fs</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">()"</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"  Not smooth: </span><span class="si">{</span><span class="n">fs</span><span class="si">}</span><span class="s2"> of the fields, evaluated pointwise on the grid. Where its "</span>
+                <span class="s2">"argument changes sign the term has a kink: its spectral error falls slowly as N "</span>
+                <span class="s2">"grows and does not fall as dt does, and no dealias factor removes its aliasing. "</span>
+                <span class="s2">"Check a result at a larger N."</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_state_nonsmooth</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""At the first run: the statement of :meth:`_nonsmooth_lines` as a CorrectnessWarning</span>
+<span class="sd">        (V7: abs(u - 1.5) gave a 1.5 % error in the rate at N = 32, the same at every dt, and</span>
+<span class="sd">        only explain() said that the term is not alias-free)."""</span>
+        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_nonsmooth_stated"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+            <span class="k">return</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_nonsmooth_stated</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="n">lines</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_nonsmooth_lines</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">lines</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CorrectnessWarning</span><span class="p">,</span> <span class="n">_warn_user</span>
+            <span class="n">_warn_user</span><span class="p">(</span><span class="n">lines</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">CorrectnessWarning</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_state_lines</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""explain() lines on where the state comes from (chain, restart, initial values)."""</span>
@@ -1818,6 +1965,50 @@
             <span class="n">lines</span> <span class="o">+=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_initial_notes"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
         <span class="k">return</span> <span class="n">lines</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_nonsmooth_functions</span><span class="p">(</span><span class="n">problem</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Names of the built-in pointwise functions without a continuous derivative (``abs``,</span>
+<span class="sd">    ``sign``) applied to grid data in the equations of ``problem``."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">..ir.expr</span><span class="w"> </span><span class="kn">import</span> <span class="n">has_nonpolynomial</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">..ir.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">NONDIFFERENTIABLE</span>
+    <span class="n">found</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">eq</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">problem</span><span class="p">,</span> <span class="s2">"equations"</span><span class="p">,</span> <span class="p">()):</span>
+        <span class="n">found</span> <span class="o">|=</span> <span class="nb">set</span><span class="p">(</span><span class="n">has_nonpolynomial</span><span class="p">(</span><span class="n">eq</span><span class="o">.</span><span class="n">lhs</span><span class="p">))</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">has_nonpolynomial</span><span class="p">(</span><span class="n">eq</span><span class="o">.</span><span class="n">rhs</span><span class="p">))</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">found</span> <span class="o">&amp;</span> <span class="nb">set</span><span class="p">(</span><span class="n">NONDIFFERENTIABLE</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_components</span><span class="p">(</span><span class="n">f</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ncoords</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The component shape of field ``f`` (empty for a scalar)."""</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">cs</span><span class="p">,</span> <span class="s2">"dim"</span><span class="p">,</span> <span class="n">ncoords</span><span class="p">))</span> <span class="k">for</span> <span class="n">cs</span> <span class="ow">in</span> <span class="n">f</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_components_required</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">f</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">names</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Callable initial data of a vector or tensor unknown that must return its components: a</span>
+<span class="sd">    tuple or list of one value per component, or an array whose leading axes are the components.</span>
+<span class="sd">    A value without components is refused (6D, D9: it was broadcast to every component, so</span>
+<span class="sd">    ``u=lambda x, y: sin(x) cos(y)`` set u.x = u.y and a non-zero divergence, silently)."""</span>
+    <span class="n">comps</span> <span class="o">=</span> <span class="n">_components</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">checked</span><span class="p">(</span><span class="o">*</span><span class="n">grids</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">fn</span><span class="p">(</span><span class="o">*</span><span class="n">grids</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">))</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span> <span class="o">==</span> <span class="n">comps</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="n">raw</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">))</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">a</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">a</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">comps</span><span class="p">)</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="ow">and</span> <span class="n">a</span><span class="o">.</span><span class="n">shape</span><span class="p">[:</span><span class="nb">len</span><span class="p">(</span><span class="n">comps</span><span class="p">)]</span> <span class="o">==</span> <span class="n">comps</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">raw</span>
+        <span class="n">got</span> <span class="o">=</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span><span class="si">}</span><span class="s2"> values"</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">))</span>
+               <span class="k">else</span> <span class="sa">f</span><span class="s2">"an array of shape </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">shape</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">args</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">names</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"initial(</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">=&lt;callable&gt;): </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> has </span><span class="si">{</span><span class="n">comps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2"> components and the callable "</span>
+            <span class="sa">f</span><span class="s2">"returned </span><span class="si">{</span><span class="n">got</span><span class="si">}</span><span class="s2">, not one value per component"</span><span class="p">,</span>
+            <span class="n">why</span><span class="o">=</span><span class="s2">"a value without components would be copied into every component, which is "</span>
+                <span class="s2">"rarely the field meant (e.g. a velocity with a non-zero divergence)"</span><span class="p">,</span>
+            <span class="n">fix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"return the components: lambda </span><span class="si">{</span><span class="n">args</span><span class="si">}</span><span class="s2">: (f1, f2</span><span class="si">{</span><span class="s1">', f3'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">comps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">); "</span>
+                <span class="sa">f</span><span class="s2">"for the same function in every component, write it in each: "</span>
+                <span class="sa">f</span><span class="s2">"lambda </span><span class="si">{</span><span class="n">args</span><span class="si">}</span><span class="s2">: (f, f</span><span class="si">{</span><span class="s1">', f'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">comps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">checked</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_combine</span><span class="p">(</span><span class="n">watch_cb</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">poll</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">cb</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
@@ -1866,7 +2057,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1874,5 +2065,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

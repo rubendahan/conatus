@@ -3,7 +3,8 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Reproducibility and provenance" href="reproducibility.html"><link rel="prev" title="Numerical uncertainty" href="uncertainty.html">
+
+<meta name="description" content="Run registry and reproduction: Beta. What each level means, and why each feature has its level: Status of features."><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Reproducibility and provenance" href="reproducibility.html"><link rel="prev" title="Numerical uncertainty" href="uncertainty.html">
         <link rel="prefetch" href="../_static/logo.svg" as="image">
         <link rel="prefetch" href="../_static/logo-dark.svg" as="image">
 
@@ -32,6 +33,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -236,14 +238,14 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -265,7 +267,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul class="current">
 <li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">User guide</a><input aria-label="Toggle navigation of User guide" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="geometries.html">Geometries</a></li>
@@ -273,6 +275,7 @@
 <li class="toctree-l2"><a class="reference internal" href="mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="timesteppers.html">Simulations and time steppers</a></li>
@@ -313,6 +316,8 @@
 <li class="toctree-l2"><a class="reference internal" href="doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="operators.html">IR and operators</a></li>
@@ -336,6 +341,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -644,9 +658,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -695,6 +710,10 @@
         <article role="main" id="furo-main-content">
           <section class="tex2jax_ignore mathjax_ignore" id="the-run-registry">
 <h1>The run registry<a class="headerlink" href="#the-run-registry" title="Link to this heading">¶</a></h1>
+<div class="feature-status admonition">
+<p class="admonition-title">Status</p>
+<p>Run registry and reproduction: <strong>Beta</strong>. What each level means, and why each feature has its level: <a class="reference internal" href="status.html"><span class="doc">Status of features</span></a>.</p>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">cn.runs</span></code> records the computations you may want to find, compare, cite or re-run later, with
 their numerics, code and machine.</p>
 <p>It needs no service: an SQLite index plus one directory per run (a JSON record, an HDF5 file for
@@ -702,14 +721,20 @@ series and fields, solver checkpoints) under a root you declare. Tutorial:
 <a class="reference internal" href="../tutorials/11_runs.html"><span class="doc">Record, query, reproduce: the run registry</span></a>.</p>
 <section id="where-runs-go">
 <h2>Where runs go<a class="headerlink" href="#where-runs-go" title="Link to this heading">¶</a></h2>
-<p>Set <code class="docutils literal notranslate"><span class="pre">$CN_RUNS</span></code> to the directory you choose (or pass <code class="docutils literal notranslate"><span class="pre">root=</span></code>); without it, a scratch directory
-of the project is used. A default that resolves under your home directory is refused: runs
-belong on scratch storage. <code class="docutils literal notranslate"><span class="pre">cn.runs.explain()</span></code> prints the root and every declared constant.</p>
+<p>Set <code class="docutils literal notranslate"><span class="pre">$CN_RUNS</span></code> to the directory you choose, or pass <code class="docutils literal notranslate"><span class="pre">root=</span></code> to each call. An installed package
+has no default: without either, recording refuses with the line to write. (A development checkout
+of the source falls back to its scratch directory; a fallback that resolves under your home
+directory is refused, since runs belong on scratch storage.) <code class="docutils literal notranslate"><span class="pre">cn.runs.explain()</span></code> prints the root
+and every declared constant.</p>
 </section>
 <section id="recording">
 <h2>Recording<a class="headerlink" href="#recording" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
+
+<span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"CN_RUNS"</span><span class="p">,</span> <span class="s2">"runs"</span><span class="p">)</span>      <span class="c1"># the registry root: ./runs unless CN_RUNS is set</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">heat</span><span class="p">(</span><span class="n">kappa</span><span class="p">):</span>
@@ -771,12 +796,14 @@ drop is counted (<code class="docutils literal notranslate"><span class="pre">ru
 reported by a <code class="docutils literal notranslate"><span class="pre">RegistryWriteWarning</span></code> when the run closes. The computed numbers are bit-for-bit
 those of an unrecorded run (tested with an unwritable root).</p>
 <p>Statuses: <code class="docutils literal notranslate"><span class="pre">provisional</span></code> (default), <code class="docutils literal notranslate"><span class="pre">certified</span></code>, <code class="docutils literal notranslate"><span class="pre">retracted</span></code>. Changing one needs a reason (and
-optional evidence such as residuals). The history is kept. A retracted run stays in the registry
+optional evidence such as residuals). The history is kept. <code class="docutils literal notranslate"><span class="pre">certify(reason,</span> <span class="pre">evidence)</span></code> records your
+statement, with your user name and the time: Conatus checks nothing about the run when you call it,
+and <code class="docutils literal notranslate"><span class="pre">status=&quot;certified&quot;</span></code> in a query means “certified by whoever called <code class="docutils literal notranslate"><span class="pre">certify</span></code>”. A retracted run stays in the registry
 and is not reused. A run failing inside a <code class="docutils literal notranslate"><span class="pre">with</span></code> block is recorded as <code class="docutils literal notranslate"><span class="pre">failed</span></code> and the exception propagates.</p>
 </section>
 <section id="querying">
 <h2>Querying<a class="headerlink" href="#querying" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 
@@ -814,6 +841,11 @@ and is not reused. A run failing inside a <code class="docutils literal notransl
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">cn.runs.to_dataframe(tags=&quot;decay&quot;)</span></code> gives the same rows as a pandas table (pandas is optional).</p>
+<p><code class="docutils literal notranslate"><span class="pre">run.params</span></code> and <code class="docutils literal notranslate"><span class="pre">run.results</span></code> hold the values as stored in <code class="docutils literal notranslate"><span class="pre">run.json</span></code>, which is JSON: a non-finite
+number is the text <code class="docutils literal notranslate"><span class="pre">&quot;nan&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;inf&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;-inf&quot;</span></code>, a complex number is <code class="docutils literal notranslate"><span class="pre">{&quot;complex&quot;:</span> <span class="pre">[re,</span> <span class="pre">im]}</span></code>, and a small
+array is <code class="docutils literal notranslate"><span class="pre">{&quot;ndarray&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;shape&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;dtype&quot;:</span> <span class="pre">...}</span></code>. The filters of <code class="docutils literal notranslate"><span class="pre">find</span></code> compare numbers with
+numbers, so <code class="docutils literal notranslate"><span class="pre">kappa=0.2</span></code> matches a run whose <code class="docutils literal notranslate"><span class="pre">kappa</span></code> is 0.2, and <code class="docutils literal notranslate"><span class="pre">kappa=&quot;0.2&quot;</span></code> is refused when every run
+stores <code class="docutils literal notranslate"><span class="pre">kappa</span></code> as a number.</p>
 <p>Filters are <code class="docutils literal notranslate"><span class="pre">key=value</span></code> or <code class="docutils literal notranslate"><span class="pre">key__op=value</span></code> with <code class="docutils literal notranslate"><span class="pre">op</span></code> in <code class="docutils literal notranslate"><span class="pre">eq,</span> <span class="pre">ne,</span> <span class="pre">gt,</span> <span class="pre">ge,</span> <span class="pre">lt,</span> <span class="pre">le,</span> <span class="pre">in,</span> <span class="pre">contains</span></code>. A key
 is an index column (<code class="docutils literal notranslate"><span class="pre">host</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu</span></code>, <code class="docutils literal notranslate"><span class="pre">git_head</span></code>, <code class="docutils literal notranslate"><span class="pre">slurm_job</span></code>, <code class="docutils literal notranslate"><span class="pre">telemetry_id</span></code>, …), else a parameter,
 else a result. A key that is both a parameter and a result is refused (write <code class="docutils literal notranslate"><span class="pre">param_Re</span></code> or
@@ -821,7 +853,7 @@ else a result. A key that is both a parameter and a result is refused (write <co
 </section>
 <section id="reproducing">
 <h2>Reproducing<a class="headerlink" href="#reproducing" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 
@@ -839,8 +871,8 @@ else a result. A key that is both a parameter and a result is refused (write <co
     <span class="k">return</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">g</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="n">x</span><span class="p">)))</span> <span class="o">/</span> <span class="n">sim</span><span class="o">.</span><span class="n">t</span>
 
 <span class="n">run</span> <span class="o">=</span> <span class="n">heat</span><span class="p">(</span><span class="mf">0.2</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">steps</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">record</span><span class="o">=</span><span class="s2">"heat_k0.2"</span><span class="p">)</span>   <span class="c1"># a recorded run</span>
-<span class="n">solver</span> <span class="o">=</span> <span class="n">heat</span><span class="p">(</span><span class="mf">0.2</span><span class="p">)</span><span class="o">.</span><span class="n">solver</span>             <span class="c1"># solver built by your script for the same problem</span>
-<span class="n">report</span> <span class="o">=</span> <span class="n">run</span><span class="o">.</span><span class="n">reproduce</span><span class="p">(</span><span class="n">solver</span><span class="p">)</span>
+<span class="n">sim</span> <span class="o">=</span> <span class="n">heat</span><span class="p">(</span><span class="mf">0.2</span><span class="p">)</span>                       <span class="c1"># built by your script for the same problem</span>
+<span class="n">report</span> <span class="o">=</span> <span class="n">run</span><span class="o">.</span><span class="n">reproduce</span><span class="p">(</span><span class="n">sim</span><span class="p">)</span>           <span class="c1"># the Simulation, or its IVPSolver sim.solver</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>               <span class="c1"># bit-for-bit identical?  code identical?</span>
 </pre></div>
 </div>
@@ -853,6 +885,12 @@ functions and six numerical choices that 0.1.1 records: an <code class="docutils
 not compared) and the end state is still compared bit for bit. If the
 executed code changed since the run, a <code class="docutils literal notranslate"><span class="pre">CodeChangedWarning</span></code> says how (<code class="docutils literal notranslate"><span class="pre">require_same_code=True</span></code>
 makes it an error).</p>
+<p>The verdict is reached twice, by two routes. The first compares the values read back by the
+registry’s loader. The second reduces every array to its dtype, shape and the sha256 of its bytes,
+read straight from the stored files (<code class="docutils literal notranslate"><span class="pre">state_end.npz</span></code> with <code class="docutils literal notranslate"><span class="pre">numpy.load</span></code>, the datasets of <code class="docutils literal notranslate"><span class="pre">data.h5</span></code>),
+and compares those digests with the new output and with the new run’s own files.
+<code class="docutils literal notranslate"><span class="pre">report.identical</span></code> is True only when both say identical. If they disagree, a
+<code class="docutils literal notranslate"><span class="pre">ReproduceDisagreementWarning</span></code> names both results. <code class="docutils literal notranslate"><span class="pre">report.details[&quot;independent</span> <span class="pre">check&quot;]</span></code> lists what was compared.</p>
 <p>A decorated call is reproduced with the function you pass: <code class="docutils literal notranslate"><span class="pre">run.reproduce(fn=my_function)</span></code> calls it with
 the recorded arguments. <code class="docutils literal notranslate"><span class="pre">report.code_identical</span></code> is True when the Conatus and environment fingerprint, the
 function’s source, and what it reads (the helpers it calls, its closure values and the module globals it names,
@@ -866,7 +904,7 @@ even then.</p>
 </section>
 <section id="the-cache-only-when-you-ask">
 <h2>The cache: only when you ask<a class="headerlink" href="#the-cache-only-when-you-ask" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
 
@@ -908,8 +946,18 @@ function it calls) whose code uses <code class="docutils literal notranslate"><s
 <code class="docutils literal notranslate"><span class="pre">conatus.io._identity.DYNAMIC_READS</span></code> is uncachable, and the warning names the read. So is a function that
 reads hidden library state: the global random generators, the clock, the entropy of the system, or an
 external process (<code class="docutils literal notranslate"><span class="pre">subprocess</span></code>, <code class="docutils literal notranslate"><span class="pre">os.system</span></code>; <code class="docutils literal notranslate"><span class="pre">conatus.io._identity.HIDDEN_STATE_READS</span></code> and the lists next
-to it). These are lists of names, not a proof of purity: a read they do not name (a C extension, a
-socket, a value cached by a library) is not seen. The cache is off by default; it needs <code class="docutils literal notranslate"><span class="pre">record=</span></code>; it is refused
+to it). So is a function that reads external state through a callable the identity knows by object,
+whatever name the code uses for it: conatus’s readers (<code class="docutils literal notranslate"><span class="pre">cn.io.read</span></code>, <code class="docutils literal notranslate"><span class="pre">cn.io.latest</span></code>, <code class="docutils literal notranslate"><span class="pre">cn.runs.find</span></code>,
+<code class="docutils literal notranslate"><span class="pre">cn.runs.get</span></code>, <code class="docutils literal notranslate"><span class="pre">sim.restart</span></code>, checkpoint loaders), file-system queries (<code class="docutils literal notranslate"><span class="pre">scipy.io.loadmat</span></code>,
+<code class="docutils literal notranslate"><span class="pre">np.memmap</span></code>, <code class="docutils literal notranslate"><span class="pre">os.path.getsize</span></code>, <code class="docutils literal notranslate"><span class="pre">os.stat</span></code>, <code class="docutils literal notranslate"><span class="pre">os.listdir</span></code>, <code class="docutils literal notranslate"><span class="pre">Path.exists</span></code>, <code class="docutils literal notranslate"><span class="pre">glob</span></code>) and the state of the
+process (<code class="docutils literal notranslate"><span class="pre">sys.argv</span></code>, <code class="docutils literal notranslate"><span class="pre">os.getcwd</span></code>, <code class="docutils literal notranslate"><span class="pre">os.getpid</span></code>); and a call during which a file is read. A bound
+method the function holds (<code class="docutils literal notranslate"><span class="pre">total</span> <span class="pre">=</span> <span class="pre">data.sum</span></code>) is identified with its receiver: an array by its
+content, any other object makes the call uncachable. These are lists, not a proof of purity: a read
+they do not name (a C extension, a socket, a value cached by a library) is not seen. A cache source
+is used only when its stored files match the sha256 recorded when they were written; a replaced or
+damaged file makes the call compute again with a <code class="docutils literal notranslate"><span class="pre">RegistryReadWarning</span></code> (runs written before 0.5.1
+have no checksums and are computed once more). <code class="docutils literal notranslate"><span class="pre">run.verify_files()</span></code> makes the same check on demand: it
+returns None when every stored file matches its recorded sha256, and otherwise says what differs. The cache is off by default; it needs <code class="docutils literal notranslate"><span class="pre">record=</span></code>; it is refused
 with a callback, since a hit would not call it, and a run that had a callback is never a cache source
 (the callback can change the state, and the key does not represent it); retracted runs are not reused; an argument, or a
 value read by the function or by a user pointwise function, without a content hash makes the
@@ -1086,7 +1134,8 @@ run with parameters or results; an empty registry accepts any key.</p>
 <dt class="sig sig-object py" id="conatus.runs.reproduce">
 <span class="sig-prename descclassname"><span class="pre">conatus.runs.</span></span><span class="sig-name descname"><span class="pre">reproduce</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">run</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">solver</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">fn</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">require_same_code</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trust_record</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/conatus/runs/integrations.html#reproduce"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.runs.reproduce" title="Link to this definition">¶</a></dt>
 <dd><p>Run the recorded computation again and compare with the recorded output.</p>
-<p>IVP runs: pass a <code class="docutils literal notranslate"><span class="pre">solver</span></code> built for the same problem and numerics (checked: problem hash,
+<p>IVP runs: pass a <code class="docutils literal notranslate"><span class="pre">solver</span></code> (an IVPSolver, or the Simulation that owns one) built for the
+same problem and numerics (checked: problem hash,
 parameters, bases, scheme, dt… ; any difference is refused); the recorded
 start state is loaded, the same number of steps is taken, the end state is compared bit for bit.
 Decorated calls: pass the function as <code class="docutils literal notranslate"><span class="pre">fn=</span></code>; it is called with the recorded arguments.
@@ -1174,6 +1223,22 @@ full record as an artifact. Returns {conatus id: mlflow run id}.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="../api/_generated/user/conatus.runs.Run.html#conatus.runs.Run" title="conatus.runs.run.Run"><em>Run</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="conatus.runs.Run.verify_files">
+<span class="sig-name descname"><span class="pre">verify_files</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/conatus/runs/run.html#Run.verify_files"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.runs.Run.verify_files" title="Link to this definition">¶</a></dt>
+<dd><p>None when every stored output file of the run (<code class="docutils literal notranslate"><span class="pre">names</span></code>: those of
+<code class="docutils literal notranslate"><span class="pre">rec[&quot;checksums&quot;]</span></code> by default) matches the sha256 recorded when it was written; else
+what differs (a damaged, replaced or missing file, or no checksum recorded).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>names</strong> (<em>Iterable</em><em>[</em><em>str</em><em>] </em><em>| </em><em>None</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>str | None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1339,7 +1404,10 @@ writer thread: a file changed right after this call may be copied changed.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="conatus.runs.Run.certify">
 <span class="sig-name descname"><span class="pre">certify</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reason</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">evidence</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/conatus/runs/run.html#Run.certify"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.runs.Run.certify" title="Link to this definition">¶</a></dt>
-<dd><p>Mark the run <code class="docutils literal notranslate"><span class="pre">certified</span></code> (reason and optional evidence, e.g. residuals, recorded).</p>
+<dd><p>Mark the run <code class="docutils literal notranslate"><span class="pre">certified</span></code>: the caller’s statement (<code class="docutils literal notranslate"><span class="pre">reason</span></code>, optional <code class="docutils literal notranslate"><span class="pre">evidence</span></code>
+such as residuals), recorded in <code class="docutils literal notranslate"><span class="pre">status_history</span></code> with the user name and the time.
+Conatus checks nothing about the run here; <code class="docutils literal notranslate"><span class="pre">status=&quot;certified&quot;</span></code> means certified by
+whoever called this method.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1554,6 +1622,7 @@ part, not “.” or “..”; anything else is refused.</p>
 <li><a class="reference internal" href="#conatus.runs.export_mlflow"><code class="docutils literal notranslate"><span class="pre">export_mlflow()</span></code></a></li>
 <li><a class="reference internal" href="#conatus.runs.Run"><code class="docutils literal notranslate"><span class="pre">Run</span></code></a><ul>
 <li><a class="reference internal" href="#conatus.runs.Run.load"><code class="docutils literal notranslate"><span class="pre">Run.load()</span></code></a></li>
+<li><a class="reference internal" href="#conatus.runs.Run.verify_files"><code class="docutils literal notranslate"><span class="pre">Run.verify_files()</span></code></a></li>
 <li><a class="reference internal" href="#conatus.runs.Run.name"><code class="docutils literal notranslate"><span class="pre">Run.name</span></code></a></li>
 <li><a class="reference internal" href="#conatus.runs.Run.status"><code class="docutils literal notranslate"><span class="pre">Run.status</span></code></a></li>
 <li><a class="reference internal" href="#conatus.runs.Run.state"><code class="docutils literal notranslate"><span class="pre">Run.state</span></code></a></li>
@@ -1594,7 +1663,7 @@ part, not “.” or “..”; anything else is refused.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1602,5 +1671,6 @@ part, not “.” or “..”; anything else is refused.</p>
     <script src="../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

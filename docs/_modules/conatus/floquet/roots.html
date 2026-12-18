@@ -31,6 +31,7 @@
   --color-background-border: #CFC7B7;
   --color-foreground-primary: #151310;
   --color-foreground-secondary: #5E5A52;
+  --color-foreground-muted: #5E5A52;
   --color-code-background: #E6E0D3;
   --font-stack: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-stack--monospace: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -235,14 +236,14 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.0 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
   <input type="hidden" name="area" value="default">
 </form>
 <div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
-  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+  <p class="caption" role="heading" aria-level="2"><span class="caption-text">Getting started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../install.html">Installation</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../tutorials/index.html">Tutorials</a><input aria-label="Toggle navigation of Tutorials" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -264,7 +265,7 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Using Conatus</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">Using Conatus</span></p>
 <ul>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../guide/index.html">User guide</a><input aria-label="Toggle navigation of User guide" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/geometries.html">Geometries</a></li>
@@ -272,6 +273,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/mapped.html">Channels between two surfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/equations.html">Equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/compound_intervals.html">Compound intervals and interfaces</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/problems.html">Ready problems</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/units.html">Units and conventions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/timesteppers.html">Simulations and time steppers</a></li>
@@ -312,6 +314,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/doctor.html">Checking an installation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/errors.html">Errors and what they mean</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/experimental.html">Experimental features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/status.html">Status of features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../guide/validation.html">Validation checks you can rerun</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/dedalus.html">Importing Dedalus scripts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/expert.html">The expert layer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../guide/operators.html">IR and operators</a></li>
@@ -335,6 +339,15 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_nonmodal_poiseuille.html">Non-modal stability of plane Poiseuille flow: transient growth and the continuous adjoint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_sensitivity_wavemaker.html">Wavemaker and base-flow sensitivity of Orszag’s Tollmien-Schlichting mode (plane Poiseuille, Re = 1e4, alpha = 1), then the steady-forcing sensitivity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/shear_taylor_goldstein.html">Stratified Kelvin–Helmholtz: Taylor–Goldstein equation for the tanh/tanh layer (Hazel 1972)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation__report.html">Rows and verdict of one validation check (shared by the check_*.py scripts)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_convergence.html">Convergence of the least stable Orr-Sommerfeld eigenvalue with the resolution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_invariance.html">Transformations that leave the Orr-Sommerfeld spectrum unchanged, or change it in a known way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_reference.html">Orr-Sommerfeld spectra outside the shipped examples, against two independent methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_residual.html">Residual of the continuous equations, evaluated without any Conatus operator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_check_units.html">The same Orr-Sommerfeld problem under changed normalisations and units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_models.html">The Orr-Sommerfeld problem written several ways with the public Conatus interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_oracles.html">Independent oracles of the validation checks: NumPy and SciPy only, no Conatus import</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../gallery/_generated/validation_run_all.html">Run the validation checks of this directory and print the summary table</a></li>
 </ul>
 </li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/index.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
@@ -643,9 +656,10 @@
 </ul>
 </li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">About</span></p>
+<p class="caption" role="heading" aria-level="2"><span class="caption-text">About</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../principles.html">Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../limitations.html">Known limitations and wrong results fixed</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../math/index.html">Mathematics</a><input aria-label="Toggle navigation of Mathematics" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/spectral.html">Spectral discretisation and the tau method</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../math/curvilinear.html">Curvilinear geometries: regular bases</a></li>
@@ -690,7 +704,7 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <h1>Source code for conatus.floquet.roots</h1><div class="highlight"><pre>
+          <h1>Source code for conatus.floquet.roots</h1><div class="highlight"><pre tabindex="0">
 <span></span><span class="sd">"""Floquet exponents as certified roots.</span>
 
 <span class="sd">A root is never reported as a bare number: it carries its residual, its convergence in the</span>
@@ -741,28 +755,75 @@
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_log_form</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">complex</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""(phase, log|f|) of a determinant value: a (phase, logabs) pair as given by slogdet, or a</span>
+<span class="sd">    number (log|0| = -inf)."""</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
+        <span class="n">ph</span><span class="p">,</span> <span class="n">la</span> <span class="o">=</span> <span class="n">v</span>
+        <span class="k">return</span> <span class="nb">complex</span><span class="p">(</span><span class="n">ph</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">la</span><span class="p">)</span>
+    <span class="n">v</span> <span class="o">=</span> <span class="nb">complex</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">v</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="mf">1.0</span> <span class="o">+</span> <span class="mi">0</span><span class="n">j</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"-inf"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">v</span> <span class="o">/</span> <span class="nb">abs</span><span class="p">(</span><span class="n">v</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">v</span><span class="p">)))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_value</span><span class="p">(</span><span class="n">ph</span><span class="p">:</span> <span class="nb">complex</span><span class="p">,</span> <span class="n">la</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">complex</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""f = phase e^{log|f|} (0 below the smallest double: for reporting only)."""</span>
+    <span class="k">return</span> <span class="n">ph</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">la</span><span class="p">)</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">la</span><span class="p">)</span> <span class="k">else</span> <span class="mi">0</span><span class="n">j</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">determinant_secant</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">start</span><span class="p">:</span> <span class="nb">complex</span><span class="p">,</span> <span class="n">step</span><span class="p">:</span> <span class="nb">complex</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">tol</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">max_iterations</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
                        <span class="n">stall_after</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SecantRun</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Secant iteration on ``f`` (a scaled determinant) from ``start`` and ``start + step``,</span>
 <span class="sd">    (one copy: a zero secant denominator is not reported as "not converged"</span>
-<span class="sd">    and the step not taken is not counted). Converged: the last step is below ``tol``. Otherwise the</span>
-<span class="sd">    reason names the stop: equal determinants at the last two iterates (stalled, no step</span>
-<span class="sd">    possible), no halving of the step for ``stall_after`` iterations (stalled), or the budget."""</span>
-    <span class="n">mus</span><span class="p">,</span> <span class="n">fs</span> <span class="o">=</span> <span class="p">[</span><span class="n">start</span><span class="p">,</span> <span class="n">start</span> <span class="o">+</span> <span class="n">step</span><span class="p">],</span> <span class="p">[</span><span class="n">f</span><span class="p">(</span><span class="n">start</span><span class="p">),</span> <span class="n">f</span><span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="n">step</span><span class="p">)]</span>
+<span class="sd">    and the step not taken is not counted).</span>
+
+<span class="sd">    ``f(mu)`` returns either a number or a pair ``(phase, log|f|)`` (``slogdet``); the step</span>
+<span class="sd">    ``-(mu_k - mu_{k-1}) / (1 - f_{k-1}/f_k)`` uses the ratio f_{k-1}/f_k formed from the</span>
+<span class="sd">    logarithms, so it cannot underflow (until 0.5.0 a determinant below the smallest double times</span>
+<span class="sd">    the previous step gave a zero step, accepted as convergence: GP4 of the 0.5.0 review).</span>
+
+<span class="sd">    Converged: the error estimated from the steps is below ``tol``. With q = d_k/d_{k-1} the ratio</span>
+<span class="sd">    of the last two steps, the error bound of a contracting sequence is d_k/(1 - q) (q &lt; 1); at a</span>
+<span class="sd">    simple root q is small and this is the step, at a root of multiplicity m the secant converges</span>
+<span class="sd">    linearly (q -&gt; 2^(-1/m)) and the step alone understates the error about m-fold. An exact zero of</span>
+<span class="sd">    ``f`` is a root. A step that does not move the iterate (arithmetic stagnation) is a stall,</span>
+<span class="sd">    never convergence. Otherwise the reason names the stop: equal determinants at the last two</span>
+<span class="sd">    iterates (stalled, no step possible), no halving of the step for ``stall_after`` iterations</span>
+<span class="sd">    (stalled), or the budget."""</span>
+    <span class="n">mus</span> <span class="o">=</span> <span class="p">[</span><span class="nb">complex</span><span class="p">(</span><span class="n">start</span><span class="p">),</span> <span class="nb">complex</span><span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="n">step</span><span class="p">)]</span>
+    <span class="n">lf</span> <span class="o">=</span> <span class="p">[</span><span class="n">_log_form</span><span class="p">(</span><span class="n">f</span><span class="p">(</span><span class="n">mus</span><span class="p">[</span><span class="mi">0</span><span class="p">])),</span> <span class="n">_log_form</span><span class="p">(</span><span class="n">f</span><span class="p">(</span><span class="n">mus</span><span class="p">[</span><span class="mi">1</span><span class="p">]))]</span>
     <span class="n">best</span><span class="p">,</span> <span class="n">stall</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">reason</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"inf"</span><span class="p">),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">""</span>
     <span class="n">converged</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">d_prev</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">step</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">lf</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"-inf"</span><span class="p">):</span>                       <span class="c1"># the start is an exact zero</span>
+        <span class="k">return</span> <span class="n">SecantRun</span><span class="p">(</span><span class="n">mus</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">0</span><span class="n">j</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">max_iterations</span><span class="p">):</span>
-        <span class="n">den</span> <span class="o">=</span> <span class="n">fs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">fs</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">]</span>
-        <span class="k">if</span> <span class="n">den</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="p">(</span><span class="n">p1</span><span class="p">,</span> <span class="n">l1</span><span class="p">),</span> <span class="p">(</span><span class="n">p0</span><span class="p">,</span> <span class="n">l0</span><span class="p">)</span> <span class="o">=</span> <span class="n">lf</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">lf</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">l1</span> <span class="o">==</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"-inf"</span><span class="p">):</span>                         <span class="c1"># exact zero of the determinant</span>
+            <span class="n">converged</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="k">break</span>
+        <span class="k">if</span> <span class="n">l0</span> <span class="o">==</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"-inf"</span><span class="p">):</span>
+            <span class="n">q</span> <span class="o">=</span> <span class="nb">complex</span><span class="p">(</span><span class="s2">"inf"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">q</span> <span class="o">=</span> <span class="p">(</span><span class="n">p0</span> <span class="o">/</span> <span class="n">p1</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">l0</span> <span class="o">-</span> <span class="n">l1</span><span class="p">,</span> <span class="mf">700.0</span><span class="p">))</span>  <span class="c1"># f_{k-1}/f_k</span>
+        <span class="k">if</span> <span class="n">q</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
             <span class="n">reason</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"secant stalled, not converged: equal determinants at the last two iterates "</span>
                       <span class="s2">"(zero secant denominator, no step possible)"</span><span class="p">)</span>
             <span class="k">break</span>
-        <span class="n">mu_new</span> <span class="o">=</span> <span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">fs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">])</span> <span class="o">/</span> <span class="n">den</span>
+        <span class="n">dmu</span> <span class="o">=</span> <span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">]</span>
+        <span class="n">mu_new</span> <span class="o">=</span> <span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="p">(</span><span class="n">dmu</span> <span class="o">/</span> <span class="p">(</span><span class="n">q</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">q</span><span class="p">)</span> <span class="k">else</span> <span class="mi">0</span><span class="n">j</span><span class="p">)</span>
         <span class="n">d</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">mu_new</span> <span class="o">-</span> <span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">q</span><span class="p">)</span> <span class="ow">or</span> <span class="n">d</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">mu_new</span> <span class="o">==</span> <span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
+            <span class="n">reason</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"secant stalled, not converged: the step does not move the iterate "</span>
+                      <span class="s2">"(arithmetic stagnation, no evidence of a root)"</span><span class="p">)</span>
+            <span class="k">break</span>
         <span class="n">mus</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">mu_new</span><span class="p">)</span>
-        <span class="n">fs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">f</span><span class="p">(</span><span class="n">mu_new</span><span class="p">))</span>
+        <span class="n">lf</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_log_form</span><span class="p">(</span><span class="n">f</span><span class="p">(</span><span class="n">mu_new</span><span class="p">)))</span>
         <span class="n">taken</span> <span class="o">+=</span> <span class="mi">1</span>
-        <span class="k">if</span> <span class="n">d</span> <span class="o">&lt;</span> <span class="n">tol</span><span class="p">:</span>
+        <span class="n">rate</span> <span class="o">=</span> <span class="n">d</span> <span class="o">/</span> <span class="n">d_prev</span> <span class="k">if</span> <span class="n">d_prev</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"inf"</span><span class="p">)</span>
+        <span class="n">d_prev</span> <span class="o">=</span> <span class="n">d</span>
+        <span class="k">if</span> <span class="n">d</span> <span class="o">&lt;</span> <span class="n">tol</span> <span class="ow">and</span> <span class="n">rate</span> <span class="o">&lt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">d</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">rate</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">tol</span><span class="p">:</span>
             <span class="n">converged</span> <span class="o">=</span> <span class="kc">True</span>
             <span class="k">break</span>
         <span class="k">if</span> <span class="n">stall_after</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -779,7 +840,7 @@
     <span class="n">last</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">]))</span>
     <span class="k">if</span> <span class="n">reason</span><span class="p">:</span>
         <span class="n">reason</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">" (last step </span><span class="si">{</span><span class="n">last</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">, tol </span><span class="si">{</span><span class="n">tol</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">)"</span>
-    <span class="k">return</span> <span class="n">SecantRun</span><span class="p">(</span><span class="nb">complex</span><span class="p">(</span><span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span> <span class="n">fs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">taken</span><span class="p">,</span> <span class="n">last</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">reason</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">SecantRun</span><span class="p">(</span><span class="nb">complex</span><span class="p">(</span><span class="n">mus</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span> <span class="n">_value</span><span class="p">(</span><span class="o">*</span><span class="n">lf</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span> <span class="n">taken</span><span class="p">,</span> <span class="n">last</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">reason</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="SecantRoot">
@@ -912,7 +973,7 @@
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.CertifiedRoot.html#conatus.expert.CertifiedRoot.certify">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">certify</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">residual_tol</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">convergence_tol</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
                 <span class="n">contrast</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">contrast_max</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-                <span class="n">winding</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CertifiedRoot</span><span class="p">:</span>
+                <span class="n">winding</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">scale</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">CertifiedRoot</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Set the status from explicit tolerances (no default: the caller declares them).</span>
 
 <span class="sd">        Certified requires: the secant converged (a root kept with ``allow_unconverged=True`` is</span>
@@ -922,7 +983,13 @@
 <span class="sd">        must be below ``contrast_max``; ``winding`` = winding</span>
 <span class="sd">        number of det M on a small circle around μ (``winding``) must be a positive integer to</span>
 <span class="sd">        ``WINDING_INTEGER_TOL`` (``winding()`` returns the integer its adaptive walk certified, or</span>
-<span class="sd">        raises). What was checked is listed in ``reasons`` / ``explain()``."""</span>
+<span class="sd">        raises). What was checked is listed in ``reasons`` / ``explain()``.</span>
+
+<span class="sd">        The spread and the root-to-study gap are compared with ``convergence_tol * max(s, |μ|)``:</span>
+<span class="sd">        ``s`` = ``scale`` when given, else ``params['omega']`` (the frequency of the base state:</span>
+<span class="sd">        the unit of μ, whose imaginary part is defined modulo ω), else 0, a test relative to</span>
+<span class="sd">        |μ| alone. Until 0.5.0 s was the number 1 in the unit of μ, so below |μ| = 1 the test was</span>
+<span class="sd">        absolute and a study changing by a factor 3 at μ = 1e-9 was certified."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">reasons</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="n">ok</span> <span class="o">=</span> <span class="kc">True</span>
         <span class="n">mu</span> <span class="o">=</span> <span class="nb">complex</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">mu</span><span class="p">)</span>
@@ -961,18 +1028,34 @@
                 <span class="n">ok</span> <span class="o">=</span> <span class="kc">False</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"resolution study holds a non-finite value"</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">scale</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">scale</span><span class="p">)</span> <span class="ow">and</span> <span class="n">scale</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
+                        <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"certify(scale=</span><span class="si">{</span><span class="n">scale</span><span class="si">!r}</span><span class="s2">): a positive number (the unit "</span>
+                                          <span class="s2">"of μ, e.g. the frequency of the base state)"</span><span class="p">)</span>
+                    <span class="n">floor</span><span class="p">,</span> <span class="n">unit</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">scale</span><span class="p">),</span> <span class="sa">f</span><span class="s2">"scale = </span><span class="si">{</span><span class="nb">float</span><span class="p">(</span><span class="n">scale</span><span class="p">)</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span>
+                <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"omega"</span><span class="p">),</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">params</span><span class="p">[</span><span class="s2">"omega"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="n">floor</span><span class="p">,</span> <span class="n">unit</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">params</span><span class="p">[</span><span class="s2">"omega"</span><span class="p">]),</span> <span class="sa">f</span><span class="s2">"omega = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">params</span><span class="p">[</span><span class="s1">'omega'</span><span class="p">]</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">floor</span><span class="p">,</span> <span class="n">unit</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="s2">"no scale given: relative to |μ|"</span>
+                <span class="n">bound</span> <span class="o">=</span> <span class="n">convergence_tol</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="n">floor</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">vals</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]))</span>
                 <span class="n">spread</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">v</span> <span class="o">-</span> <span class="n">vals</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">vals</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">:])</span>
-                <span class="k">if</span> <span class="ow">not</span> <span class="n">spread</span> <span class="o">&lt;</span> <span class="n">convergence_tol</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">vals</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])):</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">spread</span> <span class="o">&lt;</span> <span class="n">bound</span><span class="p">:</span>
                     <span class="n">ok</span> <span class="o">=</span> <span class="kc">False</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"resolution spread </span><span class="si">{</span><span class="n">spread</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> &gt;= </span><span class="si">{</span><span class="n">convergence_tol</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"resolution spread </span><span class="si">{</span><span class="n">spread</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> &gt;= </span><span class="si">{</span><span class="n">bound</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> "</span>
+                                        <span class="sa">f</span><span class="s2">"(convergence_tol x max(s, |μ|), </span><span class="si">{</span><span class="n">unit</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
                 <span class="c1"># the study must be about this root (audit of 0.1.2, F05: a root μ = 100 was</span>
                 <span class="c1"># certified by a study converged at 0, and μ = NaN after it)</span>
                 <span class="n">gap</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">mu</span> <span class="o">-</span> <span class="n">vals</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
-                <span class="k">if</span> <span class="ow">not</span> <span class="n">gap</span> <span class="o">&lt;</span> <span class="n">convergence_tol</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">vals</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])):</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">gap</span> <span class="o">&lt;</span> <span class="n">bound</span><span class="p">:</span>
                     <span class="n">ok</span> <span class="o">=</span> <span class="kc">False</span>
                     <span class="bp">self</span><span class="o">.</span><span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"root μ differs from the finest resolution of the study "</span>
-                                        <span class="sa">f</span><span class="s2">"by </span><span class="si">{</span><span class="n">gap</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> &gt;= </span><span class="si">{</span><span class="n">convergence_tol</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2"> (relative): the "</span>
-                                        <span class="s2">"study is not evidence for this root"</span><span class="p">)</span>
+                                        <span class="sa">f</span><span class="s2">"by </span><span class="si">{</span><span class="n">gap</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> &gt;= </span><span class="si">{</span><span class="n">bound</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> (convergence_tol x "</span>
+                                        <span class="sa">f</span><span class="s2">"max(s, |μ|), </span><span class="si">{</span><span class="n">unit</span><span class="si">}</span><span class="s2">): the study is not evidence for "</span>
+                                        <span class="s2">"this root"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">ok</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"checked: resolution spread </span><span class="si">{</span><span class="n">spread</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> and gap "</span>
+                                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">gap</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> &lt; </span><span class="si">{</span><span class="n">bound</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> (convergence_tol x max(s, |μ|), "</span>
+                                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">unit</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"certified"</span> <span class="k">if</span> <span class="n">ok</span> <span class="k">else</span> <span class="s2">"provisional"</span>
         <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">[</span><span class="s2">"_evidence"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_evidence_key</span><span class="p">()</span> <span class="k">if</span> <span class="n">ok</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">ok</span> <span class="ow">and</span> <span class="n">contrast</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">winding</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -1033,7 +1116,18 @@
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">adaptive_winding</span><span class="p">(</span><span class="n">slogdet</span><span class="p">,</span> <span class="n">center</span><span class="p">:</span> <span class="nb">complex</span><span class="p">,</span> <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">n_points</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="c1">#: Initial points of :func:`adaptive_winding` per unit of the determinant degree, when the degree</span>
+<span class="c1">#: is known (affine Hill pencils): a cluster of d zeros near the centre turns the phase by d times</span>
+<span class="c1">#: the arc and leaves the modulus constant, so a step of 2 pi / (4 d) or less is needed before the</span>
+<span class="c1">#: halving tests can see the turn (GP5 of the 0.5.0 review: 16 zeros, 8 points, winding 0).</span>
+<span class="n">WINDING_POINTS_PER_DEGREE</span> <span class="o">=</span> <span class="mi">4</span>
+<span class="c1">#: Cap on the initial points set from the degree (evaluations of det M); above it the walk keeps</span>
+<span class="c1">#: the requested points, and the cross-check walk and the degree bound remain.</span>
+<span class="n">WINDING_DEGREE_POINTS_MAX</span> <span class="o">=</span> <span class="mi">4096</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">adaptive_winding</span><span class="p">(</span><span class="n">slogdet</span><span class="p">,</span> <span class="n">center</span><span class="p">:</span> <span class="nb">complex</span><span class="p">,</span> <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">n_points</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span>
+                     <span class="n">degree</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Winding number of det M on the circle |mu - center| = radius, by the adaptive walk of</span>
 <span class="sd">    :mod:`conatus.contour.count` (principal phase increment &lt;= pi/4 per step and per half step,</span>
 <span class="sd">    log det resolved by every step; ``n_points`` initial points, refined where needed).</span>
@@ -1042,16 +1136,33 @@
 <span class="sd">    integer by construction, so "a non-integer value means under-resolved" never fired: a</span>
 <span class="sd">    coarse sampling returned a clean but wrong integer (critic-science). The</span>
 <span class="sd">    walk returns the integer it certified, or raises ConvergenceError (a root on the circle, a</span>
-<span class="sd">    determinant that jumps)."""</span>
+<span class="sd">    determinant that jumps).</span>
+
+<span class="sd">    Aliasing (GP5 of the 0.5.0 review): when every half step turns the phase by a multiple of</span>
+<span class="sd">    2 pi with a constant modulus (many zeros near the centre), every test of the walk passes and</span>
+<span class="sd">    the count is wrong. Two defences: (i) the walk runs twice, from a different number of initial</span>
+<span class="sd">    points and a start rotated by half a step, and a disagreement refuses the count; (ii) with</span>
+<span class="sd">    ``degree`` (an upper bound on the degree of det M, known for a Hill operator linear in the</span>
+<span class="sd">    exponent) the initial points are at least ``WINDING_POINTS_PER_DEGREE * degree`` (capped at</span>
+<span class="sd">    ``WINDING_DEGREE_POINTS_MAX``) and a winding outside [0, degree] is refused."""</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">..contour.count</span><span class="w"> </span><span class="kn">import</span> <span class="n">PHASE_STEP_MAX</span><span class="p">,</span> <span class="n">MAX_EVALUATIONS</span><span class="p">,</span> <span class="n">_walk</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">..contour.operators</span><span class="w"> </span><span class="kn">import</span> <span class="n">SingularPoint</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConvergenceError</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">n_points</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">and</span> <span class="n">n_points</span> <span class="o">&gt;=</span> <span class="mi">4</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"winding(n_points=</span><span class="si">{</span><span class="n">n_points</span><span class="si">!r}</span><span class="s2">): an integer &gt;= 4 (initial points; "</span>
+                          <span class="s2">"the walk refines where the phase needs it)"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">degree</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">degree</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">integer</span><span class="p">))</span> <span class="ow">and</span> <span class="n">degree</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"winding(degree=</span><span class="si">{</span><span class="n">degree</span><span class="si">!r}</span><span class="s2">): a non-negative integer"</span><span class="p">)</span>
 
     <span class="k">class</span><span class="w"> </span><span class="nc">_Circle</span><span class="p">:</span>
+        <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">offset</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">offset</span> <span class="o">=</span> <span class="n">offset</span>
+
         <span class="k">def</span><span class="w"> </span><span class="nf">point</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">s</span><span class="p">):</span>
-            <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-            <span class="k">return</span> <span class="n">center</span> <span class="o">+</span> <span class="n">radius</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mf">0.5</span><span class="n">j</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">s</span><span class="p">))</span>
+            <span class="k">return</span> <span class="n">center</span> <span class="o">+</span> <span class="n">radius</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">offset</span><span class="p">))</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">describe</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"the circle |mu - (</span><span class="si">{</span><span class="nb">complex</span><span class="p">(</span><span class="n">center</span><span class="p">)</span><span class="si">:</span><span class="s2">.6g</span><span class="si">}</span><span class="s2">)| = </span><span class="si">{</span><span class="n">radius</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span>
@@ -1063,11 +1174,31 @@
                 <span class="k">raise</span> <span class="n">SingularPoint</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
             <span class="k">return</span> <span class="nb">complex</span><span class="p">(</span><span class="n">ph</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">la</span><span class="p">)</span>
 
-    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">n_points</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">and</span> <span class="n">n_points</span> <span class="o">&gt;=</span> <span class="mi">4</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"winding(n_points=</span><span class="si">{</span><span class="n">n_points</span><span class="si">!r}</span><span class="s2">): an integer &gt;= 4 (initial points; "</span>
-                          <span class="s2">"the walk refines where the phase needs it)"</span><span class="p">)</span>
-    <span class="n">w</span> <span class="o">=</span> <span class="n">_walk</span><span class="p">(</span><span class="n">_Det</span><span class="p">(),</span> <span class="n">_Circle</span><span class="p">(),</span> <span class="n">PHASE_STEP_MAX</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="p">(</span><span class="o">-</span><span class="n">n_points</span> <span class="o">//</span> <span class="mi">4</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">MAX_EVALUATIONS</span><span class="p">)</span>
-    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">w</span><span class="p">[</span><span class="s2">"winding"</span><span class="p">]))</span>
+    <span class="n">pts</span> <span class="o">=</span> <span class="n">n_points</span>
+    <span class="k">if</span> <span class="n">degree</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">pts</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">WINDING_POINTS_PER_DEGREE</span> <span class="o">*</span> <span class="nb">int</span><span class="p">(</span><span class="n">degree</span><span class="p">),</span> <span class="n">WINDING_DEGREE_POINTS_MAX</span><span class="p">))</span>
+    <span class="n">per_quarter</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="p">(</span><span class="o">-</span><span class="n">pts</span> <span class="o">//</span> <span class="mi">4</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">w1</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">_walk</span><span class="p">(</span><span class="n">_Det</span><span class="p">(),</span> <span class="n">_Circle</span><span class="p">(</span><span class="mf">0.0</span><span class="p">),</span> <span class="n">PHASE_STEP_MAX</span><span class="p">,</span> <span class="n">per_quarter</span><span class="p">,</span> <span class="n">MAX_EVALUATIONS</span><span class="p">)[</span><span class="s2">"winding"</span><span class="p">])</span>
+    <span class="c1"># cross-check: one more initial step per quarter, start rotated by half a step</span>
+    <span class="n">half</span> <span class="o">=</span> <span class="mf">0.25</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">per_quarter</span>
+    <span class="n">w2</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">_walk</span><span class="p">(</span><span class="n">_Det</span><span class="p">(),</span> <span class="n">_Circle</span><span class="p">(</span><span class="n">half</span><span class="p">),</span> <span class="n">PHASE_STEP_MAX</span><span class="p">,</span> <span class="n">per_quarter</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
+                     <span class="n">MAX_EVALUATIONS</span><span class="p">)[</span><span class="s2">"winding"</span><span class="p">])</span>
+    <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"|mu - (</span><span class="si">{</span><span class="nb">complex</span><span class="p">(</span><span class="n">center</span><span class="p">)</span><span class="si">:</span><span class="s2">.6g</span><span class="si">}</span><span class="s2">)| = </span><span class="si">{</span><span class="n">radius</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">w1</span> <span class="o">!=</span> <span class="n">w2</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">ConvergenceError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"winding on </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> refused: two samplings of the circle give </span><span class="si">{</span><span class="n">w1</span><span class="si">}</span><span class="s2"> and </span><span class="si">{</span><span class="n">w2</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">why</span><span class="o">=</span><span class="s2">"the phase of det M is only known modulo 2 pi between samples; two walks that "</span>
+                <span class="s2">"disagree show that at least one aliased (many zeros near the centre turn the "</span>
+                <span class="s2">"phase by a multiple of 2 pi per step with a constant modulus)"</span><span class="p">,</span>
+            <span class="n">fix</span><span class="o">=</span><span class="s2">"raise n_points (to a few times the number of zeros expected inside), or shrink "</span>
+                <span class="s2">"the circle"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">degree</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">w1</span> <span class="o">&lt;=</span> <span class="n">degree</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">ConvergenceError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"winding on </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> refused: </span><span class="si">{</span><span class="n">w1</span><span class="si">}</span><span class="s2"> is outside [0, </span><span class="si">{</span><span class="n">degree</span><span class="si">}</span><span class="s2">] (degree of det M)"</span><span class="p">,</span>
+            <span class="n">why</span><span class="o">=</span><span class="s2">"det M is a polynomial of degree at most the given bound with no pole: its "</span>
+                <span class="s2">"winding counts zeros, between 0 and the degree"</span><span class="p">,</span>
+            <span class="n">fix</span><span class="o">=</span><span class="s2">"raise n_points, or shrink the circle"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">w1</span><span class="p">)</span>
 </pre></div>
         </article>
       </div>
@@ -1100,7 +1231,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=1dd76d02"></script>
+</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
@@ -1108,5 +1239,6 @@
     <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script defer="defer" src="../../../_static/tutorial_films.js?v=57865db1"></script>
+    <script defer="defer" src="../../../_static/a11y.js?v=2269c15f"></script>
     </body>
 </html>

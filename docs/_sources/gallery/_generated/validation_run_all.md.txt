@@ -1,0 +1,26 @@
+# Run the validation checks of this directory and print the summary table
+
+*Family:* `validation` · *Script:* `examples/validation/run_all.py`
+
+```text
+python examples/validation/run_all.py [--record] [--summary FILE] [--copy DIR] [--timeout S] [name ...]
+
+Each ``check_<name>.py`` runs in its own interpreter, in a fresh empty directory. Its last line is
+``RESULT <name>: <n> passed, <n> failed, <n> known limitation(s) reproduced`` and it exits 1 when a
+row failed. The runner keeps that verdict only when the exit status agrees with the line; a crash,
+a timeout or a missing result line counts as a failure.
+
+``--record`` writes what each check printed to ``outputs/<name>.txt``, after one header line: the
+SHA-256 of the sources the check ran (the script, models.py, oracles.py, _report.py), the versions
+of Conatus, Python, NumPy and SciPy, the date, the wall time, the CPU and the thread count.
+``--summary FILE`` appends the table and the full outputs in Markdown (the continuous integration
+passes the job summary file). ``--copy DIR`` writes what each check printed to ``DIR/<name>.txt``
+without touching the recorded outputs. Exit status: 0 when no check failed, 1 otherwise.
+```
+
+Run it: `python examples/validation/run_all.py` (in the `conatus` environment).
+
+```{literalinclude} ../../../../examples/validation/run_all.py
+:language: python
+:linenos:
+```

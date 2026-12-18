@@ -32,8 +32,10 @@ coefficients:
   merged, Nyquist excluded);
 - the envelope $e[m]$ is the maximum of $|c|$ over the other axes and components, made
   monotone from the right;
-- the **tail** is $E[M-n_\text{tail}]/\max E$ with
-  $n_\text{tail} = \max(2, \lceil 0.1 M\rceil)$.
+- the **tail** is $E[M-n_\text{tail}]/E[1]$ with
+  $n_\text{tail} = \max(2, \lceil 0.1 M\rceil)$: $E[1]$ is the largest coefficient above mode 0,
+  so a constant added to the field does not change the tail; a field whose variation is below
+  `conatus.ir.tails.VARIATION_FLOOR` = 1e-12 of its mean is a constant to rounding (tail 0).
 
 All thresholds are named constants of `conatus.resolution`, and each report prints them:
 

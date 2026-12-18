@@ -18,8 +18,13 @@ exact Gram matrix.
 
 `parallel_shear_flow` builds the linearized Navier–Stokes equations about $U(y)\,\boldsymbol e_x$
 in primitive variables for one pair of wavenumbers; the base flow is a symbolic expression in `Y`.
-`state_space` removes the infinite eigenvalues of this descriptor system and writes its generator
-$\tilde A$ in energy-orthonormal coordinates, so that 2-norms are energy norms.
+`state_space` writes the generator $\tilde A$ of this system on the states that satisfy the
+boundary conditions and continuity, in energy-orthonormal coordinates, so that 2-norms are energy
+norms. It is a Galerkin projection in the energy, so no state grows faster than the energy method
+allows: $G(t)$ is right from $t = 0$ and converges with the resolution at every time. Versions
+before 0.5.1 used the tau rows instead, and $G(t)$ at short times included spurious growth that
+increased with the resolution; `state_space(desc, generator="tau", infinite_tol=1e-10)` still gives
+that generator, and warns when its growth exceeds the energy-method bound.
 
 ## Optimal transient growth
 
