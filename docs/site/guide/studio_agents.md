@@ -1,7 +1,7 @@
 # Pilot a run from a script or an agent
 
 Everything the Studio shows about a run, a script can read as JSON, and the commands of the
-Controls sheet, a script can send (experimental, like the Studio: {doc}`experimental`). The same channel serves a person on a phone, a shell script
+Controls sheet, a script can send. This channel and the Studio are {doc}`experimental <experimental>`. The same channel serves a person on a phone, a shell script
 and an AI agent that follows a long run and acts on it. The command schema
 (`conatus.telemetry.protocol`) lists the supported actions and the confirmation fields each one
 needs. A run changes only what it declared changeable, and every command is written to an audit
@@ -158,6 +158,11 @@ on the hub), which is how `watch` follows a run without polling.
 telemetry spool, no hub); both have the same methods (`ping`, `whoami`, `runs`, `status`, `log`,
 `scalars`, `frame`, `board`, `send`, `wait`). A hub that cannot be reached, or an answer that is not
 the API, raises `StudioError` (its `code` is 0 when nothing answered).
+
+A request is refused with code 400 when it names something the API does not know: a query argument
+the route does not read (`/scalars?nme=...`), a field of a command other than `cmd`, `params` and
+`confirm`, a `format` other than `json` or `png`, or a scalar name the run neither declared nor sent
+(the answer lists the names it has). `studio scalars --names` goes through the same check.
 
 ## The board
 

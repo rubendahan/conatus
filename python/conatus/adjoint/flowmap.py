@@ -264,8 +264,10 @@ def _lever_keys(s) -> dict:
 
 
 _ABSENT = object()
-_STATE_ATTRS = ("t", "iteration", "_t_origin", "_it_origin")
-_HISTORY_ATTRS = ("_MXh", "_Fh", "_LXh")
+# every attribute that decides the schedule of a run (GL2: _history_origin selects the start-up)
+_STATE_ATTRS = ("t", "iteration", "_t_origin", "_it_origin", "_history_origin", "_mult_prev",
+                "_mult_order")
+_HISTORY_ATTRS = ("_MXh", "_Fh", "_LXh", "_Pmh")
 
 
 def _solver_state(s) -> tuple:
@@ -274,7 +276,8 @@ def _solver_state(s) -> tuple:
     hist = {}
     for name in _HISTORY_ATTRS:
         h = getattr(s, name, None)
-        hist[name] = None if h is None else deque((x.copy() for x in h), maxlen=h.maxlen)
+        hist[name] = None if h is None else deque((None if x is None else x.copy() for x in h),
+                                                  maxlen=h.maxlen)
     return (s.X.copy(), {a: s.__dict__.get(a, _ABSENT) for a in _STATE_ATTRS}, hist)
 
 
@@ -291,6 +294,7 @@ def _set_solver_state(s, saved: tuple) -> None:
     for name, h in hist.items():
         if h is not None:
             setattr(s, name, h)
+    s._last_X = s.X          # the saved state is a continuation (IVPSolver._note_rebound)
 
 
 class FlowMap:
@@ -372,6 +376,14 @@ class FlowMap:
         self.Q = max(solver.order, getattr(solver, "_nhist", 0), 1)
         # rows of time-dependent boundary data imposed at stage times (None otherwise)
         self._bc_rows = solver.bc_rows() if hasattr(solver, "bc_rows") else None
+        # multipliers (pressure, taus: timestep/algebraic.py, rule 3): the map writes their step
+        # mean, which does not depend on their input values (the raw solve does, with a factor
+        # -1 under CNAB1/2, CNLF2 and RKGFY: a spurious neutral mode of the tangent)
+        try:
+            from ..timestep.algebraic import info as _alg_info
+            self._mc = _alg_info(solver)["mult_cols"]
+        except Exception:  # noqa: BLE001 -- solvers without the classification
+            self._mc = None
         plan = solver.plan
         # complex curvilinear states of real fields: real pairing Re(a^H b) (module docstring)
         self.pairing = "real" if getattr(plan, "is_sphere", False) else "bilinear"
@@ -579,14 +591,39 @@ class FlowMap:
             x = proj.apply(x)                      # tangent of P S: P (dS), P real-linear
         return x.conj() if conj else x
 
+    # ------------------------------------------------------------------ multipliers
+    def _mean_rk(self, stages: list, H):
+        """The last stage with its multipliers replaced by the step mean sum_k H_sk S_k / c_s
+        (a new array; the same linear map for states and tangent vectors)."""
+        mc, s = self._mc, len(stages) - 1
+        Y = stages[-1].copy()
+        if mc is not None:
+            w = sum(H[s])
+            Y[mc] = sum((H[s][k] / w) * stages[k][mc] for k in range(s + 1) if H[s][k] != 0)
+        return Y
+
+    def _mean_cn(self, Y, hist: list, b, q: int):
+        """Y with its multipliers replaced by sum_j b_j X_{n+1-j} (b_0 on Y, in place)."""
+        mc = self._mc
+        if mc is not None:
+            P = b[0] * Y[mc]
+            for j in range(1, q + 1):
+                if b[j] != 0:
+                    P = P + b[j] * hist[j - 1][mc]
+            Y[mc] = P
+        return Y
+
     # ------------------------------------------------------------------ forward
     def _rk_stages(self, X0, st: _Step) -> list[list]:
-        """Stage states of every substep, from ``IVPSolver.rk_stages`` (same arithmetic)."""
+        """Stage states of every substep, from ``IVPSolver.rk_stages`` (same arithmetic); the
+        last stage of the last substep carries the multipliers' step mean (``_mean_rk``)."""
         subs, X = [], X0
         for t in self._sub_times(st):
             stages = self.solver.rk_stages(X, t, st.dt, st.tableau)
             subs.append(stages)
             X = stages[-1]
+        if self._mc is not None:
+            subs[-1][-1] = self._mean_rk(subs[-1], st.tableau[1])
         return subs
 
     def _advance(self, hist: list[np.ndarray], st: _Step) -> np.ndarray:
@@ -594,9 +631,7 @@ class FlowMap:
         sysm, X = self.system, hist[0]
         self.n_recompute += 1
         if st.kind == "rk":
-            for t in self._sub_times(st):
-                X = self.solver.rk_stages(X, t, st.dt, st.tableau)[-1]
-            return X
+            return self._rk_stages(X, st)[-1][-1]
         if st.kind == "cn":
             a, b, c = st.coefs
             rhs = self.xp.zeros(self.n, dtype=self.dtype)
@@ -607,7 +642,8 @@ class FlowMap:
                     rhs -= (a[j] / st.dt) * (sysm.M @ hist[j - 1])
                 if b[j] != 0:
                     rhs -= b[j] * (sysm.L @ hist[j - 1])
-            return self.solver._solve_state(a[0] / st.dt, b[0], self._bc(rhs, st.t + st.dt, b[0]))
+            Y = self.solver._solve_state(a[0] / st.dt, b[0], self._bc(rhs, st.t + st.dt, b[0]))
+            return self._mean_cn(Y, hist, b, st.q)
         a, c = sbdf_coefficients(st.q)
         rhs = self.xp.zeros(self.n, dtype=self.dtype)
         for j in range(1, st.q + 1):
@@ -617,10 +653,14 @@ class FlowMap:
 
     @renames("conatus.adjoint.flowmap:FlowMap.trajectory")
     def trajectory(self, x0: np.ndarray) -> list[np.ndarray]:
-        """All states X_0 … X_N."""
+        """All states X_0 … X_N (X_N as Φ(X_0) bit for bit; the multipliers of the
+        intermediate states are the step means the tangent linearises, timestep/algebraic.py
+        rule 3, those of the solver are extrapolated to each state's time)."""
         states = [self.xp.asarray(x0, dtype=self.dtype)]
         for st in self._steps:
             states.append(self._advance(states[::-1], st))
+        if len(states) >= 3:         # the last state's multipliers as the solver writes them
+            states[-1] = self.extrapolated(states[-1], states[-2], x0)
         return states
 
     def __call__(self, X0: np.ndarray) -> np.ndarray:
@@ -644,18 +684,45 @@ class FlowMap:
         moved = old_dt != self.dt
         if moved:
             s.set_dt(self.dt)
+        # the map is the solver's run from X_0 (bit for bit, integrator bisect G3, r051c3): the
+        # multipliers written as the solver writes them (rule 3 of timestep/algebraic.py: step
+        # mean, extrapolated to the new time from the second step on; jvp and vjp apply the
+        # same extrapolation to the output, _ext_weight). Not the start of rule 2: a map from
+        # X_0 is the scheme's own steps (a start that depends on whether X_0 + eps V meets the
+        # rows would make the map non-smooth). From X_0 that meets the rows the solver's start
+        # changes nothing and the map is its run bit for bit; from X_0 that violates them, the
+        # solver takes damped first steps (CN family) and the map does not (stated in explain).
+        pend = s.__dict__.pop("_start_pending", False)
+        damp = s.__dict__.get("_start_damp", 0)       # no damped start steps either (rule 2)
+        s._start_damp = 0
         try:
             s.X = self.xp.array(X0, dtype=self.dtype)
-            s.t, s.iteration, s._t_origin, s._it_origin = self.t0, 0, self.t0, 0
+            s._last_X = s.X                       # the map's own start, not a new initial state
+            # the clock and the history origin of a fresh start: the start-up of the map is the
+            # one of _schedule (jvp, vjp, trajectory), also after a restart that discarded the
+            # history (GL2)
+            s._restart_clock(self.t0)
             s._MXh.clear()
             s._Fh.clear()
             if getattr(s, "_LXh", None) is not None:
                 s._LXh.clear()
+            if getattr(s, "_Pmh", None) is not None:
+                s._Pmh.clear()
             s.run(self.nsteps)
+            prev = s.__dict__.get("_mult_prev")
+            self._extw = (prev.get("w") if self._mc is not None and prev is not None
+                          and prev.get("it") == s.iteration and prev.get("X") is s.X else None)
             return s.X.copy()
         finally:
+            s._start_damp = damp
+            if pend:
+                s._start_pending = True
             if moved:
                 s.set_dt(old_dt)
+
+    def _neutral_note(self) -> str:
+        """explain() line: an undamped tau mode of the scheme's map (timestep/algebraic.py)."""
+        return _neutral_note_of(self.solver)
 
     # ------------------------------------------------------------------ tangent
     def _rk_jvp(self, subs, dX0, st: _Step):
@@ -677,6 +744,8 @@ class FlowMap:
                         rhs -= (st.dt * H[i][k]) * (sysm.L @ dS[k])
                 dS.append(self._solve(1.0, st.dt * H[i][i], self._zero_bc(rhs)))
             dX = dS[-1]
+        if self._mc is not None:
+            dX = self._mean_rk(dS, H)               # dS: the stages of the last substep
         return dX
 
     def _forward(self, hist: list, n: int):
@@ -710,7 +779,7 @@ class FlowMap:
                         rhs -= (a[j] / st.dt) * (sysm.M @ dhist[j - 1])
                     if b[j] != 0:
                         rhs -= b[j] * (sysm.L @ dhist[j - 1])
-                dX = self._solve(a[0] / st.dt, b[0], self._zero_bc(rhs))
+                dX = self._mean_cn(self._solve(a[0] / st.dt, b[0], self._zero_bc(rhs)), dhist, b, st.q)
             else:
                 a, c = sbdf_coefficients(st.q)
                 rhs = xp.zeros(self.n, dtype=self.dtype)
@@ -718,8 +787,43 @@ class FlowMap:
                     rhs += (c[j] * self._JF(hist[j - 1], dhist[j - 1], self._hist_time(st, j))
                             - (a[j] / st.dt) * (sysm.M @ dhist[j - 1]))
                 dX = self._solve(a[0] / st.dt, 1.0, self._zero_bc(rhs))
+            prev_dX = dhist[0]
             hist, dhist = nxt, [dX] + dhist[:self.Q - 1]
+        if self.nsteps >= 2:                           # rule 3 on the output (see extrapolated)
+            return self.extrapolated(dhist[0], prev_dX, x0)
         return dhist[0]
+
+    def extrapolated(self, Y, Y_prev, x0):
+        """The output rule of the map, the one definition every consumer applies (FlowMap.jvp,
+        trajectory, the stage-cached maps of ecs.shooting, tests of chaos' batched tangent):
+        ``Y`` (last state, or tangent, of the mean map the steps compute) with its multipliers
+        extrapolated as the solver writes them, Y[mc] + w (Y[mc] - Y_prev[mc]), ``Y_prev`` the
+        state (tangent) one step before (timestep/algebraic.py, rule 3; w: _ext_weight). Linear
+        in (Y, Y_prev): the same rule for states and tangents; ``Y`` itself when the map has no
+        multipliers, fewer than 2 steps, or the solver does not extrapolate the last step."""
+        w = self._ext_weight(x0) if self.nsteps >= 2 else None
+        if w is None:
+            return Y
+        mc, out = self._mc, Y.copy()
+        P = Y[mc]
+        out[mc] = P + w * (P - Y_prev[mc])
+        return out
+
+    def _ext_weight(self, x0) -> float | None:
+        """The weight w of the multipliers' extrapolation on the map's output (timestep/
+        algebraic.py, rule 3): X_N[mc] = P_N + w (P_N - P_{N-1}), P the step means, which are
+        the multipliers of the mean map that jvp and vjp linearise (the multipliers of
+        intermediate states do not enter the differential unknowns). It depends on the
+        schedule only; read from one run of the map (state, clock and history put back)."""
+        if self._mc is None:
+            return None
+        if not hasattr(self, "_extw"):
+            saved = _solver_state(self.solver)
+            try:
+                self._run_from(x0)
+            finally:
+                _set_solver_state(self.solver, saved)
+        return self._extw
 
     # ------------------------------------------------------------------ adjoint
     def _rk_vjp(self, X0, W, st: _Step, subs=None):
@@ -730,10 +834,18 @@ class FlowMap:
         if subs is None:
             subs = self._rk_stages(X0, st)
         lam = W
+        mc, last = self._mc, True
         for stages, ts in zip(reversed(subs), reversed(self._sub_times(st))):
             s = len(c) - 1
             bar = [self.xp.zeros(self.n, dtype=self.dtype) for _ in range(s + 1)]
             bar[s] = bar[s] + lam
+            if last and mc is not None:              # adjoint of _mean_rk
+                lm, w = lam[mc].copy(), sum(H[s])
+                bar[s][mc] = 0
+                for k in range(s + 1):
+                    if H[s][k] != 0:
+                        bar[k][mc] += (H[s][k] / w) * lm
+            last = False
             # the cotangents sent to stage k through F'(S_k)ᵀ are summed first (acc[k] =
             # Σ_i dt A[i][k] μ_i) and transposed once when stage k is reached: F'ᵀ is linear, so
             # this equals Σ_i F'ᵀ(dt A[i][k] μ_i) up to rounding, with s instead of s(s+1)/2 calls
@@ -760,6 +872,16 @@ class FlowMap:
         return lam
 
     def _step_vjp(self, hist: list, bars: list, n: int, subs=None) -> list:
+        """:meth:`_step_vjp_core`, and after the last step the adjoint of the output
+        extrapolation's -w P_{N-1} (vjp) on the cotangent of X_{N-1}."""
+        out = self._step_vjp_core(hist, bars, n, subs)
+        inj = getattr(self, "_ext_inj", None)
+        if inj is not None and n == self.nsteps - 1:
+            out[0] = out[0].copy()
+            out[0][self._mc] += inj
+        return out
+
+    def _step_vjp_core(self, hist: list, bars: list, n: int, subs=None) -> list:
         """Adjoint of step n on the augmented state.
 
         hist = (X_n, X_{n-1}, …) (length Q, None before X_0); bars = cotangents of
@@ -774,6 +896,13 @@ class FlowMap:
             return out
         if st.kind == "cn":
             a, b, c = st.coefs
+            if self._mc is not None:                 # adjoint of _mean_cn
+                mc, lm = self._mc, lam[self._mc].copy()
+                lam = lam.copy()
+                lam[mc] = b[0] * lm
+                for j in range(1, st.q + 1):
+                    if b[j] != 0:
+                        out[j - 1][mc] += b[j] * lm
             mu = self._zero_bc(self._solve(a[0] / st.dt, b[0], lam, transpose=True))
             cache: dict = {}
             for j in range(1, st.q + 1):
@@ -825,6 +954,26 @@ class FlowMap:
                               "when resuming from a journal)", doc="docs/site/guide/dynamics/adjoint.md")
         if W is not None:
             W = xp.asarray(W, dtype=self.dtype)
+        self._ext_inj = None
+        w = self._ext_weight(x0) if self.nsteps >= 2 else None
+        if w is not None and W is not None:
+            # adjoint of the output extrapolation (jvp): (1 + w) on P_N, -w on P_{N-1} (added to
+            # the cotangent of X_{N-1} by _step_vjp)
+            mc = self._mc
+            W = W.copy()
+            Wm = W[mc].copy()
+            W[mc] = (1 + w) * Wm
+            self._ext_inj = -w * Wm
+            if journal is not None:             # a resumed sweep (W = None) reads it back
+                from pathlib import Path as _P
+                _P(journal).mkdir(parents=True, exist_ok=True)
+                np.save(_P(journal) / "ext_inj.npy",
+                        self._ext_inj if xp is np else xp.asnumpy(self._ext_inj))
+        elif w is not None and journal is not None:
+            from pathlib import Path as _P
+            f = _P(journal) / "ext_inj.npy"
+            if f.exists():
+                self._ext_inj = xp.asarray(np.load(f))
         if not hasattr(self, "_MT"):
             host = self.system.host if self.gpu else self.system
             MT, LT = host.M.T.tocsr(), host.L.T.tocsr()
@@ -1080,17 +1229,32 @@ class FlowMap:
                    "⟨a, b⟩ = Re Σ conj(a) b (complex state of real fields; conjugate-transposed "
                    "solves); physical adjoint via vjp_physical(G)\n" if self.pairing == "real" else
                    "  tangent/adjoint: exact discrete (same schemes, same operators), bilinear "
-                   "pairing ⟨a, b⟩ = Σ a b (no conjugation); physical adjoint via vjp_physical(G)\n") +
-                f"  linear solves in jvp/vjp: {sv}\n"
+                   "pairing ⟨a, b⟩ = Σ a b (no conjugation); physical adjoint via vjp_physical(G)\n")
+                + self._neutral_note()
+                + f"  linear solves in jvp/vjp: {sv}\n"
                 + ("  m = 0 real projection P after every solve of the step: P after the "
                    "tangent's solves, P before the adjoint's transposed solves (self-adjoint for "
                    "the real pairing)\n" if self._m0proj is not None else "")
                 + f"  F linearization: {fl}\n"
                 f"  checkpointing: {ck}\n"
+                + ("  multipliers (pressure, taus) of Φ(X_0) as the solver writes them: step "
+                   "mean extrapolated to t_N from the previous step's (jvp and vjp linearise the "
+                   "same); Φ(X_0) has no start of its own: from X_0 that violates the boundary "
+                   "conditions it is the scheme's steps, not the solver's damped first steps\n"
+                   if self._mc is not None else "")
                 + ("  Φ(X_0) runs the solver and puts its state, clock and history back"
                    if self.restore else
                    "  Φ(X_0) runs the solver: its state, clock and history are left at X_N "
                    "(restore=True keeps them)"))
+
+
+def _neutral_note_of(solver) -> str:
+    try:
+        from ..timestep.algebraic import neutral_tau_mode
+        nt = neutral_tau_mode(solver)
+    except Exception:  # noqa: BLE001 -- solvers without the classification
+        nt = ""
+    return f"  note: {nt}\n" if nt else ""
 
 
 class _Without0:

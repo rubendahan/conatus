@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-11T12:15:58.111Z",
+ "generated": "2026-12-18T04:07:06.735Z",
  "source": "",
  "extras": [
   {
@@ -19,7 +19,7 @@
   },
   {
    "name": "studio",
-   "adds": "tornado ≥ 6.6",
+   "adds": "tornado ≥ 6.6.1",
    "for": "The Studio server: watch and control runs from a browser."
   },
   {
@@ -52,17 +52,17 @@
   {
    "feature": "Platforms (wheels)",
    "status": "Linux x86-64 only",
-   "note": "The 0.2 wheels are for Linux x86-64. On Windows, install Conatus inside WSL (Windows Subsystem for Linux). macOS, Windows and Linux aarch64 wheels are planned for 1.0."
+   "note": "The wheels are for Linux x86-64. On Windows, install Conatus inside WSL (Windows Subsystem for Linux). macOS, Windows and Linux aarch64 wheels are planned for 1.0."
   },
   {
    "feature": "CPU solvers (every geometry)",
    "status": "supported",
-   "note": "The configuration the test suite runs for each release."
+   "note": "The configuration the test suite runs for each release. The maturity of each feature (stable, beta, experimental) is on the Status of features page of the documentation."
   },
   {
    "feature": "Single GPU (backend=\"cuda\")",
    "status": "experimental",
-   "note": "Double precision. Not retested on GPU hardware for the current release."
+   "note": "Double precision. The GPU test suite and benchmarks ran on an NVIDIA L40S for 0.5.1; the A100 was last run in October 2026."
   },
   {
    "feature": "Fused nonlinear kernels on the GPU",

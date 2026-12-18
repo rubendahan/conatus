@@ -138,16 +138,34 @@ class PolarSpace:
             sh += (self.bz.size if self.hz(dom) else 1,)
         return sh
 
+    def const_radial(self) -> np.ndarray:
+        """Radial coefficients (length N, level 0, |k| = 0) of the constant function 1. The first
+        radial function is 1 only on the annulus (Chebyshev T_0); on the disk it is the normalized
+        Q_0 = 1 / s_0, so the constant 1 has coefficient s_0 = sqrt(2) there (writing
+        the value itself scaled every domain-less source by 1/sqrt(2)). Computed by the space's own
+        radial projection of ones, so it follows any normalization of the basis."""
+        key = ("const_radial",)
+        if key not in self._cache:
+            Mr = self.sizes("data")[1]
+            n0 = self.ops.size(0)
+            col = np.zeros(self.N)
+            col[:n0] = (self.ops.forward(0, Mr, n0) @ np.ones(Mr)).real
+            col[np.abs(col) < 1e-14 * np.abs(col).max()] = 0.0
+            self._cache[key] = col
+        return self._cache[key]
+
     def embed(self, c, dom: Domain | None, rank: int, what: str = "right-hand side"):
         """Coefficients ``c`` of an expression whose domain lacks coordinates of the equation's
         domain ``dom``, in the equation's layout (without it, as in the
         spherical solver before the same fix: a forcing f(r) failed at the first step with a matmul
-        dimension error). A missing coordinate is an axis of length 1 holding its m = 0 / k_z = 0 /
-        constant radial entry (index 0 of each axis: m = 0 first in both Fourier orderings, the
-        constant first in the radial bases at m = 0 and in the annulus's Chebyshev T at every m),
-        so the data goes to index 0 and the rest is zero: the exact coefficients of the same
-        function on the larger domain. On the disk a function of phi alone (not constant) or a
-        vector of phi alone is not regular at the centre: refused, as any other mismatch."""
+        dimension error). A missing phi or z is an axis of length 1 holding the m = 0 / k_z = 0
+        entry (index 0 in both Fourier orderings, the value is the coefficient). A missing r is
+        a profile constant in r: each entry is multiplied by the radial coefficients of the
+        constant 1 (``const_radial``; not index 0 alone). On the disk a constant
+        radial profile is regular at the centre only for the effective wavenumber
+        k = m + spin = 0 (a scalar or u_z at m = 0, the spin pair of a constant e_x or e_y at
+        m = 1); any other nonzero entry (a function of phi alone, a vector of phi alone) is
+        refused, as any other mismatch."""
         shape = self.coeff_shape(dom, rank)
         if tuple(c.shape) == shape:
             return c
@@ -156,17 +174,31 @@ class PolarSpace:
                 f"{what}: coefficient shape {tuple(c.shape)} cannot be embedded in the equation's "
                 f"layout {shape} (only coordinates missing from the expression can be added)")
         xp = array_module(c)
-        if isinstance(self.br, DiskBasis) and c.shape[rank + 1] == 1 and shape[rank + 1] > 1:
-            m_rest = c[(slice(None),) * rank + (slice(1, None),)]
+        ra = rank + 1                                   # radial axis
+        out = xp.zeros(shape, dtype=complex)
+        if not (c.shape[ra] == 1 and shape[ra] > 1):
+            out[tuple(slice(0, n) for n in c.shape)] = c
+            return out
+        ms = self.ms if c.shape[rank] > 1 else np.array([0])
+        if isinstance(self.br, DiskBasis):
             scale = float(xp.abs(c).max()) if c.size else 0.0
-            if rank > 0 or (m_rest.size and float(xp.abs(m_rest).max()) > 1e-13 * max(scale, 1e-300)):
+            bad = 0.0
+            for comp in _comps(rank, self.nc):
+                cc = c[comp] if comp else c
+                for j, m in enumerate(ms):
+                    if int(m) + spin_k(comp) != 0:
+                        bad = max(bad, float(xp.abs(cc[j]).max()))
+            if bad > 1e-13 * max(scale, 1e-300):
                 raise DiscretizationError(
-                    f"{what}: data independent of r but not of phi (or a vector of phi alone) "
-                    "on the disk: not regular at the centre r = 0",
+                    f"{what}: data independent of r with a component of nonzero effective "
+                    "wavenumber (a function of phi alone, or a vector of phi alone other than a "
+                    "constant vector) on the disk: not regular at the centre r = 0",
                     fix="declare the data on (phi, r), e.g. a function f(phi, r) that vanishes "
                         "like r^|m| at the centre")
-        out = xp.zeros(shape, dtype=complex)
-        out[tuple(slice(0, n) for n in c.shape)] = c
+        col = on(xp, self.const_radial(), self._cache, ("const_radial", "dev"))
+        sl = tuple(slice(None) if i == ra else slice(0, n) for i, n in enumerate(c.shape))
+        prof = col.reshape((1,) * (ra) + (self.N,) + ((1,) if self.cyl else ()))
+        out[sl] = c * prof
         return out
 
     def sizes(self, dealias) -> tuple:

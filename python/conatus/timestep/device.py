@@ -134,14 +134,13 @@ class DeviceSystem:
                  level_merge: bool = True) -> None:
         from ..runtime import cuda
         if not cuda.available():
-            from ..errors import BackendError
+            from ..errors import GPU_INSTALL_FIX, BackendError
             raise BackendError(
                 "backend='cuda' requested but no CUDA device is available",
                 where="IVPSolver(..., backend='cuda')",
                 why=cuda.unavailable_reason(),
-                fix="run in a job on a GPU node of your cluster, build the core with CUDA "
-                    "(docs/site/install.md#gpu-cuda-install: CONATUS_CUDA=ON, CuPy from "
-                    "conda-forge or the gpu extra of a wheel), or use backend='cpu'")
+                fix="run in a job on a GPU node of your cluster; " + GPU_INSTALL_FIX
+                    + "; or use backend='cpu'")
         cp, csp = _cupy()
         self.cp, self.csp, self._cuda = cp, csp, cuda
         self.host = host

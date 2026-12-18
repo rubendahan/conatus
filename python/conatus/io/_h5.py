@@ -123,7 +123,7 @@ def refuse_indirect_storage(f: Any, p: Path | str, what: str = "this file") -> N
 
 def npz_arrays(path: Path | str, what: str) -> dict:
     """{name: array} of a ``.npz`` file; an object array (pickled Python objects) is refused with
-    UnsafeFileError (NumPy's own refusal was a bare ValueError; hunt 5E, R3)."""
+    UnsafeFileError (NumPy's own refusal was a bare ValueError)."""
     import numpy as np
     out = {}
     with np.load(path, allow_pickle=False) as d:

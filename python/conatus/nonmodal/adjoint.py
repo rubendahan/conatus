@@ -39,9 +39,11 @@ def discrete_adjoint_mode(ss: StateSpace, sigma: complex):
     return lam, ss.to_state @ (q / np.linalg.norm(q))
 
 
-def continuous_adjoint_mode(adj: ModalSystem, N: int, sigma: complex, *, infinite_tol: float):
-    """(σ̄_c, a_c) from the discretized continuous adjoint, unit energy (its own exact Gram)."""
-    ssa = state_space(adj.discretize(N), infinite_tol=infinite_tol)
+def continuous_adjoint_mode(adj: ModalSystem, N: int, sigma: complex, *,
+                            infinite_tol: float | None = None, generator: str = "galerkin"):
+    """(σ̄_c, a_c) from the discretized continuous adjoint, unit energy (its own exact Gram);
+    ``generator`` as in ``state_space``."""
+    ssa = state_space(adj.discretize(N), infinite_tol=infinite_tol, generator=generator)
     lam, q = _eig_near(ssa.A, np.conj(sigma))
     return lam, ssa.to_state @ (q / np.linalg.norm(q)), ssa
 
@@ -66,10 +68,12 @@ class AdjointComparison:
 
 
 def compare_adjoints(system: ModalSystem, adjoint_bcs, N: int, target: complex, *,
-                     infinite_tol: float) -> AdjointComparison:
-    """Discrete and continuous adjoint of the eigenmode of ``system`` nearest ``target``."""
+                     infinite_tol: float | None = None,
+                     generator: str = "galerkin") -> AdjointComparison:
+    """Discrete and continuous adjoint of the eigenmode of ``system`` nearest ``target``;
+    ``generator`` (and ``infinite_tol`` for "tau") as in ``state_space``, for both."""
     desc = system.discretize(N)
-    ss = state_space(desc, infinite_tol=infinite_tol)
+    ss = state_space(desc, infinite_tol=infinite_tol, generator=generator)
     sigma, xt = _eig_near(ss.A, target)
     res = float(np.linalg.norm(ss.A @ xt - sigma * xt)
                 / (np.linalg.norm(ss.A, 2) * np.linalg.norm(xt)))
@@ -77,7 +81,8 @@ def compare_adjoints(system: ModalSystem, adjoint_bcs, N: int, target: complex, 
     W = desc.W
     adj = system.formal_adjoint(adjoint_bcs)
     lam_d, a_d = discrete_adjoint_mode(ss, sigma)
-    lam_c, a_c, ssa = continuous_adjoint_mode(adj, N, sigma, infinite_tol=infinite_tol)
+    lam_c, a_c, ssa = continuous_adjoint_mode(adj, N, sigma, infinite_tol=infinite_tol,
+                                              generator=generator)
 
     def normed(a):                 # unit energy, phase such that ⟨a, x⟩_E > 0
         a = a / np.sqrt((a.conj() @ W @ a).real)

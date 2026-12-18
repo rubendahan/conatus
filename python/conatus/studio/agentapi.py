@@ -197,6 +197,46 @@ def last_values(st: Any, n: int = 200) -> dict:
     return out
 
 
+#: Fields of a scalar record that are not series (record type, run, relay).
+SCALAR_FIELDS = ("v", "kind", "run_id", "relay")
+#: Series every scalar record of a watched run carries.
+SCALAR_ALWAYS = ("wall", "t", "iteration", "dt", "wall_per_step", "gpu_mem_bytes")
+
+
+def scalar_names(st: Any) -> list[str]:
+    """Every series name a caller may ask for: those always sent, those declared in the header
+    (statistics of kind ``series``), and those present in the records held."""
+    out = dict.fromkeys(SCALAR_ALWAYS)
+    for s in (st.header or {}).get("stats") or []:
+        if isinstance(s, Mapping) and s.get("kind", "series") == "series" and s.get("name"):
+            out[str(s["name"])] = None
+    for rec in st.scalars:
+        out.update(dict.fromkeys(k for k in rec if k not in SCALAR_FIELDS))
+    return list(out)
+
+
+def select_scalars(st: Any, *, since: float, names: list[str] | None, max_rows: int,
+                   drop: tuple[str, ...] = SCALAR_FIELDS) -> dict:
+    """The scalar rows newer than ``since`` (wall time), strided to at most ``max_rows`` (the
+    last row always kept), with only ``names`` (and wall, t, iteration) when given. A name the run
+    neither declared nor sent is refused (:class:`CommandRefused` 400 with the known names):
+    earlier versions returned the rows without it and no error (6D, D8)."""
+    if names:
+        known = scalar_names(st)
+        unknown = [n for n in names if n not in known]
+        if unknown:
+            raise CommandRefused(400, f"unknown scalar name(s) {unknown}; this run has {known}",
+                                 unknown=unknown, known=known)
+    rows = [r for r in st.scalars if float(r.get("wall") or 0) > since]
+    stride = max(1, -(-len(rows) // max_rows))
+    sel = rows[::stride]
+    if rows and sel[-1] is not rows[-1]:
+        sel.append(rows[-1])
+    keep = {"wall", "t", "iteration", *(names or [])}
+    out = [{k: v for k, v in r.items() if (not names and k not in drop) or k in keep} for r in sel]
+    return {"count": len(rows), "stride": stride, "rows": out}
+
+
 def _frame_brief(fr: Mapping) -> dict:
     return {k: fr.get(k) for k in ("kind", "t", "iteration", "wall", "shape", "full_shape", "scale",
                                    "min", "max", "lossy") if fr.get(k) is not None}
@@ -360,14 +400,15 @@ def _lut(scale: str) -> np.ndarray:
     return np.stack([np.interp(p, xs, rgb[:, k]) for k in range(3)], axis=1).round().astype(np.uint8)
 
 
-def _png(rgb: np.ndarray) -> bytes:
-    h, w, _ = rgb.shape
-    raw = b"".join(b"\x00" + rgb[i].tobytes() for i in range(h))
+def _png_rows(rows: np.ndarray, w: int) -> bytes:
+    """PNG (8-bit RGB) of ``rows``: one row per image row, its filter byte then ``3 w`` bytes."""
+    h = rows.shape[0]
 
     def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+            + chunk(b"IDAT", zlib.compress(memoryview(np.ascontiguousarray(rows)), 6))
+            + chunk(b"IEND", b""))
 
 
 #: Largest frame ``frame_png`` draws, and largest image it returns (about 4096 x 4096).
@@ -394,16 +435,23 @@ def frame_png(fr: Mapping, *, scale: str | None = None, upscale: int = 0) -> byt
         q = q[:, shape[1] // 2, :]
     lo, hi = float(fr["min"]), float(fr["max"])
     sc = scale or fr.get("scale") or "smoke"
-    v = lo + (hi - lo) * q.astype(float) / 255.0
+    # The colour is a function of the 8-bit code alone: computed for the 256 codes, then looked
+    # up, so the memory used stays a few bytes per pixel (N3; earlier versions made float64
+    # copies of the frame). Same values as the formula applied to every pixel.
+    v = lo + (hi - lo) * np.arange(256, dtype=float) / 255.0
     if sc == "signed":
         a = max(abs(lo), abs(hi)) or 1.0
         p = 0.5 + 0.5 * v / a
     else:
         p = (v - lo) / ((hi - lo) or 1.0)
-    idx = np.clip(np.round(p * 255), 0, 255).astype(np.uint8)
-    img = _lut(sc)[idx.T[::-1]]                     # x across, y up
-    k = int(upscale) or max(1, -(-256 // max(img.shape[:2])))
-    k = min(k, max(1, math.isqrt(MAX_PNG_PIXELS // (img.shape[0] * img.shape[1]))))
+    colour = _lut(sc)[np.clip(np.round(p * 255), 0, 255).astype(np.uint8)]   # code -> RGB
+    idx = q.T[::-1]                                  # x across, y up (a view: nothing copied)
+    k = int(upscale) or max(1, -(-256 // max(idx.shape)))
+    k = min(k, max(1, math.isqrt(MAX_PNG_PIXELS // (idx.shape[0] * idx.shape[1]))))
     if k > 1:
-        img = np.repeat(np.repeat(img, k, axis=0), k, axis=1)
-    return _png(np.ascontiguousarray(img))
+        idx = np.repeat(np.repeat(idx, k, axis=0), k, axis=1)
+    h, w = idx.shape
+    rows = np.zeros((h, 1 + 3 * w), np.uint8)        # the PNG rows, filled one colour at a time
+    for c in range(3):
+        rows[:, 1 + c::3] = colour[:, c][idx]
+    return _png_rows(rows, w)

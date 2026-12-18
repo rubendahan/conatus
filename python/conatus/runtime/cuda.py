@@ -33,7 +33,8 @@ def unavailable_reason() -> str:
     "" when it can."""
     if _cu is None:
         return ("the compiled core was built without CUDA (conatus._core has no CUDA part): "
-                "rebuild it with CUDA (docs/site/install.md, GPU section)")
+                "see the GPU install, https://rubendahan.github.io/conatus/docs/install.html#gpu-cuda-install "
+                "(docs/site/install.md in the source): the +cu12 wheel, or a build with CONATUS_CUDA=ON")
     if not _cu.available():
         return ("the core has CUDA but no GPU is visible to this process (a login or CPU node, "
                 "or CUDA_VISIBLE_DEVICES empty)")

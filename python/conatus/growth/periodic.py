@@ -56,6 +56,25 @@ LEAK_MAX = 1e-8
 #: end is on it to the rounding of the mod (a few eps of w), and moves up by one period; nothing
 #: else is moved.
 FOLD_ROUNDING = 1e3 * 2.220446049250313e-16
+#: method='monodromy': the monodromy matrix is integrated again with twice the steps, and the
+#: relative change of each returned multiplier (an estimate of the time-integration error, which
+#: the eigen-residual of the computed Phi does not see) above MONODROMY_STEP_TOL warns
+#: (ResolutionWarning). Multipliers below MONODROMY_NEGLIGIBLE times the largest are not judged
+#: (their relative change is that of a decayed mode). 8 steps of RK443 gave 2.9e7
+#: for exp(0.5), printed with residual 0.
+MONODROMY_STEP_TOL = 1e-4
+MONODROMY_NEGLIGIBLE = 1e-6
+#: method='hill': the leading exponent is computed again with Nh + max(2, Nh // 4) harmonics
+#: (shift-invert at that exponent). A change above HILL_NH_DRIFT_TOL x max(|mu|, omega) warns
+#: (ResolutionWarning) and is listed in ``details``. A resolved exponent moves by about 0.1 x
+#: its harmonic tail (HILL_TAIL_TOL = 1e-6 gives <= 1e-7) (09/12/2026): spurious
+#: eigenvalues of a nonnormal Hill pencil (x' = (diag(d) + K N) x, K = 1e4 .. 1e5) passed
+#: residual_max with residuals 1e-10 and moved by 1e-3 .. 4e-2 between windows and targets.
+HILL_NH_DRIFT_TOL = 1e-7
+#: Balancing of the Hill pencil: per-equation and per-unknown scales (powers of 2, the same on
+#: every harmonic) are bounded by 2**HILL_BALANCE_MAX_EXP; at most HILL_BALANCE_SWEEPS sweeps.
+HILL_BALANCE_MAX_EXP = 256
+HILL_BALANCE_SWEEPS = 400
 
 
 # ---------------------------------------------------------------------------- the operator
@@ -108,27 +127,25 @@ class PeriodicOperator:
         """Z (state coordinates, orthonormal columns) spanning the admissible states.
 
         Algebraic rows C = [C_s, C_o] (state / non-state columns); s is admissible iff
-        C_s s ∈ range(C_o), i.e. (I - Q_o Q_oᴴ) C_s s = 0 with Q_o an orthonormal basis of
-        range(C_o). Both ranks are decided with the declared relative tolerance ``rank_tol``
-        (reported by :meth:`explain`)."""
+        C_s s ∈ range(C_o), i.e. N^H C_s s = 0 with N an orthonormal basis of the left null space
+        of C_o (``conatus._constraints``: rows scaled to unit norm, a full-row-rank C_o imposes
+        no constraint). Both ranks are decided with the declared relative tolerance ``rank_tol``,
+        the constraint rank relative to ||C_s|| (not to the projected rows, whose rounding
+        residue was ranked as a constraint until 0.5.0, GP1); reported by :meth:`explain`."""
         if self._Z is not None:
             return self._Z
+        from .._constraints import eliminate_other_columns, rank_against
         alg = np.nonzero(~np.any(self.M != 0, axis=1))[0]
         Cs = self.L0[np.ix_(alg, self.state_cols)]
         Co = self.L0[np.ix_(alg, self.other_cols)]
-        if Co.size:
-            U, s, _ = np.linalg.svd(Co, full_matrices=False)
-            r = int(np.sum(s > self.rank_tol * s[0])) if s.size and s[0] > 0 else 0
-            Qo = U[:, :r]
-            A = Cs - Qo @ (Qo.conj().T @ Cs)
-        else:
-            A = Cs
+        A, smax, _ = eliminate_other_columns(Cs, Co, self.rank_tol)
+        if A.shape[0] == 0:
+            A = np.zeros((1, len(self.state_cols)), dtype=self.L0.dtype)
         _, s, Vh = np.linalg.svd(A, full_matrices=True)
-        smax = s[0] if s.size else 0.0
-        r = int(np.sum(s > self.rank_tol * smax)) if smax > 0 else 0
+        r = rank_against(s, smax, self.rank_tol)
         Z = Vh[r:].conj().T
         kept = s[r - 1] / smax if r else float("nan")
-        dropped = s[r] / smax if r < s.size else 0.0
+        dropped = s[r] / smax if r < s.size and smax > 0 else 0.0
         self._rank = (f"admissible states: {Z.shape[1]} of {len(self.state_cols)} state "
                       f"coefficients ({len(alg)} algebraic rows, constraint rank {r}; smallest kept "
                       f"singular value {kept:.1e}, largest dropped {dropped:.1e}, relative; "
@@ -473,7 +490,7 @@ class FloquetExponents:
 
 #: Hill matrices with at most this many rows (K (2 Nh + 1) x state size) are also solved densely
 #: by operator_floquet(method='hill') to find exponents larger than those near the targets (H3,
-#: r031f). 1500 rows: a few seconds of QZ on one core.
+#). 1500 rows: a few seconds of QZ on one core.
 HILL_DENSE_CHECK_MAX = 1500
 
 
@@ -485,6 +502,47 @@ def _fold(mu: np.ndarray, period: float) -> np.ndarray:
     # rtol = 1e-5 replaced every Im mu within 1e-5 w/2 of -w/2 by w/2 exactly)
     im = np.where(np.abs(im + w / 2) <= FOLD_ROUNDING * w, im + w, im)
     return mu.real + 1j * im
+
+
+def _hill_balance(op: PeriodicOperator) -> tuple[np.ndarray, np.ndarray, int]:
+    """Two-sided balancing of the Hill pencil: scales r (equations) and c (unknowns), powers of 2.
+
+    The truncated Hill pencil of (diag(r) M diag(c), diag(r) L0 diag(c), diag(r) B_m diag(c)),
+    the same scales on every harmonic, has exactly the exponents of the original one (det is
+    multiplied by a constant) and eigenvectors x_n = diag(c) y_n. The scales minimise
+    sum over nonzero entries of (log2|a_ij| + log2 r_i + log2 c_j)^2 of
+    |L0| + sum_m |B_m| + omega |M| (Ward's balancing of a pencil, by alternating least squares),
+    so they do not depend on the order of the variables or of the equations. Without it, a
+    nonnormal coupling (x' = (diag(d) + K N) x, K = 1e4: eigenvector entries spanning K^3)
+    gave shift-invert eigenvalues 1e-3 .. 4e-2 away from every exponent with residuals 1e-10,
+    and the reported leading exponent depended on the variable order (09/12/2026).
+    Returns (r, c, sweeps)."""
+    n = op.M.shape[0]
+    S = np.abs(op.L0) + abs(2 * math.pi / op.period) * np.abs(op.M)
+    for Bm in op.harmonics.values():
+        S = S + np.abs(Bm)
+    i, j = np.nonzero(S)
+    if i.size == 0:
+        return np.ones(n), np.ones(n), 0
+    v = np.log2(S[i, j])
+    nr = np.bincount(i, minlength=n)
+    nc = np.bincount(j, minlength=n)
+    rho, gam = np.zeros(n), np.zeros(n)
+    sweeps = 0
+    while sweeps < HILL_BALANCE_SWEEPS:
+        sweeps += 1
+        rho_new = -np.bincount(i, v + gam[j], minlength=n) / np.maximum(nr, 1)
+        gam_new = -np.bincount(j, v + rho_new[i], minlength=n) / np.maximum(nc, 1)
+        change = max(np.abs(rho_new - rho).max(), np.abs(gam_new - gam).max())
+        rho, gam = rho_new, gam_new
+        if change < 1e-3:
+            break
+    shift = 0.5 * (rho.mean() - gam.mean())          # gauge: the same mean on both sides
+    rho, gam = rho - shift, gam + shift
+    lim = HILL_BALANCE_MAX_EXP
+    r = np.exp2(np.clip(np.round(rho), -lim, lim))
+    c = np.exp2(np.clip(np.round(gam), -lim, lim))
+    return r, c, sweeps
 
 
 def _hill_residual(H, mu: complex, x: np.ndarray) -> float:
@@ -523,7 +581,7 @@ def _hill_modes(pairs: list, period: float, K: int) -> list[tuple[list[int], lis
     onto their span is below 0.99, OVERLAP); otherwise it is a copy (the same
     exponent from another target, or mu + i n omega) and is merged.
 
-    G1 (r031f): groups used to be formed by exponent proximity alone (1e-8 relative), and their
+    G1: groups used to be formed by exponent proximity alone (1e-8 relative), and their
     multiplicity counted from one target, so two independent modes at -1e-9 and +1e-9 were
     returned as one, the unstable one absent in 7 calls of 12 (ARPACK's random start chose
     which). Independent eigendirections are now kept whatever their distance, and the order
@@ -570,7 +628,7 @@ def _hill_modes(pairs: list, period: float, K: int) -> list[tuple[list[int], lis
 
 
 def _hill_dense_above(H, top: float, residual_max: float, period: float,
-                      K: int) -> tuple[list, int]:
+                      K: int, col_scale: np.ndarray | None = None) -> tuple[list, int]:
     """Exponents of the assembled Hill pencil with a real part above ``top``, resolved in Nh.
 
     Generalized eigenproblem of M(0) x = -mu (I (x) M) x. Kept: finite eigenvalues whose
@@ -579,7 +637,9 @@ def _hill_dense_above(H, top: float, residual_max: float, period: float,
     below ``residual_max`` and a harmonic tail at most HILL_TAIL_TOL (truncation edges give
     spurious eigenpairs concentrated in the outermost harmonics), one per distinct mode
     (:func:`_hill_modes`). Returns those above ``top`` + 1e-8 max(1, |top|) (CHECK_8) and the
-    number of eigenpairs above ``top`` refused for their tail only.
+    number of eigenpairs above ``top`` refused for their tail only. ``H`` may be the balanced
+    pencil (:func:`_hill_balance`): the residual is taken there, the tail and the mode
+    comparison on the original unknowns x = diag(col_scale) y.
     """
     import scipy.linalg as sla
 
@@ -599,6 +659,8 @@ def _hill_dense_above(H, top: float, residual_max: float, period: float,
         res = _hill_residual(H, complex(w[j]), x)
         if not res < residual_max:
             continue
+        if col_scale is not None:
+            x = x * col_scale[None, :]
         wts = np.linalg.norm(x, axis=1)
         edge = float((wts[:2].sum() + wts[-2:].sum()) / max(wts.sum(), 1e-300))
         if edge > HILL_TAIL_TOL:
@@ -644,35 +706,104 @@ def operator_floquet(op: PeriodicOperator, *, method: str, Nh: int | None = None
 
         from ..timestep.integrator import check_steps
         # an integer, never truncated (Nh=200.7 ran with 200)
-        H = op.hill(check_steps(Nh, "floquet(method='hill')", "Nh"))
+        Nh = check_steps(Nh, "floquet(method='hill')", "Nh")
+        # the pencil is balanced (two-sided, per equation and unknown, powers of 2);
+        # residuals are those of the balanced pencil, tails and modes use the original unknowns
+        r_bal, c_bal, n_sweeps = _hill_balance(op)
+        r_scales, c_scales = r_bal, c_bal                # for details
+        # r051f2 (17/12/2026): the balancing is used only when the mass block M has full rank
+        # (an ODE system's case). With algebraic rows (pressure, taus, boundary rows:
+        # 2^30) returned mu = 0.3339 + 0.0589i for -0.09347, balanced residual 4e-13, residual
+        # of the user's pencil 0.63 (N = 96, Nh = 20), and every pair 5e-7 off at Nh = 40 (user
+        # residual 2e-5); unbalanced, the residuals are 1e-15 and mu = -0.09346962 (0.5.0). Such
+        # a pencil is solved and judged on the user's blocks (scales 1: the 0.5.0 computation).
+        # The rank test is invariant under row and column scaling and the time unit.
+        sv = np.linalg.svd(op.M, compute_uv=False) if op.M.size else np.zeros(0)
+        m_full = bool(sv.size) and sv[-1] > op.M.shape[0] * np.finfo(float).eps * sv[0]
+        if m_full:
+            balancing_used = "yes (mass block of full rank)"
+        else:
+            r_bal, c_bal = np.ones_like(r_bal), np.ones_like(c_bal)
+            balancing_used = ("no: the mass block is singular (algebraic rows); the pencil is "
+                              "solved and its residuals measured on the user's blocks")
+
+        def balanced_hill(nh: int):
+            return hill_from_blocks(r_bal[:, None] * op.M * c_bal[None, :],
+                                    r_bal[:, None] * op.L0 * c_bal[None, :],
+                                    {mm: r_bal[:, None] * Bm * c_bal[None, :]
+                                     for mm, Bm in op.harmonics.items()},
+                                    Nh=nh, omega=2 * math.pi / op.period, label=op.label,
+                                    note="Blocks of the periodic operator (growth.periodic): the "
+                                         "same M, L0 and base-flow harmonics B_m as the optimal "
+                                         "gain, balanced (two-sided diagonal scaling by powers "
+                                         "of 2, the same on every harmonic).")
+        H = balanced_hill(Nh)
         K, m = len(H.harmonics), H.size
         harm = np.asarray(H.harmonics, dtype=int)
         N = K * m
-        # H3/G1 (r031f): a fixed Arnoldi start vector (the result no longer varies between calls)
+        # H3/G1: a fixed Arnoldi start vector (the result no longer varies between calls)
         v0 = np.random.default_rng(0).standard_normal(N) + 0j
 
-        def pair(mu: complex, x: np.ndarray, ti: int) -> tuple:
-            x = x.reshape(K, m)
+        def pair(mu: complex, x: np.ndarray, ti: int, H=H, harm=harm) -> tuple:
+            y = x.reshape(len(harm), m)
+            res = _hill_residual(H, mu, y)
+            x = y * c_bal[None, :]                       # the original unknowns
             wts = np.linalg.norm(x, axis=1)
             edge = float((wts[:2].sum() + wts[-2:].sum()) / max(wts.sum(), 1e-300))
-            return (mu, _hill_residual(H, mu, x), edge, ti, x, int(harm[int(np.argmax(wts))]))
+            return (mu, res, edge, ti, x, int(harm[int(np.argmax(wts))]))
+
+        from scipy.sparse.linalg import ArpackError, ArpackNoConvergence
+
+        from ..errors import NumericalError
+        w_om = abs(2 * math.pi / op.period)
+        shifts_moved: list[str] = []
+
+        def shift_invert(Hx, s0: complex, k: int, v: np.ndarray):
+            """eigs of (Hx(s) )^-1 B at s = s0, or at s0 moved by 1e-7, 1e-6, 1e-5 x max(1,
+            |s0|, omega) when s0 is (to working precision) an exponent: the shifted matrix is
+            singular and ARPACK stopped with a raw ArpackError -9999. Returns
+            (shift used, eigenvalues of the inverse, vectors)."""
+            nh = len(Hx.harmonics)
+            last: Exception | None = None
+            for a in range(4):
+                sh = s0 if a == 0 else s0 + 10.0 ** (a - 8) * max(1.0, abs(s0), w_om) * (1 + 0.5j)
+                try:
+                    F = Hx.factor(sh)
+                    # a singular factor gives Inf/NaN: found here, before ARPACK hands NaN to
+                    # LAPACK (OpenBLAS then prints "On entry to ZLASCL ... illegal value" on
+                    # stdout; 0.5.1 wheel acceptance, F835)
+                    if not np.all(np.isfinite(F.solve(v.reshape(nh, m) @ Hx.mass.T))):
+                        raise NumericalError(f"the shifted Hill matrix is singular at {sh:.6g}")
+                    A = LinearOperator((nh * m, nh * m), dtype=complex,
+                                       matvec=lambda x, F=F: F.solve(x.reshape(nh, m) @ Hx.mass.T).ravel())
+                    th, V = eigs(A, k=k, which="LM", tol=tol, v0=v)
+                except ArpackNoConvergence:
+                    raise
+                except (ArpackError, NumericalError, np.linalg.LinAlgError, ValueError) as e:
+                    last = e
+                    continue
+                if np.all(np.isfinite(th)) and np.all(th != 0):
+                    if a:
+                        shifts_moved.append(f"{s0:.6g} -> {sh:.6g}")
+                    return sh, th, V
+            raise NumericalError(
+                f"Floquet (hill): shift-invert at the target {s0:.6g} failed, also with the shift "
+                f"moved by up to 1e-5 x max(1, |target|, omega) ({type(last).__name__}: "
+                f"{str(last)[:160]})",
+                fix="move the target off the exponent (e.g. 0.01 instead of 0.0), or check the "
+                    "blocks for NaN/Inf")
 
         found: list[tuple] = []
         n_dropped, k_used = 0, []
         # Arnoldi count: doubled at most four times (16 n_modes), never above N - 2
         cap = min(N - 2, 16 * int(n_modes))
         for ti, tgt in enumerate(targets):
-            Fct = H.factor(complex(tgt))
-
-            def mv(x, Fct=Fct):
-                return Fct.solve(x.reshape(K, m) @ H.mass.T).ravel()
-            Aop = LinearOperator((N, N), matvec=mv, dtype=complex)
-            # H3 (r031f): n_modes counts distinct modes (copies mu + i n omega of one exponent
+            # H3: n_modes counts distinct modes (copies mu + i n omega of one exponent
             # count once): the Arnoldi count is doubled until n_modes distinct modes are found
             k = min(int(n_modes), cap)
             while True:
-                th, vecs = eigs(Aop, k=k, which="LM", tol=tol, v0=v0)
-                here = [pair(complex(tgt) - 1 / tj, vecs[:, j], ti) for j, tj in enumerate(th)]
+                sh, th, vecs = shift_invert(H, complex(tgt), k, v0)
+                here = [pair(sh - 1 / tj, vecs[:, j], ti) for j, tj in enumerate(th)]
                 ok = [p for p in here if p[1] < residual_max]
                 groups = _hill_modes(ok, op.period, K)
                 if sum(len(g[0]) for g in groups) >= n_modes or k >= cap:
@@ -707,7 +838,7 @@ def operator_floquet(op: PeriodicOperator, *, method: str, Nh: int | None = None
                 gap_of[id(found[j])] = max(gaps) if gaps else float("nan")
         merged = len(found) - len(picked)
         sel = [found[j] for j in picked]
-        # H3 (r031f): shift-invert finds the exponents nearest the targets only; an exponent
+        # H3: shift-invert finds the exponents nearest the targets only; an exponent
         # with a larger real part far from every target was missed and fl.leading was not the
         # leading exponent (a = 20, targets [0]: 4 for 19). Small Hill matrices are solved
         # densely and every resolved exponent above the largest one found is added.
@@ -718,7 +849,7 @@ def operator_floquet(op: PeriodicOperator, *, method: str, Nh: int | None = None
                    if p[2] <= HILL_TAIL_TOL]
         top = max(res_top) if res_top else -np.inf
         if dense_check is None or N <= int(dense_check):
-            extra, n_unres = _hill_dense_above(H, top, residual_max, op.period, K)
+            extra, n_unres = _hill_dense_above(H, top, residual_max, op.period, K, c_bal)
             if extra:
                 # centred dense pairs first: an edge copy found by Arnoldi is merged into them
                 pool = extra + sel
@@ -756,6 +887,30 @@ def operator_floquet(op: PeriodicOperator, *, method: str, Nh: int | None = None
                     "and comparing is not enough at small Nh)")
             from ..errors import ResolutionWarning, _warn_user
             _warn_user(note, ResolutionWarning)
+        # the leading exponent is computed again in a wider window (Nh2 harmonics,
+        # shift-invert at it); a resolved exponent does not move, a spurious eigenvalue of an
+        # ill-conditioned pencil does (its residual alone did not show it)
+        lead = sel[order[0]]
+        Nh2 = Nh + max(2, Nh // 4)
+        H2 = balanced_hill(Nh2)
+        N2 = len(H2.harmonics) * m
+        t2 = complex(lead[0]) + 1e-6 * max(abs(complex(lead[0])), w_om) * (1 + 1j)
+        t2, th2, _ = shift_invert(H2, t2, min(4, N2 - 2),
+                                  np.random.default_rng(0).standard_normal(N2) + 0j)
+        mu2 = _fold(t2 - 1 / th2, op.period)
+        mu1 = complex(mus[order][0])
+        d2 = np.abs(_fold(mu2 - mu1, op.period))          # copies i n omega apart are one exponent
+        drift = float(d2.min()) if d2.size else float("inf")
+        drift_rel = drift / max(abs(mu1), w_om)
+        if not drift_rel <= HILL_NH_DRIFT_TOL:
+            dn = (f"leading exponent mu = {mu1:.10g} moved by {drift:.2e} ({drift_rel:.1e} relative "
+                  f"to max(|mu|, omega)) when the window went from Nh = {Nh} to {Nh2} (above "
+                  f"HILL_NH_DRIFT_TOL = {HILL_NH_DRIFT_TOL:g}): it is not converged in Nh, or it "
+                  "is a spurious eigenvalue of an ill-conditioned (nonnormal) Hill pencil whose "
+                  "residual is small; check it with method='monodromy' or a larger Nh")
+            note = (note + " " + dn).strip()
+            from ..errors import ResolutionWarning, _warn_user
+            _warn_user(dn, ResolutionWarning)
         return FloquetExponents(mus[order], res[order], "hill", op.period,
                                 {"Nh": Nh, "targets": list(targets),
                                  "n_modes (distinct modes per target)": n_modes,
@@ -767,6 +922,13 @@ def operator_floquet(op: PeriodicOperator, *, method: str, Nh: int | None = None
                                  "copy gap of each returned exponent (nan: no copy found)":
                                      [gap_of.get(id(sel[i]), float("nan")) for i in order],
                                  "max weight of the 4 outer harmonics": float(edge.max()),
+                                 f"leading exponent change from Nh = {Nh} to {Nh2}": drift,
+                                 "shifts moved off an exponent": shifts_moved,
+                                 "balancing (powers of 2 per equation and unknown)":
+                                     f"{int(np.log2(r_scales).min())}..{int(np.log2(r_scales).max())} "
+                                     f"(equations), {int(np.log2(c_scales).min())}.."
+                                     f"{int(np.log2(c_scales).max())} (unknowns), {n_sweeps} sweeps",
+                                 "balancing used for the eigensolves": balancing_used,
                                  "Hill": H.explain()}, tails, note)
     if method == "monodromy":
         if steps is None or scheme is None:
@@ -795,13 +957,45 @@ def operator_floquet(op: PeriodicOperator, *, method: str, Nh: int | None = None
                     "leak_max explicitly only after that check", doc=_DOC)
         lam, V = np.linalg.eig(A)
         res = np.linalg.norm(A @ V - V * lam, axis=0) / max(np.linalg.norm(A, 2), 1e-300)
+        # the eigen-residual of the computed Phi says nothing about its time integration (hunt
+        # 6K SW5): integrate again with twice the steps and measure each multiplier's change
+        Phi2 = propagator(op, float(t0), op.period, 2 * steps, scheme, backend)
+        lam2 = np.linalg.eigvals(Z.conj().T @ (Phi2 @ Z))
+        big = float(np.abs(lam).max()) if lam.size else 0.0
+        change = np.array([float(np.min(np.abs(lam2 - v))) / abs(v) if abs(v) > 0 else np.inf
+                           for v in lam])
         nz = np.abs(lam) > 0
         mus = _fold(np.log(lam[nz].astype(complex)) / op.period, op.period)
         order = np.argsort(-mus.real)[:n_modes]
-        return FloquetExponents(mus[order], res[nz][order], "monodromy", op.period,
+        lam_r, change_r = lam[nz][order], change[nz][order]
+        judged = np.abs(lam_r) >= MONODROMY_NEGLIGIBLE * big
+        worst = float(change_r[judged].max()) if judged.any() else 0.0
+        # the other direction: a multiplier that 2 x steps puts among the returned ones and that
+        # the run with steps misses (at 32 steps: e^0.5 was not returned at all)
+        nz2 = np.abs(lam2) > 0
+        mus2 = _fold(np.log(lam2[nz2].astype(complex)) / op.period, op.period)
+        for v in lam2[nz2][np.argsort(-mus2.real)[:n_modes]]:
+            if abs(v) >= MONODROMY_NEGLIGIBLE * big:
+                worst = max(worst, float(np.min(np.abs(lam_r - v))) / abs(v))
+        note = ""
+        if not worst <= MONODROMY_STEP_TOL:
+            note = (f"monodromy multipliers change by up to {worst:.1e} (relative) from {steps} to "
+                    f"{2 * steps} steps of {scheme}, above MONODROMY_STEP_TOL = "
+                    f"{MONODROMY_STEP_TOL:g}: the time integration of Phi is not resolved; "
+                    "raise steps until the change is small")
+            from ..errors import ResolutionWarning, _warn_user
+            _warn_user(note, ResolutionWarning)
+        return FloquetExponents(mus[order], np.maximum(res[nz][order], change_r), "monodromy",
+                                op.period,
                                 {"steps": steps, "scheme": scheme, "t0": t0,
                                  "admissible leak of Phi": f"{leak:.1e} (refused above {leak_max:g})",
-                                 "residual": "relative to ||A||_2 of the monodromy on Z"})
+                                 "relative change of each multiplier with 2 x steps":
+                                     [f"{c:.1e}" for c in change_r],
+                                 "residual": "the larger of the eigen-residual of the computed "
+                                             "monodromy on Z (relative to ||A||_2) and the "
+                                             "relative change of the multiplier with 2 x steps "
+                                             "(an estimate of the time-integration error)"},
+                                truncation_note=note)
     raise OptionError(f"method = {method!r}", fix="method='hill' (continuous in time, Nh "
                       "harmonics) or method='monodromy' (eigenvalues of the discrete Phi(t0, P))",
                       doc=_DOC)

@@ -329,6 +329,17 @@ def cartesian_cross_table(coordsys) -> dict[tuple[int, int], tuple[int, float]]:
     return out
 
 
+def cartesian_frame_sign(coordsys) -> float:
+    """+1 or -1: the orientation of the declaration order of a 3D Cartesian system relative to
+    its right-handed frame. Coordinates named x, y, z: -1 for an odd order of
+    declaration ((x, z, y), (y, x, z), (z, y, x)), where e_0 x e_1 = -e_2; other names: +1 (the
+    order of declaration is the right-handed frame). ``curl`` multiplies its declaration-order
+    formula by this sign, so that curl and cross use the same physical frame (in 0.5.0 curl
+    followed the order of declaration and cross the names: curl(u) had the opposite sign in an
+    odd order, and u x curl(u) identities broke silently)."""
+    return cartesian_cross_table(coordsys)[(0, 1)][1]
+
+
 def cross(a: Any, b: Any) -> Expr:
     """a x b for two vectors of the same 3D coordinate system."""
     a, b = as_expr(a), as_expr(b)
@@ -459,7 +470,11 @@ class Power(Expr):
                    b._lin(around, direction))
 
     def __str__(self) -> str:
-        return f"{self._wrap(self.args[0])}**{_num_str(self.exponent)}"
+        b = self.args[0]
+        # ** is right-associative: a nested power prints with parentheses ((u**2)**0.5, not
+        # u**2**0.5 = u**(2**0.5)); nested powers survive power() since
+        base = f"({b})" if isinstance(b, Power) else self._wrap(b)
+        return f"{base}**{_num_str(self.exponent)}"
 
 
 def power(base: Any, exponent: Any) -> Expr:
@@ -487,10 +502,50 @@ def power(base: Any, exponent: Any) -> Expr:
     if isinstance(base, Constant):
         if base.is_zero() and exponent < 0:
             raise ZeroDivisionError("0 ** negative")
-        return Constant(base.value ** exponent)
-    if isinstance(base, Power):
+        v = base.value
+        if (not isinstance(v, complex) and not np.iscomplexobj(v) and v < 0
+                and isinstance(exponent, numbers.Real) and not _is_real_integer(exponent)):
+            # Python's (-8.0) ** (1/3) is the principal complex root (1 + 1.73j), a
+            # complex constant entered a real problem silently; refused like sqrt(-8) (_unary).
+            # (A Constant with a zero imaginary part is stored real, so complex(-8) is refused too.)
+            from ..errors import OptionError
+            raise OptionError(f"({v}) ** {exponent} is not a real number",
+                              fix="write the real root explicitly (e.g. -(8 ** (1/3))), or "
+                                  "compute the complex power in Python and pass the number",
+                              doc="docs/site/guide/operators.md")
+        return Constant(v ** exponent)
+    if isinstance(base, Power) and _powers_fold(base, exponent):
         return power(base.args[0], base.exponent * exponent)
     return Power(base, exponent)
+
+
+def _is_real_integer(e: Any) -> bool:
+    """True if the number ``e`` is a real integer (2, 2.0, -1; not 0.5, not 1j)."""
+    if isinstance(e, numbers.Integral):
+        return True
+    return isinstance(e, numbers.Real) and float(e).is_integer()
+
+
+def _powers_fold(inner: Power, n: Any) -> bool:
+    """True if (a**m)**n may be written a**(m*n) (d09). In 0.5.0 power() folded
+    every nested power: (u**2)**0.5 became u instead of |u|, and the quadratic drag
+    (u**2)**0.5*u became u**2 (then classified polynomial, implicit-able). The fold is kept
+    where it is an identity wherever a**m is real:
+    - n a real integer: (a**m)**n = a**(m*n) for any a (also complex, principal powers);
+    - a real, m and n real, m not an even integer: for a >= 0 both sides agree; for a < 0,
+      a**m is real only for an integer m, here odd, and then (a**m)**n with n not an integer
+      is not real (refused at evaluation), so the fold changes no real value.
+    Otherwise (m an even integer, a complex base, a complex exponent) the nested power stays:
+    (a**2)**0.5 = |a|, (a**2)**1.5 = |a|**3, (a**-2)**-0.5 = |a|."""
+    m = inner.exponent
+    if _is_real_integer(n):
+        return True
+    if not (isinstance(m, numbers.Real) and isinstance(n, numbers.Real)):
+        return False
+    a = inner.args[0]
+    if a.dtype.kind == "c" or _on_complex_basis(a):
+        return False
+    return not (_is_real_integer(m) and int(m) % 2 == 0)
 
 
 class Conj(Expr):

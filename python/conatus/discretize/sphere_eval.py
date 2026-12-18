@@ -42,7 +42,7 @@ from .sphere_ops import BallOps, ShellOps, SphereHarmonics, cross_table, regular
 from .spin import apply_index as _apply_index
 from .spin import flip as _flip
 
-__all__ = ["SphereSpace", "SphereEvaluator", "comps", "rhs_rpow", "embed_coeffs", "REAL_TOL",
+__all__ = ["SphereSpace", "SphereEvaluator", "comps", "rhs_rpow", "embed_coeffs", "embed_coeffs_T", "REAL_TOL",
            "STATE_REAL_TOL", "FUNC_REAL_TOL"]
 
 _R2 = 1.0 / np.sqrt(2.0)
@@ -339,7 +339,7 @@ class SphereSpace:
         # equatorial class (symmetry subspace): only the (m, l) entries of the class are nonzero;
         # a spin pair is computed once, its mirror from the coefficient signs
         # (the ball keeps the plain batched product: measured, the gather of the kept m-rows per l
-        # costs more than the halved product at the sizes of interest, run)
+        # costs more than the halved product at the sizes of interest)
         eq = fold is not None and fold.half is not None and ht and hr and not fold.zero and not self.ball
         pending = []
         for comp in comps(rank, self.nc):
@@ -926,13 +926,24 @@ class SphereEvaluator:
         return g
 
 
-def embed_coeffs(c, shape: tuple, what: str = "right-hand side"):
+def _const_radial(space) -> np.ndarray | None:
+    """Radial coefficients (level 0, length N) of the constant 1 in a 3-D spherical layout: T_0 on
+    the shell, Q_0 = 1 / s_0 on the ball (``BallOps.const_col``: not 1); None on S2."""
+    if space is None or space.s2:
+        return None
+    return space.ops.const_col(space.N) if space.ball else space.ops.const_col()
+
+
+def embed_coeffs(c, shape: tuple, what: str = "right-hand side", *, space):
     """Coefficients ``c`` of an expression whose domain lacks some coordinates of the equation,
-    in the equation's layout ``shape``. A missing coordinate is an axis of length 1
-    holding the m = 0 / l = 0 / T_0 entry (module doc: the same convention for every object), so
-    the data goes to index 0 of the full axis and the other entries are zero: the exact
-    coefficients of the same function on the larger domain (a field of theta only is constant
-    in phi), not a copy of the values. Any other shape mismatch is refused, naming ``what``."""
+    in the equation's layout ``shape`` on ``space`` (a SphereSpace). A missing phi or theta is an
+    axis of length 1 holding the m = 0 / l = 0 entry (module doc: the same convention for every
+    object), placed at index 0 of the full axis. A missing r is a profile constant in r: each entry
+    is multiplied by the radial coefficients of the constant 1 (``_const_radial``; index 0 alone
+    scaled every domain-less source on the ball by sqrt(3)/2). On the ball a profile
+    constant in r is regular at the centre only for a scalar at l = 0: angular data without r
+    (cos(theta), a vector of the angles) is refused (it was read as another function). Any other
+    shape mismatch is refused, naming ``what``."""
     shape = tuple(shape)
     if c.shape == shape:
         return c
@@ -942,8 +953,40 @@ def embed_coeffs(c, shape: tuple, what: str = "right-hand side"):
             f"{shape} (only coordinates missing from the expression can be added)")
     xp = array_module(c)
     out = xp.zeros(shape, dtype=complex)
-    out[tuple(slice(0, n) for n in c.shape)] = c
+    col = _const_radial(space)
+    if col is None or not (c.shape[-1] == 1 and shape[-1] > 1):
+        out[tuple(slice(0, n) for n in c.shape)] = c
+        return out
+    rank = len(shape) - 3
+    if space.ball:
+        scale = float(xp.abs(c).max()) if c.size else 0.0
+        rest = c.copy() if rank == 0 else c
+        if rank == 0:
+            rest[0, 0, 0] = 0.0
+        if c.size and float(xp.abs(rest).max()) > 1e-13 * max(scale, 1e-300):
+            raise DiscretizationError(
+                f"{what}: data independent of r on the ball that is not a constant scalar (a "
+                "function of the angles, or a vector): not regular at the centre r = 0",
+                fix="declare the data on (phi, theta, r), e.g. r*cos(theta) for a field that "
+                    "vanishes at the centre")
+    colx = on(xp, col, space._cache, ("const_radial", "embed"))
+    sl = tuple(slice(0, n) for n in c.shape[:-1]) + (slice(None),)
+    out[sl] = c * colx
     return out
+
+
+def embed_coeffs_T(cbar, cs: tuple, *, space):
+    """Adjoint of ``embed_coeffs`` (real pairing of coefficients): restriction to the
+    expression's layout ``cs``, the radial profile of the constant contracted when r is missing."""
+    cs = tuple(cs)
+    if tuple(cbar.shape) == cs:
+        return cbar
+    xp = array_module(cbar)
+    col = _const_radial(space)
+    if col is not None and cs[-1] == 1 and cbar.shape[-1] > 1:
+        colx = on(xp, col, space._cache, ("const_radial", "embed"))
+        cbar = (cbar * colx).sum(axis=-1, keepdims=True)
+    return cbar[tuple(slice(0, n) for n in cs)]
 
 
 def rhs_rpow(e: E.Expr) -> int:

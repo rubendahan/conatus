@@ -46,7 +46,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..discretize._xp import array_module
-from ..discretize.sphere_eval import _R2, _C, _G, _X, _flip, comps, embed_coeffs
+from ..discretize.sphere_eval import _R2, _C, _G, _X, _flip, comps, embed_coeffs, embed_coeffs_T
 from ..discretize.sphere_ops import cross_table, spin_of
 from ..ir import expr as E
 from ..timestep.spectral import SpectralError
@@ -407,11 +407,11 @@ class SphereLinearizedRHS:
         if self._fused is not None:                       # planned tangent (f_backend='fused')
             fev, lin2 = self._fused
             fev.begin()
-            out = [None if le is None else embed_coeffs(fev.evaluate(le, data, params, k), shape)
+            out = [None if le is None else embed_coeffs(fev.evaluate(le, data, params, k), shape, space=self.S)
                    for le, k, shape in zip(lin2, self.rpow, self.host.eq_shapes)]
             fev.begin()
             return self.system.gather_rhs(out)
-        out = [None if le is None else embed_coeffs(self.ev.evaluate(le, data, params, k), shape)
+        out = [None if le is None else embed_coeffs(self.ev.evaluate(le, data, params, k), shape, space=self.S)
                for le, k, shape in zip(self.lin, self.rpow, self.host.eq_shapes)]
         return self.system.gather_rhs(out)
 
@@ -700,8 +700,8 @@ class SphereLinearizedRHS:
                 dom = self.ev.rpow_domain(dom)         # ... with r added for r^k le (evaluate)
             cbar = (RH @ W).reshape(shape)
             cs = S.coeff_shape(dom, rank)
-            if cs != tuple(shape):                     # adjoint of embed_coeffs: restriction
-                cbar = cbar[tuple(slice(0, n_) for n_ in cs)]
+            if cs != tuple(shape):                     # adjoint of embed_coeffs
+                cbar = embed_coeffs_T(cbar, cs, space=S)
             m = self._meta_of(le, data, ctx["params"])
             if k:
                 # forward: forward(broadcast(grid(v)) * r^k) (projection of r^k F)

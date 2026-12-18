@@ -230,7 +230,8 @@ class PipeTravellingWave:
         """nsteps of the solver from state X (history reset: SBDF start-up from X)."""
         s = self.s
         s.X = self.xp.asarray(X).copy()
-        s.t, s.iteration = 0.0, 0
+        s._last_X = s.X            # the map's own start (no start rule, as before r051c2)
+        s._restart_clock(0.0)      # clock, time origin and history origin of a fresh start (GL2)
         s._reset_history()
         s.run(nsteps)
         self.n_maps += 1
@@ -241,7 +242,8 @@ class PipeTravellingWave:
         the caller's own copies (returning the cached arrays,
         and the result of ``solve`` keeps the full state, so an in-place edit of ``result.X``
         changed what a later ``phi`` of the same x returned)."""
-        key = np.asarray(x).tobytes()
+        from ..io._identity import value_key
+        key = value_key(x)
         hit = self._cache.get("phi")
         if hit is None or hit[0] != key:
             Y = self.advance(self.to_X(x), self.nsteps)
@@ -302,7 +304,8 @@ class PipeTravellingWave:
     def steady_residual(self, z) -> np.ndarray:
         """Stokes-preconditioned comoving residual P^-1 (F - L X + c M dz X) and phase condition."""
         Xc, c = self._cx(z), z[-1]
-        key = z.tobytes()
+        from ..io._identity import value_key
+        key = value_key(z)
         hit = self._cache.get("F")
         F = hit[1] if (hit is not None and hit[0] == key) else self._F(Xc)
         self._cache["F"] = (key, F)

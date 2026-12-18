@@ -63,6 +63,7 @@ class NLBVPContinuation:
         self._rows = None                     # row scales (audit invariance): set by run()
         self._group = None
         self._cache = None
+        self._eqs: np.ndarray | None = None   # equation of every row (set by vector_of)
         self.core = PseudoArclength(self._G, self._J, settings, scale=self._scale,
                                     eigen=self._eig if eigen is not None else None,
                                     marginal_tol=marginal_tol if eigen is not None else None)
@@ -86,6 +87,8 @@ class NLBVPContinuation:
                                    "groups is not implemented (single group only)",
                                    fix="continue a problem with no Fourier direction (one group)")
         self._plan0, (self._group, _, _, x) = plan, systems[0]
+        # equation of every row (per-equation residual scale)
+        self._eqs = np.fromiter((r[0] for r in plan._assemble(self._group).rows), dtype=int)
         self._template = {n: np.zeros_like(a) for n, a in coeffs.items()}
         return np.real_if_close(x)
 
@@ -125,20 +128,27 @@ class NLBVPContinuation:
         d = self._row_scale(A)
         return sp.diags(d) @ A if sp.issparse(A) else d[:, None] * A
 
-    def _scale(self, x: np.ndarray, p: float) -> float:
-        """Residual scale max(|A x|, |b|, |p G_p|) (∞-norms; G_p by the declared central
-        difference). At the fold of a uniform state A x = 0 and b = 0 as assembled vectors (the
-        terms cancel), and the former scale max(|A x|, |b|) vanished: the corrector could not
-        converge there. |p G_p| is the size of the
-        parameter's own terms, which do not cancel; a norm ‖A‖ |x| would instead be dominated by
-        the high derivative rows of a spectral matrix and loosen every other point."""
+    def _scale(self, x: np.ndarray, p: float) -> np.ndarray:
+        """Residual scale of every row: the size of the terms of its EQUATION, max over the rows
+        of that equation of (|A| |x| + |b| + |p G_p|) (rows divided by their largest coefficient;
+        G_p by the declared central difference). One scale per equation (GPT review
+        GL9): with one scale for the whole system, an unrelated large variable accepted an
+        unsolved equation. |p G_p| is the size of the parameter's own terms, which do not cancel
+        at the fold of a uniform state (where A x = 0 and b = 0 as assembled vectors). The row
+        sums |A| |x| are taken within each equation, so the high-derivative rows of one equation
+        no longer loosen another."""
         A, b = self._system(x, p)
         d = self._row_scale(A)
-        base = max(float(np.max(np.abs(d * (A @ x)))), float(np.max(np.abs(d * b))))
         h = fd_step(self.settings.dp_fd, p)
         gp = (self._G(x, p + h) - self._G(x, p - h)) / (2.0 * h)
         self._system(x, p)                    # leave the cache on (x, p) for the corrector
-        return max(base, abs(p) * float(np.max(np.abs(gp))), 1e-300)
+        t = d * (abs(A) @ np.abs(x) + np.abs(b)) + abs(p) * np.abs(gp)
+        out = np.empty_like(t, dtype=float)
+        eqs = self._eqs if self._eqs is not None and self._eqs.size == t.size else np.zeros(t.size, int)
+        for e in np.unique(eqs):
+            m = eqs == e
+            out[m] = float(np.max(t[m]))
+        return np.maximum(out, 1e-300)
 
     def _eig(self, x: np.ndarray, p: float) -> np.ndarray:
         """Growth rates of the branch point from the user callback (coefficients, parameter)."""
@@ -159,8 +169,9 @@ class NLBVPContinuation:
             f"NLBVP continuation of '{self.solver.problem.name}' in parameter '{self.param}'",
             "  residual: Newton system F_h(x; p) = A(x; p) x - b(x; p) (IR Fréchet Jacobian)",
             "  G_p: central finite difference (declared step), norm: unweighted coefficients",
-            "  relative residual: max|G| / max(|A x|, |b|, |p G_p|) (∞-norms), each row divided by"
-            " its largest coefficient at the start point (no equation's scale enters)",
+            "  relative residual: max over equations of max|G| / max(|A| |x| + |b| + |p G_p|) over"
+            " the rows of that equation, each row divided by its largest coefficient at the start"
+            " point (each equation against its own terms)",
             "  stability: " + ("user growth-rate callback (coeffs, p)" if self._eigen_user
                                is not None else "none"),
             "  rank report of A skipped along the branch (A is singular at folds); the start point"

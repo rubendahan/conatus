@@ -200,7 +200,8 @@ it of the order of the width of the solution. On the half line an
 equation of order $q$ is written in the derivative basis $L^{(q)}_n e^{-y/2}$ (bidiagonal
 derivative and conversions, the Laguerre analogue of the ultraspherical method) and takes $q/2$
 conditions at its wall. On a compound interval, for each unknown of order $q$ the value and the
-derivatives up to $q-1$ are continuous at every interface; each piece receives $q$ tau terms in
+derivatives up to $q-1$ are continuous at every interface (the fluxes replace the highest
+derivatives where a coefficient jumps: {doc}`compound_intervals`); each piece receives $q$ tau terms in
 its last modes, and `explain()` lists every one of them.
 
 ```{literalinclude} _check_features.py

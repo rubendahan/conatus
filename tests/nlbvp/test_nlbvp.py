@@ -112,3 +112,17 @@ def test_bratu_lambda_c_constant():
     """lam_c on [-1, 1] = 1/4 of the classical [0, 1] value 3.51383071912516."""
     from .nlbvp_cases import bratu_lambda_c
     assert abs(4 * bratu_lambda_c() - 3.51383071912516) < 1e-12
+
+
+def test_observed_orders_use_one_norm_when_the_scale_moves():
+    """The relative residual divides by a scale of the current iterate, which moves between
+    iterates (Bratu from u = 0: scale 0.30 at k = 0, 0.65 after). The order is taken on the
+    absolute residual: the t04_bratu sequence of 0.5.1 gave 1.69 on the relative residual, a
+    quadratic Newton reported as superlinear (0.5.1 tutorials)."""
+    from types import SimpleNamespace
+    from conatus.solvers.nlbvp import NLBVPSolution, NewtonIteration
+    seq = [(3.000e-01, 1.000e+00), (3.366e-03, 5.190e-03), (4.634e-07, 7.102e-07),
+           (8.715e-15, 1.336e-14)]
+    its = [NewtonIteration(k, a, r, None) for k, (a, r) in enumerate(seq)]
+    q = NLBVPSolution.observed_orders(SimpleNamespace(iterations=its))
+    assert len(q) == 1 and abs(q[0] - 1.98) < 0.01, q

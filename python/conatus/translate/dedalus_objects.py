@@ -146,6 +146,19 @@ class _SolverDecl:
     line: int
 
 
+@dataclass(frozen=True)
+class _Run:
+    """One stepping statement of the script, in program order: a time loop
+    ``while solver.proceed:`` making ``per_pass`` calls ``solver.step(dt)`` per pass, or a single
+    ``solver.step(dt)`` outside a loop (``per_pass`` 0), with the stop rules in force when it runs.
+    ``DedalusTranslation.steps()`` replays these on Dedalus's own float clock."""
+    dt: Any
+    per_pass: int
+    stop_sim_time: Any
+    stop_iteration: Any
+    line: int
+
+
 @dataclass
 class _Lambda:
     """A script lambda: evaluated by the restricted interpreter at call time (closure = scope)."""

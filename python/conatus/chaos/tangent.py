@@ -48,5 +48,7 @@ def rk_tangent_step(ens, stages: list, V, dt: float, tableau):
                 rhs += (dt * A[i][k]) * rhs_.jvp(stages[k], dS[k])
             if H[i][k] != 0:
                 rhs -= (dt * H[i][k]) * sysm.L(dS[k])
-        dS.append(sysm.solve(1.0, dt * H[i][i], rhs))
-    return dS[-1]
+        imp = getattr(ens, "_impose_alg", None)       # algebraic rows: data, zero tangent
+        dS.append(sysm.solve(1.0, dt * H[i][i], rhs if imp is None else imp(rhs, 0.0)))
+    mean = getattr(ens, "_mean_mult", None)          # multipliers: the step mean, as the trajectory
+    return dS[-1] if mean is None else mean(dS, H)

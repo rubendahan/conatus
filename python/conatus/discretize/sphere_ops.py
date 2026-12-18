@@ -265,7 +265,8 @@ class ShellOps:
         g = np.asarray(g_T)
         if g.size == 1:            # constant in r (e.g. e_z): exact, no series to resolve
             return (complex(g.ravel()[0]) if np.iscomplexobj(g) else float(g.ravel()[0])) * sp.identity(self.N, format="csr")
-        return self._memo(("ncc", level, g.tobytes(), g.dtype.str),
+        from ..io._identity import value_key
+        return self._memo(("ncc", level, value_key(g)),
                           # coefficients already judged and reported by the plan's NCC check
                           lambda: us.multiplication(g, self.N, level, name="ncc", exact=True)[0])
 

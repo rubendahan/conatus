@@ -13,7 +13,6 @@ step that amplifies one, and returns a note for ``explain()`` otherwise.
 from __future__ import annotations
 
 import numpy as np
-import scipy.linalg as sla
 
 from ..errors import UnsupportedError
 
@@ -94,10 +93,16 @@ def _find_tau_modes(solver) -> tuple[list, list]:
         mask = _tau_mask(host, slot)
         if not mask.any():
             continue
-        A, B = -slot.L.toarray(), slot.M.toarray()
-        w, V = sla.eig(A, B)
-        ok = np.isfinite(w) & (np.abs(w) < 1e14)
-        for i in np.nonzero(ok & (w.real > 0))[0]:
+        # the balanced dense solve and its finite/infinite split (cleanliness audit 11/11,
+        # isfinite & |w| < 1e14 on the raw QZ, a bare literal, depended on the units)
+        from ..solvers.evp import solve_dense
+        try:
+            r = solve_dense(slot.L.toarray(), slot.M.toarray())
+        except Exception as exc:  # noqa: BLE001 -- a detection that cannot run is skipped, said
+            skipped.append(f"{slot.label} ({type(exc).__name__})")
+            continue
+        w, V = np.asarray(r.values), np.asarray(r.vectors)
+        for i in np.nonzero(w.real > 0)[0]:
             v = np.abs(V[:, i]) ** 2
             frac = float(v[mask].sum() / v.sum())
             if frac > TAU_FRACTION:

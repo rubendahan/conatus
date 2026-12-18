@@ -592,7 +592,7 @@ __device__ __forceinline__ long long lvl_sweep(LvlRing& R, long long p, T* y, in
             const unsigned pc = b + 1 + q, pv = b + 1 + q + K * q;
             // Sequential dot product over the K entries of this row, one chain of fused
             // multiply-adds in a fixed order (deterministic rounding, bit-identical replays).
-            // Note (run): a "loads-first" variant for
+            // Note: a "loads-first" variant for
             // K <= 8 (all column ids and values, then all y[c], then two interleaved partial
             // sums) was measured SLOWER on A100 (RK443 1024x256: 5.66 vs 4.96 ms/step, run
             //) and changed the summation order; it was reverted.

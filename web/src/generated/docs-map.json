@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-11T12:15:58.111Z",
+ "generated": "2026-12-18T04:07:06.735Z",
  "source": "",
  "guide": [
   {
@@ -29,6 +29,11 @@
      "title": "Boundary conditions",
      "text": "Conditions are declared by boundary name, as on paper; Conatus decides how each one enters the discrete system and prints that decision.",
      "href": "guide/boundary_conditions.html"
+    },
+    {
+     "title": "Compound intervals and interfaces",
+     "text": "cn.walls(a, c, ..., b) splits a bounded axis into pieces [a, c], \\dots, each with its own Chebyshev series and its own size (N=(N_1, N_2, ...) along that axis).",
+     "href": "guide/compound_intervals.html"
     },
     {
      "title": "Ready problems",
@@ -87,7 +92,7 @@
     },
     {
      "title": "Pilot a run from a script or an agent",
-     "text": "Everything the Studio shows about a run, a script can read as JSON, and the commands of the Controls sheet, a script can send (experimental, like the Studio: experimental).",
+     "text": "Everything the Studio shows about a run, a script can read as JSON, and the commands of the Controls sheet, a script can send.",
      "href": "guide/studio_agents.html"
     },
     {
@@ -169,6 +174,16 @@
      "title": "Experimental features",
      "text": "Most of the Conatus API changes only through a declared deprecation.",
      "href": "guide/experimental.html"
+    },
+    {
+     "title": "Status of features",
+     "text": "Each public feature of Conatus has one of three levels.",
+     "href": "guide/status.html"
+    },
+    {
+     "title": "Validation checks you can rerun",
+     "text": "The scripts of examples/validation/ check Conatus against methods that share no code with it, on problems that no example, tutorial or test of the repository uses.",
+     "href": "guide/validation.html"
     }
    ]
   },

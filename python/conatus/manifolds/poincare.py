@@ -10,9 +10,12 @@ by Brent's method (``xtol`` declared). For a discrete map (``SolverIntegrator``)
 the interpolated and the re-stepped point is always reported (``interp_defect``): it is the error
 of the dense output at that point, not hidden.
 
-Missed crossings: two crossings inside one segment (g returns to its sign) are invisible to a
-sign test; the largest |Δg| between samples relative to the section scale is reported so the
-caller can judge the sampling.
+Missed crossings: two crossings inside one segment leave g with one sign at both samples. The
+parabola through g at three neighbouring samples predicts them (a vertex of the other sign inside
+the segment); g is then evaluated there on the dense output, and a confirmed pair is located as
+two crossings. A predicted pair that the dense output does not confirm is reported in the notes
+with a CorrectnessWarning (0.5.0 tested end signs only). The largest |Δg| between samples
+relative to the section scale is reported as well, so the caller can judge the sampling.
 """
 from __future__ import annotations
 
@@ -100,20 +103,24 @@ def poincare_crossings(traj, section: PoincareSection, *, xtol: float,
     scale = max(float(np.max(np.abs(g))), 1e-300)
     jumps = np.abs(np.diff(g)) / scale
     ts, Xs, ds, res, dfs = [], [], [], [], []
-    for i in range(len(g) - 1):
-        if t_min is not None and traj.t[i + 1] < t_min:
+    from ._roots import sign_brackets
+
+    def on_dense(i, tt):
+        return float(section.g(traj._dense(i, tt)))
+
+    scan = sign_brackets(traj.t, g, on_dense)
+    for ta, tb, ga, gb in scan.brackets:
+        if t_min is not None and tb < t_min:         # the whole bracket is before the cutoff
             continue
-        a, b = g[i], g[i + 1]
-        if a == 0.0 or (a < 0) == (b < 0) and b != 0.0:
-            continue
-        d = 1 if b > a else -1
+        i = traj.segment(float(ta))                  # ta is a sample, or a vertex inside segment i
+        d = 1 if gb > ga else -1
         if section.direction and d != section.direction:
             continue
         f = lambda tt, i=i: section.g(traj._dense(i, tt))      # noqa: E731
-        fa, fb = f(traj.t[i]), f(traj.t[i + 1])
+        fa, fb = f(ta), f(tb)
         if (fa < 0) == (fb < 0) and fb != 0 and fa != 0:        # dense output disagrees with samples
             continue
-        tc = so.brentq(f, traj.t[i], traj.t[i + 1], xtol=xtol) if fa != 0 else traj.t[i]
+        tc = so.brentq(f, ta, tb, xtol=xtol) if fa != 0 else ta
         xd = traj._dense(i, tc)
         defect = np.nan
         if traj._restep is not None:
@@ -137,6 +144,19 @@ def poincare_crossings(traj, section: PoincareSection, *, xtol: float,
                    float(jumps.max(initial=0.0)))
     cr.notes.append("interp_defect = ‖dense(t*) − exact partial step(t*)‖ (nan for ODE trajectories: "
                     "their dense output is the integrator's own continuous extension)")
+    if scan.pairs:
+        cr.notes.append(f"{len(scan.pairs)} segment(s) held two crossings (g of one sign at both "
+                        "samples): found at the vertex of the parabola through three samples, "
+                        "confirmed on the dense output and both located")
+    if scan.unconfirmed:
+        a, b = scan.unconfirmed[0]
+        msg = (f"poincare_crossings: {len(scan.unconfirmed)} segment(s) where the parabola through "
+               f"three samples predicts two crossings that the dense output at the predicted "
+               f"vertex did not confirm (first: t in [{a:.6g}, {b:.6g}]); crossings may be missing "
+               "there: sample the trajectory more finely")
+        cr.notes.append(msg)
+        from ..errors import CorrectnessWarning, _warn_user
+        _warn_user(msg, CorrectnessWarning)
     return cr
 
 

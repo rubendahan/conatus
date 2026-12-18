@@ -140,6 +140,16 @@ class SpectralEvaluator:
             raise SpectralError(f"no basis along {coord.name}")
         return b
 
+    def _const_col(self, i: int) -> np.ndarray | None:
+        """Coefficients of the constant 1 along grid axis ``i`` (a family basis), None where the
+        constant is not representable (Hermite, Laguerre)."""
+        key = ("const_col", i)
+        if key not in self._mats:
+            fam = family_of(self.bases[i])
+            self._mats[key] = (np.asarray(fam.constant_column().toarray())[:, 0]
+                               if fam.has_constant else None)
+        return self._mats[key]
+
     def _embed(self, a: np.ndarray, rank: int, shape: tuple[int, ...]) -> np.ndarray:
         """Embed ``a`` (size-1 grid axes = zero mode) into the coefficient shape ``shape``."""
         xp = self.xp
@@ -153,6 +163,24 @@ class SpectralEvaluator:
         for sa, st in zip(a.shape[rank:], shape[rank:], strict=True):
             if sa not in (1, st):
                 raise SpectralError(f"cannot embed coefficient shape {a.shape} into {shape}")
+        # a constant along an axis with a family basis is its coefficient column there, not the
+        # first coefficient: T_0 of every piece on a compound interval, P_0 / s_0 on a normalized
+        # Jacobi axis; refused on Hermite / Laguerre axes, whose functions decay (b08:
+        # index 0 alone forced a Gaussian on the line and the first piece only of a compound axis)
+        for i, (sa, st) in enumerate(zip(a.shape[rank:], shape[rank:], strict=True)):
+            if sa == 1 and st > 1 and has_family(self.bases[i]):
+                col = self._const_col(i)
+                if col is None:
+                    if a.size and float(xp.max(xp.abs(a))) > 0.0:
+                        from ..discretize.families import _no_constant
+                        raise _no_constant(self.bases[i])
+                    continue
+                if not (col[0] == 1.0 and not np.any(col[1:])):
+                    sh = [1] * a.ndim
+                    sh[rank + i] = st
+                    a = a * xp.asarray(col).reshape(sh)
+        if a.shape == tuple(shape):
+            return a
         out = xp.zeros(shape, dtype=np.result_type(a.dtype, float))
         out[tuple([slice(None)] * rank + [slice(0, sa) for sa in a.shape[rank:]])] = a
         return out
@@ -431,7 +459,10 @@ class SpectralEvaluator:
             if len(cs) == 2 and rin == 1:
                 return self._diff(c[1], cs[0], 0) - self._diff(c[0], cs[1], 0)
             d = lambda i, j: self._diff(c[i], cs[j], 0)  # noqa: E731
-            return self.xp.stack([d(2, 1) - d(1, 2), d(0, 2) - d(2, 0), d(1, 0) - d(0, 1)])
+            # physical frame of cross (cartesian_frame_sign), not the order of declaration
+            from ..ir.expr_algebra import cartesian_frame_sign
+            s = cartesian_frame_sign(x.coordsys)
+            return s * self.xp.stack([d(2, 1) - d(1, 2), d(0, 2) - d(2, 0), d(1, 0) - d(0, 1)])
         if isinstance(x, E.Integrate):
             c = self._full(ev(x.args[0]), x.args[0])
             for co in x.coords:

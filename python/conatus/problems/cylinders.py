@@ -138,7 +138,8 @@ def taylor_couette(*, Nphi: int, Nr: int, Nz: int, Lz: float, Re: float, eta: fl
     radius ratio eta = r_i / r_o, rotation ratio mu = Omega_o / Omega_i. Bases:
     RealFourier(phi, Nphi) x AnnulusBasis(r, Nr, (r_i, r_o)) x ComplexFourier(z, Nz, (0, Lz)); two
     taus lifted in the derivative basis of order 2 (``lam=2``), the radial part of the second
-    one also into continuity (``dot(rvec, lift(t2, br, -1, lam=1))``: the plain second-order form
+    one also into continuity in the group (m, k_z) = (0, 0) only (``dot(rvec, lift(t2, br, -1, lam=1))``
+    averaged over phi and z; in the other groups it made modes grow: the plain second-order form
     of tutorial t08 is singular in the group m = 0, k_z = 0); pressure gauge ``tp``. ``ncc``
     holds U0 and rvec = r e_r. The linearized pencil in a group (m, k) has the spectrum of
     :func:`taylor_couette_evp` (tests/problems/test_problems_cylinders.py).
@@ -165,7 +166,10 @@ def taylor_couette(*, Nphi: int, Nr: int, Nz: int, Lz: float, Re: float, eta: fl
                      + lift(t1, br, -1, lam=2) + lift(t2, br, -2, lam=2), -dot(u, grad(u))))
     # r e_r . t2 also closes continuity (generalized tau, as e_y . tu2 in the channel): without
     # it the group (m, k_z) = (0, 0) is singular (pressure-tau null mode, RankError)
-    pb.add_equation((div(u) + dot(rv, lift(t2, br, -1, lam=1)) + tp, 0))
+    # only in the group (m, k_z) = (0, 0), as its average over phi and z: in the other groups this
+    # tau gave growing modes for m above about Nr / 4.5
+    pb.add_equation((div(u) + integ(dot(rv, lift(t2, br, -1, lam=1)), [phi, z]) * (1 / (2 * np.pi * Lz))
+                     + tp, 0))
     pb.add_equation((interp(u, r, "left"), 0))
     pb.add_equation((interp(u, r, "right"), 0))
     pb.add_equation((integ(p), 0))

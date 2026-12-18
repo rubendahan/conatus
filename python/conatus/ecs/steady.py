@@ -41,7 +41,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..adjoint.rhs_transpose import LinearizedRHS
-from ..errors import DiscretizationError, OptionError
+from ..errors import DiscretizationError, NewtonNotConverged, OptionError, SymmetryError
 from .newton import NewtonKrylovHookstep, NewtonKrylovResult
 
 __all__ = ["AffineSteadyProblem", "SteadyResult", "isotypic_spectrum"]
@@ -202,6 +202,35 @@ class AffineSteadyProblem:
     def _P(self, r):
         return self.P_solver.system.solve(0.0, 1.0, r)   # P⁻¹ (the preconditioner's own factors)
 
+    def _check_subspace(self, X, p: float, where: str) -> str:
+        """Refuse (SymmetryError) a declared group whose fixed subspace the preconditioned
+        steady residual P(F(X) − L(p) X) leaves at X in S (GP2 sibling, review of 0.5.0: Newton
+        solves the subspace rows only). The part outside S over the field entries, relative to
+        all field entries, is compared with EQUIVARIANCE_TOL. Returns the note."""
+        from .equivariance import EQUIVARIANCE_TOL
+        g = self.group
+        f, off = g.field_entry, g.field_entry & ~g.mask
+        v = self._P(self.s.F(X, 0.0) - self.L(X, p))
+        v = np.asarray(v.get() if self.gpu else v)
+        rel = float(np.linalg.norm(v[off])) / max(float(np.linalg.norm(v[f])), np.finfo(float).tiny)
+        if not rel <= EQUIVARIANCE_TOL:
+            raise SymmetryError(
+                f"{where}: the steady residual leaves the fixed subspace of the declared group "
+                f"(relative part outside {rel:.1e} > EQUIVARIANCE_TOL = {EQUIVARIANCE_TOL:g})",
+                why="the equations do not have the declared symmetry: Newton would solve the "
+                    "subspace rows only, and the rows outside it would stay unsolved",
+                fix="check the field signs and axis actions of each DiagonalSymmetry against the "
+                    "equations, or drop the generator")
+        return f"{where}: subspace kept by the residual, part outside {rel:.1e} <= {EQUIVARIANCE_TOL:g}"
+
+    def _probe_in_subspace(self, X, seed: int):
+        """X plus a small random state of the fixed subspace (taus of X kept)."""
+        rng = np.random.default_rng(seed)
+        V = np.where(self.group.mask, rng.standard_normal(self.n), 0.0)
+        Xh = np.asarray(X.get() if self.gpu else X)
+        amp = 1e-3 * max(float(np.linalg.norm(Xh[self.group.field_entry])), 1.0)
+        return self.xp.asarray(Xh + amp / float(np.linalg.norm(V)) * V)
+
     # ------------------------------------------------------------------ residual / Jacobian
     def _act(self, Y) -> np.ndarray:
         a = Y[self._act_dev]
@@ -244,13 +273,47 @@ class AffineSteadyProblem:
         if self.m:
             self.set_phase_reference(X0)
         x0 = self.active(X0)
-        scale = max(1.0, float(np.linalg.norm(x0)))
+        checks = []
+        if self.group is not None:
+            checks.append(self._check_subspace(self._probe_in_subspace(self.xp.zeros(self.n), 3), p,
+                                               "AffineSteadyProblem.solve (small probe)"))
+            checks.append(self._check_subspace(self._probe_in_subspace(X0, 4), p,
+                                               "AffineSteadyProblem.solve (near the seed)"))
+        # residual scale: the preconditioned residual P(F(X) − L(p) X) against the
+        # larger of its two terms at the seed, ‖P F(X0)‖ and ‖P L(p) X0‖, unfloored; the phase rows
+        # (in the units of X) against ‖X0‖. 0.5.0 used max(1, ‖x0‖) for every row: an absolute
+        # test for a state in small units
+        tF = float(np.linalg.norm(self._act(self._P(self.s.F(X0, 0.0)))))
+        tL = float(np.linalg.norm(self._act(self._P(self.L(X0, p)))))
+        tiny = float(np.finfo(float).tiny)
+        scale = max(tF, tL, tiny)
+        blocks = [(slice(0, self.n_x), scale)]
+        if self.m:
+            blocks.append((slice(self.n_x, self.n_x + self.m),
+                           max(float(np.linalg.norm(x0[:self.n_x])), tiny)))
         res = newton.solve(lambda z: self.residual(z, p), lambda z, d: self.jvp(z, d, p), x0,
-                           scale=scale, log=log)
+                           scale=blocks, log=log)
         X = self.full(res.z)
+        if self.group is not None:
+            # Newton solved the subspace rows (and taus); accept only if every row is solved
+            from .solutions import FULL_RESIDUAL_FACTOR
+            v = self._P(self.s.F(X, 0.0) - self.L(X, p))
+            tot = float(self.xp.linalg.norm(v)) / scale
+            bound = FULL_RESIDUAL_FACTOR * float(newton.tol)
+            if not tot <= bound:
+                raise NewtonNotConverged(
+                    f"AffineSteadyProblem.solve: Newton converged on the subspace rows, but the full "
+                    f"preconditioned residual ‖P(F − L X)‖/scale = {tot:.3e} > "
+                    f"{FULL_RESIDUAL_FACTOR:g} x tol = {bound:.1e}",
+                    why="the equations leave the declared symmetry subspace at this state",
+                    fix="check the declared group against the equations, or solve in the full space")
+            checks.append(f"full preconditioned residual over every row ‖·‖/scale = {tot:.3e} <= "
+                          f"{FULL_RESIDUAL_FACTOR:g} x tol = {bound:.1e}")
         notes = [f"L(p) = A + B/p checked at a third p: deviation {self.affine_error:.1e}",
                  f"left preconditioner: {self.P_name} (p_ref = {self.p_ref:g})",
-                 "residual reported: ‖F(X) − L(p) X‖ / ‖L(p) X‖ over all rows"]
+                 "residual reported: ‖F(X) − L(p) X‖ / ‖L(p) X‖ over all rows",
+                 f"Newton test: ‖P(F − L X)‖ over the larger term at the seed, max(‖P F(X0)‖ = "
+                 f"{tF:.3e}, ‖P L X0‖ = {tL:.3e})" + (", phase rows over ‖X0‖" if self.m else "")]
         if self.group is not None:
             notes.append(f"unknowns in the fixed subspace ({int(self.group.mask.sum())} field "
                          f"coefficients) + {int(self.tau_entry.sum())} tau entries")
@@ -262,7 +325,7 @@ class AffineSteadyProblem:
                 D.explain() for D in self.translations) + "; speeds c = "
                 + ", ".join(f"{v:.2e}" for v in c) + " (0 for an equilibrium; not in the "
                 "reported residual)")
-        return SteadyResult(X, p, self.full_residual(res.z, p), res, notes)
+        return SteadyResult(X, p, self.full_residual(res.z, p), res, notes + checks)
 
     def explain(self) -> str:
         g = "" if self.group is None else "\n" + self.group.explain()

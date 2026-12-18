@@ -52,8 +52,8 @@ THREADPOOLCTL_FIX = 'pip install "threadpoolctl>=3.1"   (optional: thread counts
 THREAD_VARS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "BLIS_NUM_THREADS")
 
 # the GPU install section, not one recipe (conatus.errors.GPU_INSTALL_FIX)
-_PIP_GPU = ("follow the GPU install (docs/site/install.md#gpu-cuda-install): CuPy for your CUDA "
-            "version (conda: cupy-core; pip wheel: the gpu extra), then run on a GPU node")
+from .errors import GPU_INSTALL_FIX as _GPU_FIX  # noqa: E402
+_PIP_GPU = _GPU_FIX + "; then run on a GPU node"
 
 
 @dataclass
@@ -389,8 +389,8 @@ def _gpu(ctx: dict) -> list[Check]:
         return [Check("GPU (backend='cuda')", status, "available", detail)]
     why = "; ".join(w for ok, w in ((cupy_ok, cupy_why), (core_ok, core_why)) if not ok)
     return [Check("GPU (backend='cuda')", "optional", "not available", why,
-                  "run in a job on a GPU node of your cluster with CuPy and a CUDA-built core "
-                  "(docs/site/install.md, GPU section); backend='cpu' works here")]
+                  "run in a job on a GPU node of your cluster; " + _GPU_FIX
+                  + "; backend='cpu' works here")]
 
 
 def _cupy() -> list[Check]:

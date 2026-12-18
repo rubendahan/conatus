@@ -33,7 +33,7 @@ def u_at_0(N, dt):
 
 
 def test_interval_contains_the_exact_value():
-    # four resolutions: three fit any convergence law and are flagged (hunt 5D, Q5)
+    # four resolutions: three fit any convergence law and are flagged
     rep = cn.uncertainty(u_at_0, N=[8, 10, 12, 14], dt=[0.04, 0.02, 0.01], scheme_order=2, name="u(0, T)")
     ex = exact()
     true_err = abs(rep.value - ex)

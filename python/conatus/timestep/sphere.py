@@ -190,9 +190,9 @@ class SphereIVPSolver(PolarIVPSolver):
                  startup_substeps: int = 2, time_parameter: str | None = None,
                  backend: str = "cpu", f_backend: str = "evaluator", complexify: bool = False,
                  bc_time: str = "auto", border: str = "auto", project_m0: bool = True, check_finite: bool | int = True,
-                 **kw: Any) -> None:
+                 start: str = "auto", **kw: Any) -> None:
         setup_scheme(self, scheme, startup, where=f"SphereIVPSolver(plan, {scheme!r}, ...)",
-                     bc_time=bc_time)
+                     bc_time=bc_time, start=start)
         check_dt_backend(dt, backend, f"SphereIVPSolver(plan, {scheme!r}, ...)")
         self._finite_every = finite_cadence(check_finite, f"SphereIVPSolver(plan, {scheme!r}, ...)")
         if f_backend not in ("evaluator", "fused"):
@@ -215,7 +215,7 @@ class SphereIVPSolver(PolarIVPSolver):
             raise InputTypeError(f"unexpected arguments for a spherical IVP: {sorted(kw)}",
                                  fix="arguments of SphereIVPSolver: scheme, dt, reduced, ordering, startup, "
                                      "startup_substeps, time_parameter, backend, f_backend, "
-                                     "bc_time, border, project_m0, check_finite")
+                                     "bc_time, border, project_m0, check_finite, start")
         self.plan = plan
         self._params0 = dict(plan.params)   # matrices built with these (check_params_unchanged)
         if plan.space.shell:                      # beyond the tested shell grid: experimental
@@ -313,7 +313,8 @@ class SphereIVPSolver(PolarIVPSolver):
         # an expression on fewer coordinates than its equation (e.g. a boundary value a(t) * uw
         # with uw on [theta] only) is embedded exactly in the equation's layout (B4, embed_coeffs)
         out = [None if e is None else embed_coeffs(self.evaluator.evaluate(e, data, params, k), shape,
-                                                   f"right-hand side of equation {i}")
+                                                   f"right-hand side of equation {i}",
+                                                   space=self.plan.space)
                for i, (e, k, shape) in enumerate(zip(self._rhs_exprs, self.plan.rhs_rpow,
                                                      self.system.eq_shapes))]
         return self.system.gather_rhs(out)
@@ -324,7 +325,8 @@ class SphereIVPSolver(PolarIVPSolver):
         :meth:`F`."""
         e = self._rhs_exprs[k] if e is None else e
         c = self.evaluator.evaluate(e, dict(self._ncc), params, self.plan.rhs_rpow[k])
-        return embed_coeffs(c, self.system.eq_shapes[k], f"right-hand side of equation {k}")
+        return embed_coeffs(c, self.system.eq_shapes[k], f"right-hand side of equation {k}",
+                            space=self.plan.space)
 
     def _short_notes(self) -> list[str]:
         """The m = 0 projection and the spurious tau-mode check (a warning) of the shell."""

@@ -60,6 +60,11 @@ _CURRENT: contextvars.ContextVar[Run | None] = contextvars.ContextVar("conatus_r
 _STOP = object()
 
 
+class RegistryReadWarning(UserWarning):
+    """A stored run could not be read or failed its checksums (a damaged or replaced file): it
+    was skipped (``find``) or not used as a cache source (the computation ran instead)."""
+
+
 class RegistryWriteWarning(UserWarning):
     """Part of a run's record could not be written (disk, permissions, full queue). The
     computation was not affected; ``run.errors`` / ``run.dropped`` say what is missing."""
@@ -216,6 +221,21 @@ class Run:
     def load(cls, registry: Registry, run_id: str) -> Run:
         """Read-only view of a stored run."""
         return cls(registry, "", _record=registry.load(run_id))
+
+    def verify_files(self, names: Iterable[str] | None = None) -> str | None:
+        """None when every stored output file of the run (``names``: those of
+        ``rec["checksums"]`` by default) matches the sha256 recorded when it was written; else
+        what differs (a damaged, replaced or missing file, or no checksum recorded)."""
+        sums = self.rec.get("checksums") or {}
+        for name in (sums if names is None else names):
+            if name not in sums:
+                return f"{name}: no checksum recorded"
+            p = self.path / name
+            if not p.is_file():
+                return f"{name}: missing"
+            if file_sha256(p) != sums[name]:
+                return f"{name}: content differs from the file written by the run (sha256)"
+        return None
 
     # ------------------------------------------------------------------ context manager
     def __enter__(self) -> Run:
@@ -426,7 +446,10 @@ class Run:
         return self
 
     def certify(self, reason: str, evidence: Any = None) -> Run:
-        """Mark the run ``certified`` (reason and optional evidence, e.g. residuals, recorded)."""
+        """Mark the run ``certified``: the caller's statement (``reason``, optional ``evidence``
+        such as residuals), recorded in ``status_history`` with the user name and the time.
+        Conatus checks nothing about the run here; ``status="certified"`` means certified by
+        whoever called this method."""
         return self.set_status("certified", reason, evidence)
 
     def retract(self, reason: str) -> Run:
@@ -548,6 +571,10 @@ class Run:
                         with os.fdopen(fd, "wb") as fh:
                             np.savez(fh, meta=json.dumps(meta), **arrays)
                         os.replace(tmp, d / fname)
+                        # checked before the file is reused (a state_end.npz
+                        # replaced by another valid file was served by a cache hit)
+                        with self._lock:
+                            self.rec.setdefault("checksums", {})[fname] = file_sha256(d / fname)
                     except BaseException:
                         Path(tmp).unlink(missing_ok=True)
                         raise
@@ -563,6 +590,9 @@ class Run:
                         h5 = None
                         os.replace(d / "data.h5.part", d / "data.h5")
                         (d / _SERIES_STREAM).unlink(missing_ok=True)
+                        with self._lock:
+                            self.rec.setdefault("checksums", {})["data.h5"] = \
+                                file_sha256(d / "data.h5")
                     atomic_write_json(d / "run.json", self._snapshot())
                     self._index()
             except Exception as err:  # noqa: BLE001 -- never raised into the computation; recorded

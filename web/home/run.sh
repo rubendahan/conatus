@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # web/home/run.sh — execute the homepage example and record what it printed.
-#   bash web/home/run.sh [python]     (in a compute job: srun -p genoa -c 4 --mem 16G -t 20 bash web/home/run.sh)
+#   bash web/home/run.sh [python]     (on a compute node, 4 CPUs)
 # Writes web/home/critical_reynolds.out: a header (script sha256, Conatus version, Python, date) and
 # the stdout of the script, exactly. The site and the README show this file next to the script;
 # tests/docs/test_home_example.py checks that the header's sha256 is the one of the script.

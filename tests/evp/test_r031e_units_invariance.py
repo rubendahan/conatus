@@ -197,8 +197,12 @@ def test_eigen_scale_is_covariant():
 
 def test_noise_row_of_m_keeps_the_d373_answer():
     """L = -I, M = diag(1, 1e-17) and its rescalings by c: root 1 kept (times c), the other
-    reported in infinite_ambiguous (unchanged by the eigenvalue unit)."""
+    reported in infinite_ambiguous (unchanged by the eigenvalue unit). read
+    the two decoupled 1 x 1 parts in their own units and kept 1e17 c as finite; that contradicted
+    the audit's pair (test_audit012_qz_scaling, F603, F733: the same pencil written
+    L = -diag(1, 1e17), M = I). Lot r051s2: the rank of M is judged on the whole pencil."""
     for c in (1e-10, 1.0, 1e10):
         r = solve_dense(-c * np.eye(2), np.diag([1.0, 1e-17]))
         assert r.values.size == 1 and np.isclose(r.values[0].real, c, rtol=1e-14)
         assert r.infinite_ambiguous.size == 1
+        assert r.infinite_ambiguous[0] == pytest.approx(1e17 * c, rel=1e-8)

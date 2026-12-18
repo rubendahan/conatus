@@ -17,6 +17,7 @@ shells
 mapped
 equations
 boundary_conditions
+compound_intervals
 problems
 units
 ```
@@ -31,6 +32,8 @@ units
   implicit.
 - {doc}`boundary_conditions`: conditions by boundary name, how Conatus places them, and what it
   refuses.
+- {doc}`compound_intervals`: `cn.walls(a, c, b)`: the interface rule (continuity, or of the flux
+  where a coefficient jumps) and what is refused.
 - {doc}`problems`: canonical flows ready to solve, each with its published reference.
 - {doc}`units`: unit systems and study presets; use `convert()` to translate quantities between
   declared unit systems.
@@ -99,6 +102,8 @@ reproducibility
 doctor
 errors
 experimental
+status
+validation
 ```
 
 - {doc}`explain`: `explain()` on models, results and solvers, and a draft *Methods* paragraph.
@@ -109,6 +114,9 @@ experimental
 - {doc}`doctor`: what your installation can run.
 - {doc}`errors`: how to read an error message.
 - {doc}`experimental`: the experimental APIs, their current limits, and the warning they emit.
+- {doc}`status`: the level of each feature (stable, beta, experimental) and the evidence behind it.
+- {doc}`validation`: checks against independent methods that you can rerun, with their recorded
+  output.
 
 ## Importing scripts
 

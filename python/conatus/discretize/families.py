@@ -272,6 +272,10 @@ class _PolyNCCReport:
         self.name, self.degree, self.n, self.kind = name, degree, n, kind
         self.resolved = True
 
+    def floor_tails(self) -> list[tuple[float, str]]:
+        """NCC report protocol: an exact polynomial sets no accuracy floor."""
+        return []
+
     def explain(self) -> str:
         return (f"NCC {self.name}: polynomial of degree {self.degree} in x on the {self.kind} axis "
                 f"(detected from its {self.n} grid coefficients: those above degree "
@@ -680,6 +684,10 @@ class _CompoundNCCReport:
     def __init__(self, reps: list) -> None:
         self.reps = reps
         self.resolved = all(getattr(r, "resolved", True) for r in reps)
+
+    def floor_tails(self) -> list[tuple[float, str]]:
+        """NCC report protocol: the tails of every piece (each named with its piece)."""
+        return [t for r in self.reps for t in r.floor_tails()]
 
     def explain(self) -> str:
         return "; ".join(r.explain() for r in self.reps)

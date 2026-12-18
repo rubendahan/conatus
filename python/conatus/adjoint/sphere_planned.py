@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..discretize.sphere_eval import _flip, comps
+from ..discretize.sphere_eval import _flip, comps, embed_coeffs_T
 from ..discretize.sphere_ops import spin_of
 from ..discretize.spin import canon as _canon
 from ..discretize.spin import real_component as _real_comp
@@ -519,8 +519,8 @@ class PlannedSphereTranspose:
         for _i, q in self.eqs:
             cbar = (q.RH @ W).reshape(q.shape)
             cs = S.coeff_shape(q.dom, q.rank)
-            if cs != q.shape:                          # adjoint of embed_coeffs: restriction
-                cbar = cbar[tuple(slice(0, n_) for n_ in cs)]
+            if cs != q.shape:                          # adjoint of embed_coeffs
+                cbar = embed_coeffs_T(cbar, cs, space=S)
             xbar = st.m2c_T(cbar, xp)
             obar = st.parts_to_mixed_T(xbar, q.rank, xp)
             leaves = [None if li in q.active else pev._parts(pev._ev(leaf, data, params))

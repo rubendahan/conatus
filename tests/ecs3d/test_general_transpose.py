@@ -43,7 +43,7 @@ def test_flowmap_dot_and_taylor_on_pt_channel():
     fm = FlowMap(s, 3)
     X, V, W = _state(s, rng, 0.05), _state(s, rng), _state(s, rng)
     # rounding-derived bound (tests/rounding_bounds.py rule; was a fixed 1e-11 |lhs|, met at
-    # 4.9e-11 / 2.8e-10 on genoa: run); cap as test_matrix_free
+    # 4.9e-11 / 2.8e-10 on a CPU node); cap as test_matrix_free
     chk = adjoint_dot_check(lambda v: fm.jvp(X, v), lambda w: fm.vjp(X, w), V, W, _state(s, rng),
                             _state(s, rng), cap=1e-8, dims=(fm.n, fm.n))
     JV = chk.JV

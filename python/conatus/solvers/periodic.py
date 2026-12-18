@@ -44,11 +44,16 @@ from ..reference import transforms as T
 from ..reference.evaluate import FieldData, ReferenceEvaluator
 from .._deprecation import renames
 from ..tolerances import REQUIRED, require
-from .nlbvp import NEWTON_DAMPING, NEWTON_MAX_ITERATIONS, NewtonIteration, NewtonNotConverged
+from .nlbvp import (NEWTON_DAMPING, NEWTON_MAX_ITERATIONS, NewtonIteration, NewtonNotConverged,
+                    block_relative_residual)
 from ..errors import OptionError
 from .._repr import compact_repr
 
 __all__ = ["PhaseCondition", "PeriodicNewtonSolver", "PeriodicNLBVPSolution"]
+
+#: rounding level of a computed residual row, ROUNDING_FACTOR x eps (conatus._tolerances_internal:
+#: 1e3 x eps, the convention of NCC_ROUNDING and IMAG_ROUNDOFF)
+_ROUNDING = 1e3 * float(np.finfo(float).eps)
 
 
 @dataclass(frozen=True)
@@ -454,23 +459,21 @@ class PeriodicNewtonSolver:
                 vals[i] = self.ev.evaluate(E.diff(p.field, p.coord), self._bindings(cf), self.params)
                 G[:, j] = self._project(vals)
             A = np.block([[J, G], [P, np.zeros((q, q))]]) if q else J
-            # scale of the operator's terms: ||J||_inf ||x||_inf (includes the k^p growth of
-            # high derivatives, where round-off lives), or the residual itself
-            scale = max(float(np.abs(J).sum(axis=1).max(initial=0.0) * np.abs(x).max(initial=0.0)),
-                        float(np.abs(R).max(initial=0.0)))
             res = float(np.abs(R).max(initial=0.0))
-            rel = res / max(scale, 1e-300)
-            iterations.append(NewtonIteration(k, res, rel, None))
-            if rel <= self.tolerance:
+            rel, worst = self._relative(R, J, G, P, x, mu)
+            iterations.append(NewtonIteration(k, res, rel, None, worst))
+            # at k = 0 only a guess already at rounding is accepted (review R1: a
+            # loose scale accepted the guess itself); otherwise at least one Newton correction
+            if rel <= (self.tolerance if k > 0 else min(self.tolerance, _ROUNDING)):
                 converged = True
                 break
             if k == self.max_iterations:
                 break
-            s = np.linalg.svd(A, compute_uv=False)
+            s = np.linalg.svd(self._equilibrated(A), compute_uv=False)
             if s[-1] <= s[0] * A.shape[0] * np.finfo(float).eps * 10:
                 hist = "\n".join(it.explain() for it in iterations)
                 raise ProblemError(
-                    f"Newton iterate k={k}: bordered Jacobian numerically singular (sigma_min/sigma_max "
+                    f"Newton iterate k={k}: bordered Jacobian numerically singular (equilibrated sigma_min/sigma_max "
                     f"= {s[-1] / s[0]:.1e}): a continuous symmetry without phase condition, or a "
                     f"phase condition that does not fix it (e.g. 'sin1' on a zero first harmonic)\n{hist}")
             d = np.linalg.solve(A, -R)
@@ -483,13 +486,122 @@ class PeriodicNewtonSolver:
         if require_convergence and not converged:
             raise NewtonNotConverged(sol.explain())
         if converged and not self.allow_drift:
-            drift = max((abs(m) for m in mult.values()), default=0.0)
-            if drift > 1e3 * self.tolerance * max(1.0, float(np.abs(x).max())):
-                raise ProblemError(
-                    f"converged to a travelling state, not a steady one: drift multiplier "
-                    f"{drift:.3e} (pass allow_drift=True to accept it as a travelling wave)\n"
-                    + sol.explain())
+            # the drift term mu d_x u against the terms of the equation that carries it (lot
+            # |mu| was compared with tol max(1, max|x|), a speed against a state floored
+            # at 1, so the verdict changed with the units of u and of time)
+            for j, (m, i) in enumerate(zip(mu, self._phase_eq, strict=True)):
+                rows = self._eq_rows(i)
+                dterm = abs(complex(m)) * float(np.abs(G[rows, j]).max(initial=0.0))
+                # the equation's N-independent scale, as in the convergence test
+                t, rho = self._row_terms(R, J, G, x, mu)
+                eq_scale = self._equation_scale(t, rho, rows)
+                if dterm > 1e3 * self.tolerance * eq_scale:
+                    raise ProblemError(
+                        f"converged to a travelling state, not a steady one: drift multiplier "
+                        f"{abs(complex(m)):.3e}, drift term |mu| max|d u| = {dterm:.3e} against "
+                        f"1e3 tol x the terms of equation [{i}] ({eq_scale:.3e}) (pass "
+                        "allow_drift=True to accept it as a travelling wave)\n" + sol.explain())
         return sol
+
+    def _equilibrated(self, A: np.ndarray) -> np.ndarray:
+        """The bordered matrix for the singularity test: rows, then columns, divided
+        by their largest entry, so that an equation written x 1e12 beside an O(1) phase row, or
+        the k^4 growth of the high-mode rows, no longer reads as singular (the f403 rule of the
+        banded plans); exact singularity is unchanged by the scaling.
+
+        Before scaling, a row of an equation whose every entry is at rounding (ROUNDING_FACTOR x
+        eps) of the largest entry of the same column within that equation's rows is set to zero.
+        Column j of J is one evaluation of F'(u)[e_j] projected on the modes, so the transforms
+        leave ~eps x (its largest value) in every row: such a row is analytically zero (e.g. the
+        mean row of steady forced Burgers, 0.1 u'' - u u_x + sin x = 0, a one-parameter family).
+        Scaling its noise up to O(1) hid the singular Jacobian (adversarial review of r051q2, C1:
+        40 diverging iterations instead of the refusal). The reference is the column within the
+        equation, not the equation's largest row, which at large N is the k^4 top-mode row (that
+        would zero the physical mode-1 row of Swift-Hohenberg at N = 2048)."""
+        A = np.array(A, copy=True)
+        off = 0
+        for m in self.eq_masks:
+            k = int(m.sum())
+            if k:
+                blk = np.abs(A[off:off + k])
+                cm = blk.max(axis=0)
+                noise = np.all(blk <= _ROUNDING * cm[None, :], axis=1)
+                A[off:off + k][noise] = 0.0
+            off += k
+        A = A / np.where((r := np.abs(A).max(axis=1)) > 0, r, 1.0)[:, None]
+        return A / np.where((c := np.abs(A).max(axis=0)) > 0, c, 1.0)[None, :]
+
+    def _eq_rows(self, i: int) -> slice:
+        """Rows of equation i in the stacked residual."""
+        off = sum(int(m.sum()) for m in self.eq_masks[:i])
+        return slice(off, off + int(self.eq_masks[i].sum()))
+
+    def _row_terms(self, R, J, G, x, mu) -> tuple[np.ndarray, np.ndarray]:
+        """Per field row i: the size of the solution's own terms t_i and their rounding floor rho_i.
+
+        t_i = (|J| |x|)_i + (|G| |mu|)_i + |F - J x - G mu|_i: the terms of the row at the iterate
+        itself (the linear part, the multiplier term and the constant and nonlinear remainder).
+        For a resolved state the high-mode coefficients are small, so k^4 |x_k| stays small and
+        the largest t_i over an equation does not grow with N (review R1).
+
+        rho_i = ROUNDING_FACTOR x eps x [(|J| |x|_v)_i + (|G| |mu|)_i + |F - J x - G mu|_i],
+        |x|_v the largest coefficient of each variable put on every coefficient of it: the
+        rounding of the transforms (~ eps ||J_i|| max|u|) that the residual of a high-mode row
+        carries whatever the solution. A residual at or below rho_i is the evaluation's rounding:
+        it corresponds to an error of the coefficients at their own rounding (kept the
+        k^4 max|u| row terms in the SCALE of the whole equation to avoid a stall at 5e-13 > tol
+        = 1e-13; that scale grew as (N/2)^4 and accepted a 30 % error at N = 256)."""
+        n = self.n_fields
+        lin = J @ x + (G @ mu if mu.size else 0.0)
+        rem = np.abs(R[:n] - lin) + (np.abs(G) @ np.abs(mu) if mu.size else 0.0)
+        xu = np.abs(x).astype(float)
+        for sl, _ in self.var_slices.values():
+            if sl.stop > sl.start:
+                xu[sl] = float(np.abs(x[sl]).max())
+        aJ = np.abs(J)
+        t = aJ @ np.abs(x) + rem
+        rho = _ROUNDING * (aJ @ xu + rem)
+        return t, rho
+
+    def _equation_scale(self, t, rho, rows) -> float:
+        """N-independent scale of one equation: the largest of its rows' own terms above their
+        rounding floor (a row whose terms are only rounding, e.g. k^4 eps max|u| at a high mode
+        of a resolved state, does not set the scale)."""
+        return float(np.maximum(t[rows] - rho[rows], 0.0).max(initial=0.0))
+
+    def _relative(self, R, J, G, P, x, mu) -> tuple[float, str]:
+        """Relative residual, each equation and each phase condition against the size of its own
+        terms (GPT review GL9: one scale ||J||_inf ||x||_inf for the whole system let an
+        unrelated v = 1e12 accept an unsolved field after 0 iterations).
+
+        Field rows (review R1): equation e gives max_{i in e} max(|F_i| - rho_i, 0)
+        / S_e, with S_e the largest own term of its rows (``_row_terms``, ``_equation_scale``),
+        which does not grow with N; rho_i the rounding floor of row i, so the k^4 rounding of the
+        high-mode rows neither stalls Newton nor enters the scale. 0.5.0 to 0.5.1-dev used
+        max_i (|J| |x|_v)_i, the k_max^4 max|u| term of the top-mode row: at N = 256 a
+        Swift-Hohenberg guess 30 % off was "converged" at iteration 0.
+        Phase rows (P x = 0): |P| |x|, and at least max_j |P_kj| times the largest coefficient of
+        the field (a selector row such as 'sin1' has a single term)."""
+        n = self.n_fields
+        t, rho = self._row_terms(R, J, G, x, mu)
+        excess = np.maximum(np.abs(R[:n]) - rho, 0.0)
+        res, scale, off = {}, {}, 0
+        for i, m in enumerate(self.eq_masks):
+            k = int(m.sum())
+            if k:
+                key = f"equation [{i}] {str(self.problem.equations[i])[:60]}"
+                rows = slice(off, off + k)
+                res[key] = float(excess[rows].max())
+                scale[key] = self._equation_scale(t, rho, rows)
+            off += k
+        for j, p in enumerate(self.phase):
+            sl, _ = self.var_slices[p.field.name]
+            row = np.abs(P[j])
+            key = f"phase condition [{j}] on {p.field.name}"
+            res[key] = float(abs(R[n + j]))
+            scale[key] = max(float(row @ np.abs(x)),
+                             float(row.max(initial=0.0)) * float(np.abs(x[sl]).max(initial=0.0)))
+        return block_relative_residual(res, scale)
 
     def explain(self) -> str:
         dims = ", ".join(f"{b.coord.name}: {type(b).__name__} N={b.size}, dealias {b.dealias:g} "
@@ -506,7 +618,12 @@ class PeriodicNewtonSolver:
         for p, i in zip(self.phase, self._phase_eq, strict=True):
             lines.append(f"  {p.explain()}; multiplier term mu*d_{p.coord.name}({p.field.name}) "
                          f"in equation [{i}] (co-moving frame; mu reported, ~0 for a steady state)")
-        lines.append(f"  tolerance (max |F_h| / (||J||_inf ||x||_inf)) = {self.tolerance:g}, damping = "
+        lines.append("  convergence: every equation and phase condition against the size of its own "
+                     "terms, max (|F_h| - rounding floor) / max (|J| |x| + |G| |mu| + |F_h - J x - G mu|) "
+                     "over its rows (the terms of the iterate, independent of N); the floor is "
+                     "1e3 eps (|J| |x|_v + ...), |x|_v the largest coefficient of each variable; "
+                     "at least one Newton correction unless the guess is at rounding")
+        lines.append(f"  tolerance (largest of those ratios) = {self.tolerance:g}, damping = "
                      f"{self.damping:g} (fixed), max_iterations = {self.max_iterations}")
         return "\n".join(lines)
 

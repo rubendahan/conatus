@@ -37,7 +37,7 @@ from .integrations import (CacheReuseWarning, CodeChangedWarning, ReproduceRepor
                            load_return, record, reproduce, track)  # noqa: F401 -- importable here, not in __all__ (M5)
 from .integrations import export as _export
 from .keys import code_fingerprint  # noqa: F401 -- importable here, not in __all__ (M5)
-from .run import CLOSE_TIMEOUT_S, COMPRESSIONS, QUEUE_CAPACITY, RegistryWriteWarning, Run, current  # noqa: F401 -- importable here, not in __all__ (M5)
+from .run import CLOSE_TIMEOUT_S, COMPRESSIONS, QUEUE_CAPACITY, RegistryReadWarning, RegistryWriteWarning, Run, current  # noqa: F401 -- importable here, not in __all__ (M5)
 from .store import BUSY_TIMEOUT_S, SCHEMA, STATES, STATUSES, Registry, default_root  # noqa: F401 -- importable here, not in __all__ (M5)
 
 # Documented names only (M5, 0.2); the others stay importable from this module.
@@ -67,7 +67,16 @@ def find(problem: Any = None, *, name: str | None = None, status: str | Iterable
     ids = reg.query_ids(problem=problem, name=name, status=status, state=state, tags=tags,
                         parent=parent, since=since, until=until, limit=limit, order=order,
                         filters=filters)
-    return RunList(Run.load(reg, i) for i in ids)
+    runs = []
+    for i in ids:
+        try:
+            runs.append(Run.load(reg, i))
+        except Exception as err:  # noqa: BLE001 -- one damaged run never blocks the query (C15)
+            import warnings
+            warnings.warn(RegistryReadWarning(
+                f"conatus.runs.find: run {i} skipped: {type(err).__name__}: {str(err)[:200]}"),
+                stacklevel=2)
+    return RunList(runs)
 
 
 def get(run_id: Any, *, root: Any = None) -> Run:

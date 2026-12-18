@@ -320,12 +320,27 @@ def _curved_wall_tensors(comp: Compiled, coord):
 
 
 def _interface_conditions(comp, geo, coord, wall, eqs, unknowns, pressures, conds, assign):
-    """Compound interval: continuity of each unknown of order q along the wall coordinate at each
-    interface (value and derivatives up to q - 1), appended to ``conds`` and to the equation that
-    receives the unknown's wall conditions. Nothing is asked from the user; explain() lists them."""
-    from ..ir import diff
+    """Compound interval: at each interface, q conditions for each unknown of order q along the
+    wall coordinate, appended to ``conds`` and to the equation that receives the unknown's wall
+    conditions. Nothing is asked from the user; explain() lists them.
+
+    The rule: the value and the derivatives up to q - 1 are continuous, unless a given of that
+    equation is discontinuous at the interface (one-sided values of its piece interpolants); then
+    the equation must be in divergence form and the fluxes replace the highest derivatives
+    (:mod:`conatus.model.interfaces`: continuity of k*dx(u), not of dx(u), for dx(k*dx(u)); a
+    form without a sound rule is refused). Continuous coefficients: the conditions are those of
+    the plain rule, unchanged."""
+    from ..ir import diff, neg
+    from .interfaces import _depths, given_jumps, interface_rule
     if pressures:
         return                     # refused by the caller with the reason
+    V = frozenset(unknowns)
+    depth: dict = {}
+    if comp.ncc:
+        for lhs, rhs in eqs:
+            for side in (lhs, as_expr(rhs)):
+                _depths(side, coord, 0, depth)
+    jumps: dict = {}               # (equation, interface) -> {given: text}
     for f in unknowns:
         q = max((lhs.order_in(coord, [f]) for lhs, _ in eqs), default=0)
         own = [c for c in conds if c["f"] == f]
@@ -340,18 +355,51 @@ def _interface_conditions(comp, geo, coord, wall, eqs, unknowns, pressures, cond
                 fix="send all its conditions to one equation (into=...)", doc=_DOC)
         i = targets[0]
         for cpos in geo.interfaces:
-            d = f
-            for m in range(q):
-                jump = interp(d, coord, cpos, side="above") - interp(d, coord, cpos, side="below")
-                what = f.name if m == 0 else f"d{wall}{'^' + str(m) if m > 1 else ''}({f.name})"
-                c = dict(cond=None, f=f, lhs=jump, rhs=0, text=f"{what} continuous",
+            J = {}
+            if depth:
+                if (i, cpos) not in jumps:
+                    lhs, rhs = eqs[i]
+                    given = (lhs.free_fields() | as_expr(rhs).free_fields()) - V
+                    jumps[i, cpos] = given_jumps(comp, coord, cpos, given, depth)
+                J = jumps[i, cpos]
+            rule = interface_rule(comp, coord, cpos, f, q, i, eqs, V, J) if J else None
+            if rule is None:
+                items = []
+                d = f
+                for _m in range(q):
+                    items.append(("value", d))
+                    d = diff(d, coord)
+            else:
+                items, note = rule
+                if note not in comp.notes:
+                    comp.notes.append(note)
+            for m, (kind, d) in enumerate(items):
+                if kind == "value":
+                    jump = interp(d, coord, cpos, side="above") - interp(d, coord, cpos, side="below")
+                    rhs_c = 0
+                    what = f.name if m == 0 else f"d{wall}{'^' + str(m) if m > 1 else ''}({f.name})"
+                    text = f"{what} continuous"
+                    rule_txt = f"continuity of {what} across the interface (order {q} of {f.name})"
+                else:
+                    lin = add(*(t for t in (d.args if isinstance(d, Add) else (d,))
+                                if t.free_fields() & V))
+                    data = add(*(t for t in (d.args if isinstance(d, Add) else (d,))
+                                 if not t.free_fields() & V))
+                    jump = interp(lin, coord, cpos, side="above") - interp(lin, coord, cpos, side="below")
+                    rhs_c = (0 if data.is_zero() else
+                             interp(data, coord, cpos, side="below") - interp(data, coord, cpos, side="above"))
+                    shown = neg(d) if str(d).startswith("-") else d
+                    what = str(shown)
+                    text = f"flux {what} continuous"
+                    rule_txt = (f"continuity of the flux {what} across the interface (divergence "
+                                f"form of [{i}] {comp.labels[i]}; "
+                                + ", ".join(sorted(g.name for g in J)) + " discontinuous there)")
+                c = dict(cond=None, f=f, lhs=jump, rhs=rhs_c, text=text,
                          side=None, pos=cpos, interface=True, target=i,
                          where=f"interface {wall} = {_g(cpos)} (automatic)",
-                         boundary=f"interface {wall}={_g(cpos)}",
-                         rule=f"continuity of {what} across the interface (order {q} of {f.name})")
+                         boundary=f"interface {wall}={_g(cpos)}", rule=rule_txt)
                 conds.append(c)
                 assign.setdefault(i, []).append(c)
-                d = diff(d, coord)
 
 
 def _lift_for(recipe: str, tau, basis, k: int):
@@ -698,10 +746,19 @@ def _place_taus(comp: Compiled, eqs, unknowns, V, ns):
                         comp.ncc[rva] = lambda P_, R_, Z_: np.array([0 * R_, R_ + 0 * P_, 0 * R_])
                     else:                               # (phi, r)
                         comp.ncc[rva] = lambda P_, R_: np.array([0 * R_, R_ + 0 * P_])
+                # (D0.1, 17/12): in every group m != 0 (or k_z != 0) this tau gave the
+                # implicit operator growing modes above m ~ N_r / 4.5 (silent blow-up); there the
+                # continuity rows are already complete (i m u_phi, i k_z u_z fill the top mode). It
+                # is kept in the group m = 0 (k_z = 0) only, through the average over the Fourier
+                # coordinates (zero in the other groups): tests/polar/test_annulus_stokes_spectrum.py
                 t2 = ts[1][0]
-                corr = dot(rva, lift(t2, basis, -1, lam=1))
-                corr_txt = (f"divergence tau dot(rvec, lift({t2.name}, r, -1, lam=1)) (generalized "
-                            "tau of the annulus: keeps the group m = 0 regular)")
+                fc = [comp.coordsys[c] for c in ("phi", "z") if c in {x.name for x in comp.coordsys.coords}]
+                period = 2 * np.pi * (comp.bases["z"].length if len(fc) == 2 else 1.0)
+                corr = integ(dot(rva, lift(t2, basis, -1, lam=1)), fc) * (1.0 / period)
+                corr_txt = (f"divergence tau dot(rvec, lift({t2.name}, r, -1, lam=1)) in the group "
+                            "m = 0 (k_z = 0) only, as its average over the Fourier coordinates "
+                            "(generalized tau of the annulus: keeps the group m = 0 regular; in the "
+                            "other groups it made modes grow)")
             else:
                 corr_txt = ("no divergence tau (recipe of the hand-written disk/ball "
                             "problems: the lam=2 lift keeps the system square)")

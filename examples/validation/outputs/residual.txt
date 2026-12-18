@@ -1,0 +1,30 @@
+# check_residual.py | sources sha256 24606a4c238581fa2fbd39fab784f60a220804005470e9da90b1387263f9b5ec | conatus 0.5.0 | python 3.12.14 | numpy 2.5.3 | scipy 1.17.1 | 2026-11-11 | 2 s | AMD EPYC 9254 24-Core Processor | OMP_NUM_THREADS 1
+residual: residual of the continuous equations, evaluated with NumPy only
+
+poiseuille, Re = 8000, alpha = 1, least stable mode, oracle c = 0.247075060175+0.002664410371j
+
+  fourth-order equation for v
+     N   residual   residual, |y|<=0.9   wall conditions   matrix residual   |c - c*|
+    32    1.2e-03              1.2e-03           6.3e-13           1.2e-16    8.6e-05
+    48    2.3e-05              2.3e-05           1.8e-11           2.7e-16    2.6e-08
+    64    7.3e-08              5.6e-08           3.6e-11           1.3e-16    2.1e-13
+    96    2.4e-07              1.5e-11           5.8e-12           2.0e-16    1.4e-14
+   128    7.4e-06              7.7e-11           2.2e-11           1.6e-16    1.4e-14
+
+  velocity and pressure (u, v, p)
+     N   residual   wall conditions   matrix residual   |c - c*|
+    32    1.5e-04           1.3e-15           4.7e-17    3.4e-05
+    48    1.1e-06           5.6e-15           5.5e-17    3.4e-09
+    64    1.7e-09           2.4e-15           4.1e-17    4.3e-13
+    96    5.8e-12           9.8e-15           5.5e-17    1.8e-14
+   128    7.9e-12           5.3e-15           4.8e-17    1.5e-14
+
+what the tables must show
+  check                                                        measured  tolerance  status
+  v equation: smallest residual over the sizes                  7.3e-08      1e-06  PASS
+  v equation: smallest residual in |y| <= 0.9                   1.5e-11      1e-09  PASS
+  v equation: wall conditions v = v' = 0, N >= 48               3.6e-11      1e-09  PASS
+  (u, v, p): residual at N = 128                                7.9e-12      1e-09  PASS
+  (u, v, p): wall conditions u = v = 0, N >= 48                 9.8e-15      1e-09  PASS
+
+RESULT residual: 5 passed, 0 failed, 0 known limitation(s) reproduced

@@ -2,8 +2,7 @@
 
 The problem is the one of benchmarks/spherical/rossby_haurwitz.py (Williamson et al. 1992, case 6;
 initial data, constants and equations imported or repeated verbatim): inviscid shallow water,
-Coriolis implicit, RK443, T63 and dt = 0.03 / Omega as in the validation run
-. It is integrated for 14 days, then the relative vorticity
+Coriolis implicit, RK443, T63 and dt = 0.03 / Omega as in the validation. It is integrated for 14 days, then the relative vorticity
 zeta = curl(u) is evaluated spectrally and synthesized exactly on a fine latitude-longitude grid
 (2 Re sum_{m >= 0} a_m(cos theta) e^{i m phi} - a_0; this synthesis matches the closed-form initial
 vorticity of the wave to 1e-14, checked at t = 0 below), and shown in orthographic projection

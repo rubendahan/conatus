@@ -1,8 +1,8 @@
 # GPU
 
 The same model runs on an NVIDIA GPU by adding `backend="cuda"`. The GPU path uses double
-precision. It is experimental: it was not retested on GPU hardware for this release (status
-table: {doc}`../install`, "Release status and extras").
+precision. It is experimental (status table: {doc}`../install`, "Release status and extras"). For
+0.5.0 its test suite ran on an NVIDIA L40S; the A100 was last run in October 2026.
 
 ```python
 # requires: gpu
@@ -38,7 +38,7 @@ by `explain()`):
 |---|---|---|
 | `f_backend="fused"` | box and channel: the nonlinear terms are compiled into a few fused kernels | the right-hand side depends on time |
 | `f_backend="fused"` | sphere, ball, shell: the right-hand side is planned once (shared terms computed once, coefficient fields kept on the GPU, transforms that use the reality of the fields, one generated kernel per product); time-dependent right-hand sides are allowed | complex fields, `ComplexFourier`, a symmetry subspace |
-| `sim.solver.run_graph(n)` | captures one step as a CUDA graph and replays it `n` times: box and channel; shell with a Runge–Kutta scheme, also when the right-hand side depends on time ({doc}`shells`) | on the CPU; box and channel: a right-hand side that depends on time |
+| `sim.solver.run_graph(n)` | captures one step as a CUDA graph and replays it `n` times: box and channel; shell with a Runge–Kutta scheme, also when the right-hand side depends on time ({doc}`shells`) | on the CPU; box and channel: a right-hand side that depends on time; a simulation with outputs, particles, dye, checkpoints, properties or a watch attached |
 
 ```python
 # requires: gpu
@@ -61,10 +61,15 @@ sim = m.simulate((64, 48, 48), scheme="RK443", dt=1e-3, backend="cuda", f_backen
 print(sim.explain())           # what is planned, and which sums change order (rounding only)
 ```
 
-`run` and `run_graph` can be mixed. In the last GPU test run (A100 and L40S, 9 October 2026), a
-run restarted from a checkpoint taken on the GPU matched the uninterrupted run bit for bit; the
-GPU path was not retested for this release. Where a GPU path has been run on GPU hardware its
-results agreed with the CPU to round-off; which paths have been run is listed below.
+`run` and `run_graph` can be mixed on a simulation that has nothing attached to its steps. The
+replayed graph repeats the arithmetic of a step and nothing else: it does not write output rows,
+move particles, keep checkpoints, evaluate properties or call a watch. So `run_graph` refuses
+(`UnsupportedError`, naming what is attached) when `sim.output`, `sim.particles`, `sim.dye`,
+`sim.checkpoints`, `sim.properties` or `sim.watch` has been used, before any step is taken; use
+`sim.run(steps=n)` there. Up to version 0.5.0 it advanced `t` and the iteration and skipped them
+without a message. A run restarted from a checkpoint taken on the GPU matched the uninterrupted
+run bit for bit (L40S, 0.5.0; A100, October 2026). Where a GPU path has been run on GPU hardware
+its results agreed with the CPU to round-off; which paths have been run is listed below.
 
 ## What runs on the GPU
 
@@ -81,26 +86,26 @@ results agreed with the CPU to round-off; which paths have been run is listed be
 ## What has been tested on a GPU
 
 Each GPU path has tests that compare it with the CPU (`pytest -m gpu`; they are skipped on a
-machine without a GPU). This release has not been re-run on a GPU: the last complete GPU suite
-(`pytest -m "gpu and not slow"`, October 2026, on a development tree before this release) passed
-276 tests and failed 11 on an A100 and on an L40S; the 11 were fixed and re-run as targeted tests
-on an A100, where one memory-prediction test still predicts 3 % more than measured. Paths whose
-tests were written after that suite have not been run on a GPU: treat them as experimental there.
-Some GPU tests use development infrastructure and are not in the public source tree; the table
-says "development suite only" for those.
+machine without a GPU). For 0.5.0, the GPU suite without its slow tests (`pytest -m "gpu and not
+slow"`, 335 tests on the release candidate, 11 November 2026) ran on one NVIDIA L40S: 332 passed,
+2 were skipped (one needs two GPUs, one an optional package) and one failed. The failure was a
+low-level banded solve called with its input and output in the same array; that call is now
+refused, and the tests of that class were rerun on the L40S and pass. The A100 last ran the suite
+in October 2026, on a development tree before 0.1.0. Some GPU tests use development infrastructure
+and are not in the public source tree; the table says "development suite only" for those.
 
-| Capability | GPU tests in the public tree | Run on GPU hardware |
+| Capability | GPU tests in the public tree | Run on GPU hardware (L40S: 0.5.0; A100: October 2026) |
 |---|---|---|
 | Box and channel simulations, fused kernels, CUDA graphs | `tests/ivp/test_gpu_backend.py`, `tests/cross_backend/` | A100 and L40S |
 | HDF5 checkpoints and restarts on the GPU | `tests/ivp/test_checkpoint_series_gpu.py` | A100 and L40S |
-| Disk, annulus, pipe, sphere, ball, shell | `tests/spherical/`; disk to pipe: development suite only | A100 (on the L40S the comparison ran before a fix of the test's own assertions and was not re-run) |
+| Disk, annulus, pipe, sphere, ball, shell | `tests/spherical/`; disk to pipe: development suite only | L40S and A100 |
 | Hermite, Laguerre and compound bases | development suite only | A100 and L40S |
-| Legendre, Jacobi and ultraspherical bases | development suite only | A100 |
-| User functions (`m.function`) | `tests/model/test_pointwise_function_gpu.py` | A100 |
+| Legendre, Jacobi and ultraspherical bases | development suite only | L40S and A100 |
+| User functions (`m.function`) | `tests/model/test_pointwise_function_gpu.py` | L40S and A100 |
 | Tangent and adjoint of the time-stepping map | development suite only | A100 and L40S |
 | Floquet–Hill determinants | development suite only | A100 and L40S |
 | Ensembles | `tests/ensembles/test_gpu_ensemble.py` | A100 and L40S |
-| Tracers, dye, Lyapunov exponents | `tests/model/test_particles_gpu.py` | not run on a GPU |
+| Tracers, dye, Lyapunov exponents | `tests/model/test_particles_gpu.py` | L40S |
 | Symmetry subspaces of the disk, cylinder and pipe | development suite only | L40S |
 
 ## How much GPU memory?

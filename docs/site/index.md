@@ -4,7 +4,9 @@ Define a PDE model, then simulate it, compute its stability and search for its i
 Conatus is experimental research software for fluid instability and dynamical systems.
 
 **Status.** CPU wheels for Linux x86-64 (`pip install conatus`); CUDA support is experimental. The
-interface can still change; changes come with a deprecation warning and a changelog entry.
+interface can still change: a former name is refused with an error that gives the new one, and the
+changelog lists each change. The level of each feature is on {doc}`guide/status`; the known
+limitations and the wrong results fixed so far are on {doc}`limitations`.
 
 ## Start here
 
@@ -108,6 +110,7 @@ api/index
 :caption: About
 
 principles
+limitations
 math/index
 citing
 ```

@@ -37,6 +37,16 @@ For n > 1 the eigenvalues are the ordered eigenvalues of a sample Wishart matrix
 apart (the largest upwards, the smallest downwards), so the scalar law is only an approximation,
 reached for N_b ≫ n and separated population eigenvalues. ``confidence(alpha, approximate=True)``
 returns that formula, also with overlap. ``APPROX_COVERAGE`` holds its measured pointwise coverage.
+
+**What the interval covers.** It covers the expectation of the Welch estimate, E[λ̂(f_k)]: the true
+spectrum smoothed by the squared window transform over the bin, for independent blocks. It is
+not an interval for the spectral density S(f) itself. The two differ where S varies within a bin
+(leakage and resolution bias), and the blocks are not independent when they are shorter than the
+correlation time of the data. Measured (0.5.0, 1000 trials per row, nominal 95 %, n = 1):
+AR(1) with φ = 0.99, nfft = 64, boxcar or Hann: coverage of S(f) 0.00 to 0.11 at f = 0 and at the
+first bin, 0.74 to 0.84 of the Welch expectation; φ = 0.9, nfft = 16, Hann: 0.09 of S at the first
+bin; white Gaussian and AR(1) with φ = 0.5: 0.92 to 0.96 of both. Heavy tails lower it too (white
+Student t with 3 degrees of freedom, nfft = 8: 0.76).
 """
 from __future__ import annotations
 
@@ -148,7 +158,12 @@ class SPOD:
         Holds for one entry (n = 1) and independent blocks (``noverlap = 0``), and is refused
         otherwise. ``approximate=True`` returns the same formula for any n and overlap: a pointwise
         approximation for N_b ≫ n and separated eigenvalues, whose coverage can be far below 1 − α
-        (``APPROX_COVERAGE``, module docstring)."""
+        (``APPROX_COVERAGE``, module docstring).
+
+        The interval is for the window-smoothed expectation of independent blocks, E[λ̂(f)], not
+        for the spectral density S(f): it misses S where S varies within a bin, and it is too
+        narrow when the blocks are shorter than the correlation time of the data (measured
+        coverage in the module docstring, "What the interval covers")."""
         from scipy.stats import chi2
         from ..errors import check_real
         alpha = check_real(alpha, "alpha", "SPOD.confidence()", positive=True)
@@ -177,6 +192,8 @@ class SPOD:
         conf = ("χ² confidence for independent Gaussian blocks" if n == 1 and self.noverlap == 0
                 else "χ² confidence only as an approximate=True pointwise approximation for "
                      "N_b >> n and separated eigenvalues")
+        conf += (" of the window-smoothed expectation of the estimate, not of S(f) (biased where S "
+                 "varies within a bin; too narrow for blocks shorter than the correlation time)")
         return (f"SPOD (Towne et al. 2018): N_b = {self.nblocks} blocks of nfft = {self.nfft} "
                 f"(overlap {self.noverlap}; {conf}, {dof}), window "
                 f"{self.window}, Δt = {self.dt:g}, mean: {self.mean_policy}, "
@@ -203,9 +220,12 @@ def spod(Q, *, dt: float, nfft: int, noverlap: int, window, mean: str, onesided:
     if onesided and not inner_product.is_real:
         # z = q̂(f), q̂(−f) = conj(z): zᴴ W z and zᵀ W conj(z) differ when Im W ≠ 0, so doubling the
         # positive side does not give the energy
+        # the test is in the units of W's own diagonal (GPT review GL10): an unrelated entry of
+        # large scale no longer hides the complex coupling of two others
         raise OptionError(
             "onesided=True with a complex Gram matrix: the energies at +f and -f of real data "
-            "differ, and doubling one side does not keep the energy",
+            "differ, and doubling one side does not keep the energy (imaginary coupling "
+            f"max|Im W_ij|/sqrt(W_ii W_jj) = {inner_product.imaginary_coupling:.3g})",
             fix="onesided=False; or Re(W), which gives real data the same time-domain energy")
     if onesided:
         nf = nfft // 2 + 1

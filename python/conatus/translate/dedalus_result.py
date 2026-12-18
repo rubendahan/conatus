@@ -7,6 +7,7 @@ and ``to_script()``. Public face and entry point: ``conatus.translate.dedalus.fr
 from __future__ import annotations
 
 import ast
+import math
 import warnings
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -17,10 +18,109 @@ from ..errors import CorrectnessWarning, UnsupportedError
 from ..ir import (Field)
 from .dedalus_interpreter import _NpFunc
 from .dedalus_objects import (STATUSES, ReportLine, _field_data_target, _FieldData, _Grid,
-                              _is_field_data, _is_num, _Opaque, _Skip, _Unsupported)
+                              _is_field_data, _is_num, _Opaque, _Run, _Skip, _Unsupported)
 
 if TYPE_CHECKING:
     from .dedalus_interpreter import _Interpreter
+
+
+# --------------------------------------------------------------------------- Dedalus's clock
+# Dedalus 3.0.5 (core/solvers.py, InitialValueSolver): ``proceed`` is False as soon as
+# ``sim_time >= stop_sim_time`` or ``iteration >= stop_iteration``; each ``step(dt)`` adds dt to
+# the float ``sim_time`` (multistep: ``sim_time += dt``; Runge-Kutta: ``sim_time_0 + dt*c[-1]``
+# with ``c[-1] == 1``, the same sum) and 1 to ``iteration``. The number of steps is therefore that
+# of an accumulated float sum, not ``round(stop_sim_time / dt)``: dt = 0.1 to 1 takes 11 steps
+# (0.1 summed ten times is 0.9999999999999999). the translation ran 10.
+
+_BINADE = 2 ** 53          # floats of one binade are the integers below 2**53 times its ulp
+
+
+def _half_even(x) -> int:
+    """Round a Fraction to the nearest integer, ties to even (IEEE round-to-nearest)."""
+    from fractions import Fraction
+    fl = x.numerator // x.denominator
+    r = x - fl
+    if r > Fraction(1, 2) or (r == Fraction(1, 2) and fl % 2):
+        return fl + 1
+    return fl
+
+
+def _jump(t: float, n: int, dt: float, k: int, T: float, I: float):
+    """A multiple of k steps that can be taken at once from (t, n) without passing a stop check,
+    and the time after them, or (0, t). Exact: inside a binade every float is m*u (u its ulp) and
+    fl(m*u + dt) = (m + D)*u with D = round(m + dt/u) - m, the same for every step once a tie
+    has made m even; the jump stays inside the binade and strictly before both limits."""
+    from fractions import Fraction
+    if not (t > 0 and np.isfinite(t)) or t < 2.0 ** -1000:
+        return 0, t
+    u = Fraction(math.ulp(t))
+    m = Fraction(t) / u
+    if m.denominator != 1:
+        return 0, t
+    m = int(m)
+    q = Fraction(dt) / u
+    if q - (q.numerator // q.denominator) == Fraction(1, 2) and m % 2:
+        return 0, t                           # a tie from an odd m: one plain step first
+    D = _half_even(m + q) - m
+    if D <= 0:
+        return 0, t
+    lim = [(_BINADE - 1 - m - q) / D]        # m + j*D + dt/u stays below the binade's top
+    if np.isfinite(T):
+        lim.append((Fraction(T) / u - m) / D)  # m + j*D < T/u: no stop on sim_time
+    j = min(math.ceil(x) - 1 for x in lim)
+    if np.isfinite(I):
+        j = min(j, int(I) - n - 1)            # n + j < I: no stop on iteration
+    j -= j % k
+    if j < k:
+        return 0, t
+    return j, float((m + j * D) * u)
+
+
+def dedalus_clock(runs, t0: float = 0.0, i0: int = 0):
+    """(sim_time, iteration) after the stepping statements ``runs`` (``_Run``), replayed with
+    Dedalus's rule above; None when a loop never stops (no finite limit, or a dt too small to
+    move sim_time with no iteration limit) or a dt is not a positive finite number."""
+    t, n = float(t0), int(i0)
+    for r in runs:
+        try:
+            dt = float(r.dt)
+        except (TypeError, ValueError):
+            return None
+        if not (np.isfinite(dt) and dt > 0):
+            return None
+        if r.per_pass == 0:                    # a lone solver.step(dt): no proceed check
+            t, n = t + dt, n + 1
+            continue
+        T = np.inf if r.stop_sim_time is None else float(r.stop_sim_time)
+        I = np.inf if r.stop_iteration is None else float(r.stop_iteration)
+        k = int(r.per_pass)
+        while not (t >= T or n >= I):
+            j, t_j = _jump(t, n, dt, k, T, I)
+            if j:
+                t, n = t_j, n + j
+                continue
+            t_prev = t
+            for _ in range(k):
+                t, n = t + dt, n + 1
+            if t == t_prev and not np.isfinite(I):
+                return None                    # sim_time no longer moves: Dedalus never stops
+            if t == t_prev:                    # only the iteration limit can stop it
+                n += k * max(0, math.ceil((I - n) / k))
+    return t, n
+
+
+# characters on which str.splitlines (and so a Python source line) can break
+_LINE_BREAKS = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+
+
+def _comment(text: str) -> str:
+    """Text of the script made safe for one comment line of a generated program: every
+    character a line can break on is written as its escape (security audit 0.5.0, N1)."""
+    text = str(text)
+    for c in _LINE_BREAKS:
+        if c in text:
+            text = text.replace(c, repr(c)[1:-1])
+    return text
 
 
 # --------------------------------------------------------------------------- result
@@ -47,6 +147,8 @@ class DedalusTranslation:
     source: str = ""
     overrides: dict | None = None
     entry: tuple | None = None
+    # the stepping statements in program order (time loops and lone steps), see steps()
+    runs: tuple = ()
 
     # counts -----------------------------------------------------------------------------------
     def counts(self) -> dict[str, int]:
@@ -161,7 +263,12 @@ class DedalusTranslation:
         default (``"auto"`` = ``"rk"``, which keeps the order of the scheme) would change the
         digits of every scheme that loses order with moving boundary data. Pass
         ``bc_time="auto"`` (or ``"stage"``) to get a Conatus convention; ``explain()`` states
-        which one is used. A translation with an unsupported statement is refused unless
+        which one is used. Likewise ``start="as_given"``: Dedalus steps from the initial state as
+        given, carries the rows without time derivative in the scheme's combination and returns
+        the multipliers as solved (the Conatus default ``start="auto"`` imposes the rows at every
+        new time, takes damped first steps from data that violate them, and returns the pressure
+        at the state's time: other digits when the script's initial data violate a boundary
+        condition). A translation with an unsupported statement is refused unless
         ``allow_incomplete=True`` (see :meth:`discretize`)."""
         from ..timestep import IVPSolver
         if self.problem is None:
@@ -178,6 +285,7 @@ class DedalusTranslation:
         if self.time_parameter:
             kw.setdefault("time_parameter", self.time_parameter)
         kw.setdefault("bc_time", "step")           # Dedalus convention (docstring)
+        kw.setdefault("start", "as_given")         # Dedalus convention (docstring)
         s = IVPSolver(plan, scheme, float(dt), **kw)
         init = self._initial_state()
         if init:
@@ -185,21 +293,26 @@ class DedalusTranslation:
         return s
 
     def steps(self) -> int | None:
-        """Number of steps: the first limit reached, as Dedalus checks every limit
-        (``stop_iteration``, and ``stop_sim_time / dt`` when it is an integer); None when a
-        limit is not a whole number of steps or none is set. Review P1: stop_iteration used to
-        win over an earlier stop_sim_time."""
-        limits = []
-        if self.stop_iteration is not None and np.isfinite(self.stop_iteration):
-            limits.append(int(self.stop_iteration))
-        if self.stop_sim_time is not None and np.isfinite(self.stop_sim_time):
-            if not self.timestep:
-                return None
-            n = self.stop_sim_time / self.timestep
-            if abs(n - round(n)) >= 1e-9 * max(1, n):
-                return None
-            limits.append(max(int(round(n)), 0))
-        return min(limits) if limits else None
+        """Number of steps Dedalus takes: its stepping statements (each ``while solver.proceed:``
+        loop and each lone ``solver.step``) replayed on its accumulated float ``sim_time``, every
+        limit checked before each pass as ``solver.proceed`` does (``dedalus_clock``). None
+        when the run never stops or has no positive dt. A script with stop rules and no loop
+        counts as one loop. Review P1: the first limit reached wins: 0.5.0 and
+        earlier rounded ``stop_sim_time / dt`` (dt = 0.1 to 1: 10 steps where Dedalus takes
+        11) and returned None when it was not whole."""
+        runs = self.runs or ((_Run(self.timestep, 1, self.stop_sim_time, self.stop_iteration, 0),)
+                             if self.timestep is not None else ())
+        if not runs:
+            return None
+        clock = dedalus_clock(runs)
+        return None if clock is None else clock[1]
+
+    def sim_time(self) -> float | None:
+        """Dedalus's ``solver.sim_time`` at the end of the script's run (``steps()``)."""
+        runs = self.runs or ((_Run(self.timestep, 1, self.stop_sim_time, self.stop_iteration, 0),)
+                             if self.timestep is not None else ())
+        clock = dedalus_clock(runs) if runs else None
+        return None if clock is None else clock[0]
 
     # display ----------------------------------------------------------------------------------
     def explain(self) -> str:
@@ -215,7 +328,11 @@ class DedalusTranslation:
                          f"stop_sim_time = {self.stop_sim_time!r}; ivp_solver() imposes "
                          "time-dependent boundary data as Dedalus does (bc_time='step'; "
                          "bc_time='auto' for the Conatus default, which keeps the order of "
-                         "the scheme)")
+                         "the scheme) and steps from the initial state as Dedalus does "
+                         "(start='as_given': not checked against the boundary conditions; "
+                         "pressure and taus as Dedalus returns them, the raw solve of the last "
+                         "stage, which for CNAB/CNLF/RKGFY is not the pressure at the state's "
+                         "time; start='auto' for the Conatus convention, which returns it)")
         if self.data:
             lines.append("  data: " + ", ".join(
                 f"{f.name} ({'translated' if g is not None else 'untranslatable'})"
@@ -298,8 +415,9 @@ class DedalusTranslation:
                "        fix='adapt these lines (tr.explain() gives the reason of each)')",
                ""]
         if self.kind == "IVP":
-            out += ["# time-dependent boundary data imposed as Dedalus does (bc_time='step'); "
-                    "pass bc_time='auto' for the Conatus default",
+            out += ["# time-dependent boundary data imposed as Dedalus does (bc_time='step') and "
+                    "initial state used as Dedalus does (start='as_given'); pass bc_time='auto', "
+                    "start='auto' for the Conatus conventions",
                     "solver = tr.ivp_solver()",
                     "steps = tr.steps()",
                     "if steps is None:",
@@ -319,17 +437,28 @@ class DedalusTranslation:
                     "here: choose it explicitly)')"]
         out += ["", "# " + "-" * 94,
                 "# Translation, line by line (Conatus form of each statement; not executed):", ""]
+        program = "\n".join(out) + "\n"
         by_line: dict[int, list[str]] = {}
         for ln, text in self.code:
             by_line.setdefault(ln, []).append(text)
         for r in self.report:
             first = r.source.strip().splitlines()[0] if r.source.strip() else ""
-            out.append(f"# [{r.lineno}] {r.status.upper()}: {first}")
+            out.append(f"# [{r.lineno}] {r.status.upper()}: {_comment(first)}")
             if r.note:
-                out.append(f"#     {r.note}")
+                out.append(f"#     {_comment(r.note)}")
             if r.status in ("translated", "approximated"):
-                out += [f"#   -> {t}" for t in by_line.get(r.lineno, [])]
-        return "\n".join(out) + "\n"
+                out += [f"#   -> {_comment(t)}" for t in by_line.get(r.lineno, [])]
+        text = "\n".join(out) + "\n"
+        # security audit 0.5.0, N1: a namespace key holding a newline became a live line of the
+        # program. Every comment is escaped above; the program is then checked structurally:
+        # its statements must be exactly those of the code part, comments adding none
+        if ast.dump(ast.parse(text)) != ast.dump(ast.parse(program)):
+            raise UnsupportedError(
+                "to_script(): the generated program has statements outside its template",
+                why="text of the script reached the program as code",
+                fix="report this script; translate it with from_dedalus and run the solver "
+                    "yourself")
+        return text
 
 def _data_function(fd: _FieldData, field: Field, tr: _Interpreter, all_data: dict | None = None):
     """Grid function (one array per coordinate of the field's coordinate system, as Conatus

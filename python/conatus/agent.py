@@ -91,8 +91,6 @@ EXPENSIVE = (
     ("conatus.chaos.lyapunov", None, "lyapunov_spectrum"),
     ("conatus.ensembles.fate", None, "ensemble_fate"),
     ("conatus.floquet.shell", None, "shell_floquet"),
-    ("conatus.growth.optimize", None, "optimal_growth"),
-    ("conatus.growth.optimize", None, "growth_at"),
     ("conatus.solvers.nlbvp", "NewtonSolver", "solve"),
     ("conatus.continuation.nlbvp", "NLBVPContinuation", "run"),
     ("conatus.ecs.solutions", None, "equilibrium_eigenvalues"),

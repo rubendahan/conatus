@@ -19,7 +19,10 @@ Kuramoto–Sivashinsky equation on $L = 22$:
 The parametrization method writes the unstable manifold of an equilibrium $x_0$ as
 $P(s) = \sum_\alpha a_\alpha s^\alpha$, with $P(0) = x_0$ and $DP(0)$ the unstable eigenvectors,
 and solves the homological equations order by order. For a polynomial vector field (its degree is
-declared and checked), the method computes the Taylor coefficients of $P$ to the requested order.
+declared and checked equation by equation on a random line, a sampled check), the method computes
+the Taylor coefficients of $P$ to the requested order. The unstable eigenvectors must be
+independent: a defective (Jordan) eigenvalue is refused, with `dims=` as the way to keep the
+directions that have independent eigenvectors.
 The truncated series is an approximation, even for a quadratic field: for $x' = x - x^2$ the
 parametrization is $P(s) = s/(1+s)$, an infinite series. The invariance defect measures the error
 of the truncation.
@@ -36,7 +39,9 @@ $|s| = \rho$; the example measures it at $\rho = 0.5$. It is an estimate on that
 bound inside it. `validity_radius` finds the largest radius whose defect stays below a tolerance. `globalize` integrates the points of a fundamental
 domain to grow the manifold, and `find_connection` / `scan_connection` look for connections
 between two solutions. Poincaré sections (`PoincareSection`, `first_return_map`) locate crossings
-on the dense output of a trajectory.
+on the dense output of a trajectory; two crossings between two samples are looked for at the
+vertex of a parabola through neighbouring samples, and a predicted pair that the dense output does
+not confirm raises a `CorrectnessWarning`.
 
 ## Symmetry-reduced slices
 

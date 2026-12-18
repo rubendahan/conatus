@@ -31,8 +31,9 @@ def _shen(N: int, clamped: bool, y: np.ndarray) -> np.ndarray:
     return np.array(out)
 
 
-def h2_coefficients(N: int, kz: float, dU, Re: float = 1000.0) -> dict[str, float]:
-    """{"g_u", "f_x", "f_y+f_z"} with N basis functions per unknown; ``dU`` = U'(y) (callable)."""
+def generator(N: int, kz: float, dU, Re: float) -> np.ndarray:
+    """The Galerkin generator A (2N × 2N, unknowns ψ then u) in energy-orthonormal coordinates:
+    ‖e^{tA}‖₂² is the energy growth G(t) of this discretization (0.5.1)."""
     y, wq = L.leggauss(2 * N + 40)
     P, C = _shen(N, True, y), _shen(N, False, y)
 
@@ -49,7 +50,13 @@ def h2_coefficients(N: int, kz: float, dU, Re: float = 1000.0) -> dict[str, floa
     lift[n:, :n] = -1j * kz * ip(C[:, 0], dU(y) * P[:, 0])              # u_t = -U' v + ...
     F = np.linalg.cholesky(sla.block_diag(Kp, Mu)).conj().T             # energy-orthonormal coords
     Fi = np.linalg.inv(F)
-    A = Fi.conj().T @ (-sla.block_diag(Sp, Su) / Re + lift) @ Fi
+    return Fi.conj().T @ (-sla.block_diag(Sp, Su) / Re + lift) @ Fi
+
+
+def h2_coefficients(N: int, kz: float, dU, Re: float = 1000.0) -> dict[str, float]:
+    """{"g_u", "f_x", "f_y+f_z"} with N basis functions per unknown; ``dU`` = U'(y) (callable)."""
+    A = generator(N, kz, dU, Re)
+    n = N
 
     def cov(block):
         Q = np.zeros((2 * n, 2 * n))

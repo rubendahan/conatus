@@ -52,7 +52,7 @@ def linear_ginzburg_landau(*, nu: complex, gamma: complex, mu, bounds: tuple[flo
         raise OptionError(f"bounds = {bounds}: expected (a, b) with b > a")
     nu_, g_ = sympy.nsimplify(complex(nu)), sympy.nsimplify(complex(gamma))
     op = {2: g_, 1: -nu_, 0: _sym_expr(mu)}
-    op = {k: c for k, c in op.items() if c != 0}
+    op = {k: c for k, c in op.items() if sympy.sympify(c).is_zero is not True}
     bcs = (("q", 0, "left"), ("q", 0, "right"))
     return ModalSystem(f"{name}: nu = {complex(nu)}, gamma = {complex(gamma)}, mu = {mu}",
                        (a, b), ("q",), {"q": 1.0}, (), {("q", "q"): op}, {}, {}, bcs,

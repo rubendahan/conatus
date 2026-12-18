@@ -33,7 +33,7 @@ def test_ar1_error_and_coverage():
     taus = np.array([r.tau_int for r in reps])
     assert abs(np.mean(taus) / TAU - 1) < 0.1
     # the autocorrelation estimate is accurate; the reported standard error is the largest of four
-    # estimates (0.3.1, hunt 5D Q6) and so conservative, by about 20 % on this plain AR(1)
+    # estimates (0.3.1) and so conservative, by about 20 % on this plain AR(1)
     acf = np.array([r.acf_stderr for r in reps])
     assert abs(np.mean(acf) / np.std(means) - 1) < 0.15
     assert 1.0 <= np.mean(se) / np.std(means) < 1.3

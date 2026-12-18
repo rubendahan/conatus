@@ -107,7 +107,7 @@ def test_complexified_groups_dot_test(rng):
     X0, V, W = 0.05 * _vec(rng, n, False), _vec(rng, n, False), _vec(rng, n, False)
     fm = FlowMap(s, 2)
     # rounding-derived bound (tests/rounding_bounds.py rule; the former fixed 1e-11 |lhs| was met
-    # at 2.3e-9 / 7.9e-9 on genoa, margin 3.4, run). cap 1e-8: a
+    # at 2.3e-9 / 7.9e-9 on a CPU node, margin 3.4). cap 1e-8: a
     # rounding-sized linearity defect of these small problems (cond < 1e7), far below the 1e-6
     # adjoint error the check must catch
     adjoint_dot_check(lambda v: fm.jvp(X0, v), lambda w: fm.vjp(X0, w), V, W, _vec(rng, n, False),

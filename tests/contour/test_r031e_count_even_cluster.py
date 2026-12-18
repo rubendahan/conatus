@@ -1,4 +1,4 @@
-"""Argument-principle count with an even cluster of eigenvalues near an edge (hunt 5C).
+"""Argument-principle count with an even cluster of eigenvalues near an edge.
 
 A double eigenvalue 1e-3 inside (or outside) the bottom edge of [-1, 1]^2 turns the phase of
 det T by 2 pi within one step; the walk tested only the principal phase of the half steps, so the

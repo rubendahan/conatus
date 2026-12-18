@@ -63,6 +63,29 @@ def _add_into(dst: dict, src: dict) -> None:
         dst.setdefault(k, []).extend(v)
 
 
+def _constant_of(d: dict, is_const) -> Any:
+    """The value of an expanded scalar that holds no field (a number, a parameter, a product or
+    sum of them), or None."""
+    if set(d) - {()} or not all(is_const(m) for m in d.get((), [])):
+        return None
+    return sum((m[0] for m in d.get((), [])), 0.0)
+
+
+def _const_power(v, exponent):
+    if v == 0 and exponent < 0:
+        raise SpectralError("fused RHS: division by a coefficient that is zero")
+    return v ** exponent
+
+
+def _whole_power(x) -> int:
+    """The exponent of a power of an expression with fields, when it is a whole number >= 0."""
+    p = x.exponent
+    if float(p) == int(p) and int(p) >= 0:
+        return int(p)
+    raise SpectralError(f"fused RHS: power {p!r} of an expression with fields ({x}) is not "
+                        "polynomial; f_backend='evaluator' computes it on the grid")
+
+
 def expand_polynomial(e: E.Expr, coords: Sequence, params: Mapping[str, Any]) -> dict:
     """{component tuple: [monomials]} for ``e``; raises SpectralError if not polynomial in
     differentiated field components."""
@@ -120,6 +143,20 @@ def expand_polynomial(e: E.Expr, coords: Sequence, params: Mapping[str, Any]) ->
                         new.setdefault(ca + cb, []).extend(_mul_monos(ma, mb))
                 out = new
             return out
+        if isinstance(x, E.Power):                 # (1/s)*..., (...)/c, u**2
+            B = ex(x.args[0])
+            v = _constant_of(B, lambda m: m[1] == ())
+            if v is not None:
+                return const(_const_power(v, x.exponent))
+            k = _whole_power(x)
+            out = {(): [(1.0, ())]}
+            for _ in range(k):
+                new: dict = {}
+                for ca, ma in out.items():
+                    for cb, mb in B.items():
+                        new.setdefault(ca + cb, []).extend(_mul_monos(ma, mb))
+                out = new
+            return out
         if isinstance(x, E.Dot):
             a, b = x.args
             A, B = ex(a), ex(b)
@@ -156,7 +193,8 @@ def expand_polynomial(e: E.Expr, coords: Sequence, params: Mapping[str, Any]) ->
             for co in x.coordsys.coords:
                 _add_into(out, diff1(diff1(A, co), co))
             return out
-        raise SpectralError(f"fused RHS: node {type(x).__name__} not supported")
+        raise SpectralError(f"fused RHS: node {type(x).__name__} not supported (in {x}); "
+                            "f_backend='evaluator' computes every right-hand side")
 
     return ex(e)
 
@@ -317,6 +355,20 @@ def expand_general(e: E.Expr, coords: Sequence, params: Mapping[str, Any],
                         new.setdefault(ca + cb, []).extend(mul_terms(ma, mb))
                 out = new
             return out
+        if isinstance(x, E.Power):                 # (see expand_polynomial)
+            B = ex(x.args[0])
+            v = _constant_of(B, lambda m: m[1] == P0 and m[2] == ())
+            if v is not None:
+                return const(_const_power(v, x.exponent))
+            k = _whole_power(x)
+            out = {(): [(1.0, P0, ())]}
+            for _ in range(k):
+                new: dict = {}
+                for ca, ma in out.items():
+                    for cb, mb in B.items():
+                        new.setdefault(ca + cb, []).extend(mul_terms(ma, mb))
+                out = new
+            return out
         if isinstance(x, E.Dot):
             a, b = x.args
             A, B = ex(a), ex(b)
@@ -359,7 +411,8 @@ def expand_general(e: E.Expr, coords: Sequence, params: Mapping[str, Any],
             for co in x.coords:
                 A = integ1(A, list(coords).index(co))
             return A
-        raise SpectralError(f"fused RHS: node {type(x).__name__} not supported")
+        raise SpectralError(f"fused RHS: node {type(x).__name__} not supported (in {x}); "
+                            "f_backend='evaluator' computes every right-hand side")
 
     out = ex(e)
     # merge identical (post, forms) terms of each component

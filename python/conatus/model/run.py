@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 import numbers
+import weakref
 from pathlib import Path
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -43,6 +44,9 @@ def _from_grid(v: Any) -> bool:
 
 
 _DOC = "docs/site/guide/timesteppers.md"   # public guide page (never an internal design note)
+#: the Simulation method that attached each per-step hook (names in run_graph's refusal)
+_HOOK_KIND = {"AnalysisFile": "sim.output", "Tracers": "sim.particles", "DyeFile": "sim.dye",
+              "CheckpointSeries": "sim.checkpoints", "FlowProperties": "sim.properties"}
 
 
 def _native_sentence(comp: Compiled) -> str:
@@ -143,6 +147,9 @@ class Simulation:
         check_given_data(self.plan)
         self.solver = IVPSolver(self.plan, scheme, dt, backend=backend, **solver_kw)
         plan_cache.remember(comp, self.plan, cache_key)
+        # the solver knows its Simulation (weakly) so that run_graph can refuse while per-step
+        # hooks are attached (_per_step_hooks; up to 0.5.0 they were skipped in silence)
+        self.solver._simulation = weakref.ref(self)
         self.watching = None                       # a conatus.model.watch.Watch, or None
         self.outputs: list = []                    # AnalysisFile / CheckpointSeries (cn.io)
         self.stopped: str | None = None            # reason of a Studio stop (run(on_stop="return"))
@@ -220,6 +227,7 @@ class Simulation:
         states it. In a model with an unknown named ``t`` (which then has no time), ``t=`` is
         that unknown's data."""
         t0 = self._initial_time(t, values, "initial")
+        self._refuse_second_trajectory()
         if not isinstance(check, bool):
             raise OptionError(f"initial(check={check!r})",
                               why="check is on (True, the default) or off (False)",
@@ -246,6 +254,8 @@ class Simulation:
             f = self.compiled.fields[k]
             if callable(v):
                 data[f] = _on_all_grids(v, _coord_args(v, names, f"initial {k}"), names)
+                if f.rank:
+                    data[f] = _components_required(data[f], k, f, names)
                 if check:
                     from .initial_check import check_callable
                     more, warn = check_callable(self, k, v, f, data[f])
@@ -260,6 +270,17 @@ class Simulation:
                                              "only steps later by the finite-state check",
                                          fix=f"a finite value for {k}", doc=_DOC)
                 data[f] = (lambda c: (lambda *g: np.asarray(c)))(v)
+            elif (isinstance(v, tuple) and f.rank == 1 and v
+                  and all(isinstance(e, numbers.Number) and not isinstance(e, bool) for e in v)):
+                # a uniform vector, one number per component, as m.at(..., u=(1, 0)) takes it
+                # (6D: refused here while at() accepted it)
+                n = _components(f, len(names))[0]
+                if len(v) != n or not all(np.isfinite(complex(e).real) and np.isfinite(complex(e).imag)
+                                          for e in v):
+                    raise InputTypeError(f"initial({k}={v!r}): {k} has {n} components; give "
+                                         f"{n} finite numbers", fix=f"initial({k}=({', '.join(['0'] * n)}))",
+                                         doc=_DOC)
+                data[f] = (lambda cs: (lambda *g: [np.asarray(e) for e in cs]))(v)
             elif isinstance(v, np.ndarray) or (hasattr(v, "shape") and hasattr(v, "dtype")
                                                 and not hasattr(v, "layout")):
                 data[f] = self._grid_array(k, f, v, layout)
@@ -304,6 +325,48 @@ class Simulation:
         self._t_given = t0
         self.solver.set_state(data, t=0.0 if t0 is None else t0)
         return self
+
+    def _attach(self, out: Any) -> None:
+        """Attach an output to the runs of this simulation, noting the step it was attached at."""
+        try:
+            out._cn_attached_at = int(self.solver.iteration)
+            # rows already in a file opened with mode='a' belong to an earlier job: only rows
+            # written by this simulation count as its trajectory (_refuse_second_trajectory)
+            w0 = getattr(out, "writes", None)
+            out._cn_attached_writes = w0 if isinstance(w0, int) else 0
+        except AttributeError:
+            pass                                   # an object without attributes: not tracked
+        self.outputs.append(out)
+
+    def _refuse_second_trajectory(self) -> None:
+        """Refuse ``initial()`` while an attached output, tracer set, checkpoint series or watch
+        already holds the trajectory that the new state would end (a notebook re-run
+        of ``initial()`` appended a second trajectory to the file of the first, times
+        0, .1, .2, .3, .1, .2, .3 and no t = 0 row; ``to_xarray`` gave a non-unique time index).
+        Properties keep only their last evaluation and are not concerned."""
+        from ..diagnostics.properties import FlowProperties
+        it = int(self.solver.iteration)
+        used = []
+        for o in self.outputs:
+            if isinstance(o, FlowProperties):
+                continue
+            writes = getattr(o, "writes", None)
+            if ((writes > getattr(o, "_cn_attached_writes", 0)) if isinstance(writes, int)
+                    else it != getattr(o, "_cn_attached_at", it)):
+                used.append(f"{type(o).__name__}({str(getattr(o, 'path', getattr(o, 'directory', '')))!r})")
+        w = self.watching
+        if w is not None and not getattr(w, "closed", True) and it != getattr(
+                self, "_watch_attached_at", it):
+            used.append(f"watch({w.run_id!r})")
+        if used:
+            raise OptionError(
+                "initial(): this simulation already wrote a trajectory to " + ", ".join(used),
+                why="a new initial state starts another trajectory at t = 0; the attached outputs "
+                    "would append it to the rows of the first one (times not increasing, no "
+                    "row of the new start, two runs read as one series)",
+                fix="build a new simulation (m.simulate(...)) for the new trajectory, with its own "
+                    "outputs (mode='w' replaces a file); or sim.unwatch() and a new watch id",
+                doc=_DOC)
 
     def _grid_array(self, name: str, f: Any, v: Any, layout: str | None = None):
         """An array of grid values for ``initial(name=array)``: the shape of ``sim.grid(name)``
@@ -383,6 +446,13 @@ class Simulation:
         the watch every ``poll`` steps; a ``stop`` from the Studio raises ``StopRun`` out of
         here (the run ends where it is).
 
+        A callback (or a settable watch) may change dt (``sim.solver.set_dt``, the CFL loop of
+        Dedalus scripts): with ``until``, the steps left are recounted after each callback, the
+        new dt must divide the time left (else a ResolutionError naming until and dt, before
+        the next step), and the run ends at ``t == until`` (checked: a ResolutionError
+        otherwise; up to 0.5.0 the step count fixed at the start ended such a run far from
+        until without a word). ``steps=n`` takes n steps whatever dt becomes.
+
         ``record`` / ``cache``: the run registry, as ``IVPSolver.run`` (``conatus.runs``): with
         ``record`` given, the recorded run is returned; otherwise this Simulation (chaining).
 
@@ -402,12 +472,21 @@ class Simulation:
                 self.stopped = str(stop) or "stopped from the Studio"
                 return self
         steps = n
+        t_start = self.t
+        # where the steps left are recounted (0.5.1): with run(until=), at the iterations
+        # where a user callback or a settable watch may change dt (solver.set_dt, Studio set)
+        recount = []
+        if until is not None and callback is not None:
+            recount.append(every)
+        self._state_nonsmooth()                    # V7: once, at the first run
         if callback is not None:                   # the native callback sees the Simulation
             user = callback
             callback = lambda _solver: user(self)  # noqa: E731
         w = self.watching
         if w is not None and not w.closed:
             callback, every = _combine(w.callback, w.poll, callback, every)
+            if w.settable:
+                recount.append(w.poll)
         try:
             for o in self.outputs:                 # particles: the velocity at the start
                 begin = getattr(o, "begin_run", None)
@@ -419,11 +498,16 @@ class Simulation:
             if self.outputs:                       # cn.io files, each on its own cadence
                 from ..io.analysis import _combine as _combine_io
                 callback, every = _combine_io([(callback, every)] + [(o, o.every) for o in self.outputs])
-            if w is not None and not w.closed and w.settable:
+            if recount and record is None and not cache:
                 try:
-                    self._run_settable(until, steps, callback, every, w.poll)
+                    self._run_chunked(until, steps, callback, every, recount)
                 finally:
                     self._write_sidecars()
+                if until is not None:
+                    from ..timestep.run_checks import check_landed
+                    check_landed(until, self.t, t_start, self.dt, f"run(until={until})")
+                if w is not None:
+                    w.end_of_run(self.solver)      # V4: the final state, whatever the throttles
                 return self
             try:
                 out = self.solver.run(steps, callback, every, record=record, cache=cache)
@@ -436,7 +520,14 @@ class Simulation:
             from ..telemetry.sink import StopRun
             if w is not None and not w.closed and not isinstance(err, StopRun):
                 w.tel.fail(err)
+            elif w is not None:                    # a stop: the state where the run ended
+                w.end_of_run(self.solver)
             raise
+        if w is not None:
+            w.end_of_run(self.solver)              # V4: the final state, whatever the throttles
+        if until is not None:                      # every run(until=) ends at until
+            from ..timestep.run_checks import check_landed
+            check_landed(until, self.t, t_start, self.dt, f"run(until={until})")
         return self if out is None else out
 
     def _run_arguments(self, until: float | None = None, *, steps: int | None = None,
@@ -496,6 +587,22 @@ class Simulation:
                               fix="drop record=/cache=, or watch without settable=", doc=_DOC)
         return steps
 
+    def _per_step_hooks(self) -> list[str]:
+        """What :meth:`run` calls between steps, named as the user attached it: outputs,
+        particles, dye, checkpoints, properties (``self.outputs``) and an open watch. Read by
+        ``IVPSolver.run_graph``, which refuses while this list is not empty (a replayed CUDA
+        graph never calls them)."""
+        names = []
+        for o in self.outputs:
+            kind = _HOOK_KIND.get(type(o).__name__, type(o).__name__)
+            where = (getattr(o, "path", None) or getattr(o, "directory", None)
+                     or getattr(getattr(o, "file", None), "path", None))
+            names.append(f"{kind}({str(where)!r})" if where is not None else f"{kind}(...)")
+        w = self.watching
+        if w is not None and not w.closed:
+            names.append(f"sim.watch({w.run_id!r})")
+        return names
+
     def _write_sidecars(self) -> None:
         """XDMF sidecars of the analysis files: rewritten at the end of each run call;
         a geometry the sidecar does not cover is declared by the output's explain()."""
@@ -504,29 +611,29 @@ class Simulation:
             if isinstance(o, AnalysisFile) and o.writes:
                 o.write_xdmf()
 
-    def _run_settable(self, until: float | None, steps: int, callback: Callable, every: int,
-                      poll: int) -> None:
-        """The run of a watch with a settable dt: the same steps and callbacks as one
-        ``solver.run(steps)`` (callbacks fire on iteration multiples, whatever the chunks), in
-        chunks ending where the watch reads the commands, so that after a ``set dt`` the steps
-        left are recounted: ``until`` stays exact (the setter refuses a dt that would not land
-        on it), ``steps=n`` keeps n."""
-        from ..timestep.integrator import is_whole
+    def _run_chunked(self, until: float | None, steps: int, callback: Callable, every: int,
+                     periods: list[int]) -> None:
+        """A run whose dt may change on the way: a watch with a settable dt (the Studio ``set``)
+        or, with ``until``, a user callback (``sim.solver.set_dt``, the CFL loop of Dedalus
+        scripts). The same steps and callbacks as one ``solver.run(steps)`` (callbacks fire on
+        iteration multiples, whatever the chunks), in chunks ending at the multiples of each of
+        ``periods`` (where the watch reads its commands, where the user callback runs), so that
+        after a change of dt the steps left are recounted: ``until`` stays exact (a dt that
+        does not divide the time left is refused: ``run_checks.steps_to``, the watch's setter
+        refuses it first), ``steps=n`` keeps n. Earlier versions recounted after a Studio
+        ``set`` only: a callback halving dt at t = 0.1 ended ``run(until=1)`` at t = 0.55."""
+        from ..timestep.run_checks import steps_to
         self._until = until
         try:
             done = 0
             while True:
                 if until is not None:
-                    n = (until - self.t) / self.dt
-                    left = int(round(n))
-                    if not is_whole(n):          # never: the setter checks it
-                        raise ResolutionError(f"run(until={until}): {n:.6f} steps left after a "
-                                              "change of dt", doc=_DOC)
+                    left = steps_to(until, self.t, self.dt, f"run(until={until})")
                 else:
                     left = steps - done
                 if left <= 0:
                     return
-                chunk = min(left, poll - self.iteration % poll)
+                chunk = min([left] + [p - self.iteration % p for p in periods])
                 self.solver.run(chunk, callback, every)
                 done += chunk
         finally:
@@ -559,6 +666,7 @@ class Simulation:
         if self.watching is not None and not self.watching.closed:
             raise OptionError(f"watch({run_id!r}): already watched as {self.watching.run_id!r}",
                               fix="sim.unwatch() first", doc=_DOC)
+        self._watch_attached_at = int(self.solver.iteration)
         self.watching = Watch(self, run_id, film=film, stats=stats, every_s=every_s,
                               scalars_every_s=scalars_every_s, poll=poll, film_mb=film_mb,
                               max_px=max_px, max_px3d=max_px3d, spool=spool,
@@ -582,7 +690,7 @@ class Simulation:
         mode, note = self._chain_mode(path, mode, "output")
         out = AnalysisFile(self, path, tasks, every=every, mode=mode, initial=initial)
         out.chain_note = note
-        self.outputs.append(out)
+        self._attach(out)
         return out
 
     def _chain_mode(self, path: str | Path | None, mode: str | None,
@@ -627,7 +735,7 @@ class Simulation:
         mode, _note = self._chain_mode(path, mode, "particles")
         out = Tracers(self, positions, path=path, every=every, velocity=velocity,
                         at_walls=at_walls, mode=mode, initial=initial)
-        self.outputs.append(out)
+        self._attach(out)
         return out
 
     def dye(self, name: str, path: str | Path, *, every: int, mode: str | None = None,
@@ -640,7 +748,7 @@ class Simulation:
         mode, note = self._chain_mode(path, mode, "dye")
         out = DyeFile(self, name, path, every=every, mode=mode, initial=initial, field=field)
         out.chain_note = note
-        self.outputs.append(out)
+        self._attach(out)
         return out
 
     def checkpoints(self, directory: str | Path, *, every: int, keep: int = 2,
@@ -650,7 +758,7 @@ class Simulation:
         ``conatus.io.checkpoint.CHECKPOINT_KEEP`` = 2: the latest and the one before it). The next job resumes with ``sim.restart(cn.io.latest(directory))``."""
         from ..io import CheckpointSeries
         out = CheckpointSeries(self.solver, directory, every=every, keep=keep, grids=grids)
-        self.outputs.append(out)
+        self._attach(out)
         return out
 
     def properties(self, *, every: int, **props: Any):
@@ -660,7 +768,7 @@ class Simulation:
         function ``f(sim)`` of grid values (``conatus.diagnostics.properties``)."""
         from ..diagnostics.properties import FlowProperties
         out = FlowProperties(self, every, **props)
-        self.outputs.append(out)
+        self._attach(out)
         return out
 
     def save(self, path: str | Path, *, grids: bool = False) -> Path:
@@ -1009,6 +1117,7 @@ class Simulation:
                 lines.append("  " + self.operators_note)
             lines += self._parameter_lines()
             lines += comp.summary()
+            lines += self._nonsmooth_lines()
             lines += self._state_lines()
             lines.append(sol.explain())
             lines += [o.explain().splitlines()[0] + (f" [{o.chain_note}]" if getattr(
@@ -1022,6 +1131,7 @@ class Simulation:
                  + ", ".join(f"{c}: {n}" for c, n in comp.N.items())]
         lines += self._parameter_lines()
         lines += comp.decisions()
+        lines += self._nonsmooth_lines()
         if getattr(self, "operators_note", None):
             lines.append("  " + self.operators_note)
         lines += self._state_lines()
@@ -1032,6 +1142,29 @@ class Simulation:
         if self.watching is not None and not self.watching.closed:
             lines.append(self.watching.explain())
         return "\n".join(lines)
+
+    def _nonsmooth_lines(self) -> list[str]:
+        """The statement on non-smooth pointwise terms (empty when there is none)."""
+        names = _nonsmooth_functions(self.compiled.problem)
+        if not names:
+            return []
+        fs = ", ".join(f"{n}()" for n in names)
+        return [f"  Not smooth: {fs} of the fields, evaluated pointwise on the grid. Where its "
+                "argument changes sign the term has a kink: its spectral error falls slowly as N "
+                "grows and does not fall as dt does, and no dealias factor removes its aliasing. "
+                "Check a result at a larger N."]
+
+    def _state_nonsmooth(self) -> None:
+        """At the first run: the statement of :meth:`_nonsmooth_lines` as a CorrectnessWarning
+        (V7: abs(u - 1.5) gave a 1.5 % error in the rate at N = 32, the same at every dt, and
+        only explain() said that the term is not alias-free)."""
+        if getattr(self, "_nonsmooth_stated", False):
+            return
+        self._nonsmooth_stated = True
+        lines = self._nonsmooth_lines()
+        if lines:
+            from ..errors import CorrectnessWarning, _warn_user
+            _warn_user(lines[0].strip(), CorrectnessWarning)
 
     def _state_lines(self) -> list[str]:
         """explain() lines on where the state comes from (chain, restart, initial values)."""
@@ -1056,6 +1189,50 @@ class Simulation:
                          + when)
             lines += getattr(self, "_initial_notes", None) or []
         return lines
+
+
+def _nonsmooth_functions(problem: Any) -> list[str]:
+    """Names of the built-in pointwise functions without a continuous derivative (``abs``,
+    ``sign``) applied to grid data in the equations of ``problem``."""
+    from ..ir.expr import has_nonpolynomial
+    from ..ir.expr_algebra import NONDIFFERENTIABLE
+    found: set[str] = set()
+    for eq in getattr(problem, "equations", ()):
+        found |= set(has_nonpolynomial(eq.lhs)) | set(has_nonpolynomial(eq.rhs))
+    return sorted(found & set(NONDIFFERENTIABLE))
+
+
+def _components(f: Any, ncoords: int) -> tuple[int, ...]:
+    """The component shape of field ``f`` (empty for a scalar)."""
+    return tuple(int(getattr(cs, "dim", ncoords)) for cs in f.tensorsig)
+
+
+def _components_required(fn: Callable, name: str, f: Any, names: tuple[str, ...]) -> Callable:
+    """Callable initial data of a vector or tensor unknown that must return its components: a
+    tuple or list of one value per component, or an array whose leading axes are the components.
+    A value without components is refused (6D, D9: it was broadcast to every component, so
+    ``u=lambda x, y: sin(x) cos(y)`` set u.x = u.y and a non-zero divergence, silently)."""
+    comps = _components(f, len(names))
+
+    def checked(*grids: Any) -> Any:
+        raw = fn(*grids)
+        if isinstance(raw, (tuple, list)) and len(raw) == comps[0]:
+            return raw
+        a = np.asarray(raw) if not isinstance(raw, (tuple, list)) else None
+        if a is not None and a.ndim == len(comps) + len(names) and a.shape[:len(comps)] == comps:
+            return raw
+        got = (f"{len(raw)} values" if isinstance(raw, (tuple, list))
+               else f"an array of shape {np.shape(raw)}")
+        args = ", ".join(names)
+        raise InputTypeError(
+            f"initial({name}=<callable>): {name} has {comps[0]} components and the callable "
+            f"returned {got}, not one value per component",
+            why="a value without components would be copied into every component, which is "
+                "rarely the field meant (e.g. a velocity with a non-zero divergence)",
+            fix=f"return the components: lambda {args}: (f1, f2{', f3' if comps[0] == 3 else ''}); "
+                f"for the same function in every component, write it in each: "
+                f"lambda {args}: (f, f{', f' if comps[0] == 3 else ''})", doc=_DOC)
+    return checked
 
 
 def _combine(watch_cb: Callable, poll: int, cb: Callable | None,

@@ -22,6 +22,10 @@ STARTUPS = ("lower_order", "rk443")
 # "stage" (declared); "rk" = stage values from the scheme applied to g'(t); "stage" = g(t_stage);
 # "step" = the Dedalus convention (g carried by F with the explicit weights)
 BC_TIMES = ("auto", "rk", "stage", "step")
+# rows without a time derivative and multipliers (timestep/algebraic.py):
+# "auto" = rules 1-3 of algebraic.py; "as_given" = the Dedalus convention (none of them: each step
+# is the scheme's own combination, from the state as given; what from_dedalus translations use)
+STARTS = ("auto", "as_given")
 
 
 # (family, implicit part, explicit part, global IMEX order, reference): explain() and the docs.
@@ -144,7 +148,7 @@ def rk_tableau(name: str):
 
 def setup_scheme(obj: Any, scheme: str, startup: str, *, where: str,
                  families: tuple[str, ...] = ("sbdf", "cn", "rk"), fix: str = "",
-                 bc_time: str = "auto") -> None:
+                 bc_time: str = "auto", start: str = "auto") -> None:
     """Validate (scheme, startup) and set the scheme attributes shared by every IVP solver
     (Cartesian, polar, spherical, distributed): ``family``, ``order`` (SBDF order, 0 otherwise),
     ``_rk`` (RK tableau or None), ``_cn`` (CN coefficients or None), ``_nhist`` (history levels of
@@ -168,6 +172,15 @@ def setup_scheme(obj: Any, scheme: str, startup: str, *, where: str,
                               "(g at every stage time) or 'step' (the Dedalus convention, bit for "
                               "bit)" + did_you_mean(str(bc_time), BC_TIMES))
     obj._bc_request = bc_time          # resolved lazily into IVPSolver.bc_time (needs the system)
+    if start not in STARTS:
+        raise OptionError(f"start={start!r}: one of {STARTS}", where=where,
+                          why="what is done with rows without a time derivative (boundary "
+                              "conditions, constraints) and multipliers is a numerical convention",
+                          fix="start='auto' (Conatus: rows imposed at every new time, damped first "
+                              "steps from data that violate them, multipliers at the state's time) "
+                              "or start='as_given' (the Dedalus convention of 0.5.0: the scheme's "
+                              "own steps from the state as given)" + did_you_mean(str(start), STARTS))
+    obj.start = start
     fam = scheme_family(scheme)
     if fam not in families:
         ok = [s for s in SCHEMES if scheme_family(s) in families]

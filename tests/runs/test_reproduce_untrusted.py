@@ -100,7 +100,7 @@ def test_fn_given_by_the_caller_is_not_checked(recorded):
 
 
 def test_record_loaded_while_swapped_is_refused_after_the_files_are_restored(recorded):
-    """Hunt 5F, SF3: the checks read the files on disk, the call used the record loaded earlier.
+    """The checks read the files on disk, the call used the record loaded earlier.
     A record loaded while a forged one was on disk, then the honest file put back: refused (the
     record is read again through the checked descriptor), and nothing is imported."""
     run, marker = recorded

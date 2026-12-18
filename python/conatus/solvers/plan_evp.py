@@ -12,8 +12,8 @@ from ..discretize.plan import Plan
 from ..ir.problem import EVP
 from .._deprecation import renames
 from ..tolerances import REQUIRED
-from .evp import (PENCIL_SHIFTS, EVPResult, check_drift_tol, drift_filter,
-                  numerically_singular_pencil, solve_dense, solve_sparse)
+from .evp import (PENCIL_SHIFTS, EVPResult, check_drift_parity, check_drift_tol, drift_filter,
+                  numerically_singular_pencil, pencil_groups, solve_dense, solve_sparse)
 
 NUMERICAL_MAX = 2000
 #: Number of shift-invert modes when n_modes is not given (the v0.1 default of k).
@@ -52,7 +52,8 @@ def pencil_rank(gm) -> str:
     if n > NUMERICAL_MAX:
         return f"pencil L + sM: structural rank {n}/{n}; numerical test skipped (size {n})"
     singular, ratio = numerically_singular_pencil(gm.L.toarray(), gm.M.toarray(),
-                                                  n * np.finfo(float).eps)
+                                                  n * np.finfo(float).eps,
+                                                  groups=pencil_groups(gm))
     if singular:
         raise RankError(f"EVP refused before solving [{gm.label}]: pencil L + sM numerically "
                         f"singular at {len(PENCIL_SHIFTS)} independent s (sigma_min/sigma_max <= {ratio:.1e})",
@@ -152,7 +153,8 @@ def eigenvalues(plan: Plan, group=None, *, reduced: bool | None = None, method: 
 
     def run(gm_):
         if method == "dense":
-            return solve_dense(gm_.L, gm_.M, left=left, label=gm_.label)
+            return solve_dense(gm_.L, gm_.M, left=left, label=gm_.label,
+                               groups=pencil_groups(gm_))
         if method == "contour":
             from ..contour.evp import region_eigenvalues
             return region_eigenvalues(gm_.L, gm_.M, region, label=gm_.label)
@@ -161,7 +163,8 @@ def eigenvalues(plan: Plan, group=None, *, reduced: bool | None = None, method: 
                 from ..errors import OptionError
                 raise OptionError("eigenvalues(method='shift-invert') needs a target",
                                   fix="target=0.1+0.2j (the eigenvalues nearest it are returned)")
-            return solve_sparse(gm_.L, gm_.M, target, n_modes, label=gm_.label)
+            return solve_sparse(gm_.L, gm_.M, target, n_modes, label=gm_.label,
+                                groups=pencil_groups(gm_))
         from ..errors import OptionError, did_you_mean
         raise OptionError(f"eigenvalues(method={method!r})",
                           fix="method='dense' (all modes), 'shift-invert' (n_modes modes near "
@@ -185,6 +188,7 @@ def eigenvalues(plan: Plan, group=None, *, reduced: bool | None = None, method: 
                     "one the resolved modes move too",
                 fix="drift=N2 with N2 > N in the wall-normal direction, e.g. N2 = 3N/2",
                 doc="docs/site/guide/dynamics/eigenvalues.md")
+        check_drift_parity(plan.problem, hp.problem, "eigenvalues(drift_plan=...)")
         hi = run(hgm)
         res = drift_filter(res, hi, drift_tol)
         if res.values.size == 0:
@@ -204,7 +208,7 @@ def eigenvalues(plan: Plan, group=None, *, reduced: bool | None = None, method: 
     rename = getattr(plan.problem, "mode_names", None) or {}
     res.context = (plan, group, bool(gm.reduced) if hasattr(gm, "reduced") else False, rename)
     _annotate(res, plan, drift_plan is not None)
-    from .spurious import flag, tail_layout
+    from .spurious import flag, tail_layout, unit_scale
     if spurious == "none":
         flag(res, None, "" if res.filter_note is None else
              "spectral-tail spurious-mode flag off (spurious='none')")
@@ -213,10 +217,38 @@ def eigenvalues(plan: Plan, group=None, *, reduced: bool | None = None, method: 
             layout, why = tail_layout(plan, group, bool(res.context[2]))
         except Exception as exc:  # noqa: BLE001 -- the flag is a detection: say why it did not run
             layout, why = None, f"spectral-tail test not run ({type(exc).__name__}: {exc})"
-        flag(res, layout, why)
-    from .spurious import check_selected
+        # the unknowns compared in their own units (V = 1e7 v flagged the leading mode)
+        scale = (unit_scale(gm.L, gm.M, pencil_groups(gm), res.vectors.shape[0])
+                 if layout is not None and res.vectors is not None else None)
+        flag(res, layout, why, scale)
+    from .spurious import check_conditioning, check_selected
     check_selected(res)                    # Y1: resolution of the selected mode
+    if drift_plan is None and method in (None, "dense"):
+        check_conditioning(res, gm.L, gm.M, pencil_groups(gm))   # SW2: digits of order()[0]
+    _probe_given_data(plan, res)
     return res
+
+
+def _probe_given_data(plan: Plan, res: EVPResult) -> None:
+    """The callables given as coefficients, sampled off the grid (a well
+    1 + A exp(-((z - z0)/w)^2) narrower than the node spacing was invisible on the grid, its
+    eigenvalue problem returned the stable -1.467 for the unstable +25.8 with drift 3e-16 and no
+    warning; the probe of 0.2.3 ran for direct solves and time steppers only). A misfit is
+    logged, said in ``unresolved_note`` and warned (UnderResolvedWarning); a feature narrower
+    than the probe spacing (SOLVE_DATA_PROBE_POINTS points per line) is not seen."""
+    from ..resolution import SOLVE_DATA_PROBE_POINTS, _aliased_text, data_alias_probe, warn_aliased
+    if not getattr(plan, "_ncc_callables", None):
+        return
+    unprobed: list[str] = []
+    aliased = _aliased_text(data_alias_probe(plan, unprobed))
+    res.log.append("given callables sampled off the grid (" + str(SOLVE_DATA_PROBE_POINTS)
+                   + " points per line): " + ("; ".join(aliased) if aliased else "represented")
+                   + ("; not probed: " + "; ".join(unprobed) if unprobed else ""))
+    if aliased:
+        note = ("input data is not resolved by this grid (" + "; ".join(aliased) + "): every "
+                "eigenvalue is that of the aliased coefficients; raise N")
+        res.unresolved_note = (res.unresolved_note + "; " if res.unresolved_note else "") + note
+        warn_aliased(aliased)
 
 
 #: The methods of :func:`eigenvalues` (``None``: "dense", or "contour" with ``region=``).

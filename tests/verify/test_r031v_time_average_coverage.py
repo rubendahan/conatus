@@ -1,4 +1,4 @@
-"""Coverage of cn.time_average's interval among trusted series (hunt 5D on 0.3.0, Q6).
+"""Coverage of cn.time_average's interval among trusted series (on 0.3.0, Q6).
 
 Oracle: x = sqrt(a) s + sqrt(1 - a) e with s an AR(1) process of parameter phi (unit variance) and
 e white noise; the true mean is 0 and tau_int = 1/2 + a phi / (1 - phi) in closed form. 0.3.0

@@ -59,7 +59,7 @@ from .compiler import DiscretizationError
 from .curvilinear_symmetry import (CurvilinearReduction, plan_embed, plan_matrices, plan_project,
                                    reduced_lbvp_solve)
 from .plan import GroupMatrices, LBVPSolution, Plan, data_snapshot, rebind_for_data
-from .sphere_eval import SphereEvaluator, SphereSpace, comps, embed_coeffs, rhs_rpow
+from .sphere_eval import SphereEvaluator, SphereSpace, _const_radial, comps, embed_coeffs, rhs_rpow
 from .polar_radial import jacobi_values
 from .sphere_ops import log_jacobi_norm, regularity_Q, spin_of
 from .sphere_blocks import (  # noqa: F401  (re-exported: public face)
@@ -75,6 +75,13 @@ __all__ = ["SpherePlan", "SphereGroup"]
 # ----------------------------------------------------------------------------------------------
 # plan
 # ----------------------------------------------------------------------------------------------
+
+
+class _NoGroupError(OptionError, KeyError):
+    """No group of the asked azimuthal wavenumber: an OptionError that keeps the built-in base of
+    the historical raise (KeyError), so ``except KeyError`` still catches it (errors.py,
+    compatibility rule)."""
+
 
 class SpherePlan:
     """Discretized problem on S2, a spherical shell or a ball (see module docstring)."""
@@ -134,6 +141,9 @@ class SpherePlan:
         self.evaluator = SphereEvaluator(S)
         self._ncc_coeffs = {f: self.coeffs_from_data(f, d) for f, d in (ncc or {}).items()}
         self._ncc_data = self._ncc_coeffs
+        # callables: resolution.data_alias_probe samples them off the grid
+        self._ncc_callables = {f: d for f, d in (ncc or {}).items()
+                               if callable(d) and not isinstance(d, FieldData)}
         self.ncc_reports: dict = {}
         self._cache: dict = {}
         # angular dependence of a coefficient *of the left-hand side* couples the degrees l (3D: one
@@ -213,7 +223,14 @@ class SpherePlan:
                 if g.single and ell is None:
                     raise KeyError("separable 3D plan: give the degree l as well")
                 return g
-        raise KeyError(f"no group m={m}" + (f", l={ell}" if ell is not None else ""))
+        have = sorted({g.m for g in self.groups})
+        raise _NoGroupError(f"no group m={m}" + (f", l={ell}" if ell is not None else "")
+                          + f" in this plan (stored m: {have[:12]}{' ...' if len(have) > 12 else ''})",
+                          why="the real azimuthal basis stores m >= 0: the modes of -m are the "
+                              "complex conjugates of those of m" if m < 0 else
+                              "the resolution of the plan does not include it",
+                          fix=f"m={abs(m)} and take the complex conjugate" if m < 0 else
+                              "a larger resolution")
 
     def coeff_shape(self, dom: Domain | None, rank: int) -> tuple:
         """Coefficient array shape of a rank-``rank`` object on domain ``dom``."""
@@ -289,9 +306,12 @@ class SpherePlan:
         S = self.space
         c = self.evaluator.evaluate(f, self._ncc_coeffs, self.params)
         hp, ht, hr = S.has(f.domain)
-        if not (ht or hr):
+        if not (ht or hr) and (S.s2 or f.rank or hp):
             raise DiscretizationError(f"coefficient '{f}' depends on neither theta nor r: use a constant")
-        if S.ball and not hr:
+        # a given scalar constant (m.given(c=1.0)) as a coefficient on the shell or the ball: its
+        # radial profile is the constant's (shell: the T_0 branch below; ball: ball_ncc_legendre
+        # embeds Q_0 = 1 / s_0); it was refused (the coefficient form, as the disk)
+        if S.ball and not hr and ht:
             raise DiscretizationError(f"ball: coefficient '{f}' must depend on r (spherically symmetric "
                                       "scalar coefficients only)")
         c3 = c if not S.s2 else c[..., None]
@@ -318,7 +338,12 @@ class SpherePlan:
                     # constant in r: the radial series is the single exact coefficient T_0 (no tail)
                     per_l[lc] = np.asarray(rad[:1])
                 else:
-                    a, rep = us._ncc_coeffs(rad, f"{f}{list(comp)}[l={lc}]", self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r")
+                    # the first radial function is a constant: on the shell for every l and
+                    # component (a T series in r; review r051 R3; not for a derivative of data,
+                    # as on the annulus), on the ball at l = 0 only (mean-free tail)
+                    mean_free = (lc == 0 and not comp) or (not S.ball and not us.has_derivative(f))
+                    a, rep = us._ncc_coeffs(rad, f"{f}{list(comp)}[l={lc}]", self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r",
+                                            mean_free=mean_free)
                     self.ncc_reports[(str(f), comp, lc)] = rep
                     per_l[lc] = a
             if per_l:
@@ -363,6 +388,10 @@ class SpherePlan:
         S = self.space
         c = self.evaluator.evaluate(f, self._ncc_coeffs, self.params)
         c0 = c.reshape(c.shape[-3:])[0, 0, :S.N]                  # m = 0, l = 0 radial coefficients
+        if c0.size == 1 and S.N > 1:
+            # a constant (no r): the radial coefficients of the constant 1 times its value, not the
+            # value at index 0 (that reads 1 as a sqrt(3)/2 profile)
+            c0 = c0[0] * _const_radial(S)
         nq = 2 * S.N + 4
         z, w = gauss_legendre(nq)
         s = np.exp([log_jacobi_norm(0, 0.5, n) for n in range(S.N)])
@@ -565,7 +594,7 @@ class SpherePlan:
         S = self.space
         return [None if eq.rhs.is_zero() else embed_coeffs(
                     self.evaluator.evaluate(eq.rhs, data, self.params, k),
-                    S.coeff_shape(eq.domain, eq.lhs.rank), f"right-hand side of equation {i}")
+                    S.coeff_shape(eq.domain, eq.lhs.rank), f"right-hand side of equation {i}", space=S)
                 for i, (eq, k) in enumerate(zip(self.problem.equations, self.rhs_rpow))]
 
     def group_rhs(self, group: SphereGroup, rhs: list) -> np.ndarray:
@@ -617,7 +646,7 @@ class SpherePlan:
     def _repr_html_(self) -> str:       # Jupyter display (conatus.notebook)
         from ..notebook import explain_html; return explain_html(self)  # noqa: E702
 
-    # The call forms documented for a plan exist on every plan type (hunt 5E, R2: the method
+    # The call forms documented for a plan exist on every plan type (the method
     # resolution_report existed on the Cartesian Plan only, so a spherical plan raised AttributeError).
     def resolution_report(self, state, **kw):
         """Refused with UnsupportedError (``conatus.resolution.resolution_report`` says why)."""

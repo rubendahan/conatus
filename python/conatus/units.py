@@ -43,7 +43,7 @@ class Scale:
         return f"reference scale {self.symbol} = {self.definition} = {self.value:g} (family basis)"
 
     def __post_init__(self):
-        # a finite positive real (hunt 5C, M4: inf and True were accepted, "2" raised a bare
+        # a finite positive real (inf and True were accepted, "2" raised a bare
         # TypeError)
         from .errors import check_real
         check_real(self.value, "value", f"scale {self.symbol} = {self.definition}", positive=True)
@@ -58,7 +58,7 @@ class Group:
     prefactor: float = 1.0
 
     def __post_init__(self):
-        # a finite positive real (hunt 5C, M4: -1 was accepted, 0 divided by zero in convert)
+        # a finite positive real (-1 was accepted, 0 divided by zero in convert)
         from .errors import check_real
         check_real(self.prefactor, "prefactor", f"group {self.symbol}", positive=True)
 
@@ -98,6 +98,31 @@ QUANTITY_DIMENSIONS = {
 }
 
 
+def _check_convert_arguments(value: object, kind: object, frm: object, to: object) -> None:
+    """Typed refusals for :func:`convert` (6D, D6: a system given by its name was a bare
+    AttributeError, ``"800"`` a bare TypeError)."""
+    import numbers
+    for label, system in (("frm", frm), ("to", to)):
+        if not isinstance(system, UnitSystem):
+            fix = "pass a UnitSystem object"
+            if isinstance(system, str):
+                from .presets.channel import CHANNEL_SYSTEMS
+                if system in CHANNEL_SYSTEMS:
+                    fix = f"from conatus.presets.channel import CHANNEL_SYSTEMS; CHANNEL_SYSTEMS[{system!r}]"
+                else:
+                    fix += (" (the channel systems are conatus.presets.channel.CHANNEL_SYSTEMS["
+                            + ", ".join(map(repr, CHANNEL_SYSTEMS)) + "]; a preset has .system)")
+            raise InputTypeError(f"convert(..., {label}={system!r:.60}): a unit system is a "
+                                 f"UnitSystem, got {type(system).__name__}", fix=fix)
+    if not isinstance(kind, str):
+        raise InputTypeError(f"convert(kind={kind!r:.60}): the kind is a name such as 'wavenumber'",
+                             fix=f"one of {sorted(QUANTITY_DIMENSIONS)} or 'reynolds'")
+    v = getattr(value, "item", lambda: value)() if getattr(value, "shape", None) == () else value
+    if isinstance(v, bool) or not isinstance(v, numbers.Number):
+        raise InputTypeError(f"convert({value!r:.60}, ...): the value is a number, got "
+                             f"{type(value).__name__}", fix="convert(800.0, 'wavenumber', frm, to)")
+
+
 def convert(value: complex, kind: str, frm: UnitSystem, to: UnitSystem) -> complex:
     """Express ``value`` (a ``kind`` quantity written in system ``frm``) in system ``to``.
 
@@ -105,6 +130,7 @@ def convert(value: complex, kind: str, frm: UnitSystem, to: UnitSystem) -> compl
     groups). Refused across families: there is no implicit
     physical assumption linking two different flows.
     """
+    _check_convert_arguments(value, kind, frm, to)
     if frm.family != to.family:
         raise OptionError(f"no conversion between families '{frm.family}' and '{to.family}'")
     if kind == "reynolds":
@@ -115,7 +141,9 @@ def convert(value: complex, kind: str, frm: UnitSystem, to: UnitSystem) -> compl
             * (to.scale("length").value / frm.scale("length").value)
         return value * ratio
     if kind not in QUANTITY_DIMENSIONS:
-        raise OptionError(f"unknown quantity kind '{kind}' (known: {sorted(QUANTITY_DIMENSIONS)}, reynolds)")
+        from .errors import did_you_mean
+        raise OptionError(f"unknown quantity kind '{kind}' (known: {sorted(QUANTITY_DIMENSIONS)}, reynolds)"
+                          + did_you_mean(kind.replace(" ", "_"), [*QUANTITY_DIMENSIONS, "reynolds"]))
     factor = 1.0
     for dim, p in zip(("length", "time", "velocity"), QUANTITY_DIMENSIONS[kind], strict=True):
         if p:
@@ -141,7 +169,7 @@ class Energy:
 
     def __post_init__(self):
         from .errors import check_real
-        check_real(self.value, "value", "Energy", nonnegative=True)   # hunt 5C, M4: nan accepted
+        check_real(self.value, "value", "Energy", nonnegative=True)   # nan accepted
         if self.convention not in ENERGY_CONVENTIONS:
             raise OptionError(f"unknown energy convention '{self.convention}' "
                              f"(known: {sorted(ENERGY_CONVENTIONS)})")

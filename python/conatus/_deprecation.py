@@ -59,7 +59,6 @@ RENAMES: dict[str, dict[str, str]] = {
     "conatus.solvers.nlbvp:NewtonSolver.__init__": {"tolerance": "tol"},
     "conatus.solvers.periodic:PeriodicNewtonSolver.__init__": {"tolerance": "tol"},
     "conatus.nonmodal.energy:max_growth": {"xatol": "xtol"},
-    "conatus.growth.optimize:optimal_growth": {"xatol": "xtol"},
     # iteration budgets: max_iterations
     "conatus.bifurcation.equilibria:newton_equilibrium": {"max_iter": "max_iterations"},
     "conatus.chaos.poincare:poincare_section": {"max_iter": "max_iterations", "X0": "x0"},
@@ -94,8 +93,6 @@ RENAMES: dict[str, dict[str, str]] = {
     "conatus.timestep.polar:PolarIVPSolver.run": {"nsteps": "steps"},
     "conatus.timestep.polar:PolarIVPSolver.run_graph": {"nsteps": "steps"},
     "conatus.ensembles.ensemble:Ensemble.run": {"nsteps": "steps"},
-    "conatus.distributed.imex:DistributedIVPSolver.run_graph": {"nsteps": "steps"},
-    "conatus.distributed.imex:DistributedIVPSolver.run_checkpointed": {"nsteps": "steps"},
     "conatus.model.run:Linearization.optimal_gain": {"nsteps": "steps"},
     "conatus.model.run:Linearization.floquet": {"nsteps": "steps"},
     "conatus.adjoint.flowmap:FlowMap.__init__": {"nsteps": "steps"},
@@ -104,7 +101,6 @@ RENAMES: dict[str, dict[str, str]] = {
     "conatus.adjoint.flowmap:revolve_cost": {"nsteps": "steps"},
     "conatus.growth.propagator:propagator": {"nsteps": "steps"},
     "conatus.nonmodal.transient:propagator_growth": {"nsteps": "steps"},
-    "conatus.growth.optimize:growth_at": {"nsteps": "steps"},
     "conatus.ecs.newton:arnoldi_gmres": {"maxiter": "max_iterations"},
     "conatus.ecs.newton:NewtonKrylovHookstep.__init__": {"gmres_maxiter": "gmres_max_iterations"},
     # the wall-clock periods of a watch carry their unit (every= counts steps everywhere else)

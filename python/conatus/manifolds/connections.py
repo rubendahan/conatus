@@ -31,29 +31,27 @@ import scipy.optimize as so
 from ..errors import ConvergenceError, OptionError
 from .._repr import compact_repr
 
+#: default Brent tolerance of the end-sphere crossing, as a fraction of the horizon T
+_END_XTOL_REL = 1e-12
+
 __all__ = ["Connection", "unstable_left_basis", "projection_gap", "find_connection", "equilibrium_connection",
            "scan_connection", "connection_vs_T"]
 
 
 def unstable_left_basis(system, x_plus, *, unstable_tol: float, par=None) -> np.ndarray:
-    """Real basis Ψ (n, m) of the left eigenvectors of the strictly unstable eigenvalues of
-    (J(x₊), M): Ψᵀ M δx = 0 ⇔ δx has no unstable component."""
-    import scipy.linalg as sla
+    """Real orthonormal basis Ψ (n, m) of the left deflating subspace of the finite eigenvalues
+    Re λ > ``unstable_tol`` of (J(x₊), M): Ψᵀ M δx = 0 ⇔ δx has no unstable component.
+
+    From a reordered QZ of the row-equilibrated pencil (``_spectral.unstable_left_subspace``):
+    defined for complex pairs at any time unit and for Jordan blocks, unchanged by a permutation
+    of the coordinates or a scaling of each equation. The finite/infinite split is that of
+    :func:`~conatus.bifurcation.pencil_spectrum` (a row of M at rounding level beside its row of
+    J is algebraic: its root is not counted). 0.5.0 took real and imaginary parts of eigenvector
+    columns with an absolute 1e-12 cutoff and a QR of possibly dependent columns: at a time unit
+    1e-12 the basis held a stable direction (GPT review GL8)."""
+    from ._spectral import unstable_left_subspace
     J = system.J(x_plus, par)
-    M = system.M.toarray() if hasattr(system.M, "toarray") else np.asarray(system.M, float)
-    w, vl, _ = sla.eig(J, M, left=True, right=True)
-    keep = np.isfinite(w) & (w.real > unstable_tol)
-    cols = []
-    for i in np.flatnonzero(keep):
-        if w[i].imag < -1e-12 * max(1.0, abs(w[i])):
-            continue                                # conjugate of a kept vector
-        cols.append(np.real(vl[:, i]))
-        if abs(w[i].imag) > 1e-12 * max(1.0, abs(w[i])):
-            cols.append(np.imag(vl[:, i]))
-    if not cols:
-        return np.zeros((len(x_plus), 0))
-    Q, _ = np.linalg.qr(np.array(cols).T)
-    return Q
+    return unstable_left_subspace(J, system.M, unstable_tol=unstable_tol, where="unstable_left_basis")
 
 
 def projection_gap(Psi, M, x_end, x_plus) -> np.ndarray:
@@ -70,8 +68,8 @@ class Connection:
     T: float
     trajectory: object
     projection: np.ndarray              # Ψᵀ M (x(T) − x₊) at the solution
-    end_gap: float                      # ‖x(T) − x₊‖ / max(1, ‖x₊‖)
-    min_gap: float                      # min_t ‖x(t) − x₊‖ / max(1, ‖x₊‖)
+    end_gap: float                      # ‖x(T) − x₊‖ (state units)
+    min_gap: float                      # min_t ‖x(t) − x₊‖ (state units)
     start_defect: float                 # invariance defect of the parametrization at x(0)
     method: str
     notes: list[str] = field(default_factory=list)
@@ -80,7 +78,7 @@ class Connection:
         u = ", ".join(f"{q:.12g}" for q in self.unknowns)
         lines = [f"Connection on [0, {self.T:g}]: unknowns [{u}] ({self.method}); projection "
                  f"|Ψᵀ M (x(T) − x₊)| = {np.linalg.norm(self.projection):.2e}; end gap "
-                 f"{self.end_gap:.2e}; min gap along the orbit {self.min_gap:.2e}; left-end "
+                 f"{self.end_gap:.2e} (state units); min gap along the orbit {self.min_gap:.2e}; left-end "
                  f"manifold defect {self.start_defect:.2e}"]
         return "\n".join(lines + [f"  note: {n}" for n in self.notes])
 
@@ -101,7 +99,11 @@ def _end_point(info, T):
     out = np.flatnonzero(d > delta)
     if not len(out):
         raise ConvergenceError(f"connection: the orbit never leaves the sphere of radius {delta:g}")
-    cr = poincare_crossings(traj, sec, xtol=info.get("end_xtol", 1e-12), t_min=traj.t[out[0]])
+    # default location tolerance relative to the horizon T (0.5.0: 1e-12 in absolute time, coarser
+    # than the whole orbit at a time unit 1e-12)
+    xtol = info.get("end_xtol")
+    xtol = float(T) * _END_XTOL_REL if xtol is None else xtol
+    cr = poincare_crossings(traj, sec, xtol=xtol, t_min=traj.t[out[0]])
     if not len(cr.t):
         return traj.X[-1], T, False               # never reached the sphere: flagged, not a root
     return cr.X[0], float(cr.t[0]), True
@@ -130,21 +132,45 @@ def _evaluate(setup: Callable, q, T):
 
 def scan_connection(setup: Callable, grid, T: float, *,
                     values: list | None = None) -> list[tuple[float, float]]:
-    """Brackets [q_i, q_{i+1}] of a scalar unknown where the (single) projection condition
-    changes sign on the declared grid, both ends having reached the end sphere (if one is
-    declared: a sign change between an orbit that reached it and one that did not is not a
-    root). ``values`` (a list) receives (q, projection, reached, t_end) for every grid point."""
+    """Brackets [a, b] of a scalar unknown where the (single) projection condition changes sign
+    on the declared grid, both ends having reached the end sphere (if one is declared: a sign
+    change between an orbit that reached it and one that did not is not a root). ``values`` (a
+    list) receives (q, projection, reached, t_end) for every point evaluated, grid points first.
+
+    Two roots inside one grid interval leave the same sign at both ends. The parabola through the
+    projection at three neighbouring grid points predicts them (an extremum of the other sign
+    inside the interval); the projection is then evaluated there, and a confirmed pair gives two
+    brackets. A predicted pair that this evaluation does not confirm is reported with a
+    CorrectnessWarning (roots may be missing there: refine the grid)."""
+    from ._roots import sign_brackets
+    grid = np.asarray(grid, float)
     vals, ok = [], []
-    for q in grid:
+
+    def one(q):
         p, info = _evaluate(setup, q, T)
         if p.size != 1:
             raise OptionError(f"scan_connection: {p.size} projection conditions for one unknown")
-        vals.append(float(p[0]))
-        ok.append(bool(info["reached"]))
         if values is not None:
             values.append((float(q), float(p[0]), bool(info["reached"]), float(info["t_end"])))
-    return [(float(grid[i]), float(grid[i + 1])) for i in range(len(grid) - 1)
-            if ok[i] and ok[i + 1] and np.sign(vals[i]) != np.sign(vals[i + 1])]
+        return float(p[0]), bool(info["reached"])
+
+    for q in grid:
+        v, r = one(q)
+        vals.append(v)
+        ok.append(r)
+    def at_vertex(i, q):
+        v, reached = one(q)
+        return v if reached else float("nan")      # an orbit that missed the sphere confirms nothing
+
+    scan = sign_brackets(grid, np.array(vals), at_vertex, valid=np.array(ok))
+    if scan.unconfirmed:
+        from ..errors import CorrectnessWarning, _warn_user
+        a, b = scan.unconfirmed[0]
+        _warn_user(f"scan_connection: {len(scan.unconfirmed)} grid interval(s) where the parabola "
+                   f"through three grid points predicts two roots that an evaluation at the "
+                   f"predicted extremum did not confirm (first: [{a:.6g}, {b:.6g}]); roots may be "
+                   "missing there: refine the grid", CorrectnessWarning)
+    return [(float(a), float(b)) for a, b, _fa, _fb in scan.brackets]
 
 
 def find_connection(setup: Callable, T: float, *, bracket=None, q0=None, xtol: float,
@@ -152,8 +178,10 @@ def find_connection(setup: Callable, T: float, *, bracket=None, q0=None, xtol: f
     """Solve the projection conditions for the unknowns q (see module doc).
 
     ``bracket=(a, b)`` (scalar q, sign change required): Brent with ``xtol``. ``q0`` (vector):
-    Newton with forward differences of step ``fd_step`` (required), stopped at
-    ‖Δq‖ ≤ ``xtol``·max(1, ‖q‖)."""
+    Newton with forward differences of step ``fd_step`` (required), stopped when every component
+    has |Δq_j| ≤ ``xtol``·max(|q_j|, ``fd_step``) (relative to each unknown, the declared step as
+    the unit of an unknown at zero; 0.5.0 used ‖Δq‖ ≤ xtol·max(1, ‖q‖), which stopped early for
+    an unknown of size 1e-8 beside an angle, or for all unknowns small)."""
     if bracket is not None:
         f = lambda q: float(_evaluate(setup, q, T)[0][0])        # noqa: E731
         fa, fb = f(bracket[0]), f(bracket[1])
@@ -177,7 +205,7 @@ def find_connection(setup: Callable, T: float, *, bracket=None, q0=None, xtol: f
                 Jm[:, j] = (_evaluate(setup, q + e, T)[0] - p) / fd_step
             dq = np.linalg.solve(Jm, -p)
             q = q + dq
-            if np.linalg.norm(dq) <= xtol * max(1.0, np.linalg.norm(q)):
+            if np.all(np.abs(dq) <= xtol * np.maximum(np.abs(q), fd_step)):
                 break
         else:
             raise ConvergenceError(f"find_connection: Newton not converged in {max_iterations} iterations")
@@ -189,11 +217,11 @@ def find_connection(setup: Callable, T: float, *, bracket=None, q0=None, xtol: f
     t_end = info["t_end"]
     traj = info["integrator"].integrate(info["x0"], _covering_time(info["integrator"], t_end))
     xp = np.asarray(info["x_plus"])
-    sc = max(1.0, float(np.linalg.norm(xp)))
     keep = traj.t <= t_end * (1 + 1e-12) + 1e-300          # samples on [0, t_end] only
-    gaps = np.linalg.norm(traj.X[keep] - xp, axis=1) / sc
+    # gaps in the units of the state (0.5.0 divided by max(1, ‖x₊‖): a floor in state units)
+    gaps = np.linalg.norm(traj.X[keep] - xp, axis=1)
     con = Connection(q, float(t_end), traj, p,
-                     float(np.linalg.norm(info["x_end"] - xp) / sc), float(gaps.min()),
+                     float(np.linalg.norm(info["x_end"] - xp)), float(gaps.min()),
                      float(info.get("start_defect", np.nan)), method)
     if info.get("end_radius") is not None:
         con.notes.append(f"right end: first inward crossing of |x - x+| = {info['end_radius']:g} "

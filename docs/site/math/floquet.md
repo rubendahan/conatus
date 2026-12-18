@@ -34,10 +34,15 @@ A small residual alone does not validate a root, because the residual of a nearl
 matrix is small everywhere. The checks below are recorded evidence about a computed root; they are
 not a proof that it is an exponent of the continuous problem. `root.certify(residual_tol=..., convergence_tol=...)` marks a root
 certified only if the secant converged, the residual is below the declared tolerance, and the root moves by less than
-`convergence_tol` between two resolutions. Two further checks are run on request and recorded
+`convergence_tol` times max(s, |μ|) between two resolutions, with s the `scale=` argument or the
+frequency ω of the base state recorded in `params`; without either the test is relative to |μ|. Two further checks are run on request and recorded
 when passed to `certify`: the contrast $\sigma_{\min}/\sigma_2$ of $M(\mu)$ (`contrast(mu)`, small
 problems) and the argument principle (`winding(center, radius, n_points)`, the winding of
-$\det M$ around the root); `root.explain()` lists which checks were run.
+$\det M$ around the root); `root.explain()` lists which checks were run. The winding is read
+from two walks of the circle that start from different points, and it is refused when they
+disagree. For a Hill operator linear in $\mu$, $\det M$ is a polynomial of degree at most
+$(2N_h+1)\,\mathrm{rank}\,M_0$, with $M_0$ the mass block. The walk then starts from four points
+per unit of degree and refuses a winding above that degree.
 
 ## References
 

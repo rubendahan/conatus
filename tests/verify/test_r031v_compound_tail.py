@@ -1,4 +1,4 @@
-"""verify()'s "spectral tail" measures every piece of a CompoundChebyshev unknown (hunt 5D, Q4).
+"""verify()'s "spectral tail" measures every piece of a CompoundChebyshev unknown.
 
 Oracle: s u = u'' - r u on (0, 1), u(0) = u(1) = 0, r = 1: s_n = -(n pi)^2 - r with eigenfunction
 sin(n pi x). On pieces (0, 0.5) and (0.5, 1) with sizes (10, 48) the mode n = 9 is unresolved on

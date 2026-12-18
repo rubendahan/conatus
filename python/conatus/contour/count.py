@@ -231,7 +231,7 @@ def _walk(op: Operator, region: ContourBox, phase_step: float, initial_points: i
                 d1, d2 = dlog(fa, fm), dlog(fm, fb)
                 whole = abs(float(np.angle(fb[0] * np.conj(fa[0]))))
                 # |d1|, |d2| bound the whole complex increment of log det T, not only its
-                # principal phase (hunt 5C): a double zero 1e-3 off an edge, about 15 %
+                # principal phase: a double zero 1e-3 off an edge, about 15 %
                 # into a step, turns the phase by 2 pi there, which aliases to 0, while the log
                 # modulus of the two halves stays nearly collinear; 48 of 197 positions along an
                 # edge counted 2 eigenvalues for 3. The log modulus is known without aliasing and
@@ -358,6 +358,15 @@ def count(T: Any, region: ContourBox, *, poles: int | None = None, derivative: A
                 "(a non-deterministic sign or phase), so no count can be read from it",
             fix="make the evaluation of T(z) deterministic; a user determinant must include "
                 "every permutation sign", doc=_DOC)
+    deg = getattr(op, "degree", None)
+    if deg is not None and op.structural_poles and not 0 <= n <= deg:
+        raise ConvergenceError(
+            f"eigenvalue count refused in {region.describe()}: winding {n} outside [0, {deg}], "
+            "the degree bound of det T",
+            why="det T is a polynomial of degree at most the number of nonzero rows of the mass "
+                "(times the harmonics of a Hill operator): a count outside that range means the "
+                "sampled phase aliased",
+            fix="raise initial_points, or cut the box into smaller boxes", doc=_DOC)
     P = op.poles
     near = ""
     if may_have_poles and w["smallest"] < NEAR_EDGE:

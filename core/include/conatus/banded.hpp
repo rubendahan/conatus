@@ -178,6 +178,8 @@ BorderedLayout<T> make_bordered_layout(const Csr<T>& A, const std::vector<int>& 
                 throw std::invalid_argument("BorderedBanded: non-finite matrix entry at (" +
                                             std::to_string(i) + ", " + std::to_string(A.indices[p]) +
                                             "): the operator must be finite");
+    // n = 0 reached LAPACK gbtrs with an illegal ldb, and xerbla printed to stdout (N4)
+    if (A.n < 1) throw std::invalid_argument("BorderedBanded: the system size n must be >= 1");
     BorderedLayout<T> Lo;
     Lo.n = A.n;
     Lo.r = static_cast<int>(border_rows.size());

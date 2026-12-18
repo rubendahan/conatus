@@ -52,7 +52,7 @@ const PARTS: Part[] = [
     caps: [
       { title: "Runs recorded on request", text: "With record=True or cn.runs.track, the parameters, code version and results of a run are kept. You can find, compare and reproduce them later. Recording is off by default." },
       { title: "Files any tool can read", text: "Snapshots and checkpoints in HDF5, with the provenance of the run inside. A run split over several jobs continues bit for bit.", more: ["docs:guide/io.html", "Input and output"] },
-      { title: "A number with its error bar", text: "From three resolutions and three time steps that you supply, a computed quantity is reported with an error estimate and the checks behind it. Time averages come with their statistical error.", more: ["docs:guide/uncertainty.html", "Numerical uncertainty"] },
+      { title: "A number with its error bar", text: "From four or more resolutions and three time steps that you supply, a computed quantity is reported with an error estimate and the checks behind it. Time averages come with their statistical error.", more: ["docs:guide/uncertainty.html", "Numerical uncertainty"] },
       { title: "A draft Methods paragraph", text: "methods() drafts a paragraph from the recorded settings: the discretisation, the scheme and the references. Add your study's validation and context." },
     ],
   },

@@ -60,6 +60,63 @@ class TerrainSimulation:
         """Refused: no checkpoint format for the mapped-box stepper (UnsupportedError)."""
         self._no_checkpoint("resume_or_start()")
 
+    # the rest of the Simulation API (sim.evaluate was a bare AttributeError)
+    def _not_here(self, what: str, fix: str):
+        raise UnsupportedError(f"{what} on a mapped domain: not implemented by the mapped-box "
+                               "stepper", why="TerrainSimulation steps the coupled sparse "
+                               "operators of the mapped plan; the output, diagnostics and "
+                               "dynamical-systems layers of Simulation are written for the "
+                               "unmapped plans", fix=fix, doc="docs/site/guide/mapped.md")
+
+    def evaluate(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("evaluate()", "sim.grid(name) and sim.coordinate(name), then NumPy on the "
+                       "physical grid")
+
+    def output(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("output()", "record sim.grid(...) yourself between sim.run(steps=...) calls")
+
+    def properties(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("properties()", "compute the quantity from sim.grid(...) between runs")
+
+    def watch(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("watch()", "cn.runs.track(...) around the run, saving sim.grid(...)")
+
+    def unwatch(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("unwatch()", "nothing to undo: watch() is refused here")
+
+    def particles(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("particles()", "a flat Box, or integrate tracers from sim.grid(...)")
+
+    def dye(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("dye()", "declare the dye as a scalar unknown of the model")
+
+    def cfl(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("cfl()", "estimate dt from max |u| on sim.grid(...) and the grid spacing")
+
+    def flowmap(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("flowmap()", "a flat Box")
+
+    def nlop(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("nlop()", "a flat Box")
+
+    def lyapunov(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("lyapunov()", "a flat Box")
+
+    def methods(self, *args, **kw):
+        """Refused on a mapped domain (UnsupportedError)."""
+        self._not_here("methods()", "sim.explain() states the scheme and the operators")
+
     def __init__(self, comp: Any, *, scheme: str, dt: float, backend: str = "cpu",
                  **kw: Any) -> None:
         from .model import ncc_options
@@ -312,6 +369,7 @@ class TerrainSimulation:
                                       f"{self._dt:g}", why="the stop time must be a whole number of time steps",
                                       fix=f"run(steps={math.floor(n)})", doc=_DOC)
         from ..timestep.integrator import check_state_finite
+        t_start = self._t
         fe = self._finite_every
         for _ in range(steps):
             self.step()
@@ -322,6 +380,10 @@ class TerrainSimulation:
                 callback(self)
         if fe and steps:
             check_state_finite(self, "TerrainSimulation.run (end of the call)")
+        if until is not None:   # every run(until=) ends at until (dt has no setter here)
+            from ..timestep.run_checks import check_landed
+            check_landed(until, self._t, t_start, self._dt, f"TerrainSimulation.run(until={until})",
+                         summed_steps=steps)
         return self
 
     def _order_text(self) -> str:

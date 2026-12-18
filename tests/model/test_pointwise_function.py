@@ -37,7 +37,9 @@ def test_same_as_builtin_bit_for_bit():
     ev = []
     for m, u, _ in sims:
         lin = m.linearize(about={u: lambda x, z: 0.3 * np.sin(np.pi * z)}, base_residual="accept")
-        v = np.asarray(lin.eigenvalues(16, k=1.0).values)
+        # N = 20: cos(0.3 sin(pi z)) has a tail of 1.8e-7 of its variation at 16 (mean-free NCC
+        # tail), 1.4e-10 at 20
+        v = np.asarray(lin.eigenvalues(20, k=1.0).values)
         ev.append(np.sort_complex(v[np.isfinite(v)]))
     assert np.array_equal(ev[0], ev[1])
     assert "Pointwise function: g(u)" in sims[1][0].explain()

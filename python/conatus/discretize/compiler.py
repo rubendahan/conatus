@@ -579,9 +579,13 @@ class Compiler:
         elif len(cs) == 2 and rin == 1:
             res = {(): comb((1, d((1,), 0)), (-1, d((0,), 1)))}
         else:
-            res = {(0,): comb((1, d((2,), 1)), (-1, d((1,), 2))),
-                   (1,): comb((1, d((0,), 2)), (-1, d((2,), 0))),
-                   (2,): comb((1, d((1,), 0)), (-1, d((0,), 1)))}
+            # the physical frame of cross (e_x x e_y = e_z whatever the order of
+            # declaration); the formula below is the declaration-order one, signed by the frame
+            from ..ir.expr_algebra import cartesian_frame_sign
+            s = cartesian_frame_sign(x.coordsys)
+            res = {(0,): comb((s, d((2,), 1)), (-s, d((1,), 2))),
+                   (1,): comb((s, d((0,), 2)), (-s, d((2,), 0))),
+                   (2,): comb((s, d((1,), 0)), (-s, d((0,), 1)))}
         return {c: e for c, e in res.items() if e is not None}
 
 
@@ -590,6 +594,10 @@ class _MetricReport:
 
     def __init__(self, rep: us.NCCReport, how: str) -> None:
         self.rep, self.how = rep, how
+
+    def floor_tails(self) -> list[tuple[float, str]]:
+        """NCC report protocol: the tails of the metric's expansion."""
+        return self.rep.floor_tails()
 
     def explain(self) -> str:
         return f"{self.rep.name}: {self.how}"

@@ -33,6 +33,47 @@ def is_whole(n: float) -> bool:
     return abs(n - round(n)) <= WHOLE_STEPS_TOL * max(1.0, abs(n))
 
 
+def steps_to(until: float, t: float, dt: float, where: str) -> int:
+    """Steps of ``dt`` left from ``t`` to ``until`` during a ``run(until=)`` whose dt changed
+    (a callback calling ``set_dt``, a Studio ``set``): the remaining time must be a whole
+    number of the new steps (:func:`is_whole`), else a ResolutionError naming until, dt and
+    the nearest dt that lands (the code suggests, it never adjusts dt)."""
+    from ..errors import ResolutionError
+    until, t, dt = float(until), float(t), float(dt)    # a Decimal or 0-d array until (accepted by run)
+    left = until - t
+    n = left / dt
+    if is_whole(n) and round(n) >= 0:
+        return int(round(n))
+    k = max(1, int(round(n)))
+    raise ResolutionError(
+        f"{where}: dt changed to {dt:.12g} at t = {t:.12g}, and the time left before "
+        f"until = {until:.12g} ({left:.12g}) is {n:.6f} steps of it",
+        why="run(until=) ends at until exactly; a dt that does not divide the time left would "
+            "stop the run before or after it",
+        fix=f"set a dt that divides the time left (the nearest: dt = {left / k:.12g}, {k} steps), "
+            "or run(steps=n) and read sim.t", doc="docs/site/guide/timesteppers.md")
+
+
+def check_landed(until: float, t: float, t_start: float, dt: float, where: str,
+                 summed_steps: int = 0) -> None:
+    """The end of every ``run(until=)``: ``t`` is ``until`` within :data:`WHOLE_STEPS_TOL`
+    (relative to the larger of |until|, |t_start|, until - t_start and dt), else a ResolutionError (0.5.1: a callback that changed dt ended the run far from until without a word).
+    ``summed_steps``: a clock advanced by ``t += dt`` (TerrainSimulation) carries a round-off
+    of up to that many ulps, allowed on top (the IVPSolver clock is t0 + k dt, no sum)."""
+    until, t, t_start, dt = float(until), float(t), float(t_start), float(dt)   # Decimal, 0-d array
+    # at least the span (is_whole judged the start against tol x (until - t_start): with a
+    # negative start the span exceeds |until| and |t_start|; review of 0.5.1, item 15)
+    scale = max(abs(until), abs(t_start), abs(until - t_start), dt)
+    if abs(until - t) <= scale * max(WHOLE_STEPS_TOL, 2 * summed_steps * np.finfo(float).eps):
+        return
+    from ..errors import ResolutionError
+    raise ResolutionError(
+        f"{where}: the run ended at t = {t:.12g}, not at until = {until:.12g} (dt = {dt:.12g} now)",
+        why="the step changed during the run in a way the step count did not follow",
+        fix="change dt only to values that divide the time left before until, or "
+            "run(steps=n) and read sim.t", doc="docs/site/guide/timesteppers.md")
+
+
 def finite_cadence(check_finite: Any, where: str) -> int:
     """Steps between two finite-state checks: ``True`` -> FINITE_CHECK_EVERY, ``False`` -> 0
     (off, declared by explain()), a positive int -> that cadence."""

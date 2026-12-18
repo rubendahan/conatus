@@ -29,7 +29,7 @@ from ._util import (atomic_write_json, diff_dicts, from_jsonable, from_typed, is
                     typed_jsonable)
 from .keys import (_clockless, code_fingerprint, describe_parts, exact_hash, finish_key, function_parts,
                    ivp_parts)
-from .run import QUEUE_CAPACITY, Run, _storable, _to_host, problem_info
+from .run import QUEUE_CAPACITY, RegistryReadWarning, Run, _storable, _to_host, problem_info
 from .store import Registry
 
 
@@ -137,33 +137,36 @@ def ivp_run(solver: Any, nsteps: int, callback: Callable | None, every: int | No
         key, full = finish_key(parts, code_fingerprint())
         report = {"enabled": True, "hit": False, "key": key, "parts": describe_parts(full)}
         src_id = _lookup(reg, key, report, full)
-        if src_id is not None:
-            src = Run.load(reg, src_id)
+        src, end, bad = (None, None, None) if src_id is None else _cache_source(
+            reg, src_id, ["state_end.npz"])
+        if bad:
+            report["miss_reason"] = bad
+            warnings.warn(RegistryReadWarning(f"conatus.runs: cache source {bad}; computing"),
+                          stacklevel=3)
+        elif src is not None:
             end = src.path / "state_end.npz"
-            if end.exists():
-                run = Run(reg, name, obj=solver, key_parts=parts, **kw)
-                t0 = time.perf_counter()
-                solver.load_checkpoint(end)
-                report.update(hit=True, reused_from=src_id,
-                              reused=["end state (X, multistep history, t, iteration) from "
-                                      f"{end.name}", "results (copied into this run)",
-                                      f"series and fields: read from run {src_id} through "
-                                      "this run (run.series(), run.load_field())"],
-                              computed="nothing: 0 steps taken",
-                              source_duration_s=src.rec.get("duration_s"),
-                              load_s=round(time.perf_counter() - t0, 6))
-                with run._lock:
-                    run.rec["reused_from"] = src_id
-                    run.rec["cache"] = report
-                    run.rec["inputs"] = {"kind": "ivp", "nsteps": int(nsteps), "segments": 0}
-                    run.rec["results"].update(src.results)
-                run.close()
-                warnings.warn(CacheReuseWarning(
-                    f"conatus.runs cache hit: nothing computed; state after {nsteps} steps read from "
-                    f"run {src_id} (took {src.rec.get('duration_s')} s); key {key[:12]}, "
-                    f"report in run {run.id}.cache_report"), stacklevel=3)
-                return run
-            report["miss_reason"] = f"run {src_id} has no stored end state"
+            run = Run(reg, name, obj=solver, key_parts=parts, **kw)
+            t0 = time.perf_counter()
+            solver.load_checkpoint(end)
+            report.update(hit=True, reused_from=src_id,
+                          reused=["end state (X, multistep history, t, iteration) from "
+                                  f"{end.name}", "results (copied into this run)",
+                                  f"series and fields: read from run {src_id} through "
+                                  "this run (run.series(), run.load_field())"],
+                          computed="nothing: 0 steps taken",
+                          source_duration_s=src.rec.get("duration_s"),
+                          load_s=round(time.perf_counter() - t0, 6))
+            with run._lock:
+                run.rec["reused_from"] = src_id
+                run.rec["cache"] = report
+                run.rec["inputs"] = {"kind": "ivp", "nsteps": int(nsteps), "segments": 0}
+                run.rec["results"].update(src.results)
+            run.close()
+            warnings.warn(CacheReuseWarning(
+                f"conatus.runs cache hit: nothing computed; state after {nsteps} steps read from "
+                f"run {src_id} (took {src.rec.get('duration_s')} s); key {key[:12]}, "
+                f"report in run {run.id}.cache_report"), stacklevel=3)
+            return run
     run = Run(reg, name, obj=solver, key_parts=parts, **kw)
     if report is not None or no_source:
         with run._lock:
@@ -339,12 +342,21 @@ def call_recorded(fn: Callable, args: tuple, kwargs: dict, *, name: str, cache: 
             key, full = finish_key(parts, code_fingerprint())
             report = {"enabled": True, "hit": False, "key": key, "parts": describe_parts(full)}
             src_id = _lookup(reg, key, report, full)
+            src, bad = None, None
             if src_id is not None:
-                src = Run.load(reg, src_id)
+                src, _, bad = _cache_source(reg, src_id, None)
+            if bad:
+                report["miss_reason"] = bad
+                warnings.warn(RegistryReadWarning(f"conatus.runs: cache source {bad}; computing"),
+                              stacklevel=3)
+            if src is not None:
                 try:
                     value = load_return(src)
                 except Exception as err:  # noqa: BLE001 -- e.g. data.h5 missing: recompute, reported
                     report["miss_reason"] = f"run {src_id}: return value unreadable ({err})"
+                    warnings.warn(RegistryReadWarning(
+                        f"conatus.runs: cache source {report['miss_reason']}; computing"),
+                        stacklevel=3)
                 else:
                     run = Run(reg, name, params=params, key_parts=parts, **run_kw)
                     report.update(hit=True, reused_from=src_id,
@@ -367,13 +379,54 @@ def call_recorded(fn: Callable, args: tuple, kwargs: dict, *, name: str, cache: 
         run.rec["inputs"] = _fn_inputs(target, src_sha, argsd, dep_sha, undeclared)
         if report is not None:
             run.rec["cache"] = report
+    from ..io._identity import observe_reads
     with run:
         # the function as decorated by the user: calling ``inspect.unwrap(fn)`` skipped the
         # user's own decorators (``@track @scale(2) def g`` returned g(x), not 2 g(x); identity
-        # review)
-        out = fn(*args, **kwargs)
+        # review). Its external reads are observed: a library function that opens a file under
+        # a name the static scan does not know made a key that outlived the file
+        with observe_reads(ignore=_registry_dirs(reg)) as seen:
+            out = fn(*args, **kwargs)
         _store_return(run, out, compression)
+        if seen.reads:
+            why = (f"{target} read external state while it ran ({', '.join(seen.reads[:3])}"
+                   f"{', ...' if len(seen.reads) > 3 else ''}): the key does not hold it")
+            with run._lock:
+                run.rec["cache_key"] = None
+                run._key_parts = None
+                run.rec["not_cache_source"] = why
+                if report is not None:
+                    report["not_cache_source"] = why
+            if cache:
+                warnings.warn(CacheReuseWarning(f"conatus.runs: {why}; this call is not stored "
+                                                "as a cache source"), stacklevel=3)
     return (out, run) if _with_run else out
+
+
+def _cache_source(reg: Registry, src_id: str, need: list[str] | None
+                  ) -> tuple[Run | None, None, str | None]:
+    """(run, None, None) when the cache source ``src_id`` can be read and its files match the
+    checksums recorded when they were written (``need``: files that must exist, besides every
+    recorded one); (None, None, why) otherwise: the call is computed (a
+    state_end.npz replaced by another valid file was served; C15: a cut run.json or npz raised
+    a raw JSONDecodeError or BadZipFile from the cached call)."""
+    try:
+        src = Run.load(reg, src_id)
+    except Exception as err:  # noqa: BLE001 -- a damaged record is a miss, reported
+        return None, None, f"run {src_id} unreadable ({type(err).__name__}: {str(err)[:200]})"
+    for name in need or ():
+        if not (src.path / name).is_file():
+            return None, None, f"run {src_id} has no stored {name}"
+    bad = src.verify_files(sorted(set(need or ()) | set(src.rec.get("checksums") or {})))
+    if bad:
+        return None, None, f"run {src_id}: {bad}"
+    return src, None, None
+
+
+def _registry_dirs(reg: Registry) -> tuple[str, ...]:
+    """The registry's own directory: its reads during a call are the registry's, not inputs."""
+    root = getattr(reg, "root", None)
+    return (str(root),) if root is not None else ()
 
 
 def _fn_inputs(target: str, src_sha: str | None, argsd: dict, deps: str | None,
@@ -584,7 +637,8 @@ def reproduce(run: Run, solver: Any = None, *, fn: Callable | None = None, recor
               require_same_code: bool = False, trust_record: bool = False) -> ReproduceReport:
     """Run the recorded computation again and compare with the recorded output.
 
-    IVP runs: pass a ``solver`` built for the same problem and numerics (checked: problem hash,
+    IVP runs: pass a ``solver`` (an IVPSolver, or the Simulation that owns one) built for the
+    same problem and numerics (checked: problem hash,
     parameters, bases, scheme, dt... ; any difference is refused); the recorded
     start state is loaded, the same number of steps is taken, the end state is compared bit for bit.
     Decorated calls: pass the function as ``fn=``; it is called with the recorded arguments.
@@ -701,7 +755,35 @@ def reproduce(run: Run, solver: Any = None, *, fn: Callable | None = None, recor
     same, maxd = _same(ref, out)
     details = {"source_changed": src_changed, "dependencies_changed": dep_changed,
                "dependencies_unknown": why}
-    return ReproduceReport(run, new, same, maxd, code_same, code_diff, details)
+    # second comparison, by another route (health map 09/12: reproduce() judged its own result)
+    from . import _digests
+    checks = [_digests.compare_digests(_digests.stored_return_digests(run),
+                                       _digests.value_digests(out),
+                                       "stored return (data.h5, results) vs new output")]
+    if new is not None:
+        checks.append(_digests.compare_digests(_digests.stored_return_digests(run),
+                                               _digests.stored_return_digests(new),
+                                               f"file against file ({run.id} vs {new.id})"))
+    return _two_verdicts(run, new, same, maxd, code_same, code_diff, details, checks)
+
+
+def _two_verdicts(run: Run, new: Run | None, same: bool, maxd: float, code_same: bool | None,
+                  code_diff: dict, details: dict, checks: list) -> ReproduceReport:
+    """The report of :func:`reproduce`: identical only when the comparison of the loaded values
+    (``_same``) and the digest comparisons of ``conatus.runs._digests`` all say so; a
+    disagreement between them is reported and warned (one of the two comparisons is wrong)."""
+    from ._digests import ReproduceDisagreementWarning
+    both = all(ok for ok, _ in checks)
+    details["independent check"] = "; ".join(txt for _, txt in checks)
+    if both != same:
+        msg = (f"reproduce({run.id}): the two comparisons disagree: loaded values "
+               f"{'identical' if same else 'different'}, digests of the stored files "
+               f"{'identical' if both else 'different'} ({details['independent check']})")
+        details["comparisons disagree"] = msg
+        warnings.warn(ReproduceDisagreementWarning(msg), stacklevel=3)
+        if same:
+            maxd = math.nan          # the loaded values agree: no size for the difference
+    return ReproduceReport(run, new, same and both, maxd, code_same, code_diff, details)
 
 
 def _holds_list(v: Any) -> bool:
@@ -720,7 +802,7 @@ def _untrusted_record(run: Run) -> str | None:
     this user and be writable by nobody else (the rule of the Studio control files). Each one is
     opened relative to the descriptor of the one above (no symbolic link followed), so the checks
     apply to the files actually read, and ``run.json`` is read again through its checked
-    descriptor: the record must equal the one loaded in ``run`` (hunt 5F, SF3: the checks looked
+    descriptor: the record must equal the one loaded in ``run`` (the checks looked
     at the files on disk while the call used the copy loaded earlier)."""
     import json
     uid = getattr(os, "getuid", lambda: None)()
@@ -862,6 +944,16 @@ def _reproduce_ivp(run: Run, solver: Any, record: bool, rec_opts: dict, code_sam
         raise OptionError(f"reproduce({run.id}): pass the solver", why="the IR problem is not "
                           "rebuilt from JSON; your script builds it, the registry checks it",
                           fix="build the same problem and IVPSolver, then run.reproduce(solver)")
+    from ..model.run import Simulation
+    if isinstance(solver, Simulation):              # 6D, D7: the native object is accepted
+        solver = solver.solver
+    if problem_info(solver) is None:
+        # 6D, D7: another object reached the hash comparison and was reported as "the solver's
+        # problem is not the recorded one (structural hash None vs ...)"
+        raise InputTypeError(f"reproduce({run.id}): pass the solver of the run, got "
+                             f"{type(solver).__name__}",
+                             fix="run.reproduce(sim) with the Simulation, or run.reproduce(solver) "
+                                 "with its IVPSolver (sim.solver)")
     if inputs.get("segments") != 1:
         raise UnsupportedError(f"reproduce({run.id}): {inputs.get('segments')} solver segments "
                                "recorded; only single-segment IVP runs are replayed")
@@ -916,11 +1008,22 @@ def _reproduce_ivp(run: Run, solver: Any, record: bool, rec_opts: dict, code_sam
     for k in ("t", "iteration"):
         if k in ref_meta and ref_meta[k] != meta[k]:
             differ.append(f"{k} ({ref_meta[k]!r} recorded, {meta[k]!r} now)")
-    return ReproduceReport(run, new, not differ, maxd, code_same, code_diff,
-                           {"steps": inputs["nsteps"],
-                            "compared": "end state: X, multistep history (" + ", ".join(
-                                k for k in sorted(ref) if k != "X") + "), t, iteration",
-                            "differ": ", ".join(differ) if differ else "nothing"})
+    details = {"steps": inputs["nsteps"],
+               "compared": "end state: X, multistep history (" + ", ".join(
+                   k for k in sorted(ref) if k != "X") + "), t, iteration",
+               "differ": ", ".join(differ) if differ else "nothing"}
+    # second comparison, by another route: digests of the recorded file read with numpy.load
+    # against the solver's state now, and the new run's own end-state file against the recorded one
+    from . import _digests
+    now = {k: _digests.array_digest_tuple(v) for k, v in arrays.items()}
+    now["meta"] = ("meta", repr(meta.get("t")), repr(meta.get("iteration")))
+    checks = [_digests.compare_digests(_digests.npz_digests(end), now,
+                                       "recorded state_end.npz vs solver state now")]
+    if new is not None:
+        checks.append(_digests.compare_digests(
+            _digests.npz_digests(end), _digests.npz_digests(new.path / "state_end.npz"),
+            f"file against file ({run.id} vs {new.id} state_end.npz)"))
+    return _two_verdicts(run, new, not differ, maxd, code_same, code_diff, details, checks)
 
 
 # ------------------------------------------------------------------------------------ exports

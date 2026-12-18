@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run every acceptance script of this directory and print the PASS / FAIL / SKIP table.
 
-    python run_all.py [--installed] [--timeout S] [--out DIR] [fNNN ...]
+    python run_all.py [--installed] [--timeout S] [--out DIR] [--shard K/N] [fNNN ...]
 
 Each ``f<nnn>_*.py`` runs in its own interpreter (``sys.executable``), started in this directory
 (``start()`` then moves it to a fresh scratch directory), with a wall-clock timeout (default
@@ -11,6 +11,8 @@ the exit status matches the word. Anything else (a crash, a timeout, a nonzero e
 a missing or duplicated verdict, another id) counts as FAIL. ``--installed`` refuses to run unless the
 imported ``conatus`` lives in a site-packages directory (a stranger's install, not a checkout on
 the path). ``--out`` writes ``results.tsv`` and the full log of every script there.
+``--shard K/N`` runs one script in N, starting at the K-th of the sorted list (K from 1 to N): N
+runs with K = 1 .. N cover every script once, and can run side by side.
 Exit status: 0 when nothing FAILs, 1 otherwise, 2 on a usage or environment error.
 """
 from __future__ import annotations
@@ -25,9 +27,22 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-RESULT = re.compile(r"^RESULT (F\d{3}) (PASS|FAIL|SKIP) ?(.*)$", re.M)
+RESULT = re.compile(r"^RESULT (F\d{3,}) (PASS|FAIL|SKIP) ?(.*)$", re.M)
 EXIT = {"PASS": 0, "FAIL": 1, "SKIP": 3}       # exit status that goes with each verdict (_acceptance.py)
 
+
+
+def discover() -> list[Path]:
+    """Every finding script, f001 to f999 and on (f1010, ...), sorted by number. A 3-digit glob
+    left out every 4-digit script from full runs (E entry of 17/12/2026); a test checks that this
+    list is every f<number>_*.py on disk."""
+    return sorted((p for p in HERE.glob("f[0-9]*_*.py") if re.fullmatch(r"f\d{3,}", _fid(p))),
+                  key=lambda p: int(_fid(p)[1:]))
+
+
+def _fid(p: Path) -> str:
+    """The id of a finding script, its name before the first underscore (f001, f1014)."""
+    return p.name.split("_", 1)[0]
 
 def where() -> str:
     """The conatus that a child interpreter imports (path and version)."""
@@ -54,7 +69,7 @@ def verdict(script: Path, stdout: str, code: int, stderr: str = "") -> tuple[str
         return "FAIL", f"{len(found)} result lines (exit {code}): " + ", ".join(
             f"{f[0]} {f[1]}" for f in found)
     fid, word, detail = found[0]
-    expected = script.name[:4].upper()
+    expected = _fid(script).upper()
     if fid != expected:
         return "FAIL", f"result line for {fid}, expected {expected} (exit {code})"
     if not RESULT.fullmatch(lines[-1]):
@@ -93,29 +108,37 @@ def main() -> int:
     ap.add_argument("--installed", action="store_true", help="require an installed conatus")
     ap.add_argument("--timeout", type=float, default=300.0)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--shard", default="1/1", help="K/N: one script in N, starting at the K-th")
     a = ap.parse_args()
+    m = re.fullmatch(r"(\d+)/(\d+)", a.shard)
+    if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
+        print(f"run_all: --shard is K/N with 1 <= K <= N, got {a.shard!r}", file=sys.stderr)
+        return 2
+    shard_k, shard_n = int(m.group(1)), int(m.group(2))
     version, path, py = where().split("|")
     print(f"conatus {version} from {path} (Python {py})")
     if a.installed and "site-packages" not in path:
         print("run_all: --installed but conatus is not imported from site-packages", file=sys.stderr)
         return 2
-    if any(not re.fullmatch(r"[fF]?\d{1,3}", s) for s in a.only):
+    if any(not re.fullmatch(r"[fF]?\d{1,4}", s) for s in a.only):
         print(f"run_all: finding ids are f001 or 1, got {a.only}", file=sys.stderr)
         return 2
     wanted = {f"f{int(s.lstrip('fF')):03d}" for s in a.only}
-    scripts = sorted(p for p in HERE.glob("f[0-9][0-9][0-9]_*.py")
-                     if not wanted or p.name[:4] in wanted)
-    missing = wanted - {p.name[:4] for p in scripts}
+    scripts = [p for p in discover() if not wanted or _fid(p) in wanted]
+    missing = wanted - {_fid(p) for p in scripts}
     if missing:                                  # a typo must not give an empty, passing run
         print(f"run_all: no script for {sorted(missing)}", file=sys.stderr)
         return 2
+    scripts = scripts[shard_k - 1::shard_n]
+    if shard_n > 1:
+        print(f"shard {shard_k}/{shard_n}: {len(scripts)} scripts")
     if a.out:
         a.out.mkdir(parents=True, exist_ok=True)
     rows = []
     for s in scripts:
         status, detail, wall, cpu = run_one(s, a.timeout, a.out)
-        rows.append((s.name[:4].upper(), status, wall, cpu, s.stem[5:], detail))
-        print(f"{rows[-1][0]}  {status:4s}  {wall:6.1f} s  {cpu:6.1f} s cpu  {s.stem[5:]}: {detail}",
+        rows.append((_fid(s).upper(), status, wall, cpu, s.stem.split("_", 1)[1], detail))
+        print(f"{rows[-1][0]}  {status:4s}  {wall:6.1f} s  {cpu:6.1f} s cpu  {s.stem.split('_', 1)[1]}: {detail}",
               flush=True)
     counts = {k: sum(r[1] == k for r in rows) for k in ("PASS", "FAIL", "SKIP")}
     print(f"== {len(rows)} findings: {counts['PASS']} PASS, {counts['FAIL']} FAIL, {counts['SKIP']} SKIP")

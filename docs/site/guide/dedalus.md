@@ -42,7 +42,7 @@ tr = cn.from_dedalus("kdv_dedalus.py")            # a path, or the source text
 print(tr.explain())                               # counts + one line per statement
 tr.problem                                        # an ordinary Conatus Problem
 solver = tr.ivp_solver(startup="lower_order")     # scheme and fixed dt from the script
-solver.run(tr.steps())                            # stop_sim_time / dt steps, no Python loop
+solver.run(tr.steps())                            # Dedalus's step count (11), no Python loop
 print(tr.to_script())                             # a runnable program, report as comments
 ```
 
@@ -91,9 +91,13 @@ written after the time loop or the solve is unsupported. An `if` is read only wh
 compared with 0, with branches that change no data or problem. The translation is serial, so
 the body runs. Any other condition is unsupported.
 
-`tr.steps()` is the first limit reached, `stop_iteration` or `stop_sim_time / dt`, because Dedalus
-checks every limit. The time loop must be `while solver.proceed:`. Any other loop condition is
-unsupported.
+`tr.steps()` is the first limit reached, `stop_iteration` or `stop_sim_time`, because Dedalus
+checks every limit. The time is summed step by step in floating point, as Dedalus does, and the
+loop stops once that sum reaches `stop_sim_time`: the example above takes 11 steps, because ten
+steps of 2.5e-3 sum to 0.024999999999999998, just below 0.025. The time loop must be
+`while solver.proceed:`. Any other loop condition is unsupported. The step must stay the same:
+a step that changes inside the loop or between loops, a stop rule or step read from a module the
+translator does not read, and a second solver after the loop are unsupported.
 
 `**options` in a call are expanded. A problem's own `namespace={...}` alone resolves the names of
 its equations. `tr.to_script()` returns a runnable program. It translates the embedded script
@@ -113,7 +117,9 @@ choice.
 | `SphereBasis`, `ShellBasis`, `BallBasis`, `S2Coordinates`, `SphericalCoordinates` | — | **unsupported** in the translator: the geometries exist in Conatus ({doc}`geometries`), but the shape-to-size mapping is not automatic |
 | `dist.Field`, `VectorField` (named or not) | `Field`, `VectorField` | an unnamed field takes its variable's name (reported) |
 | `IVP`, `LBVP`, `EVP(eigenvalue=s)`, `NLBVP`, `IVP(time=t)` | same classes | a 0-dimensional eigenvalue or time field becomes a `Parameter` |
-| `add_equation("...")`, `add_equation((lhs, rhs))` | `add_equation` | `u*v` of two tensors is `outer(u, v)` (as in the source language, reported) |
+| `add_equation("...")`, `add_equation((lhs, rhs))` | `add_equation` | `u*v` of two tensors is `outer(u, v)` (as in the source language, reported); `d3.Integrate(b, x)`, `np.exp(b)`, `np.pi` inside the string are read as `integ(b, x)`, `exp(b)` and the number (reported); other module names are unsupported |
+| `CartesianCoordinates(..., right_handed=False)`, or x, y, z declared in an odd order (`'x', 'z', 'y'`) | — | **unsupported**: Dedalus orients a frame by the order of declaration, Conatus orients x, y, z by their names; declare x, y, z in a cyclic order |
+| LBVP right-hand side nonlinear in given data, with `dealias` other than 1 | evaluated on the basis grid | **approximated**: the source evaluates it on the dealias grid |
 | `Lift(A, basis.derivative_basis(q), n)` | `lift(A, basis, n, lam=q)` | Chebyshev, Legendre, Jacobi, `ChebyshevU/V`, `Ultraspherical` and disk bases (data given in coefficient space on `ChebyshevU/V` is refused: their coefficients are normalised differently) |
 | `trace`, `div(ez*lift(tau))` of first-order formulations | `div`, `dot`, `dz` | exact identities, listed in the note |
 | `SBDF1-4`, `CNAB1`, `CNAB2`, `MCNAB2`, `CNLF2`, `RK111`, `RK222`, `RK443`, `RKSMR`, `RKGFY` | same schemes, same start-up (lower order first) | time-dependent boundary data: `tr.ivp_solver()` carries them in the explicit part, as the source script does (`bc_time="step"`, said by `explain()`); pass `bc_time="auto"` or `"stage"` to `ivp_solver` for the other conventions ({doc}`timesteppers`); `SBDF2_R`, `RK443_IMEX` are unsupported |
@@ -130,11 +136,14 @@ translated with `from_dedalus(script, entry=("max_growth_rate", dict(Rayleigh=17
 
 ## Checking a translation
 
-The translator is tested on every official Dedalus 3 example, read unmodified. Six of them were
+The translator is tested on every official Dedalus 3 example, read unmodified. Seven of them were
 also run in both forms on a reduced case (smaller sizes, a short time, a deterministic initial
 condition, a fixed `dt`): KdV–Burgers, Rayleigh–Bénard, the 2D shear flow, the Poisson problem, the
-Rayleigh–Bénard eigenvalue problem and the pipe-flow eigenvalues. The two results agree to
-rounding. The spherical examples (sphere, shell, ball) are not translated automatically; write
-them as native models ({doc}`geometries`). To check your own translation, run the original script
+Rayleigh–Bénard eigenvalue problem, the pipe-flow eigenvalues and the disk libration. The two
+results agree to rounding, except the disk libration at its reduced radial resolution (`Nr = 32`):
+its Ekman-layer base flow is not resolved there and each code interpolates it on its own radial
+grid; the harness also runs it at `Nr = 96` and with a thicker layer (`Ekman = 0.125`). The annulus example is translated and
+its report checked, but not run. The spherical examples (sphere, shell, ball) are not translated
+automatically; write them as native models ({doc}`geometries`). To check your own translation, run the original script
 and the translated problem on a small case and compare one output quantity, as the optional
 check script of {doc}`../tutorials/14_from_dedalus` does.

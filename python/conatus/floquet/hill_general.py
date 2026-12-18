@@ -202,9 +202,15 @@ class HillBlocks:
     def winding(self, center: complex, radius: float, n_points: int) -> float:
         """Winding number of det M on |μ - center| = radius (an integer read off the adaptive
         walk of :func:`conatus.floquet.roots.adaptive_winding`, a test on samples; ConvergenceError
-        when the walk cannot be completed). ``n_points``: initial points on the circle."""
+        when the walk cannot be completed). ``n_points``: initial points on the circle. With the
+        mass block, det M is a polynomial of degree at most (2 Nh + 1) rank(mass): the walk then
+        starts from at least 4 points per unit of degree and refuses a winding above the degree
+        (GP5 of the 0.5.0 review)."""
         from .roots import adaptive_winding
-        return adaptive_winding(self.slogdet, center, radius, n_points)
+        degree = None
+        if self.mass is not None:
+            degree = len(self.harmonics) * int(np.linalg.matrix_rank(np.asarray(self.mass)))
+        return adaptive_winding(self.slogdet, center, radius, n_points, degree=degree)
 
     def explain(self) -> str:
         k = len(self.harmonics)
@@ -450,9 +456,9 @@ def secant_root(hill: HillBlocks, start: complex, *, tol: float, max_iterations:
     allow = check_allow_unconverged(allow_unconverged, "secant_root")
     _, ref = hill.slogdet(start)
 
-    def f(m):
+    def f(m):                       # (phase, log|det/det(start)|): no underflow (GP4)
         ph, la = hill.slogdet(m)
-        return ph * np.exp(la - ref)
+        return ph, la - ref
 
     run = determinant_secant(f, start, step, tol=tol, max_iterations=maxit)
     root = SecantRoot(mu=run.mu, converged=run.converged, residual=float(abs(run.f)),

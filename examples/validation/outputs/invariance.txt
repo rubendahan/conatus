@@ -1,0 +1,22 @@
+# check_invariance.py | sources sha256 34610fd100d507e69f3e5af8c05d695dfa3c5db0b7a4a6c0caff8bea5f95bf62 | conatus 0.5.0 | python 3.12.14 | numpy 2.5.3 | scipy 1.17.1 | 2026-11-11 | 7 s | AMD EPYC 9254 24-Core Processor | OMP_NUM_THREADS 1
+invariance: transformations of the Orr-Sommerfeld problem with a known effect
+
+couette-poiseuille, Re = 5000, alpha = 1.1: the 10 least stable modes (reference c = 0.9747880653-0.0472601032j)
+  check                                                        measured  tolerance  status
+  uniform speed 0.37 added: c - 0.37                            1.4e-13      1e-08  PASS
+  uniform speed -25 added: c - -25                              5.5e-12      1e-08  PASS
+  mirrored profile U(-y)                                        1.6e-13      1e-08  PASS
+  wavenumber -alpha: conjugate spectrum                         0.0e+00      1e-08  PASS
+  equation multiplied by 1e6                                    1.6e-13      1e-08  PASS
+  equation multiplied by 1e-6                                   2.8e-13      1e-08  PASS
+  equation multiplied by 1j                                     1.4e-13      1e-08  PASS
+  derivatives written out                                       7.7e-14      1e-08  PASS
+
+Squire's transformation: oblique wave alpha = 0.88, beta = 0.66 at Re = 6250, in (u, v, w, p)
+  check                                                        measured  tolerance  status
+  oblique problem: 69 modes kept; Squire oracle: change of its 10 least stable modes from 97 to 129 points 3.8e-14
+  10 least stable plane-wave modes found in the oblique spectrum    1.4e-12      1e-08  PASS
+  10 least stable Squire modes (oracle) found in the oblique spectrum    8.3e-13      1e-07  PASS
+  20 least stable oblique modes are plane-wave or Squire modes    1.0e-12      1e-07  PASS
+
+RESULT invariance: 11 passed, 0 failed, 0 known limitation(s) reproduced

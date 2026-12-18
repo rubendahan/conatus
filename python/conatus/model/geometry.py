@@ -130,7 +130,7 @@ def periodic(length: float | tuple[float, float], *more: Any, complex: bool = Fa
                   "[a, b)"),
             doc=_DOC)
     if isinstance(length, np.ndarray) and length.ndim == 0:
-        length = length[()]                  # a 0-d array is its number (hunt 5C, M4: bare TypeError)
+        length = length[()]                  # a 0-d array is its number (bare TypeError)
     if isinstance(length, bool):
         raise InputTypeError(f"periodic({length!r}): the length is a number, not a bool",
                              fix="periodic(2.0) for [0, 2)", doc=_DOC)
@@ -750,7 +750,8 @@ class TaylorCouette(Annulus):
     CylindricalCoordinates(phi, r, z), RealFourier(phi) x AnnulusBasis(r) x ComplexFourier(z).
     Boundaries "inner", "outer", "walls" (the two cylinders). Same annulus recipe as
     :class:`Annulus` (lam=2 lifts at modes -1 and -2, plus the divergence tau
-    dot(rvec, lift(tau_u2, lam=1)) of an incompressible flow, declared by explain()), with the z
+    dot(rvec, lift(tau_u2, lam=1)) of an incompressible flow in the group (m, k_z) = (0, 0) only,
+    declared by explain()), with the z
     axis of :class:`Pipe`."""
 
     kind, recipe = "Taylor-Couette annular cylinder", "annulus"

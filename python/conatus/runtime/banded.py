@@ -16,12 +16,12 @@ from ..errors import DtypeError, InputTypeError, NumericalError, OptionError
 
 __all__ = ["BorderedBanded", "BorderedBandedBatch", "csr_args", "solve_operand", "solve_threads", "threads_for"]
 
-#: Unknowns per batched solve call per thread squared (measured on genoa, run
-#: benchmarks/suite/tune_threads.py): a call costs about 30 ns per
+#: Unknowns per batched solve call per thread squared (measured for 0.4.0 on one AMD EPYC
+#: 9654 node): a call costs about 30 ns per
 #: unknown (systems x n) whatever the band (kl = ku = 3 to 12), and each thread a call starts costs
 #: about 27 us. t threads then take about T1 / t + 27 us x t with T1 = 30 ns x B n: best near
 #: t = sqrt(B n / 900), and a gain only from t = 2 on (B n >= 3600 unknowns). The 200 000 band
-#: entries of were a fixed guess; in band entries this rule starts 3 to 15 times lower.
+#: entries of the first threaded version were a fixed guess; in band entries this rule starts 3 to 15 times lower.
 SOLVE_THREAD_UNKNOWNS = 900
 
 

@@ -57,6 +57,7 @@ extensions = [
     "sphinx_copybutton",
     "sphinx_design",
     "geometrico",          # _ext/: goal / result blocks, docstring |x| escaping
+    "feature_status",      # _ext/: status line of each guide page, table of guide/status
 ]
 source_suffix = {".md": "markdown", ".rst": "restructuredtext"}
 root_doc = "index"
@@ -113,7 +114,9 @@ html_static_path = ["_static", str(ROOT / "docs" / "brand" / "tokens.css"), str(
 html_css_files = ["vendor/fonts/fonts.css", "tokens.css", "conatus.css"]
 # Tutorial films (tutorials/*.md, made by tutorial_media.py): play only while visible, never under
 # prefers-reduced-motion (the poster stays), as the films of the website.
-html_js_files = [("tutorial_films.js", {"defer": "defer"})]
+html_js_files = [("tutorial_films.js", {"defer": "defer"}), ("a11y.js", {"defer": "defer"})]
+# The published build (web/build.sh with SITE_URL) gives each page a canonical link.
+html_baseurl = os.environ["SITE_URL"].rstrip("/") + "/docs/" if os.environ.get("SITE_URL") else ""
 # Sidebar: Furo's, plus the way back to the website and the status line.
 html_sidebars = {"**": ["sidebar/brand.html", "sidebar/site.html", "sidebar/search.html",
                         "sidebar/scroll-start.html", "sidebar/navigation.html",
@@ -137,6 +140,7 @@ html_theme_options = {
         "color-background-border": "#CFC7B7",
         "color-foreground-primary": "#151310",  # ink
         "color-foreground-secondary": "#5E5A52",
+        "color-foreground-muted": "#5E5A52",    # captions, breadcrumbs: 5.2:1 on #E6E0D3 (furo's 3.8:1)
         "color-code-background": "#E6E0D3",
         **_FONTS,
     },
@@ -269,7 +273,34 @@ def _no_type_boilerplate(app, what, name, obj, options, lines) -> None:
         lines[:] = [DATA_DOCS[name.rsplit(".", 1)[-1]]] if name.rsplit(".", 1)[-1] in DATA_DOCS else []
 
 
+_PRE = re.compile(r'<div class="highlight"><pre>')
+
+
+def _page_a11y(app, pagename, templatename, context, doctree) -> None:
+    """Accessibility and search metadata of each page (axe-core on the built pages): the sidebar
+    captions Furo marks role="heading" get the aria-level the role requires; code blocks, which
+    scroll, can take the keyboard focus; a page gets a meta description from its first paragraph.
+    Runs after Furo has built its navigation tree (priority 900)."""
+    nav = context.get("furo_navigation_tree")
+    if isinstance(nav, str):
+        context["furo_navigation_tree"] = re.sub(r'role="heading"(?! aria-level)',
+                                                 'role="heading" aria-level="2"', nav)
+    body = context.get("body")
+    if isinstance(body, str):
+        context["body"] = _PRE.sub('<div class="highlight"><pre tabindex="0">', body)
+    if doctree is not None and "name=\"description\"" not in context.get("metatags", ""):
+        from docutils import nodes
+        para = next(iter(doctree.findall(nodes.paragraph)), None)
+        text = " ".join(para.astext().split()) if para is not None else ""
+        if text:
+            if len(text) > 160:
+                text = text[:157].rsplit(" ", 1)[0] + "..."
+            context["metatags"] = (context.get("metatags", "")
+                                   + f'\n<meta name="description" content="{_html.escape(text)}">')
+
+
 def setup(app):
+    app.connect("html-page-context", _page_a11y, priority=900)
     app.connect("autodoc-process-docstring", _no_type_boilerplate)
     app.connect("doctree-read", _paper_class)
     app.connect("doctree-read", _no_viewcode_for_unindexed, priority=400)   # before viewcode (500)

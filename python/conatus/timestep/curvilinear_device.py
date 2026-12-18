@@ -42,14 +42,13 @@ class CurvilinearDeviceSystem:
     def __init__(self, host, pivot: bool = True) -> None:
         from ..runtime import cuda
         if not cuda.available():
-            from ..errors import BackendError
+            from ..errors import GPU_INSTALL_FIX, BackendError
             raise BackendError(
                 "backend='cuda' requested but no CUDA device is available",
                 where="IVPSolver(curvilinear plan, ..., backend='cuda')",
                 why=cuda.unavailable_reason(),
-                fix="run in a job on a GPU node of your cluster, build the core with CUDA "
-                    "(docs/site/install.md#gpu-cuda-install: CONATUS_CUDA=ON, CuPy from "
-                    "conda-forge or the gpu extra of a wheel), or use backend='cpu'")
+                fix="run in a job on a GPU node of your cluster; " + GPU_INSTALL_FIX
+                    + "; or use backend='cpu'")
         import cupy as cp
         self.cp, self._cuda, self.host, self.pivot = cp, cuda, host, bool(pivot)
         for name in ("plan", "reduced", "ordering", "variables", "var_shapes", "eq_shapes", "n",

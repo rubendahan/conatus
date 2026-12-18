@@ -71,11 +71,15 @@ that reaches it.
 | `interp(f, z, "left")`, `interp(f, z, 1.0)` | trace at a point | boundary conditions |
 | `lift(tau, basis, -1)` | tau term: `tau` times the polynomial $N-1$ of `basis` | see {doc}`boundary_conditions` |
 | `dot`, `cross`, `outer`, `comp(u, i)`, `unit_vector(z)`, `conj` | algebra | `conj` of an unknown on the LHS gives a declared doubled system; `cross(W, u)` on the LHS of a Cartesian problem with a constant vector `W` (unit vectors times numbers or parameters: the Coriolis term `2*Om*cross(ez, u)`) is implicit, a non-constant `W` is refused |
-| `exp`, `log`, `sin`, `cos`, `tanh`, `sqrt`, `absolute`, `sign` | pointwise functions | evaluated on the dealiased grid; non-polynomial functions are *not* alias-free and `explain()` says so |
+| `exp`, `log`, `sin`, `cos`, `tanh`, `sqrt`, `absolute`, `sign` | pointwise functions | evaluated on the dealiased grid; non-polynomial functions are *not* alias-free and `explain()` says so. `abs` and `sign` of the fields are not smooth where their argument changes sign: the first `run()` of a simulation states it with a `CorrectnessWarning` (the error of such a term falls slowly with N and not with dt) |
 
-In Cartesian coordinates named `x`, `y`, `z` the cross product uses the physical frame
-$e_x \times e_y = e_z$ whatever the order in which the axes are declared (other names: the order of
-declaration is taken as right-handed). An implicit Coriolis term couples the velocity components in
+In Cartesian coordinates named `x`, `y`, `z` the cross product and the 3D curl use the physical
+frame $e_x \times e_y = e_z$ whatever the order in which the axes are declared, so identities such as
+$u\cdot\nabla u = \nabla(|u|^2/2) - u \times (\nabla \times u)$ hold in every order (other names: the
+order of declaration is taken as right-handed; before 0.5.1 the 3D curl followed the order of
+declaration and had the opposite sign for `(x, z, y)`, `(y, x, z)` and `(z, y, x)`). The 2D curl
+follows the order of declaration $(a, b)$: `curl(psi)` $= (\partial_b \psi, -\partial_a \psi)$ and
+`curl(u)` $= \partial_a u_b - \partial_b u_a$. An implicit Coriolis term couples the velocity components in
 each group of the banded solve and stays stable at any $\Omega\,\Delta t$, but the L-stable implicit
 stages damp the inertial waves of frequency $2\Omega\cdot k/|k|$ when $2\Omega\,\Delta t \gg 1$
 (RK443: 1.7 % of the amplitude per step at $\omega\,\Delta t = 1$, 13 % at 2): stability is not
@@ -199,7 +203,7 @@ $$ A^\dagger = W^{-1} A^{H} W , $$
 refused when $W$ is singular, which is the case as soon as the group has tau columns:
 
 ```text
-ValueError: Gram matrix is singular (tau or zero-weight unknowns): the adjoint for this inner
+OptionError: Gram matrix is singular (tau or zero-weight unknowns): the adjoint for this inner
 product is not defined on the full column space. Use left eigenvectors (solve_dense(..., left=True))
 for eigenvalue sensitivities, or a tau-free (Galerkin) formulation.
 ```

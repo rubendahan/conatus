@@ -640,7 +640,8 @@ class Laguerre(Basis):
 class CompoundChebyshev(Basis):
     """Chebyshev T series on consecutive subintervals [x_0, x_1], [x_1, x_2], ..., each with its
     own size (``sizes``); coefficients stored piece after piece. Continuity across an interface
-    (value and derivatives up to the order of the equation minus one) is a set of ordinary
+    (value and derivatives up to the order of the equation minus one; the fluxes of the
+    divergence form instead where a given coefficient jumps) is a set of ordinary
     conditions with their own tau terms: the native layer writes them (``cn.walls(a, c, b)``); in
     the IR write them with ``interp(f, x, c, side="below"/"above")`` and lift the taus with
     ``lift(tau, basis, -k, piece=p)``. Use: refine the piece holding a thin layer instead of the

@@ -58,7 +58,9 @@ export default function Home() {
             </div>
             <p className="hero-status">
               Version {SITE.version}: CPU wheels for Linux x86-64 (<code>pip install conatus</code>); CUDA support is
-              experimental. The interface may still change.{SITE.repo && <> <a href={SITE.repo}>Source on GitHub</a>.</>}
+              experimental. The interface may still change.{SITE.repo && <> <a href={SITE.repo}>Source on GitHub</a>.</>}{" "}
+              <DocLink to="limitations.html">Known limitations and wrong results fixed</DocLink>;{" "}
+              <DocLink to="guide/status.html">status of each feature</DocLink>.
             </p>
           </div>
           {film && <div className="hero-film"><Film f={film} /></div>}

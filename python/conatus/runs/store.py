@@ -201,7 +201,18 @@ class Registry:
         one of :data:`STATES` / :data:`STATUSES` is refused (review G15: an edited record put
         markup into the HTML view of ``find``)."""
         path = self.run_dir(run_id) / "run.json"
-        rec = json.loads(path.read_text())
+        try:
+            rec = json.loads(path.read_text())
+        except (ValueError, UnicodeDecodeError) as err:
+            # a cut or damaged record (a raw JSONDecodeError escaped from find())
+            raise OptionError(f"conatus.runs: {path} is damaged and cannot be read "
+                              f"({type(err).__name__}: {err})",
+                              why="the record was cut (full disk, interrupted copy) or edited",
+                              fix="restore the run directory from a backup, or move it out of "
+                                  "the registry") from None
+        if not isinstance(rec, dict):
+            raise OptionError(f"conatus.runs: {path} does not hold a run record",
+                              fix="move the run directory out of the registry")
         for field, allowed in (("state", STATES), ("status", STATUSES)):
             if rec.get(field) not in allowed:
                 raise OptionError(f"conatus.runs: {path}: {field} {str(rec.get(field))[:60]!r} is "
@@ -312,8 +323,20 @@ class Registry:
         if len(matches) == 1:
             return matches[0]
         if not matches:
+            try:                                    # 6D: a name given where an id is read
+                named = self.query_ids(name=rid, limit=5, order="-created")
+            except Exception:  # noqa: BLE001 -- the hint is optional: the refusal stands without it
+                named = []
+            if named:
+                raise OptionError(
+                    f"conatus.runs: {rid!r} is a run name, not an id ({len(named)}"
+                    f"{'+' if len(named) == 5 else ''} run(s) have it; newest {named[0]})",
+                    why="get() takes an id or a unique id prefix; a name can be given to many runs",
+                    fix=f"cn.runs.find(name={rid!r}) (newest first with order='-created'), or "
+                        f"cn.runs.get({named[0]!r})")
             raise OptionError(f"conatus.runs: no run {rid!r} in {self.root}",
-                              fix="list runs with cn.runs.find()" + did_you_mean(rid, self._ids_on_disk()))
+                              fix="list runs with cn.runs.find(), or find(name=...) for a name"
+                                  + did_you_mean(rid, self._ids_on_disk()))
         raise OptionError(f"conatus.runs: run id prefix {rid!r} is ambiguous ({len(matches)} runs)",
                           fix="give more characters: " + ", ".join(matches[:5]))
 
@@ -380,6 +403,7 @@ class Registry:
                 pkeys, rkeys = self._known_keys(con, "params"), self._known_keys(con, "results")
                 empty = con.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
                 for raw, value in filters.items():
+                    self._text_on_numbers(con, raw, value, pkeys, rkeys)
                     clause, cargs = self._filter(raw, value, pkeys, rkeys, empty)
                     where.append(clause)
                     args.extend(cargs)
@@ -392,6 +416,40 @@ class Registry:
             return [i for (i,) in con.execute(sql, args)]
         finally:
             self._close(con)
+
+    @staticmethod
+    def _text_on_numbers(con: sqlite3.Connection, raw: str, value: Any, pkeys: set,
+                         rkeys: set) -> None:
+        """Refuse a text value compared with a key every run stores as a number (
+        ``find(kappa='0.2')`` matched nothing and said nothing)."""
+        key, op = raw, "eq"
+        if "__" in raw and raw.rsplit("__", 1)[1] in _OPS:
+            key, op = raw.rsplit("__", 1)
+        if op == "contains":
+            return
+        vals = list(value) if op == "in" and not isinstance(value, str) else [value]
+        if not vals or not all(isinstance(v, str) for v in vals):
+            return
+        if key.startswith("param_") and key[6:] in pkeys:
+            tables = [("params", key[6:])]
+        elif key.startswith("result_") and key[7:] in rkeys:
+            tables = [("results", key[7:])]
+        elif key in _COLUMNS:
+            return
+        else:
+            tables = [(t, key) for t, keys in (("params", pkeys), ("results", rkeys)) if key in keys]
+        for table, k in tables:
+            n_text, n_num = con.execute(
+                f"SELECT COUNT(text), COUNT(num) FROM {table} WHERE key = ?", (k,)).fetchone()
+            if n_text == 0 and n_num > 0:
+                try:
+                    fix = f"find({raw}={[float(v) for v in vals] if op == 'in' else float(vals[0])!r})"
+                except ValueError:
+                    fix = f"compare {k!r} with a number"
+                raise OptionError(f"conatus.runs.find: {k!r} is stored as a number in every run, and "
+                                  f"{value!r} is text: nothing could match",
+                                  why="values are compared with their type: 0.2 and '0.2' differ",
+                                  fix=fix)
 
     @staticmethod
     def _filter(raw: str, value: Any, pkeys: set, rkeys: set, empty: bool) -> tuple[str, list]:

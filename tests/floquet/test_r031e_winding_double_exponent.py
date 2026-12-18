@@ -1,4 +1,4 @@
-"""Floquet winding with a double exponent near the circle (hunt 5D).
+"""Floquet winding with a double exponent near the circle.
 
 Oracle: the decoupled Hill system M = I, L0 = diag(-a_k), no coupling, has
 det M(mu) = prod_n prod_k (mu + i n - a_k); for a radius 0.3 < 1/2 around c with |Im c| < 0.2 only

@@ -298,9 +298,10 @@ class PolarIVPSolver(IVPSolver):
                  ordering: str = "interleaved", startup: str = "lower_order",
                  startup_substeps: int = 2, time_parameter: str | None = None,
                  backend: str = "cpu", f_backend: str = "evaluator", complexify: bool = False,
-                 bc_time: str = "auto", project_m0: bool = True, check_finite: bool | int = True, **kw: Any) -> None:
+                 bc_time: str = "auto", project_m0: bool = True, check_finite: bool | int = True,
+                 start: str = "auto", **kw: Any) -> None:
         setup_scheme(self, scheme, startup, where=f"PolarIVPSolver(plan, {scheme!r}, ...)",
-                     bc_time=bc_time)
+                     bc_time=bc_time, start=start)
         check_dt_backend(dt, backend, f"PolarIVPSolver(plan, {scheme!r}, ...)")
         self._finite_every = finite_cadence(check_finite, f"PolarIVPSolver(plan, {scheme!r}, ...)")
         if f_backend != "evaluator":
@@ -322,7 +323,7 @@ class PolarIVPSolver(IVPSolver):
             raise InputTypeError(f"unexpected arguments for a polar IVP: {sorted(kw)}",
                                  fix="arguments of PolarIVPSolver: scheme, dt, reduced, ordering, startup, "
                                      "startup_substeps, time_parameter, backend, f_backend, "
-                                     "bc_time, project_m0, check_finite")
+                                     "bc_time, project_m0, check_finite, start")
         self.plan = plan
         self._params0 = dict(plan.params)   # matrices built with these (check_params_unchanged)
         self.scheme, self.dt = scheme, float(dt)
@@ -365,6 +366,8 @@ class PolarIVPSolver(IVPSolver):
     def set_state(self, data: Mapping[E.Field, Any], t: float = 0.0) -> None:
         """Initial condition: callables of the grids (phi, r) returning physical components, or
         FieldData. Variables not given start at zero. Resets the multistep history."""
+        from .integrator import check_state_keys
+        check_state_keys(self, data, f"{type(self).__name__}.set_state")
         coeffs = [self.plan.coeffs_from_data(v, data[v]) if v in data else np.zeros(shape, complex)
                   for v, shape in zip(self.system.variables, self.system.var_shapes, strict=True)]
         self.X = self.system.gather_state(coeffs)
@@ -374,6 +377,7 @@ class PolarIVPSolver(IVPSolver):
         self._history_origin = 0
         self._t_initial = float(t)                  # start time of the chain (checkpoints)
         self._reset_history()
+        self._new_start()
 
     def _check_projected_subspace(self, X, what: str) -> None:
         """Refuse a state outside a projected (real-linear) symmetry subspace (ShiftReflect)."""

@@ -83,7 +83,7 @@ def test_flowmap_dot_product_and_taylor(name, scheme):
                                  ).astype(fm.dtype)
     W, W2, V2 = on_u(), on_u(), rng.standard_normal(fm.n).astype(fm.dtype)
     # bound from the rounding of this computation (tests/rounding_bounds.py; was a fixed 1e-13 of the
-    # scale, met at 8.6e-14 by Laguerre SBDF2 on genoa, margin 1.2: run).
+    # scale, met at 8.6e-14 by Laguerre SBDF2 on a CPU node, margin 1.2).
     # cap: eps x cond(M + dt L / 2) <= 1.1e-16 x 2e5 per solve, 6 steps of up to 4 solves -> 1e-9
     chk = adjoint_dot_check(lambda v: fm.jvp(X0, v), lambda w: fm.vjp(X0, w), V, W, V2, W2,
                             cap=1e-9, dims=(int(np.count_nonzero(W)), fm.n))

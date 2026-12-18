@@ -244,10 +244,13 @@ class Curl(Expr):
         return f"curl({self.args[0]})"
 
     def _notes(self) -> list[str]:
+        # the 2D convention follows the order of declaration (a, b); the note
+        # names the actual coordinates (it said d_y, d_x also for a Box declared (y, x))
+        a, b = (c.name for c in self.coordsys.coords[:2]) if self.coordsys.dim == 2 else ("", "")
         if self.coordsys.dim == 2 and self.args[0].rank == 0:
-            return ["2D convention: curl(psi) = (d_y psi, -d_x psi)"]
+            return [f"2D convention: curl(psi) = (d_{b} psi, -d_{a} psi) in the order ({a}, {b})"]
         if self.coordsys.dim == 2:
-            return ["2D convention: curl(u) = d_x u_y - d_y u_x (scalar)"]
+            return [f"2D convention: curl(u) = d_{a} u_{b} - d_{b} u_{a} (scalar)"]
         return []
 
 

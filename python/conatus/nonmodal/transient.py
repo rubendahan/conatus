@@ -16,7 +16,7 @@ import numpy as np
 import scipy.linalg as sla
 
 from .._deprecation import renames
-from ..errors import OptionError
+from ..errors import ConatusError, OptionError
 from ..growth.propagator import gain, propagator
 from ..linearize.inner_product import chebyshev_gram
 from .system import Descriptor
@@ -42,18 +42,26 @@ class SteadyOperator:
 
     def admissible_basis(self) -> np.ndarray:
         """Z whose columns span the admissible states: every algebraic row (no mass: continuity
-        and boundary conditions) holds. Built from the null space of those rows of L0 restricted
-        to the state columns; they must not involve pressure or taus (checked)."""
+        and boundary conditions) holds for some pressure and taus: the null space of N^H C_s with
+        N the left null space of the pressure/tau block (``conatus._constraints``, shared with
+        growth.periodic). Until 0.5.0 only the rows free of pressure and taus were kept, which
+        missed constraints that come from combinations of the other rows (0.5.0 review).
+        """
+        from .._constraints import CONSTRAINT_RANK_TOL, eliminate_other_columns, rank_against
         alg = np.nonzero(~np.any(self.M != 0, axis=1))[0]
         if alg.size == 0:                             # no algebraic row: every state is admissible
             return np.eye(len(self.state_cols))
         other = np.setdiff1d(np.arange(self.n), self.state_cols)
         C = self.L0[np.ix_(alg, self.state_cols)]
-        leak = self.L0[np.ix_(alg, other)]
-        involved = np.any(leak != 0, axis=1)          # rows touching p/taus are not constraints
-        if involved.all():
-            raise RuntimeError("no pure state constraint found among the algebraic rows")
-        return sla.null_space(C[~involved])
+        K, ref, _ = eliminate_other_columns(C, self.L0[np.ix_(alg, other)],
+                                            CONSTRAINT_RANK_TOL)
+        if K.shape[0] == 0:
+            raise RuntimeError("no state constraint found among the algebraic rows")
+        _, s, Vh = np.linalg.svd(K, full_matrices=True)
+        r = rank_against(s, ref, CONSTRAINT_RANK_TOL)
+        if r == 0:
+            raise RuntimeError("no state constraint found among the algebraic rows")
+        return Vh[r:].conj().T
 
     def explain(self) -> str:
         """The steady operator handed to the growth propagator."""
@@ -70,10 +78,28 @@ def steady_operator(desc: Descriptor) -> SteadyOperator:
 
 @renames("conatus.nonmodal.transient:propagator_growth")
 def propagator_growth(desc: Descriptor, T: float, steps: int, scheme: str) -> float:
-    """G(T) from the IMEX propagator of ``conatus.growth`` in the exact energy norm."""
+    """G(T) from the IMEX propagator of ``conatus.growth`` in the exact energy norm.
+
+    The propagator steps the tau pencil, whose rows are not energy-consistent: G(T) is compared
+    with the energy-method bound exp(2 ω T), ω the Galerkin numerical abscissa, and a value above
+    it is warned (CorrectnessWarning: a short horizon measured the work of the tau
+    polynomial). ``energy_growth(state_space(desc), T)`` is the energy-consistent value."""
     op = steady_operator(desc)
     Phi = propagator(op, 0.0, T, steps, scheme, "cpu")
-    return gain(Phi, desc.energy_factor(), op.admissible_basis()).G
+    G = gain(Phi, desc.energy_factor(), op.admissible_basis()).G
+    from .energy import ENERGY_BOUND_TOL, galerkin_numerical_abscissa
+    try:
+        om = galerkin_numerical_abscissa(desc)
+    except ConatusError:               # no energy-consistent bound for this system: nothing to say
+        return G
+    bound = float(np.exp(min(2.0 * om * T, 700.0)))
+    if G > bound * (1.0 + ENERGY_BOUND_TOL):
+        from ..errors import CorrectnessWarning, _warn_user
+        _warn_user(f"propagator_growth: G(T = {T:.4g}) = {G:.6g} exceeds the energy-method bound "
+                   f"exp(2 omega T) = {bound:.6g} (omega = {om:.6g}): the excess is the work of "
+                   "the tau rows of the stepped pencil, not physics; energy_growth(state_space("
+                   "desc), T) is energy-consistent", CorrectnessWarning)
+    return G
 
 
 def gram_energy_factor(op: object, theta_weight: float | None = None) -> np.ndarray:

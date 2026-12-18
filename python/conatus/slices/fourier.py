@@ -116,9 +116,14 @@ class FirstFourierModeSlice:
             elif not hasattr(ops, "mean_index"):
                 raise OptionError("FirstFourierModeSlice: give a template for AxisOps (no default)")
             else:
-                c = [np.zeros(ops.basis.size) for _ in ops.system.variables]
-                c[0][2] = 1.0                   # (cos_0, msin_0, cos_1, ...): index 2 = cos_1
-                template = ops.system.gather_state(c, check_subspace=False)
+                # cos(k₁ (x − a)) of the first variable through the plan's own transform (no
+                # coefficient index typed here: cleanliness audit 11/11, item 6)
+                sysm, v0 = ops.system, ops.system.variables[0]
+                lo = float(ops.basis.bounds[0])
+                g = sysm.plan._as_grid(v0, lambda x: np.cos(self.k1 * (x - lo)))
+                c = [sysm.plan._to_coeffs(np.asarray(g), v0.domain, v0.rank)]
+                c += [np.zeros(shape) for shape in sysm.var_shapes[1:]]
+                template = sysm.gather_state(c, check_subspace=False)
                 self.template_desc = "cos₁ coefficient of the first variable (default)"
         else:
             self.template_desc = "user template"

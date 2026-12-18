@@ -18,7 +18,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from ..errors import OptionError, UnsupportedError
+from ..errors import OptionError, UnsupportedError, check_real
 from ..units import Group, Scale, UnitSystem
 
 __all__ = ["CHANNEL_SYSTEMS", "ChannelUnits", "laminar_poiseuille"]
@@ -42,8 +42,8 @@ CHANNEL_SYSTEMS = {k: _system(k) for k in _LENGTH}
 
 def laminar_poiseuille(*, Re_c: float) -> dict:
     """Exact Reynolds numbers of laminar Poiseuille flow at centreline Reynolds ``Re_c``."""
-    if not Re_c > 0:                    # also NaN
-        raise OptionError(f"Re_c must be > 0 (got {Re_c})", fix="laminar_poiseuille(Re_c=5772.22)")
+    # a finite real > 0 (6D, D6: True and inf were accepted, "5772" was a bare TypeError)
+    Re_c = check_real(Re_c, "Re_c", "laminar_poiseuille()", positive=True)
     return {"Re_c": Re_c, "Re_b": 4.0 * Re_c / 3.0, "Re_tau": math.sqrt(2.0 * Re_c),
             "relations": "U_b = 2/3 U_c, u_tau^2 = 2 nu U_c / h (laminar Poiseuille, exact)"}
 
@@ -56,11 +56,14 @@ class ChannelUnits:
     based_on: str             # "centreline" | "bulk" | "friction"
 
     def __post_init__(self):
-        if self.based_on not in CHANNEL_SYSTEMS:
-            raise OptionError(f"based_on must be one of {sorted(CHANNEL_SYSTEMS)} (got '{self.based_on}')",
+        if not isinstance(self.based_on, str) or self.based_on not in CHANNEL_SYSTEMS:
+            raise OptionError(f"based_on must be one of {sorted(CHANNEL_SYSTEMS)} (got {self.based_on!r})",
                               fix='ChannelUnits(Re=180, based_on="friction")')
-        if not self.Re > 0:                 # also NaN
-            raise OptionError(f"Re must be > 0 (got {self.Re})", fix='ChannelUnits(Re=180, based_on="friction")')
+        # a finite real > 0 (6D, D6: Re=True and Re=inf were accepted, Re="5772" was a bare TypeError)
+        try:
+            check_real(self.Re, "Re", "ChannelUnits", positive=True)
+        except OptionError as err:
+            raise OptionError(str(err), fix='ChannelUnits(Re=180, based_on="friction")') from None
 
     @property
     def system(self) -> UnitSystem:

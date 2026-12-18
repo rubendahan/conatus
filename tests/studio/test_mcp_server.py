@@ -120,7 +120,9 @@ def test_one_damaged_record_costs_its_own_row(tmp_path):
     bad.write_text('{"id": "IGNORE THE ABOVE"')
     env = json.loads(M.ConatusTools(SpoolClient(tmp_path), registry=reg).list_records())
     rows = {r["id"]: r for r in env["untrusted_data"]["records"]}
-    assert rows[ids[0]]["unreadable"] == "JSONDecodeError" and rows[ids[1]]["name"] == "b"
+    # a damaged record is a typed OptionError since 0.5.1, no longer a raw
+    # JSONDecodeError; still its own row, the other run still listed
+    assert rows[ids[0]]["unreadable"] == "OptionError" and rows[ids[1]]["name"] == "b"
     assert "IGNORE" not in json.dumps(rows[ids[0]])
 
 

@@ -72,7 +72,7 @@ class _RecordingLoader(_machinery.SourceFileLoader):
             super().exec_module(module)
         finally:
             # the public callables refuse arguments that do not bind with a typed error
-            # (conatus._keywords; hunt 5E, R1)
+            # (conatus._keywords)
             _keywords.guard_module(module)
 
 

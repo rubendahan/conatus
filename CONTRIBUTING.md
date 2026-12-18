@@ -33,5 +33,15 @@ ruff check . && python -m pytest -q -m "not slow and not gpu"
 `-DCONATUS_CUDA=ON` (with `nvcc` in the environment) for the GPU backend; the install page of the
 documentation lists the tested CUDA versions.
 
-There is no continuous integration on this repository yet: run the commands above before opening a
-pull request, and say in it which ones you ran.
+## Before a pull request
+
+No hosted continuous integration runs on this repository yet: run the checks yourself, in the
+environment of `ci/environment.yml`, and say in the pull request which ones you ran:
+
+* **tests**: the CMake build above, `ruff check .` and `pytest -m "not slow and not gpu"`;
+* **acceptance**: `pip install ".[tutorials,studio]"`, then `acceptance/findings/run_all.py
+  --installed` (one script per finding of the external reviews, against the installed package) and
+  `examples/validation/run_all.py` (the checks of the Validation page of the documentation).
+
+The tests marked `slow` or `gpu`, the GPU acceptance scripts (they report SKIP without a CUDA
+device), the tutorials and the documentation build are separate: run those your change touches.

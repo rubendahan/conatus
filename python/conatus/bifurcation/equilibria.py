@@ -16,9 +16,11 @@ Test functions (evaluated at every accepted point, located by secant):
 Both are located on their sign bracket (:mod:`.driver`); factors at rounding level (exactly
 neutral modes) are left out of the sign. Every point stores its eigenvalues (sorted by decreasing
 real part), the number of unstable ones and ``crossing_count`` (Re λ above rounding level), which
-the driver compares with the located events. The corrector residual is max|G| divided by
-max_j|[G_x G_p]_ij| x max(1, max|z|), equation by equation: relative, so a time unit (G -> e G)
-or a stiff decoupled equation changes nothing.
+the driver compares with the located events. The corrector residual divides each |G_i| by the
+size of its terms, Σ_j |G_x,ij| (|x_j| + u_j) + |G_p,i| |p| (u_j: |x_j| at the start point, the
+largest |x_j| for a component at rounding level of the state, the step bound ds_max for a state
+that is zero up to rounding), so a time unit (G -> e G), a state unit (x -> x / k), a parameter
+unit or a stiff decoupled equation changes nothing.
 """
 from __future__ import annotations
 
@@ -32,7 +34,7 @@ import scipy.linalg as sla
 
 from ..continuation.core import ContinuationSettings
 from ..errors import ConvergenceError, InputTypeError, OptionError
-from .driver import ArclengthDriver, Curve, CurvePoint, Factors, flipped
+from .driver import ArclengthDriver, Curve, CurvePoint, Factors, flipped, state_units
 from .system import DynamicalSystem
 from .._deprecation import renames
 
@@ -105,28 +107,77 @@ def pencil_spectrum(J: np.ndarray, M, *, vectors: bool = False) -> PencilSpectru
     nJ, nM = float(np.abs(Jd).max(initial=0.0)), float(np.abs(Md).max(initial=0.0))
     nJ, nM = nJ if nJ > 0 else 1.0, nM if nM > 0 else 1.0
     J1, M1 = Jd / nJ, Md / nM
-    r = np.maximum(np.abs(J1).max(axis=1, initial=0.0), np.abs(M1).max(axis=1, initial=0.0))
-    r = np.where(r > 0, r, 1.0)[:, None]
-    Je, Me = J1 / r, M1 / r
+    from ..solvers.evp import balance_pencil
+    # the balanced pencil of solve_dense: rows, the eigenvalue unit, the lift columns
+    # and the units of the unknowns, so that the stability eigenvalues of an equilibrium with a
+    # mass matrix in SI units keep their digits (s u = kappa u'' at kappa = 1e-12 gave -1.05 for -1)
+    Le, Me, mu, dc, r = balance_pencil(-J1, M1)
+    Je = -Le
     if vectors:
         ab, vl, vr = sla.eig(Je, Me, left=True, right=True, homogeneous_eigvals=True)
-        # y^H (J - λ M) = 0  <=>  (D^-1 y)^H D (J - λ M) = 0, with D = 1/r
+        # y^H (J - λ M) = 0  <=>  (D^-1 y)^H D (J - λ M) = 0, with D = 1/r; x = C^-1 y
         vl = vl / r
         vl = vl / np.maximum(np.linalg.norm(vl, axis=0), np.finfo(float).tiny)
+        vr = vr / dc[:, None]
+        vr = vr / np.maximum(np.linalg.norm(vr, axis=0), np.finfo(float).tiny)
     else:
         ab = sla.eigvals(Je, Me, homogeneous_eigvals=True)
         vl = vr = None
     alpha, beta = ab[0], ab[1]
-    # the moduli it reports are in the unit of the caller (0.3.1 review: they were in the unit of
-    # the normalised pencil, off by nJ / nM)
-    finite, note, removed, kept = _finite_eigenvalues(alpha, beta, Je, Me, Md, unit=nJ / nM)
+    # the split on J and M at unit size with the rows equilibrated (the rule of 0.5.0, the
+    # contract of this docstring), not in the unit of the slowest row as solve_dense judges it: a
+    # Jacobian has a rate that goes through zero at every fold, and as the unit the vanishing rate
+    # pushed every other eigenvalue beyond 1/(n eps) of it (zero-Hopf point, spectator -c K at
+    # K = 1e8: removed as infinite near x = 0, the zh event did not converge, F928).
+    # The moduli it reports are in the unit of the caller (0.3.1 review)
+    rs = np.maximum(np.abs(J1).max(axis=1, initial=0.0), np.abs(M1).max(axis=1, initial=0.0))
+    rs = np.where(rs > 0, rs, 1.0)[:, None]
+    Jr, Mr = J1 / rs, M1 / rs
+    finite, note, removed, kept = _finite_eigenvalues(alpha * mu, beta, Jr, Mr, Md, unit=nJ / nM)
     n = alpha.size
     level = n * np.finfo(float).eps
     both = (np.abs(alpha) <= level * max(np.abs(Je).max(initial=0.0), np.finfo(float).tiny)) & \
         (np.abs(beta) <= level * max(np.abs(Me).max(initial=0.0), np.finfo(float).tiny))
     with np.errstate(divide="ignore", invalid="ignore"):
-        w = alpha / beta * (nJ / nM)
+        w = alpha / beta * (mu * nJ / nM)
     keep = finite & ~both & np.isfinite(w)
+    if mu != 1.0 or np.any(dc != 1.0):
+        # QZ in the unit of the slowest row resolves the slow modes, but when the
+        # fast rows are more than about 1/eps faster, LAPACK deflates their beta to exactly 0:
+        # four fast modes (one unstable, +1.26e8) were dropped as infinite with M = I and nothing
+        # said (review r051s2_adv, B; an offset of 1e-12 deleted the eigenvalue 1e8, C1). QZ on
+        # J and M at unit size (0.5.0) resolves the fast ones: the roots that it finds finite
+        # beyond the count of the first QZ are taken from it, the largest in modulus
+        if vectors:
+            abu, vlu, vru = sla.eig(Jr, Mr, left=True, right=True, homogeneous_eigvals=True)
+            vlu = vlu / rs
+            vlu = vlu / np.maximum(np.linalg.norm(vlu, axis=0), np.finfo(float).tiny)
+            vru = vru / np.maximum(np.linalg.norm(vru, axis=0), np.finfo(float).tiny)
+        else:
+            abu = sla.eigvals(Jr, Mr, homogeneous_eigvals=True)
+        fin_u, note_u, removed_u, kept_u = _finite_eigenvalues(abu[0], abu[1], Jr, Mr, Md,
+                                                               unit=nJ / nM)
+        both_u = (np.abs(abu[0]) <= level * max(np.abs(Jr).max(initial=0.0), np.finfo(float).tiny)) \
+            & (np.abs(abu[1]) <= level * max(np.abs(Mr).max(initial=0.0), np.finfo(float).tiny))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            wu = abu[0] / abu[1] * (nJ / nM)
+        keep_u = fin_u & ~both_u & np.isfinite(wu)
+        # only pairs the first QZ set to beta = 0 exactly are replaced: a noise row of M keeps the
+        # answer of the rule (test_f7)
+        extra = min(int(keep_u.sum()) - int(keep.sum()), int(np.sum((beta == 0) & ~both)))
+        if extra > 0:
+            iu = np.flatnonzero(keep_u)
+            iu = iu[np.argsort(-np.abs(wu[iu]), kind="stable")][:extra]
+            w = np.concatenate([w, wu[iu]])
+            keep = np.concatenate([keep, np.ones(extra, bool)])
+            both = np.concatenate([both, np.zeros(extra, bool)])
+            if vectors:
+                vr = np.concatenate([vr, vru[:, iu]], axis=1)
+                vl = np.concatenate([vl, vlu[:, iu]], axis=1)
+            removed, kept = removed_u, kept_u
+            note = (note_u + f"; {extra} root(s) of modulus {np.abs(wu[iu]).min():.3e} .. "
+                    f"{np.abs(wu[iu]).max():.3e} from QZ on J, M at unit size (QZ in the unit of "
+                    "the slowest row set their beta to 0), the others from the QZ in that unit")
     idx = np.flatnonzero(keep)
     idx = idx[np.argsort(-w[idx].real, kind="stable")]
     undetermined = int(both.sum())
@@ -281,10 +332,15 @@ def continue_equilibria(system: DynamicalSystem, x0: np.ndarray, parameter: str,
         s[np.ix_(neutral, neutral)] = np.inf
         if not np.isfinite(s).any():
             return None, "every eigenvalue is at rounding level"
-        # among the sums that changed sign across the bracket (hunt 5A, K2 sibling)
+        # among the sums that changed sign across the bracket (sibling)
         f = flipped(ev, lam, "eigenvalues", lambda v: v[:, None] + v[None, :])
         if f is not None and (f & np.isfinite(s)).any():
             s = np.where(f, s, np.inf)
+        elif ev.converged:
+            # no identified crossing pair: the class rests on the closest sum (GP3 sibling)
+            ev.converged = False
+            ev.reason = ("no eigenvalue sum changed sign across the bracket: the class rests on "
+                         "the sum closest to 0, which may be a spectator")
         i, j = np.unravel_index(np.argmin(s), s.shape)
         pair = lam[[i, j]]
         # the declared threshold of the split, in the result
@@ -308,24 +364,37 @@ def continue_equilibria(system: DynamicalSystem, x0: np.ndarray, parameter: str,
         return None, f"neutral saddle (real pair {pair[0].real:.4g}, {pair[1].real:.4g})"
 
     # a fold is reported by the fold test; the bordered determinant does not change sign there
+    # state units of the curve: |x0_j| per component. One unit for all components
+    # let a state of size 1 loosen the equation of a state of size 1e-4 (y = sqrt(p) off by 9e-7,
+    # f823). driver.state_units, as the codim-2 and orbit correctors: a component at rounding
+    # level of the state takes the largest |x0_j|, a zero state takes the step scale ds_max (D7),
+    # a state at rounding level of p too unless the start converges in its own size. |x0_j| taken with no rounding guard made a
+    # decoupled w = 1e-23 its own unit and refused the start (|H|/scale = 8e6)
+    z0 = np.concatenate([np.asarray(x0, float), [base[parameter]]])
+    x_unit = state_units(z0, n, n_par=1, par_floor=settings.ds_max,
+                         check=(H, Hz, 10 * settings.tolerance))[:n]
+
     def scale(z):
-        # relative residual, equation by equation: |G_i| / (max_j |[G_x G_p]_ij| max(1, max|z|)),
-        # the size of the terms of each equation (H5: a scale of 1 made the tolerance absolute, so
-        # G -> 1e-10 G accepted the seed; 0.3.1 review: one scale for all rows let a stiff
-        # decoupled row, rate 1e8, loosen the others 1e8-fold and moved a fold by 6e-6). A row
-        # with no derivative at z takes the largest row's scale.
+        # relative residual, equation by equation: |G_i| / s_i with s_i the size of the terms of
+        # equation i, Σ_j |∂G_i/∂x_j| |x_j| + |∂G_i/∂p| |p|, plus Σ_j |∂G_i/∂x_j| u_j with the state
+        # units u_j of the curve (so that a branch through x = 0 has a scale). H5: a scale of 1 made
+        # the tolerance absolute. 0.3.1 review: one scale for all rows let a stiff row loosen the
+        # others. (C1): max_j |[G_x G_p]_ij| max(1, max|z|) floored the state at 1 and
+        # mixed in the parameter, so a small state (Lorenz divided by 1e8) or a large parameter
+        # accepted Euler-predicted points uncorrected (a Hopf point at r = 24.726, truth 24.737).
+        # A row with no derivative at z takes the largest row's scale.
         B = np.abs(np.asarray(Hz(z)))
-        rows = B.max(axis=1, initial=0.0) if B.ndim == 2 else np.atleast_1d(B.max(initial=0.0))
+        Bx, Bp = B[:, :-1], B[:, -1]
+        rows = (Bx @ np.abs(z[:-1]) + Bp * abs(float(z[-1]))
+                + Bx @ x_unit)
         top = float(rows.max(initial=0.0))
-        rows = np.where(rows > 0, rows, top if top > 0 else 1.0)
-        return rows * max(1.0, float(np.abs(z).max()))
+        return np.where(rows > 0, rows, top if top > 0 else 1.0)
 
     drv = ArclengthDriver(H, Hz, settings, tests={k: all_tests[k] for k in tests}, data=data,
                           classify=classify, weights=None if weights is None else
                           np.concatenate([weights, [1.0]]), scale=scale,
-                          scale_text="(max_j|[G_x G_p]_ij| max(1, max|z|), row by row)",
+                          scale_text="(Σ_j |G_x,ij| (|x_j| + u_j) + |G_p,i| |p|, row by row)",
                           count_check={"fold", "branch point", "hopf"} <= set(tests))
-    z0 = np.concatenate([np.asarray(x0, float), [base[parameter]]])
     if tangent is None:
         t0 = np.zeros(n + 1)
         t0[-1] = np.sign(direction) or 1.0
@@ -340,5 +409,7 @@ def continue_equilibria(system: DynamicalSystem, x0: np.ndarray, parameter: str,
                  "are infinite only when M is numerically singular, and data['ambiguous'] counts "
                  "the roots that test cannot settle)",
                  f"tests: {', '.join(tests)}; Hopf test over {ne} eigenvalue(s)",
-                 "corrector residual max_i |G_i| / (max_j |[G_x G_p]_ij| max(1, max|z|)) <= tolerance"]
+                 "corrector residual max_i |G_i| / (Σ_j |G_x,ij| (|x_j| + u_j) + |G_p,i| |p|) <= "
+                 "tolerance, u_j = |x_j| at the start point (the largest |x_j| for a component "
+                 "at rounding level of the state, ds_max for a state zero up to rounding)"]
     return cv

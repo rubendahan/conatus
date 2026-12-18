@@ -1,4 +1,4 @@
-"""Arguments that do not match a public signature are refused with a typed error (hunt 5E, R1).
+"""Arguments that do not match a public signature are refused with a typed error.
 
 Python refuses ``sim.run(nsteps=3)`` with a bare ``TypeError`` that names neither the accepted
 keywords nor the new name of a former one. Every public callable of the package is therefore

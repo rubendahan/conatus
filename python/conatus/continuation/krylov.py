@@ -137,24 +137,36 @@ class KrylovArclength:
         return dx / nrm, dp / nrm
 
     def _correct(self, x_pred, p_pred, tx, tp):
-        w2 = self.cfg.p_weight ** 2
+        w = self.cfg.p_weight if self.cfg.p_weight > 0 else 1.0
+        w2 = w * w
         n = x_pred.size
+        # residual scale per block. G rows: the size of the terms of G at the
+        # predictor, max(‖G_x x‖, |p| ‖G_p‖), so a time unit (G -> e G), a state unit or a
+        # parameter unit leaves ‖G‖/scale unchanged (H5: an absolute test accepted the predictor
+        # of a slow problem; 0.5.0: max(1, ‖x‖) x min(1, rate) floored the state at 1, an absolute
+        # test for small states). The arclength row h against its own terms,
+        # |t_x|·|x_pred| + w_p² |t_p| |p_pred|. Newton-Krylov works on the rows divided by these
+        # scales and on (x, w_p p), the variables of the arclength norm: a G of size 1e-12 beside
+        # an arclength row of size 1 stalled GMRES and the hookstep ("no decrease at the minimal
+        # trust radius"), and a state of size 1e-10 beside p = 1 made trust radii relative to p.
+        tiny = float(np.finfo(float).tiny)
+        g_scale = max(float(np.linalg.norm(self.Jv(x_pred, x_pred, p_pred))),
+                      abs(p_pred) * float(np.linalg.norm(self.Gp(x_pred, p_pred))), tiny)
+        h_scale = max(float(np.abs(tx) @ np.abs(x_pred)) + w2 * abs(tp) * abs(p_pred), tiny)
 
         def R(z):
-            x, p = z[:n], z[n]
-            return np.concatenate([self.G(x, p), [np.dot(tx, x - x_pred) + w2 * tp * (p - p_pred)]])
+            x, p = z[:n], z[n] / w
+            return np.concatenate([self.G(x, p) / g_scale,
+                                   [(np.dot(tx, x - x_pred) + w2 * tp * (p - p_pred)) / h_scale]])
 
         def J(z, d):
-            x, p = z[:n], z[n]
-            return np.concatenate([self.Jv(x, d[:n], p) + d[n] * self.Gp(x, p),
-                                   [np.dot(tx, d[:n]) + w2 * tp * d[n]]])
-        z0 = np.concatenate([x_pred, [p_pred]])
-        # residual relative to the size of the state times min(1, rate of G) (H5 sibling: an
-        # absolute test on G accepted the predictor of a slow problem, G -> 1e-10 G)
-        from ..ecs.newton import _rate_scale
-        rate, _ = _rate_scale(lambda z, d: J(z, d)[:n], z0)
-        res = self.newton.solve(R, J, z0, scale=max(1.0, float(np.linalg.norm(x_pred))) * rate)
-        return res.z[:n], float(res.z[n]), res.iterations
+            x, p = z[:n], z[n] / w
+            dp = d[n] / w
+            return np.concatenate([(self.Jv(x, d[:n], p) + dp * self.Gp(x, p)) / g_scale,
+                                   [(np.dot(tx, d[:n]) + w2 * tp * dp) / h_scale]])
+        z0 = np.concatenate([x_pred, [w * p_pred]])
+        res = self.newton.solve(R, J, z0, scale=1.0)
+        return res.z[:n], float(res.z[n]) / w, res.iterations
 
     def _point(self, s, x, p, its) -> KrylovBranchPoint:
         obs = self.observe(x, p) if self.observe else {}

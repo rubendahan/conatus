@@ -46,10 +46,11 @@ except cn.errors.BoundaryConditionError as err:
 ```
 
 ```text
-BoundaryConditionError T: 1 boundary condition(s) for 2 needed (order 2 along x, 2 wall(s))
+T: 1 boundary condition(s) for 2 needed (order 2 along x, 2 wall(s))
   where: at(...) calls: at('x=0', T = 0)
   why:   missing conditions leave the discrete system singular
   fix:   declare 2 condition(s) on T (boundaries: 'bottom', 'top', 'x=0', 'x=1', 'walls')
+  docs:  guide/boundary_conditions  (python -m conatus docs guide/boundary_conditions)
 ```
 
 ## What Conatus does with them
@@ -181,7 +182,9 @@ $m=0$): a physical kernel, angular momentum is conserved with stress-free walls.
 On a compound interval (`cn.walls(a, c, b)`) you declare the wall conditions only. For each
 unknown of order $q$ the native layer adds, at every interface, the continuity of the value and
 of the derivatives up to $q-1$, written with one-sided traces, and gives each piece $q$ tau terms
-in its last modes; `explain()` lists them (see {doc}`bases`). In the IR the same conditions read
+in its last modes; `explain()` lists them (see {doc}`bases`). Where a given coefficient jumps,
+the fluxes of the divergence form replace the highest derivatives, or the model is refused
+({doc}`compound_intervals`). In the IR the same conditions read
 
 ```python
 import numpy as np

@@ -1,4 +1,4 @@
-"""cn.uncertainty tests its own convergence law (hunt 5D on 0.3.0, Q5).
+"""cn.uncertainty tests its own convergence law (on 0.3.0, Q5).
 
 Oracle: closed forms q(N, dt) = 1 + s(N) + 0.3 dt^2 + 2 dt^3 with limit 1, scheme order 2.
 0.3.0 reported trusted with errors 1.3-6x too small for an algebraic s = 0.7 N^-p (a corner, a
@@ -73,7 +73,7 @@ def test_explain_says_what_is_not_established():
 
 
 def test_sign_change_with_shrinking_differences_uses_the_last_two():
-    """0.3.1 review (hunt 5G, T4): spatial errors +1e-3, -2e-6, +1e-9, -1e-12 change sign but
+    """0.3.1 review: spatial errors +1e-3, -2e-6, +1e-9, -1e-12 change sign but
     shrink; the study stays flagged, and the spatial error is bounded by the last two differences
     (2e-6), not the coarsest one (1e-3). Oracle: the limit 1 is inside the interval."""
     import conatus as cn

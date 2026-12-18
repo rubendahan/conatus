@@ -125,7 +125,16 @@ def uniform_dt(times: np.ndarray, *, rtol: float) -> float:
         dt = float(d.mean())
     if not np.isfinite(dt):         # the sum overflowed, not the mean of the steps
         dt = float((d / d.max()).mean() * d.max())
-    if np.abs(d - dt).max() > rtol * abs(dt):
+    # the steps measured on times - times[0], against rtol dt plus the rounding of the stored times
+    # (review 17/12, item d: t = 1e4 + j dt with dt = 1e-3 has steps spread by eps |t| = 2e-12,
+    # 1.6e-9 of dt, and uniform data was refused beyond t ~ 1e4)
+    s = t - t[0]
+    with np.errstate(over="ignore"):
+        ds = np.diff(s)
+    slack = rtol * abs(dt) + 8.0 * np.finfo(float).eps * float(np.abs(t).max())
+    if not np.all(np.isfinite(ds)):     # times - times[0] overflows: the raw steps
+        ds = d
+    if np.abs(ds - dt).max() > slack:
         raise OptionError(f"non-uniform sampling (steps {d.min():.6g} … {d.max():.6g}); DMD/SPOD "
                           "need a uniform Δt (optimized DMD accepts times)")
     return dt

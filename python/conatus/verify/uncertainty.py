@@ -64,7 +64,7 @@ __all__ = ["uncertainty", "UncertaintyReport", "ORDER_TOL", "ROUNDOFF_REL", "SAF
 
 ORDER_TOL = 0.3          # |observed - formal| above this: not in the asymptotic range (flagged)
 # a decay rate (geometric law) or an order (algebraic law) of three consecutive resolutions lower
-# than the previous one by more than this fraction rejects that law (hunt 5D, Q5)
+# than the previous one by more than this fraction rejects that law
 LAW_TOL = 0.1
 ROUNDOFF_REL = 1e-13     # successive differences below this (relative to |q|): round-off plateau
 SAFETY = 1.25            # F_s of Roache's GCI (three-level studies); Roache, J. Fluids Eng. 116 (1994)
@@ -267,7 +267,7 @@ def _spatial(values: list[float], Ns: list) -> _Study:
     small = [abs(x) <= floor for x in d]
     st.ratio = abs(d[-1]) / abs(d[-2]) if d[-2] else (0.0 if small[-1] else math.inf)
     if any(small[i] and not small[j] for i in range(len(d)) for j in range(i + 1, len(d))):
-        # hunt 5D, Q5: an even solution gives q(2m + 1) = q(2m) exactly, so N = [23, 24, 25]
+        # an even solution gives q(2m + 1) = q(2m) exactly, so N = [23, 24, 25]
         # had a last difference 0 and the error was reported 1400x too small
         st.flags.append("a refinement left the value unchanged (difference at round-off) and a "
                         "later one changed it: the added modes are zero there (a symmetric "
@@ -320,7 +320,7 @@ def _spatial(values: list[float], Ns: list) -> _Study:
         st.flags.append("successive differences change sign: the monotone exponential model of "
                         "the spatial error does not apply")
         mags = [abs(x) for x in d]
-        # 0.3.1 review (hunt 5G, T4): with differences that still shrink, the coarsest one is
+        # 0.3.1 review: with differences that still shrink, the coarsest one is
         # orders of magnitude above the error (2e4 times for the heat equation of the guide);
         # the last two bound it. Differences that do not shrink keep the largest.
         shrinking = all(m1 < m0 for m0, m1 in zip(mags, mags[1:], strict=False))
@@ -330,7 +330,7 @@ def _spatial(values: list[float], Ns: list) -> _Study:
     # (N = [1, 4, 5] was modelled as equally spaced, error 13.6x too small);
     # equal steps give |d2| rho / (1 - rho), the geometric tail sum of the next differences
     st.estimate_geometric = SAFETY * abs(d[-1]) / math.expm1(a * h[-1])
-    # hunt 5D, Q5: an algebraic decrease (a corner, a discontinuity) fitted by the geometric
+    # an algebraic decrease (a corner, a discontinuity) fitted by the geometric
     # model gave errors 2-6x too small, "trusted"; the algebraic tail with the same last ratio
     est_alg, orders = 0.0, None
     for col in _entries(Ns):

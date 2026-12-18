@@ -1,23 +1,24 @@
-# t11_runs: PASS (exit 0) in 2.2 s | 2026-11-11 | script sha256 8a4e7db6a6b083fd
-Run (heat_k0.1): state completed, status provisional, 0.0532 s
-Run (heat_k0.2): state completed, status provisional, 0.0345 s
-Run (heat_k0.4): state completed, status provisional, 0.0339 s
-  completed certified   rate=1.8000000002184402, rel_error=1.2135564158515738e-10
-  completed certified   rate=3.600000003494189, rel_error=9.706080383864446e-10
-compare (a) vs (b)
+# t11_runs: PASS (exit 0) in 2.1 s | 2026-12-18 | script sha256 8a4e7db6a6b083fd
+Run <run id> (heat_k0.1): state completed, status provisional, 0.0519 s
+Run <run id> (heat_k0.2): state completed, status provisional, 0.0347 s
+Run <run id> (heat_k0.4): state completed, status provisional, 0.0332 s
+<run id>  completed certified   rate=1.8000000002184402, rel_error=1.2135564158515738e-10
+<run id>  completed certified   rate=3.600000003494189, rel_error=9.706080383864446e-10
+compare <run id> (a) vs <run id> (b)
   problem: same structural hash
   params kappa: 0.2 -> 0.4
   numerics problem.parameters.kappa: 0.2 -> 0.4
   result rate: a=1.8000000002184402 b=3.600000003494189 (rel. diff 5.000e-01)
   result rel_error: a=1.2135564158515738e-10 b=9.706080383864446e-10 (rel. diff 8.750e-01)
-  code: identical executed tree; git a4cda12932 -> a4cda12932
-reproduce -> bit-for-bit identical
+  code: identical executed tree; git 7215bf9fed -> 7215bf9fed
+reproduce <run id> -> <run id>: bit-for-bit identical
   code: identical to the recorded code
   steps: 200
   compared: end state: X, multistep history (), t, iteration
   differ: nothing
-conatus.runs cache hit: nothing computed; state after 200 steps read from run (took 0.033578 s); key 8f8e26f2b8f5, report in run.cache_report
-{'hit': True, 'reused_from': '', 'computed': 'nothing: 0 steps taken'}
- (this run)
-  └─ (cache reuse)
+  independent check: recorded state_end.npz vs solver state now: identical (2 entries, sha256 of the bytes of every array); file against file (<run id> vs <run id> state_end.npz): identical (2 entries, sha256 of the bytes of every array)
+conatus.runs cache hit: nothing computed; state after 200 steps read from run <run id> (took 0.034544 s); key fe46c6b934c9, report in run <run id>.cache_report
+{'hit': True, 'reused_from': '<run id>', 'computed': 'nothing: 0 steps taken'}
+<run id> (this run)
+  └─ <run id> (cache reuse)
 OK: decay rates exact, query, bit-for-bit reproduce, cache only on request

@@ -176,6 +176,15 @@ class Telemetry:
             except OSError as err:
                 self.error = f"film {film_path} exists and cannot be moved aside: {err}"
                 self.film_max_bytes = 0
+        # the records of the previous run of this id are moved aside too (the new
+        # run's scalars were appended after the old ones); the name does not end in .jsonl, so
+        # no reader takes it for a run
+        rec_path = self.spool / f"{run_id}.jsonl"
+        if rec_path.exists():
+            try:
+                os.replace(rec_path, rec_path.with_name(f"{run_id}.jsonl.previous"))
+            except OSError as err:              # the readers still split the file at the header
+                self.error = self.error or f"records {rec_path} cannot be moved aside: {err}"
         self._thread.start()
         head = dict(protocol=PROTOCOL_VERSION, host=socket.gethostname(), pid=os.getpid(),
                     slurm_job=os.environ.get("SLURM_JOB_ID"), settings=self.settings(),

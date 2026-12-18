@@ -1,9 +1,9 @@
-# t14_from_dedalus: PASS (exit 0) in 3.2 s | 2026-11-11 | script sha256 5a740420eb488748
+# t14_from_dedalus: PASS (exit 0) in 2.5 s | 2026-12-18 | script sha256 5a740420eb488748
 native model: t = 0.020, max|u| = 4.225e-02
 Dedalus -> Conatus: rb_cell_dedalus.py
   39 translated, 0 approximated, 0 unsupported, 0 skipped (output only)
   problem: IVP with 8 equations, variables u, p, th, u_bot, u_top, th_bot, th_top, gauge
-  time stepping: SBDF2, dt = 0.0005, stop_sim_time = None; ivp_solver() imposes time-dependent boundary data as Dedalus does (bc_time='step'; bc_time='auto' for the Conatus default, which keeps the order of the scheme)
+  time stepping: SBDF2, dt = 0.0005, stop_sim_time = None; ivp_solver() imposes time-dependent boundary data as Dedalus does (bc_time='step'; bc_time='auto' for the Conatus default, which keeps the order of the scheme) and steps from the initial state as Dedalus does (start='as_given': not checked against the boundary conditions; pressure and taus as Dedalus returns them, the raw solve of the last stage, which for CNAB/CNLF/RKGFY is not the pressure at the state's time; start='auto' for the Conatus convention, which returns it)
   data: th (translated)
 Line-by-line report:
   20  translated   import numpy as np
@@ -52,9 +52,13 @@ Line-by-line report:
   66  translated   th['g'] = 1e-3*np.cos(2*np.pi*x/period)*np.sin(np.pi*z)
                   -> grid data of th: initial condition / given field (tr.data)
   67  translated   while run.proceed:
-                  -> time loop -> solver.run(n) with a fixed dt = 0.0005 (no Python loop); the loop body (logging, analysis) is not translated
+                  -> time loop -> solver.run(n) with a fixed dt = 0.0005 (no Python loop); n replays Dedalus's stop rule on its float sim_time (tr.steps()); the loop body (logging, analysis) is not translated
 translation: t = 0.020 after 40 steps, max|u| = 4.225e-02
 nz = 12: native vs translated, relative difference th 1.2e-06, u 3.0e-07
 nz = 16: native vs translated, relative difference th 7.2e-09, u 2.2e-10
 nz = 32: native vs translated, relative difference th 3.8e-15, u 2.8e-15
 PASS
+
+[stderr]
+<conatus>/python/conatus/timestep/integrator.py:935: InitialDataWarning: Start: the initial state violates the algebraic rows (boundary conditions, constraints) by 2.18e-13 (relative 2.2e-10); it is kept as given, not projected, and every step imposes the rows at its new time, so the state satisfies them from the first step on; the scheme's implicit part annihilates the wall layer of such data (R(infinity) = 0). The first steps then carry the layer of the mismatch; give initial data that satisfy the boundary conditions and constraints to avoid it.
+  self.step()

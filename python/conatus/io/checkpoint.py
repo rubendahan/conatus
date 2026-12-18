@@ -25,6 +25,7 @@ without conversion, so a restart is bit-for-bit (tests/output/test_io_hdf5.py).
 from __future__ import annotations
 
 import os
+import zipfile
 import warnings
 from pathlib import Path
 from typing import Any
@@ -171,7 +172,12 @@ def checkpoint_meta(p: Path) -> dict | None:
                           stacklevel=2)
             return None
         return meta
-    except (OSError, KeyError, ValueError, TypeError):    # unreadable or foreign file: skipped
+    except (OSError, KeyError, ValueError, TypeError, EOFError, zipfile.BadZipFile) as err:
+        # unreadable (empty, cut, not a zip) or foreign file: skipped with its name, so a chain
+        # resumes from the newest valid checkpoint (security audit 0.5.0, N2: an empty
+        # checkpoint_*.npz made latest() raise BadZipFile)
+        warnings.warn(f"{p}: unreadable checkpoint file skipped ({type(err).__name__}: "
+                      f"{str(err)[:120]})", CheckpointWarning, stacklevel=2)
         return None
 
 

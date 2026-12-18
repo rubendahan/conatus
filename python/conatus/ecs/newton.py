@@ -37,24 +37,25 @@ def _norm(v: np.ndarray) -> float:
     return m * float(np.linalg.norm(v / m))
 
 
-#: Probe of the rate scale of the residual: ‖J u‖ for two unit directions (the seed's own and a
-#: fixed pseudo-random one, seed RATE_PROBE_SEED); declared, shown in the solution notes.
-RATE_PROBE_SEED = 12345
-
-
-def _rate_scale(jvp, z0: np.ndarray) -> tuple[float, str]:
-    """min(1, ‖J u‖) over two unit probes u, and the note that says so (H5: with the residual
-    divided by max(1, ‖x0‖) alone, v -> 1e-10 v accepted the seed after 0 iterations). The factor
-    is at most 1, so it only tightens the test for a slow (or rescaled-time) problem."""
-    probes = [np.random.default_rng(RATE_PROBE_SEED).standard_normal(z0.size)]
-    n0 = _norm(z0)
-    if n0 > 0:
-        probes.append(z0 / n0)
-    rate = max(_norm(jvp(z0, u / _norm(u))) for u in probes)
-    rate = rate if np.isfinite(rate) and rate > 0 else 1.0
-    f = min(1.0, rate)
-    return f, (f"residual scale max(1, ‖x0‖) x min(1, ‖J u‖) = max(1, ‖x0‖) x {f:.3g} (rate probe "
-               f"‖J u‖ = {rate:.3g} over two unit directions u, seed {RATE_PROBE_SEED})")
+def _relative(R: np.ndarray, scale) -> float:
+    """‖R‖ / scale for a number; for blocks ``[(rows, s_b), ...]`` (GPT review GL9) the
+    largest ‖R_b‖ / s_b, each block of rows (an equation, a phase condition, an arclength row)
+    against the size of its own terms. A block with s_b = 0 counts as solved only when its rows
+    are exactly zero. The blocks must cover every row."""
+    if np.ndim(scale) == 0 and not isinstance(scale, (list, tuple)):
+        return float(_norm(R)) / float(scale)
+    covered = np.zeros(R.size, bool)
+    rel = 0.0
+    for rows, s in scale:
+        covered[rows] = True
+        r = float(_norm(R[rows]))
+        q = r / s if s > 0 else (0.0 if r == 0 else np.inf)
+        rel = max(rel, q if np.isfinite(q) else np.inf)
+    if not covered.all():
+        raise OptionError("NewtonKrylovHookstep: the residual scale blocks leave "
+                          f"{int((~covered).sum())} row(s) of R unmeasured",
+                          fix="give one (rows, scale) block for every row of the residual")
+    return rel
 
 
 @renames("conatus.ecs.newton:arnoldi_gmres")
@@ -264,7 +265,9 @@ class NewtonKrylovHookstep:
               jvp: Callable[[np.ndarray, np.ndarray], np.ndarray], z0: np.ndarray, *,
               scale: float, log: Callable[[str], None] | None = None,
               on_iteration: Callable[[dict], None] | None = None) -> NewtonKrylovResult:
-        """Iterate from z0. ``scale`` normalizes ‖R‖ for the stopping test (declared by caller).
+        """Iterate from z0. ``scale`` normalizes ‖R‖ for the stopping test (declared by caller):
+        a number, or blocks ``[(rows, s_b), ...]`` covering every row of R, each measured by
+        ‖R_b‖ / s_b (the test uses the largest).
         ``on_iteration`` (optional, explicit) receives each iteration's record, e.g. the Studio
         telemetry ``Telemetry.newton_callback()``; it never changes the iteration."""
         z = np.array(z0, dtype=float)
@@ -274,8 +277,9 @@ class NewtonKrylovHookstep:
         delta = delta0
         hist: list[dict] = []
         for it in range(1, self.max_iterations + 1):
-            if res / scale < self.tol:
-                return NewtonKrylovResult(z, res, res / scale, it - 1, hist, trust)
+            rel = _relative(R, scale)
+            if rel < self.tol:
+                return NewtonKrylovResult(z, res, rel, it - 1, hist, trust)
             V, H, beta, yN, gres = arnoldi_gmres(lambda v, z=z: jvp(z, v), -R, rtol=self.gmres_rtol,
                                                  max_iterations=self.gmres_max_iterations)
             while True:
@@ -296,25 +300,28 @@ class NewtonKrylovHookstep:
             hist.append(dict(it=it, res=res, gmres_iters=H.shape[1], gmres_relres=gres,
                              delta=delta, step=step, kind=kind, rho=rho))
             if on_iteration is not None:
-                on_iteration(dict(hist[-1], res_trial=rt, scale=scale))
+                on_iteration(dict(hist[-1], res_trial=rt, rel=rel,
+                                  scale=float(scale) if np.ndim(scale) == 0
+                                  and not isinstance(scale, (list, tuple)) else None))
             if log:
                 log(f"it {it}: ‖R‖={res:.3e} → {rt:.3e}, gmres {H.shape[1]} ({gres:.1e}), "
                     f"{kind}, Δ={delta:.2e}, ρ={rho:.2f}")
             if rt >= res and delta <= delta_min:
                 raise self._not_converged(
                     f"no decrease at the minimal trust radius Δ={delta:g} (‖R‖={res:.3e}); "
-                    + NewtonKrylovResult(z, res, res / scale, it, hist, trust).explain(),
-                    res / scale, stalled=True, z=z)
+                    + NewtonKrylovResult(z, res, rel, it, hist, trust).explain(),
+                    rel, stalled=True, z=z)
             if rt < res:
                 z, R, res = z + dz, Rt, rt
             if rho > self.rho_good and kind == "hook":
                 delta = min(delta_max, 2.0 * delta)
-        if res / scale < self.tol:
-            return NewtonKrylovResult(z, res, res / scale, self.max_iterations, hist, trust)
+        rel = _relative(R, scale)
+        if rel < self.tol:
+            return NewtonKrylovResult(z, res, rel, self.max_iterations, hist, trust)
         raise self._not_converged(
             f"budget of {self.max_iterations} iterations exhausted: "
-            + NewtonKrylovResult(z, res, res / scale, self.max_iterations, hist, trust).explain(),
-            res / scale, stalled=bool(hist) and res > 0.5 * hist[-1]["res"], z=z)
+            + NewtonKrylovResult(z, res, rel, self.max_iterations, hist, trust).explain(),
+            rel, stalled=bool(hist) and res > 0.5 * hist[-1]["res"], z=z)
 
     def _not_converged(self, message: str, rel: float, *, stalled: bool,
                        z: np.ndarray | None = None) -> NewtonNotConverged:

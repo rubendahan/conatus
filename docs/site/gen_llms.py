@@ -21,13 +21,15 @@ SKIP_DIRS = {"_generated", "_static", "_templates", "_ext", "vendor", "outputs",
 SECTIONS = (("guide", "User guide"), ("tutorials", "Tutorials"), ("math", "Mathematics"),
             ("api", "API reference"), ("gallery", "Gallery"))
 ESSENTIAL = ("guide/agents", "guide/recipes", "guide/mcp", "guide/error_codes", "guide/errors",
-             "guide/studio_agents", "guide/explain", "guide/experimental")
+             "guide/studio_agents", "guide/explain", "guide/experimental", "guide/status",
+             "guide/validation")
 HEAD = """# Conatus
 
 > Spectral PDEs and dynamical systems on CPU and GPU, in Python. Equations are written as on paper
 > (`cn.Model`, conditions by boundary name); Conatus discretises them, integrates, solves
 > eigenproblems and finds invariant solutions, bifurcations, Floquet spectra and optimal
-> perturbations. It never changes a numerical choice silently: it refuses and says what to write.
+> perturbations. A missing numerical choice is refused with the line to write; a few older
+> inferences warn instead.
 
 Agents: read [AGENTS.md](AGENTS.md) first (the whole usable surface, one call per line, and the
 rules that prevent mistakes). Dry-run a script up to its first expensive call: `python -m conatus agent
@@ -101,6 +103,11 @@ def llms(site: Path = SITE) -> str:
                     "`ExperimentalWarning`): " + "; ".join(names) + ".", ""]
     else:
         out += [""]
+    if (site / "feature_status.toml").is_file():
+        import sys
+        sys.path.insert(0, str(site / "_ext"))
+        from feature_status import llms_lines, load
+        out += llms_lines(load(site / "feature_status.toml")) + [""]
     top = [r for r in described if "/" not in r]
     out += ["## Start", ""] + [row(r) for r in top] + [""]
     for folder, heading in SECTIONS:

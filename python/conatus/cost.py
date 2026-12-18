@@ -71,7 +71,7 @@ CALIBRATION: dict[str, Any] = {
         "fft_s": 3.672657062410625e-05
     },
     "runs": [
-        "v04_cost_c (srun job 17461, tree v04c, core build_v04a)"
+        "calibration of 0.4.0: one AMD EPYC 9654 core, nine held-out configurations"
     ],
     "checked_on": [
         "burgers 1024",

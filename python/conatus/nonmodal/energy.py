@@ -36,8 +36,54 @@ def exp_norm(ss: StateSpace, t: float) -> float:
 
 
 def energy_growth(ss: StateSpace, t: float) -> float:
-    """G(t) = max over initial states of E(t)/E(0) = ‖e^{tA}‖²_E."""
-    return exp_norm(ss, t) ** 2
+    """G(t) = max over initial states of E(t)/E(0) = ‖e^{tA}‖²_E. On a tau generator
+    (``state_space(generator="tau")``) the value is compared with the energy-method bound
+    exp(2 ω t) (:func:`energy_bound_check`) and a value above it is warned."""
+    g = exp_norm(ss, t) ** 2
+    energy_bound_check(ss, g, t)
+    return g
+
+
+#: energy_bound_check: relative excess of G(t) over exp(2 ω_Galerkin t) that is warned.
+ENERGY_BOUND_TOL = 1e-6
+
+
+def energy_bound_check(ss: StateSpace, g: float, t: float) -> str:
+    """Compare G(t) of a tau generator with the energy-method bound exp(2 ω t), ω the Galerkin
+    numerical abscissa of the descriptor (computed once per state space): no admissible state of
+    the problem grows faster (Reynolds-Orr). The tau rows are not energy-consistent, so the tau
+    generator has a numerical range far in the right half plane and grows spuriously at short
+    times (plane Poiseuille Re = 20, kz = 5, max_growth on (0, 10) gave G = 30.7 at
+    t = 2.7e-6 at N = 96, where G <= 1 for all t). Above the bound by more than
+    ENERGY_BOUND_TOL: a CorrectnessWarning, the sentence returned. "" for a Galerkin generator
+    (the bound holds by construction), when the bound holds, or when it cannot be computed (the
+    reason in ``ss.energy_bound_note``). Lot wrote the first version (0.5.1)."""
+    if getattr(ss, "generator", "tau") != "tau":
+        return ""
+    om = getattr(ss, "_galerkin_omega", None)
+    if om is None:
+        om = np.nan
+        ss.energy_bound_note = ""
+        try:
+            om = galerkin_numerical_abscissa(ss.descriptor)
+        except Exception as exc:  # noqa: BLE001 -- a check that cannot run is said, not fatal
+            ss.energy_bound_note = (f"energy bound not computed ({type(exc).__name__}): G(t) "
+                                    "at short times may include the spurious growth of the tau "
+                                    "generator")
+        ss._galerkin_omega = om
+    if not np.isfinite(om) or not t > 0:
+        return ""
+    bound = float(np.exp(min(2.0 * om * t, 700.0)))
+    if g <= bound * (1.0 + ENERGY_BOUND_TOL):
+        return ""
+    msg = (f"G(t = {t:.4g}) = {g:.6g} exceeds the energy-method bound exp(2 omega t) = "
+           f"{bound:.6g} (omega = {om:.6g}, Galerkin numerical abscissa of the descriptor): no "
+           "state of the problem grows that fast; the excess is the short-time growth of the "
+           "tau generator (its numerical range lies far in the right half plane), not physics. "
+           "Use state_space(desc) (generator='galerkin', energy-consistent)")
+    from ..errors import CorrectnessWarning, _warn_user
+    _warn_user(msg, CorrectnessWarning)
+    return msg
 
 
 #: Declared default of ``max_growth(n_scan=)``: points of the
@@ -63,10 +109,10 @@ def max_growth(ss: StateSpace, t_bounds: tuple[float, float], *, xtol: float,
         raise OptionError(f"max_growth: n_scan = {n_scan!r} must be an integer >= 3",
                           fix=f"n_scan={MAX_GROWTH_N_SCAN}")
     ts = np.linspace(t0, t1, int(n_scan))
-    g = np.array([energy_growth(ss, t) for t in ts])
+    g = np.array([exp_norm(ss, t) ** 2 for t in ts])
     i = int(np.argmax(g))
     lo, hi = ts[max(i - 1, 0)], ts[min(i + 1, n_scan - 1)]
-    r = so.minimize_scalar(lambda t: -energy_growth(ss, t), bounds=(lo, hi), method="bounded",
+    r = so.minimize_scalar(lambda t: -exp_norm(ss, t) ** 2, bounds=(lo, hi), method="bounded",
                            options={"xatol": xtol})
     if not r.success:
         raise ConvergenceError(f"max_growth: bounded Brent failed on [{lo:g}, {hi:g}]: {r.message}",
@@ -75,16 +121,20 @@ def max_growth(ss: StateSpace, t_bounds: tuple[float, float], *, xtol: float,
     cands = [(float(g[0]), float(ts[0])), (float(g[-1]), float(ts[-1])),
              (float(g[i]), float(ts[i])), (float(-r.fun), float(r.x))]
     best = max(cands, key=lambda c: c[0])
+    # the whole scan against the energy-method bound on a tau generator (PH6), warned once
+    for gi, ti in [best] + list(zip(g.tolist(), ts.tolist(), strict=True)):
+        if energy_bound_check(ss, gi, ti):
+            break
     return best
 
 
 def numerical_abscissa(ss: StateSpace) -> float:
     """ω(Ã) = max eig((Ã + Ãᴴ)/2) = d/dt ‖e^{tÃ}‖ at t = 0⁺, of *this matrix*.
 
-    On the full tau generator this is dominated by the unresolved top modes (the tau rows are not
-    energy-consistent: measured ω grows with N). Use
-    ``restrict(ss, cutoff=...)`` (declared truncation) or ``galerkin_numerical_abscissa``
-    (variational, converges) for the physical value."""
+    On the Galerkin generator (the default of ``state_space``) this is the energy-method rate of
+    the discretized states and converges with N. On a tau generator it is dominated by the
+    unresolved top modes (the tau rows are not energy-consistent: measured ω grows with N); use
+    ``galerkin_numerical_abscissa`` for the physical value there."""
     return float(np.linalg.eigvalsh(0.5 * (ss.A + ss.A.conj().T))[-1])
 
 
@@ -99,59 +149,22 @@ def restrict(ss: StateSpace, *, cutoff: float) -> StateSpace:
     if kept == 0:
         raise OptionError(f"restrict: no eigenvalue with Re λ > {cutoff}")
     out = StateSpace(T[:kept, :kept], ss.to_state @ U[:, :kept], ss.descriptor, ss.n_infinite,
-                     ss.gap, ss.cond_Re, ss.infinite_tol)
+                     ss.gap, ss.cond_Re, ss.infinite_tol, ss.generator, ss.note)
     out.restricted = (float(cutoff), int(kept), int(ss.k))
     return out
 
 
-def galerkin_numerical_abscissa(desc, *, quad_points: int) -> float:
+def galerkin_numerical_abscissa(desc, *, quad_points: int | None = None) -> float:
     """sup Re⟨u, A u⟩_E / ⟨u, u⟩_E over admissible polynomial states (continuity + BCs), with the
     operator applied *exactly* in weak form (Gauss–Legendre with ``quad_points`` nodes: exact for
-    polynomial coefficients once quad_points ≥ N + deg c / 2 + 1). The multiplier (pressure) term
-    is checked to vanish on admissible states (⟨u, G p⟩ = ⟨C u, p⟩ = 0), else refused. This is the
-    energy-method rate (Reynolds–Orr) of the discretized mode, variational, converging in N."""
-    import sympy
-
-    from ..errors import UnsupportedError
-    from .system import Y
-    from .transient import steady_operator
-    sysm, N = desc.system, desc.N
-    a, b = sysm.bounds
-    xg, wg = np.polynomial.legendre.leggauss(quad_points)
-    yg = 0.5 * (b - a) * xg + 0.5 * (a + b)
-    wq = 0.5 * (b - a) * wg
-    I = np.eye(N)
-    D = [np.polynomial.chebyshev.chebval(xg, np.polynomial.chebyshev.chebder(I, k)
-                                         if k else I).T * (2.0 / (b - a)) ** k for k in range(5)]
-    V = D[0]
-
-    def gal(op, wrow):                 # ∫ T_m (op T_n) · ½ w_row
-        G = np.zeros((N, N), complex)
-        for k, c in op.items():
-            cv = np.asarray(sympy.lambdify(Y, c, "numpy")(yg), dtype=complex) + 0 * yg
-            G += V.T @ ((0.5 * wrow * wq * cv)[:, None] * D[k])
-        return G
-
-    ns = len(sysm.state)
-    Q = np.zeros((ns * N, ns * N), complex)
-    for (i, j), op in sysm.A.items():
-        ii, jj = sysm.state.index(i), sysm.state.index(j)
-        Q[ii * N:(ii + 1) * N, jj * N:(jj + 1) * N] += gal(op, sysm.weights[i])
-    Z = steady_operator(desc).admissible_basis()
-    for m in sysm.multipliers:         # pressure work on admissible states must vanish
-        P = np.zeros((ns * N, N), complex)
-        for (i, mm), op in sysm.G.items():
-            if mm == m:
-                ii = sysm.state.index(i)
-                P[ii * N:(ii + 1) * N] += gal(op, sysm.weights[i])
-        leak = np.linalg.norm(Z.conj().T @ P) / max(np.linalg.norm(P), 1e-300)
-        if leak > 1e-8:
-            raise UnsupportedError(f"multiplier '{m}' does work on admissible states "
-                                   f"(relative {leak:.1e}): the energy method needs G* = C")
-    H = 0.5 * (Q + Q.conj().T)
-    B = Z.conj().T @ H @ Z
-    Wz = Z.conj().T @ desc.W @ Z
-    return float(sla.eigh(B, Wz, eigvals_only=True)[-1])
+    polynomial coefficients once quad_points ≥ N + deg c / 2 + 1; default: exact for polynomial
+    coefficients, refined until converged otherwise). The multiplier (pressure) term is checked to
+    vanish on admissible states (⟨u, G p⟩ = ⟨C u, p⟩ = 0), else refused. This is the
+    energy-method rate (Reynolds–Orr) of the discretized mode, variational, converging in N: the
+    numerical abscissa of the Galerkin generator (``nonmodal.galerkin``)."""
+    from .galerkin import galerkin_generator
+    A = galerkin_generator(desc, quad_points=quad_points).A
+    return float(np.linalg.eigvalsh(0.5 * (A + A.conj().T))[-1])
 
 
 def spectral_abscissa(ss: StateSpace) -> float:

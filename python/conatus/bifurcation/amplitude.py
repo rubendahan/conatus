@@ -64,7 +64,7 @@ def cos_mode_observable(system: DynamicalSystem, name: str) -> Callable[[np.ndar
 
     def wave(v):
         # (|content of e^{+i 2π x/L}|, |content of e^{-i 2π x/L}|) of a complex vector: tells the
-        # eigenvalue of the e^{+ikx} mode from its conjugate (hunt 5D: v_g had the wrong sign)
+        # eigenvalue of the e^{+ikx} mode from its conjugate (v_g had the wrong sign)
         def grid(w):
             return system.solver.plan.to_grid(name, system.solver.system.scatter(w)[k])
         g = grid(np.real(v)) + 1j * grid(np.imag(v))

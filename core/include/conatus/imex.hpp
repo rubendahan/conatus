@@ -79,6 +79,8 @@ public:
         : M_(std::move(M)), L_(std::move(L)), border_(std::move(border_rows)),
           scheme_(std::move(scheme)), dt_(dt) {
         if (M_.n != L_.n) throw std::invalid_argument("M and L sizes differ");
+        // n = 0 reached LAPACK gbtrs with an illegal ldb at the first step (N4)
+        if (M_.n < 1) throw std::invalid_argument("ImexIntegrator: the system size n must be >= 1");
         if (!(dt_ > 0)) throw std::invalid_argument("dt must be > 0");
         n_ = M_.n;
         if (scheme_.rfind("SBDF", 0) == 0) {

@@ -23,7 +23,7 @@ simulation above:
 ```text
 Simulation of 'Rayleigh-Benard 2D' at N = x: 16, z: 24: RK443, dt = 0.0005, backend cpu
 Problem: IVP (a time derivative dt() appears)
-Time stepping: 7 linear term(s) implicit; nonlinear terms explicit (momentum, heat)
+Time stepping: 7 linear term(s) implicit; nonlinear terms explicit (eq0, eq2)
 Boundary conditions: bottom: u = 0, T = 0.5; top: u = 0, T = -0.5 (tau method, placed automatically)
 Gauge: the mean of p is fixed (integ(p) = 0)
 Dealiasing: x: 3/2, z: 3/2 (declared default for products of degree 2)

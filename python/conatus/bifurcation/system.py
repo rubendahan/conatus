@@ -140,11 +140,11 @@ class DynamicalSystem:
 
     def _full(self, par: Mapping[str, float] | None) -> dict:
         """Parameter values with ``par`` overriding them; an unknown name is refused (it used to
-        be added and ignored by the system, r031r)."""
+        be added and ignored by the system)."""
         return dict(self.params) if par is None else self.par(**par)
 
     def _state(self, x: Any, where: str) -> np.ndarray:
-        """A real state vector of length n (r031r: a wrong length broadcast or was accepted, and
+        """A real state vector of length n (a wrong length broadcast or was accepted, and
         a complex state lost its imaginary part with only a NumPy warning)."""
         a = np.asarray(x)
         if a.ndim == 0 and self.n == 1:        # a scalar state of a one-unknown system

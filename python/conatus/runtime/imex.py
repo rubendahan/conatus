@@ -42,7 +42,7 @@ class ImexIntegrator:
         self.scheme, self.dt, self.border_rows = scheme, float(dt), [int(i) for i in border_rows]
         self._s = cls(n, mp, mi, md, lp, li, ld, self.border_rows, scheme, self.dt)
         self._F = F
-        self._last = None                             # (x bytes, t) returned by the last run (SBDF)
+        self._last = None                             # (value_key(x), t) returned by the last run (SBDF)
         if F is not None:
             # no reference to self (the core owns this callable; a cycle through it is visible
             # to the garbage collector anyway since but none is needed here)
@@ -60,7 +60,8 @@ class ImexIntegrator:
         from ..errors import OptionError
         nsteps = check_steps(nsteps, "ImexIntegrator.run")
         x0 = solve_operand(x0, self.dtype, "ImexIntegrator.run: x0")
-        if self.history_length and self._last != (x0.tobytes(), float(t0)):
+        from ..io._identity import value_key
+        if self.history_length and self._last != (value_key(x0), float(t0)):
             raise OptionError(f"ImexIntegrator.run: {self.scheme} holds the history of the previous "
                               "run, and (x0, t0) is not the state and time it returned",
                               why="the multistep history of another trajectory would enter this one "
@@ -69,7 +70,7 @@ class ImexIntegrator:
                                   "again), or pass the (x, t) returned by the previous run")
         x, t = self._s.run(x0, float(t0), nsteps)
         x = np.asarray(x)
-        self._last = (x.tobytes(), float(t)) if self.history_length else None
+        self._last = (value_key(x), float(t)) if self.history_length else None
         return x, t
 
     history_length = property(lambda self: self._s.history_length)

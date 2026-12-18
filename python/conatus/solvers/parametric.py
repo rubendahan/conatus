@@ -40,7 +40,7 @@ from .._deprecation import renames
 from ..discretize.layout import GroupItem
 from ..discretize.param_keys import problem_parameter_names
 from ..discretize.plan import discretize
-from ..errors import ConvergenceError, OptionError, ParameterError, did_you_mean
+from ..errors import ConvergenceError, OptionError, ParameterError, SpectralError, did_you_mean
 from ..ir import expr as E
 from ..ir.problem import EVP, ProblemError
 from ..tolerances import NCC_TAIL_TOL, REQUIRED, require
@@ -61,8 +61,11 @@ TRACK_TOL = 1e-13               # bordered-Newton stop |d sigma| <= TRACK_TOL ma
                                 # attainable floor, the residual of the tracked pair is returned
 TRACK_MAX_ITERATIONS = 30       # iteration cap of track(): reaching it raises ConvergenceError
 MULTIPLICITY_TOL = 1e-8         # singular values <= this x scale: multiple eigenvalue (declared note)
+PATH_TOL = 1e-6                 # deformed contour: the mode found again within this (relative)
+PATH_SEPARATION = 0.05          # ... or within this fraction of its distance to the next eigenvalue
+PATH_DRIFT = 1e-2               # ... and never beyond this (relative to the spectrum's median modulus)
 MODE_SWITCH_TOL = 1e-8          # critical(): another mode more unstable by more than this: refused
-CRITICAL_MAX_ITERATIONS = 50    # critical(): Newton cap on the neutral parameter (raises when hit)
+CRITICAL_MAX_ITERATIONS = 50    # critical(): cap of the Newton polish of the neutral parameter
 BRACKET_SCAN_POINTS = 8         # critical(): interior points scanned to name sub-brackets of a refused bracket
 OVER_EDGE_FRACTION = 1e-6       # critical(over=): a minimum this close (x width) to an end of over is at the edge
 OVER_SCAN_POINTS = 9            # critical(over=): points of the over interval scanned before the local refinements
@@ -122,6 +125,10 @@ class TrackedMode:
     # conatus.tolerances.UNRESOLVED_TAIL_TOL ("" otherwise)
     tail: float | None = None
     unresolved_note: str = ""
+    # (right basis X, left basis Y) of the eigenspace when the eigenvalue is multiple (column 0 of
+    # X is x); None for a simple eigenvalue. ParametricEVP.sensitivity reads the branch slopes
+    # from it (GPT numerical review GL6)
+    eigenspace: tuple | None = dc_field(default=None, repr=False, compare=False)
 
     def __repr__(self) -> str:
         vals = ", ".join(f"{k}={float(np.real(v)):.10g}" for k, v in self.values.items())
@@ -278,6 +285,12 @@ class ParametricEVP:
                 self.exponents[q.name] = tuple(range(0, degs[self._kaxis[n]] + 1))
         self._pen = self._pen + tuple(self.wavenumbers.values())
         self._build()
+        # the given callables sampled off the grid, once, at the first plan
+        from ..resolution import _aliased_text, data_alias_probe, warn_aliased
+        aliased = _aliased_text(data_alias_probe(self._layout_of[0]))
+        self.data_note = ("input data is not resolved by this grid: " + "; ".join(aliased)
+                          if aliased else "")
+        warn_aliased(aliased)
 
     # ------------------------------------------------------------------ assembly
     def _plan_mats(self, values: Mapping[str, Any]):
@@ -338,21 +351,25 @@ class ParametricEVP:
         scale = max(np.abs(Ls).max(), np.abs(Ms).max(), 1e-300)
         dropped = 0
         self.n_entries_dropped = 0
-        self._dropped_bound: dict[tuple, float] = {}    # exponent -> largest discarded |entry|
+        # exponent -> (largest discarded |entry| of each row of L, of M): the bound is kept row by
+        # row (GPT numerical review GL1: one global bound per exponent, divided by the largest
+        # entry of the whole pencil, let a second equation multiplied by 1e10 hide an O(1) error
+        # in the first, and the instability +1 was returned as -1 with no refusal)
+        self._dropped_bound: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
         axes = tuple(range(len(ms)))
         ampL, ampM = np.abs(Lsamp).max(axis=axes), np.abs(Msamp).max(axis=axes)
         for idx in itertools.product(*(range(m) for m in ms)):
             ex = tuple(self.exponents[n][i] for n, i in zip(names, idx, strict=True))
             C, D = Ls[idx].copy(), Ms[idx].copy()
-            big = 0.0
+            rows = []
             for X, amp in ((C, ampL), (D, ampM)):
                 low = (np.abs(X) <= ENTRY_DROP_TOL * amp) & (X != 0)
+                rows.append(np.where(low, np.abs(X), 0.0).max(axis=1))
                 if low.any():
-                    big = max(big, float(np.abs(X[low]).max()))
                     self.n_entries_dropped += int(low.sum())
                     X[low] = 0
-            if big > 0:
-                self._dropped_bound[ex] = big
+            if rows[0].any() or rows[1].any():
+                self._dropped_bound[ex] = (rows[0], rows[1])
             if not (C.any() or D.any()):
                 dropped += 1
                 continue
@@ -365,8 +382,14 @@ class ParametricEVP:
         L, M = self.matrices(**check)
         # np.max and "not <=": a NaN entry of L(p) or M(p) is no pass (review of the audit
         # "assurances": Python's max(1e-17, nan) and nan > tol both hid it)
-        err = float(np.max([np.abs(L - gm.L.toarray()).max(), np.abs(M - gm.M.toarray()).max()])
-                    / scale)
+        # row by row, relative to the row's largest entry over the sample plans (GL1: relative to
+        # the largest entry of the whole pencil, an equation multiplied by 1e10 hid the others)
+        rowamp = np.maximum(ampL.max(axis=1), ampM.max(axis=1))
+        dev = np.maximum(np.abs(L - gm.L.toarray()).max(axis=1), np.abs(M - gm.M.toarray()).max(axis=1))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            rel = np.where(rowamp > 0, dev / np.where(rowamp > 0, rowamp, 1.0),
+                           np.where(dev > 0, np.inf, 0.0))
+        err = float(np.max(np.append(rel, float(np.max(dev, initial=0.0)) / scale)))
         if not err <= RECON_TOL:
             raise ProblemError(f"parametric pencil reconstruction error {err:.1e} > {RECON_TOL:.0e}")
         self.recon_error, self.n_terms, self.n_dropped = err, len(self._coef), dropped
@@ -428,14 +451,34 @@ class ParametricEVP:
             L += w * C
             M += w * D
         if self._dropped_bound:
-            bound = sum(abs(np.prod([t[n] ** e for n, e in zip(names, ex, strict=True)])) * b
-                        for ex, b in self._dropped_bound.items())
-            size = max(float(np.abs(L).max()), float(np.abs(M).max()), 1e-300)
-            if not bound <= RECON_TOL * size:
+            # row by row (GPT review GL1): the discarded entries of a row against that row of the
+            # evaluated pencil, |L| and |M| times the eigenvalue unit (a row of L that vanishes at
+            # this value, s u = p u at p = 0, is measured against its M entry), so the answer does
+            # not depend on a factor on another equation or on an unrelated block
+            from .evp import eigen_scale
+            bL = sum(abs(np.prod([t[n] ** e for n, e in zip(names, ex, strict=True)])) * b[0]
+                     for ex, b in self._dropped_bound.items())
+            bM = sum(abs(np.prod([t[n] ** e for n, e in zip(names, ex, strict=True)])) * b[1]
+                     for ex, b in self._dropped_bound.items())
+            unit = eigen_scale(L, M)
+            bound_r = bL + unit * bM
+            size_r = np.maximum(np.abs(L).max(axis=1), unit * np.abs(M).max(axis=1))
+            # and against the terms of the row before they cancel: at a neutral point the row
+            # s u = (r - (1 - q^2)^2) u vanishes with the eigenvalue unit, and rounding of the
+            # coefficients is measured against the terms that cancel (as in _check_partial)
+            for ex, (C, D) in self._coef.items():
+                w = abs(np.prod([t[n] ** e for n, e in zip(names, ex, strict=True)]))
+                size_r = np.maximum(size_r, w * np.maximum(np.abs(C).max(axis=1),
+                                                           unit * np.abs(D).max(axis=1)))
+            with np.errstate(divide="ignore", invalid="ignore"):
+                rel = np.where(size_r > 0, bound_r / np.where(size_r > 0, size_r, 1.0),
+                               np.where(bound_r > 0, np.inf, 0.0))
+            worst = int(np.argmax(rel))
+            if not rel[worst] <= RECON_TOL:
                 raise ParameterError(
                     f"parametric pencil at {values}: coefficient entries discarded at rounding "
-                    f"level could contribute up to {bound / size:.1e} of the pencil here (refused "
-                    f"above RECON_TOL = {RECON_TOL:.0e})",
+                    f"level could contribute up to {rel[worst]:.1e} of row {worst} of the pencil "
+                    f"here (refused above RECON_TOL = {RECON_TOL:.0e})",
                     why="the pencil was reconstructed from plans at the nominal values "
                         f"{ {p.name: p.value for p in self.params} }; entries below rounding "
                         "there are amplified by the powers of the parameter ratios at these values",
@@ -474,14 +517,23 @@ class ParametricEVP:
             return abs(np.prod([t[n] ** (e - 1 if k == skip else e)
                                 for k, (n, e) in enumerate(zip(names, ex, strict=True))]))
         p0 = abs(self.p0[names[j]])
-        bound = sum(ex[j] * weight(ex, j) * b / p0 for ex, b in self._dropped_bound.items() if ex[j])
-        size = max([float(np.abs(dL).max()), float(np.abs(dM).max()), 1e-300]
-                   + [weight(ex) * float(max(np.abs(C).max(), np.abs(D).max()))
-                      for ex, (C, D) in self._coef.items()])
-        if not bound <= DERIVATIVE_TOL * size:
+        n = dL.shape[0]
+        # row by row, as in matrices() (GPT review GL1: a global size let another equation's scale
+        # hide the error of a row)
+        bound = sum((ex[j] * weight(ex, j) / p0 * (b[0] + b[1]) for ex, b in
+                     self._dropped_bound.items() if ex[j]), np.zeros(n))
+        size = np.maximum(np.abs(dL).max(axis=1), np.abs(dM).max(axis=1))
+        for ex, (C, D) in self._coef.items():
+            size = np.maximum(size, weight(ex) * np.maximum(np.abs(C).max(axis=1),
+                                                            np.abs(D).max(axis=1)))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            rel = np.where(size > 0, bound / np.where(size > 0, size, 1.0),
+                           np.where(bound > 0, np.inf, 0.0))
+        worst = float(np.max(rel, initial=0.0))
+        if not worst <= DERIVATIVE_TOL:
             raise ParameterError(
                 f"derivative along {names[j]}: coefficient entries discarded at rounding level "
-                f"could change it by {bound / size:.1e} (refused above DERIVATIVE_TOL = "
+                f"could change a row of it by {worst:.1e} (refused above DERIVATIVE_TOL = "
                 f"{DERIVATIVE_TOL:.0e})",
                 why=f"the nominal value {self.p0[names[j]]!r} makes the {names[j]} coefficient "
                     "small enough to be discarded, and the derivative divides by it",
@@ -517,7 +569,9 @@ class ParametricEVP:
     def solve(self, *, left: bool = False, **values) -> EVPResult:
         """All eigenvalues (dense QZ) at the given values."""
         L, M = self.matrices(**values)
-        r = solve_dense(L, M, left=left, label=f"{self.gm0.label} at {values}")
+        from .evp import pencil_groups
+        r = solve_dense(L, M, left=left, label=f"{self.gm0.label} at {values}",
+                        groups=pencil_groups(self.gm0) if hasattr(self.gm0, "rows") else None)
         r.log.insert(0, self.rank_check)
         return r
 
@@ -544,7 +598,7 @@ class ParametricEVP:
         # the eigenvalue (critic review of the invariance audit: a floor from the pencil, eps
         # ||L|| / ||M||, or from the tracked eigenvalue, made the stop test unattainable near a
         # neutral mode, sigma -> 0, and critical() failed on four gallery cases; the attainable
-        # accuracy of sigma is condition-dependent: recorded as a remaining fragile item). r031e
+        # accuracy of sigma is condition-dependent: recorded as a remaining fragile item).
         # tried evp.eigen_scale here: the Swift-Hohenberg threshold of
         # test_track_multiple then failed (bordered Newton singular), so the unit stays 1; the
         # starting value comes from the balanced dense solve, accurate in any unit
@@ -614,6 +668,7 @@ class ParametricEVP:
             X = np.column_stack([x] + [v for v in extra])
             G = Y.conj().T @ (M @ X)
             y = Y @ np.linalg.solve(G.conj().T, np.eye(m)[:, 0])
+            return TrackedMode(s, x, y, res, it, dict(values), note, eigenspace=(X, Y))
         return TrackedMode(s, x, y, res, it, dict(values), note)
 
     @staticmethod
@@ -637,16 +692,17 @@ class ParametricEVP:
                 f"{MULTIPLICITY_TOL:g} x scale; semisimple, singular values "
                 f"{', '.join(f'{v:.1e}' for v in sv[-m:])}): the tracked vector is the eigenspace "
                 "member continuing the given x (orthogonal to the rest of the eigenspace), a "
-                "declared choice; sensitivities use the dual left vector")
+                "declared choice; sensitivity() returns a branch slope only when this member lies "
+                "on a branch (branch_slopes() gives them all)")
         return rows, note
 
     def set_drift(self, fine: ParametricEVP, *, drift_tol: float = REQUIRED) -> ParametricEVP:
         """Resolution-drift test (it removes tau modes and also physical modes the
         coarse pencil does not resolve): a mode is admissible
         only if the pencil ``fine`` (same problem and parameters, finer resolution) has an
-        eigenvalue within ``drift_tol`` x max(|sigma|, DRIFT_FLOOR median |sigma_fine|) at the same
-        parameter values, as ``eigenvalues(drift=)``. Used by :meth:`least_stable` and :func:`critical` in place of a
-        hand-written ``select`` bound. Returns self."""
+        eigenvalue within ``drift_tol`` times the mode's size (:func:`~conatus.solvers.evp.drift_ratios`)
+        at the same parameter values, as ``eigenvalues(drift=)``. Used by :meth:`least_stable` and
+        :func:`critical` in place of a hand-written ``select`` bound. Returns self."""
         from .evp import check_drift_tol
         drift_tol = check_drift_tol(drift_tol, "ParametricEVP.set_drift()")   # given and in range
         if not isinstance(fine, ParametricEVP):
@@ -664,6 +720,8 @@ class ParametricEVP:
                 f"against {self.gm0.shape[0]})",
                 why="the drift test keeps the modes found again at a FINER resolution",
                 fix="m.parametric(N, over, drift=N2, drift_tol=1e-6) with N2 > N, e.g. 3N/2")
+        from .evp import check_drift_parity
+        check_drift_parity(self.source, fine.source, "set_drift(fine)")
         self.drift = (fine, float(drift_tol))
         return self
 
@@ -699,7 +757,7 @@ class ParametricEVP:
             if layout is not None and r.vectors is not None and r.values.size:
                 from ..tolerances import SPURIOUS_TAIL_TOL
                 from .spurious import spectral_tails
-                tails = spectral_tails(layout, r.vectors)
+                tails = spectral_tails(layout, r.vectors, self._unit_scale(r.vectors.shape[0]))
                 ok = tails <= SPURIOUS_TAIL_TOL
                 notes.append(f"spectral-tail test passed {int((keep & ok).sum())} of {keep.size} "
                              f"(SPURIOUS_TAIL_TOL = {SPURIOUS_TAIL_TOL:g})")
@@ -773,10 +831,148 @@ class ParametricEVP:
         gv = np.array([g(v) for v in r.values])
         i = int(np.argmax(np.where(keep, gv, -np.inf)))
         m = self.track(r.values[i], r.vectors[:, i], **values)
+        pnote = self.check_path(values, m.sigma, g, select)
         m.note = "; ".join(t for t in (m.note, knote, gnote, (
-            "declared values of the model: " + ", ".join(used)) if used else "") if t)
+            "declared values of the model: " + ", ".join(used)) if used else "", pnote) if t)
         self._judge_resolution(m, "the least stable mode")
         return m
+
+    def _contour_companion(self, factor: float = 0.5):
+        """The same pencil on a path whose shift is ``factor`` times each map's ``contour`` (0.5:
+        half as much, -1: the opposite side; None when no map is shifted), built once per factor;
+        ``_companion_why`` says why it could not be built."""
+        cache = self.__dict__.setdefault("_companions", {})
+        if factor in cache:
+            return cache[factor]
+        from ..ir.maps import is_mapped
+        self._companion_why = ""
+        cache[factor] = None
+        shifted = [b for v in self.source.variables for b in getattr(v.domain, "bases", ())
+                   if is_mapped(b) and b.map.contour]
+        if not shifted:
+            return None
+        if self.derived:
+            self._companion_why = ("path independence not checked: declared derived coordinates "
+                                   "(derived=) are not rebuilt on the second path")
+            return None
+        import copy
+        src, ncc, params, fixed, wn, group = copy.deepcopy(
+            (self.source, self.ncc, self.params, self.fixed, self.wavenumbers, self._group))
+        seen = set()
+        for v in src.variables:
+            for b in getattr(v.domain, "bases", ()):
+                if is_mapped(b) and b.map.contour and id(b.map) not in seen:
+                    seen.add(id(b.map))
+                    b.map.contour = b.map.contour * factor
+        cache[factor] = ParametricEVP(src, params, ncc=ncc, group=group, reduced=self.reduced,
+                                      fixed=fixed, ncc_cutoff=self.ncc_cutoff,
+                                      ncc_tail_tol=self.ncc_tail_tol, wavenumbers=wn,
+                                      spurious=self.spurious)
+        return cache[factor]
+
+    def check_path(self, values: Mapping[str, Any], sigma: complex, growth: Callable,
+                   select=None) -> str:
+        """Path independence of a mode selected on a deformed contour (``contour=`` of a mapped
+        basis), judged on the growth. A constant shift of the path is valid only
+        when it does not cross the critical point of the mode (U' > 0 for a shift down); on the
+        wrong side the decaying mirror of an unstable mode is returned in its place (U = -tanh y,
+        contour = 0.4: -0.375i for +0.375i; with stratification J = 0.1 .. 0.248 the half path
+        holds the mirror too, so comparing with it alone accepted -c_i: review r051s2_adv, A).
+        Three tests, each refused with SpectralError:
+
+        1. Found again on the path shifted by half as much: the nearest eigenvalue there lies
+           within d <= max(PATH_TOL s, min(PATH_SEPARATION x its distance to the next eigenvalue,
+           PATH_DRIFT s)), s = max(|sigma|, the median modulus of that spectrum). d is the
+           discretization difference of the two paths measured on this mode (4.2e-7 .. 4.4e-4 on
+           the Taylor-Goldstein gallery cases, next eigenvalue >= 0.115 away; run r051s2_probe1).
+        2. No admissible mode on the half path grows faster than growth(sigma) + 2 d + PATH_TOL s.
+        3. The opposite side (the path shifted by -contour): with real coefficients the
+           eigenvalues of the undeformed problem come in mirror pairs of opposite growth (c and
+           conj(c) for growth = Im c; s and -conj(s) for growth = Re s), and the side that crosses
+           the critical point holds the other member. When the mirror of sigma is found there
+           (test 1's tolerance) and grows faster than sigma by more than twice its own distance
+           to the mirror plus the tolerance of test 2, sigma is the decaying member: the contour
+           is on the wrong side. Not applied for a growth given as a callable (logged).
+
+        The sentence for the log is returned ("" without a deformed path)."""
+        comp = self._contour_companion(0.5)
+        if comp is None:
+            return getattr(self, "_companion_why", "")
+        from .._scales import spectral_scale
+
+        def found(vals: np.ndarray, target: complex) -> tuple[int, float, float]:
+            """(index of the nearest, its distance, the tolerance of test 1)."""
+            dist = np.abs(vals - target)
+            order = np.argsort(dist)
+            if not order.size:
+                return -1, np.inf, 0.0
+            sc = max(abs(sigma), spectral_scale(vals))
+            gap = float(dist[order[1]]) if order.size > 1 else np.inf
+            tol = max(PATH_TOL * sc, min(PATH_SEPARATION * gap, PATH_DRIFT * sc))
+            return int(order[0]), float(dist[order[0]]), tol
+
+        def refuse(what: str):
+            raise SpectralError(
+                f"deformed contour: the mode {sigma:.10g} selected at {dict(values)} is not "
+                "independent of the path: " + what,
+                why="a constant shift of the path is valid only when it does not cross the "
+                    "critical point of a mode: with U' < 0 at the critical layer the shift must "
+                    "be upward (contour < 0), with U' of both signs no constant shift is valid",
+                fix="reverse the sign of contour= where the base flow decreases, or use "
+                    "contour=0 with a viscous problem")
+
+        rc = comp.solve(**values)
+        g0 = growth(sigma)
+        _, d, tol = found(rc.values, sigma)
+        if d > tol:
+            refuse(f"on the path shifted by half as much it is not found again (nearest {d:.1e} "
+                   f"away, tolerance {tol:.1e}: PATH_TOL = {PATH_TOL:g} relative, "
+                   f"PATH_SEPARATION = {PATH_SEPARATION:g} of the distance to the next eigenvalue, "
+                   f"at most PATH_DRIFT = {PATH_DRIFT:g} relative)")
+        sc = max(abs(sigma), spectral_scale(rc.values))
+        tol_g = 2 * d + PATH_TOL * sc
+        if self.drift is None:
+            keep, _ = comp.admissible(rc, dict(values), select, growth=growth)
+            if keep.any():
+                gmax = float(max(growth(v) for v in rc.values[keep]))
+                if gmax > g0 + tol_g:
+                    refuse(f"on the path shifted by half as much an admissible mode grows faster "
+                           f"(growth {gmax:.6g}, {gmax - g0:.1e} above, tolerance {tol_g:.1e})")
+        # the mirror of sigma: growth reversed, the other part kept
+        if growth(1j) == 1 and growth(1) == 0:
+            mirror = np.conj(sigma)
+        elif growth(1) == 1 and growth(1j) == 0:
+            mirror = -np.conj(sigma)
+        else:
+            return (f"path independence checked: the mode found again within {d:.1e} on the path "
+                    "shifted by half the contour, and no admissible mode less stable there "
+                    f"(growth tolerance {tol_g:.1e}); side of the contour not checked (growth "
+                    "given as a callable: its mirror is not known)")
+        opp = self._contour_companion(-1.0)
+        side = "side of the contour not checked (no opposite path)"
+        flat = self._contour_companion(0.0)
+        real, why_real = (False, "no undeformed path") if flat is None else \
+            _real_up_to_phases(*flat.matrices(**values))
+        if opp is not None and not real:
+            side = ("side of the contour not checked: the undeformed pencil is complex "
+                    f"({why_real}), so its eigenvalues need not come in mirror pairs")
+        elif opp is not None:
+            ro = opp.solve(**values)
+            j, dm, tol_m = found(ro.values, mirror)
+            if j >= 0 and dm <= tol_m:
+                gm = float(growth(ro.values[j]))
+                if gm > g0 + 2 * dm + tol_g:
+                    refuse(f"on the opposite side of the path its mirror {ro.values[j]:.10g} is "
+                           f"found (within {dm:.1e}) and grows faster (growth {gm:.6g} against "
+                           f"{g0:.6g}): the contour is on the wrong side of the critical point "
+                           "and the decaying member of a mirror pair was selected")
+                side = (f"its mirror on the opposite side of the path found within {dm:.1e}, "
+                        f"growth {gm:.6g}: not larger")
+            else:
+                side = "its mirror is not on the opposite side of the path"
+        return (f"path independence checked: the mode found again within {d:.1e} on the path "
+                "shifted by half the contour, no admissible mode less stable there (growth "
+                f"tolerance {tol_g:.1e}); {side}")
 
     def _mode_tail(self, x: np.ndarray) -> float | None:
         """Spectral tail of the vector ``x`` of this pencil (None when the tail test does not
@@ -787,7 +983,20 @@ class ParametricEVP:
         if layout is None:
             return None
         from .spurious import spectral_tails
-        return float(spectral_tails(layout, np.asarray(x).reshape(-1, 1))[0])
+        x = np.asarray(x).reshape(-1, 1)
+        return float(spectral_tails(layout, x, self._unit_scale(x.shape[0]))[0])
+
+    def _unit_scale(self, n: int):
+        """Unit factor of each vector entry for the spectral-tail test (the unknowns are
+        compared in their own units), from the pencil at the base values; None if unavailable."""
+        if not hasattr(self, "_uscale"):
+            from .evp import pencil_groups
+            from .spurious import unit_scale
+            gm = self.gm0
+            self._uscale = unit_scale(gm.L, gm.M, pencil_groups(gm) if hasattr(gm, "rows")
+                                      else None, gm.L.shape[1])
+        u = self._uscale
+        return u if u is not None and u.shape == (n,) else None
 
     def _judge_resolution(self, m: TrackedMode, what: str) -> None:
         """Y1: without a drift pencil, the tail of the selected mode ``m`` against
@@ -805,13 +1014,53 @@ class ParametricEVP:
             _warn_user(m.unresolved_note, ResolutionWarning)
 
     def sensitivity(self, mode: TrackedMode, name: str) -> complex:
-        """d sigma / d p = - y^H (dL + sigma dM) x / (y^H M x), with exact dL, dM."""
+        """d sigma / d p = - y^H (dL + sigma dM) x / (y^H M x), with exact dL, dM.
+
+        At a multiple (semisimple) eigenvalue the slopes of the branches are the eigenvalues of
+        the projected derivative -(Y^H M X)^-1 Y^H (dL + sigma dM) X (:meth:`branch_slopes`); the
+        tracked vector is one declared member of the eigenspace, so the quotient above is a
+        branch slope only when that member is an eigenvector of the projected derivative. It is
+        returned then; otherwise the scalar is refused with the slopes in the message (GPT
+        numerical review GL6: I + p B with B^2 = 5 I gave +-1 for the slopes +-sqrt(5))."""
         if mode.y is None:
             raise ValueError("mode tracked without its left vector (track(..., left=True))")
+        if mode.eigenspace is not None:
+            K = self._projected_derivative(mode, name)
+            off = float(np.abs(K[1:, 0]).max(initial=0.0))
+            if off <= MULTIPLICITY_TOL * max(float(np.abs(K).max()), np.finfo(float).tiny):
+                return complex(K[0, 0])
+            from ..errors import SpectralError
+            slopes = np.linalg.eigvals(K)
+            raise SpectralError(
+                f"sensitivity along {name}: sigma = {mode.sigma:.10g} has multiplicity "
+                f"{K.shape[0]} and the tracked vector (a declared member of the eigenspace) is not "
+                "on a branch: the branches through it have the slopes "
+                + ", ".join(f"{v:.10g}" for v in slopes),
+                why="at a multiple eigenvalue d sigma / dp is not one number: each branch has its "
+                    "own slope, the eigenvalues of the derivative projected on the eigenspace",
+                fix="ParametricEVP.branch_slopes(mode, name) for all of them, or track a mode "
+                    "at a parameter value off the degeneracy")
         dL, dM = self.derivative(name, **mode.values)
         _, M = self.matrices(**mode.values)
         x, y = mode.x, mode.y
         return complex(-(y.conj() @ ((dL + mode.sigma * dM) @ x)) / (y.conj() @ (M @ x)))
+
+    def _projected_derivative(self, mode: TrackedMode, name: str) -> np.ndarray:
+        """-(Y^H M X)^-1 Y^H (dL + sigma dM) X on the eigenspace (X, Y) of a multiple mode."""
+        X, Y = mode.eigenspace
+        dL, dM = self.derivative(name, **mode.values)
+        _, M = self.matrices(**mode.values)
+        G = Y.conj().T @ (M @ X)
+        D = Y.conj().T @ ((dL + mode.sigma * dM) @ X)
+        return -np.linalg.solve(G, D)
+
+    def branch_slopes(self, mode: TrackedMode, name: str) -> np.ndarray:
+        """Slopes d sigma / dp of every branch through the eigenvalue of ``mode``: one value for a
+        simple eigenvalue, the eigenvalues of the projected derivative at a semisimple multiple
+        one (first-order perturbation theory; GPT numerical review GL6)."""
+        if mode.eigenspace is None:
+            return np.array([self.sensitivity(mode, name)])
+        return np.linalg.eigvals(self._projected_derivative(mode, name))
 
     def explain(self) -> str:
         ex = ", ".join(f"{n}: exponents {e[0]}..{e[-1]} (nominal {self.p0[n]})"
@@ -832,7 +1081,9 @@ class ParametricEVP:
                 "an evaluation where they could exceed RECON_TOL of the pencil is refused); "
                 "reconstruction error at an "
                 f"independent real point {self.recon_error:.1e} (refused above {RECON_TOL:.0e}); "
-                f"{self.rank_check}; mode tracking: bordered Newton, declared defaults "
+                f"{self.rank_check}; "
+                + (f"WARNING: {self.data_note}; " if self.data_note else "")
+                + "mode tracking: bordered Newton, declared defaults "
                 f"TRACK_TOL = {TRACK_TOL:g}, TRACK_MAX_ITERATIONS = {TRACK_MAX_ITERATIONS}")
 
 
@@ -967,86 +1218,118 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         return float(np.max(np.where(keep, g, -np.inf))) if keep.any() else -np.inf
 
     def check_ends(vals, scan: bool = True) -> None:
-        """Both ends of the bracket, whatever the path (earlier versions: with
-        values= Newton started at the midpoint and returned the upper-branch neutral point
-        Re = 31956 of Orr-Sommerfeld at alpha = 1 as verified, with the growth negative at both
-        ends of (5000, 40000)). A coarse scan of the bracket (BRACKET_SCAN_POINTS) names the
-        sub-brackets holding neutral points, every time; no sign change at the ends: refused."""
-        g_lo = max_growth({**vals, parameter: lo})
-        g_hi = max_growth({**vals, parameter: hi})
-        state["ends_g"] = (g_lo, g_hi)
-        state["ends"] = (f"bracket ends (least stable admissible mode, full QZ): growth "
-                         f"{g_lo:.3e} at {parameter} = {lo:.10g}, {g_hi:.3e} at {parameter} = "
-                         f"{hi:.10g}: a sign change, so a neutral point lies inside")
-        # the scan runs on the call that returns the critical point (H7: with a sign change at
-        # the ends, three crossings at 1, 3 and 5 in (0, 6) returned 3 unlabelled), and on every
-        # call without a sign change at the ends (to name the sub-brackets); not on the inner
-        # calls of over= (0.3.1 review: repeating it there made critical() 3-4 times slower)
-        if not scan and np.sign(g_lo) * np.sign(g_hi) <= 0:
-            return
+        """The envelope (growth of the least stable admissible mode, full QZ) at both ends and at
+        BRACKET_SCAN_POINTS interior points of the bracket, on every call (-PH4: the
+        inner calls of over= checked the ends only, and Newton from the midpoint returned the
+        neutral point of the mode least stable there: an island of instability at lower values,
+        or a second lobe with another slope, was missed). The sign changes name the sub-brackets
+        holding neutral points. The growth of the same sign at both ends is refused, with the
+        sub-brackets named, even when the scan finds sign changes inside (with values=
+        Newton started at the midpoint and returned the upper-branch neutral point Re = 31956 of
+        Orr-Sommerfeld at alpha = 1 as verified, with the growth negative at both ends of
+        (5000, 40000); two neutral points are inside, and which branch is meant is the caller's
+        choice). A sign change twice between two scan points is not seen (said in the
+        log)."""
         geo = lo > 0 and hi >= 4 * lo           # wide positive brackets (Re, Ra): geometric scan
         qs = (np.geomspace if geo else np.linspace)(lo, hi, BRACKET_SCAN_POINTS + 2)
-        gs = [g_lo] + [max_growth({**vals, parameter: float(q)}) for q in qs[1:-1]] + [g_hi]
-        cross = [(float(qs[i]), float(qs[i + 1])) for i in range(len(qs) - 1)
-                 if np.sign(gs[i]) * np.sign(gs[i + 1]) <= 0]
+        qs[0], qs[-1] = lo, hi
+        gs = [max_growth({**vals, parameter: float(q)}) for q in qs]
+        g_lo, g_hi = gs[0], gs[-1]
+        state["ends_g"] = (g_lo, g_hi)
+        cross = _sign_changes(qs, gs)
         state["scan"] = (qs, gs, cross)
-        if np.sign(g_lo) * np.sign(g_hi) <= 0:
+        state["ends"] = (f"bracket ends (least stable admissible mode, full QZ): growth "
+                         f"{g_lo:.3e} at {parameter} = {lo:.10g}, {g_hi:.3e} at {parameter} = "
+                         f"{hi:.10g}; {len(cross)} sign change(s) at the {len(qs)} scan points")
+        if cross and np.sign(g_lo) * np.sign(g_hi) <= 0:
             return
         raise _bracket_error(parameter, lo, hi, g_lo, g_hi, gnote, vals,
                              select is None and pevp.drift is None,
                              what="the least stable admissible mode", crossings=cross,
                              scan=len(qs))
 
+    def refine(vals, a: float, b: float, ga: float, gb: float) -> tuple[float, TrackedMode]:
+        """The neutral point in the sub-bracket (a, b) of a sign change of the envelope. The mode
+        is selected afresh at the end where the envelope is larger (the unstable end) and
+        followed; its root is accepted only when a full QZ there finds no admissible mode less
+        stable. Otherwise (a mode switch inside the sub-bracket, or tracking that fails near an
+        exceptional point) the envelope itself is bisected, a full QZ at each
+        point, and the mode is selected at the root."""
+        tol_p = xtol * max(abs(a), abs(b)) + atol
+
+        def polish(p: float, m: TrackedMode) -> tuple[float, TrackedMode]:
+            """Newton steps on growth with the exact sensitivity after Brent, inside (a, b): Brent
+            stops within tol_p of the root, so the growth there is slope x tol_p (5e-11 at the
+            Brusselator Turing point for xtol = 1e-9); one Newton step leaves the square of it, as
+            the Newton iteration of earlier versions did. A step that leaves (a, b),
+            does not decrease |growth| or cannot be taken (multiple eigenvalue) is not applied."""
+            for _it in range(CRITICAL_MAX_ITERATIONS):
+                g0 = growth(m.sigma)
+                if g0 == 0:
+                    break
+                try:
+                    ds = pevp.sensitivity(m, parameter)
+                except (SpectralError, ValueError):
+                    break
+                dg = growth(m.sigma + ds) - growth(m.sigma)       # growth is R-linear in sigma
+                if dg == 0 or not np.isfinite(dg):
+                    break
+                pn = p - g0 / dg
+                if not (min(a, b) <= pn <= max(a, b)):
+                    break
+                try:
+                    mn = pevp.track(m.sigma, m.x, **{**vals, parameter: pn})
+                except (ConvergenceError, sl.LinAlgError, np.linalg.LinAlgError):
+                    break
+                if not abs(growth(mn.sigma)) < abs(g0):
+                    break
+                p, m = pn, mn
+            return p, m
+        pe = a if ga >= gb else b
+        try:
+            mode = least_stable({**vals, parameter: pe})
+
+            def gfun(q, mode=mode):
+                return growth_at(q, mode, vals)
+            fa, fb = gfun(a), gfun(b)
+            if np.sign(fa) * np.sign(fb) <= 0:
+                p = a if fa == 0 else b if fb == 0 else so.brentq(gfun, a, b, xtol=tol_p)
+                m = pevp.track(mode.sigma, mode.x, **{**vals, parameter: p})
+                p, m = polish(p, m)
+                from .._scales import spectral_floor
+                r = pevp.solve(**m.values)
+                keep, _ = pevp.admissible(r, m.values, select, growth=growth)
+                gq = np.array([growth(v) for v in r.values])
+                gmax = float(np.max(np.where(keep, gq, -np.inf))) if keep.any() else -np.inf
+                if gmax <= growth(m.sigma) + MODE_SWITCH_TOL * max(abs(m.sigma),
+                                                                   spectral_floor(r.values)):
+                    return p, m
+                state.setdefault("notes", []).append(
+                    f"mode switch in ({a:.6g}, {b:.6g}): the envelope was bisected")
+        except (ConvergenceError, sl.LinAlgError, np.linalg.LinAlgError) as err:
+            state.setdefault("notes", []).append(
+                f"tracking in ({a:.6g}, {b:.6g}) stopped ({type(err).__name__}: an exceptional "
+                "point or a mode switch): the envelope was bisected")
+        p = so.brentq(lambda q: max_growth({**vals, parameter: float(q)}), a, b, xtol=tol_p)
+        return polish(p, least_stable({**vals, parameter: p}))
+
     def neutral(ov=None, fresh: bool = False, scan: bool = False) -> tuple[float, TrackedMode]:
+        """The lowest neutral value of ``parameter`` in the bracket (at ``ov`` of over=): every
+        sign change of the envelope scan is a candidate, the lowest is refined and verified."""
         count[0] += 1
         vals = dict(values)
         if oname is not None:
             vals[oname] = ov
-        if fresh:                        # a scan point: the mode is selected again, at p_start
-            state.pop("mode", None)
-            state.pop("p", None)
         check_ends(vals, scan)
-        p = state.get("p", p_start)
-        vals[parameter] = p
-        mode = state.get("mode")
-        if mode is None:                 # first selection, at p_start (selected afresh at each scan point)
-            mode = least_stable(dict(vals))
-        mode = pevp.track(mode.sigma, mode.x, **vals)
-        for _it in range(CRITICAL_MAX_ITERATIONS):
-            g = growth(mode.sigma)
-            ds = pevp.sensitivity(mode, parameter)
-            dg = growth(mode.sigma + ds) - growth(mode.sigma)      # growth is R-linear in sigma
-            step = -g / dg if dg != 0 else np.inf
-            p_new = p + step
-            if not (lo <= p_new <= hi) or not np.isfinite(p_new):
-                # safeguarded fallback: Brent on the bracket, tracking from the current mode
-                def gfun(q, mode=mode, vals=vals):
-                    return growth_at(q, mode, vals)
-                g_lo, g_hi = gfun(lo), gfun(hi)
-                if not (np.sign(g_lo) * np.sign(g_hi) <= 0):
-                    raise _bracket_error(parameter, lo, hi, g_lo, g_hi, gnote, vals,
-                                         select is None and pevp.drift is None)
-                # absolute tolerance never 0 (p = 0 gave brentq(xtol = 0) -> ValueError)
-                p_new = so.brentq(gfun, lo, hi, xtol=xtol * abs(p) + atol)
-                vals[parameter] = p_new
-                mode = pevp.track(mode.sigma, mode.x, **vals)
-                p = p_new
-                break
-            vals[parameter] = p_new
-            mode = pevp.track(mode.sigma, mode.x, **vals)
-            converged = abs(p_new - p) <= xtol * abs(p_new) + atol
-            p = p_new
-            if converged:
-                break
-        else:
-            raise ConvergenceError(
-                f"critical(): Newton on the neutral {parameter} did not converge in "
-                f"{CRITICAL_MAX_ITERATIONS} iterations (CRITICAL_MAX_ITERATIONS) at {vals} (last "
-                f"step above {xtol:g}|p| + {atol:.3g})",
-                why="the growth rate is not smooth or not monotone in the bracket (mode switch, "
-                    "or a start far from the neutral point)",
-                fix="narrow the bracket around the sign change, give start= close to it, or "
-                    "check the growth curve with least_stable(...) at a few values")
+        qs, gs, cross = state["scan"]
+        # the side of instability, fixed at the first evaluation: unstable below
+        # the neutral value (a viscosity, a diffusivity, 1/Re) makes the critical value the
+        # largest neutral value, and the critical point over= a maximum, not a minimum
+        if "sense" not in state:
+            state["sense"] = -1.0 if (gs[0] > 0 and gs[-1] <= 0) else 1.0
+        a, b = cross[0] if state["sense"] > 0 else cross[-1]
+        i, j = int(np.searchsorted(qs, a)), int(np.searchsorted(qs, b))
+        p, mode = refine(vals, a, b, gs[i], gs[j])
         state["p"], state["mode"] = p, mode
         return p, mode
 
@@ -1056,7 +1339,8 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
     else:
         xatol_over = xtol * max(abs(olo), abs(ohi))
         x_best, scan_log = _minimize_over(neutral, oname, parameter, olo, ohi, over_points,
-                                          over_start, xatol_over, lambda: state.get("ends_g"))
+                                          over_start, xatol_over, lambda: state.get("ends_g"),
+                                          sense=lambda: state.get("sense", 1.0))
         log += scan_log
         pc, mode = neutral(x_best, fresh=True, scan=True)
         ov_best = {oname: float(x_best)}
@@ -1072,10 +1356,11 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         edge_tol = max(OVER_EDGE_FRACTION * width,
                        3 * (xatol_over + np.sqrt(np.finfo(float).eps) * abs(end)))
         if abs(x_ov - end) <= edge_tol:
-            edge_note = (f"the minimum over {oname} lies at the end {oname} = {end:.10g} of the "
+            ext = "minimum" if state.get("sense", 1.0) > 0 else "maximum"
+            edge_note = (f"the {ext} over {oname} lies at the end {oname} = {end:.10g} of the "
                          f"declared interval ({olo:.10g}, {ohi:.10g}) (within {edge_tol:.2g}: "
                          f"OVER_EDGE_FRACTION = {OVER_EDGE_FRACTION:g} of its width, or the "
-                         f"minimizer's tolerance): a constrained minimum, not a minimum of "
+                         f"minimizer's tolerance): a constrained {ext}, not a {ext} of "
                          f"the neutral curve; the critical {parameter} over every {oname} may lie "
                          f"outside: widen over= around {end:.6g}")
             from ..errors import CorrectnessWarning, _warn_user
@@ -1084,7 +1369,10 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
             edge_note = ""
     # every sign change of the scan, and the direction of the returned one (H7)
     qs, gs, cross = state.get("scan", ((), (), []))
-    dgdp = growth(mode.sigma + pevp.sensitivity(mode, parameter)) - growth(mode.sigma)
+    # the least stable branch at a multiple eigenvalue (GL6: sensitivity() refuses a scalar
+    # there when the tracked member is not on a branch)
+    dgdp = max(growth(mode.sigma + v) - growth(mode.sigma)
+               for v in pevp.branch_slopes(mode, parameter))
     direction = ("growth increases through 0 as " + parameter + " increases" if dgdp > 0 else
                  "growth decreases through 0 as " + parameter + " increases" if dgdp < 0 else
                  "growth flat at the crossing")
@@ -1094,12 +1382,13 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
                  "least stable admissible mode, in " + ", ".join(f"({a:.6g}, {b:.6g})" for a, b in cross)
                  + f"; the returned {parameter}_c = {pc:.10g}: {direction}")
     log.append(scan_line)
+    log += list(dict.fromkeys(state.get("notes", [])))
     if len(cross) > 1:
         from ..errors import CorrectnessWarning, _warn_user
         _warn_user(f"critical(): the growth changes sign {len(cross)} times in the bracket "
-                   f"({lo:.6g}, {hi:.6g}); the returned {parameter}_c = {pc:.10g} is one of them "
-                   f"({direction}), not necessarily the first threshold: narrow the bracket "
-                   "around the crossing wanted (CriticalPoint.crossings lists them)",
+                   f"({lo:.6g}, {hi:.6g}) at the scan points; the returned {parameter}_c = {pc:.10g} "
+                   f"is the {'lowest' if state.get('sense', 1.0) > 0 else 'highest (unstable below)'} ({direction}): the others are listed in "
+                   "CriticalPoint.crossings",
                    CorrectnessWarning)
     # verification: full QZ at the critical point, tracked mode must be the least stable one
     r = pevp.solve(**mode.values)
@@ -1108,14 +1397,40 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
     gmax = float(np.max(np.where(keep, g, -np.inf)))
     from .._scales import spectral_floor
     if gmax > growth(mode.sigma) + MODE_SWITCH_TOL * max(abs(mode.sigma), spectral_floor(r.values)):
-        from ..errors import ConvergenceError
-        # typed (review H15; ConvergenceError is a RuntimeError, as before)
+        # typed (a local import of ConvergenceError here made the name local to
+        # critical(), and its closures raised NameError instead of ConvergenceError); (review H15; ConvergenceError is a RuntimeError, as before)
         raise ConvergenceError(f"mode switch: another admissible mode has growth {gmax:.3e} > 0 at "
                                f"the critical point {mode.values}",
                                why="the tracked mode is not the least stable admissible mode there, "
                                    "so its neutral point is not the critical point",
                                fix="track the other mode (start the search near it), or narrow "
                                    "the range searched")
+    # deformed contour: the critical mode must not depend on the path
+    pnote = pevp.check_path(mode.values, mode.sigma, growth, select)
+    if pnote:
+        log.append(pnote)
+    # modes set aside by the filters (tail flag, drift pencil) that grow faster than the critical
+    # mode there (an under-resolved physical instability at r = 1e-4 was flagged and
+    # r_c = 6.467 of another mode returned as verified): said, warned, and verified is False
+    aside = ~keep & np.isfinite(g)
+    # tau modes of the discretization, far outside the kept spectrum, are not compared (as in
+    # spurious.check_set_aside: Orr-Sommerfeld c = 0.02 + 1400i beside kept |c| < 1)
+    from .spurious import SET_ASIDE_FAR
+    if keep.any():
+        aside &= np.abs(r.values) <= SET_ASIDE_FAR * float(np.abs(r.values[keep]).max())
+    verified = True
+    if aside.any() and float(g[aside].max()) > growth(mode.sigma) + MODE_SWITCH_TOL * max(
+            abs(mode.sigma), spectral_floor(r.values)):
+        j = int(np.argmax(np.where(aside, g, -np.inf)))
+        verified = False
+        msg = (f"critical(): at {parameter}_c = {pc:.10g} a mode set aside by the spurious-mode "
+               f"filters ({cnote or 'select='}) grows faster than the critical mode: "
+               f"{r.values[j]:.10g} (growth {g[j]:.6g}); an under-resolved physical mode is set "
+               "aside as a spurious one is, so this neutral point is not established (raise N, "
+               "or the drift resolution)")
+        log.append(msg)
+        from ..errors import CorrectnessWarning, _warn_user
+        _warn_user(msg, CorrectnessWarning)
     if select is None and pevp.drift is None:
         if pevp.spurious != "tail":
             what = "no spurious-mode rejection (spurious='none')"
@@ -1139,14 +1454,14 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         log.append(f"spectral tail of the critical mode {mode.tail:.1e} (under-resolved above "
                    f"UNRESOLVED_TAIL_TOL = {UNRESOLVED_TAIL_TOL:g}; the residual does not show it)")
     return CriticalPoint(parameter, float(pc), ov_best, mode, count[0], [s for s in log if s],
-                         float(growth(mode.sigma)), True, mode.unresolved_note,
+                         float(growth(mode.sigma)), verified, mode.unresolved_note,
                          edge_note if oname is not None else "", growth, crossings, direction)
 
 
 def _minimize_over(neutral: Callable, oname: str, parameter: str, olo: float, ohi: float,
                    points: int, over_start: float | None, xatol: float,
-                   ends: Callable[[], tuple[float, float] | None] = lambda: None
-                   ) -> tuple[float, list[str]]:
+                   ends: Callable[[], tuple[float, float] | None] = lambda: None,
+                   sense: Callable[[], float] = lambda: 1.0) -> tuple[float, list[str]]:
     """The ``over`` value minimizing ``neutral(q)[0]`` on [olo, ohi] and the log lines (review
     0.1.1, F6: a single bounded Brent on the whole interval converged to the local minimum
     r_c = 0.01098 at q = 0.496 and returned it, verified, while r_c = -2.1e-5 at q = -0.604).
@@ -1179,6 +1494,10 @@ def _minimize_over(neutral: Callable, oname: str, parameter: str, olo: float, oh
     vals = np.array(vals, float)
     if np.all(np.isnan(vals)):
         raise first_err
+    # unstable below the neutral value: the critical value is the largest neutral
+    # value over the interval; the search below minimizes sg * neutral
+    sg = float(sense())
+    vals = sg * vals
     spacing = (ohi - olo) / (points - 1)
     log = [f"minimum over {oname}: neutral {parameter} at {len(qs)} points of ({olo:.10g}, "
            f"{ohi:.10g}) (OVER_SCAN_POINTS = {points}, spacing {spacing:.3g}); a minimum "
@@ -1209,8 +1528,8 @@ def _minimize_over(neutral: Callable, oname: str, parameter: str, olo: float, oh
         a, b = qs[max(i - 1, 0)], qs[min(i + 1, len(qs) - 1)]
         neutral(qs[i], fresh=True)                 # the mode of this minimum, then Brent
         try:
-            opt = so.minimize_scalar(lambda q: neutral(q)[0], bounds=(a, b), method="bounded",
-                                     options={"xatol": xatol})
+            opt = so.minimize_scalar(lambda q: sg * neutral(q)[0], bounds=(a, b),
+                                     method="bounded", options={"xatol": xatol})
         except (ConvergenceError, ParameterError) as err:  # the bracket reaches a refused point
             log.append(f"refinement near {oname} = {qs[i]:.6g} stopped ({type(err).__name__}); "
                        "the scan point is kept")
@@ -1221,14 +1540,79 @@ def _minimize_over(neutral: Callable, oname: str, parameter: str, olo: float, oh
             x, v = float(qs[i]), float(fin[i])
         found.append((v, x, bool(opt.success)))
     found.sort()
-    log.append(f"local minima of the scan refined ({len(found)}): " + "; ".join(
-        f"{parameter} = {v:.10g} at {oname} = {x:.10g}"
+    ext = "minima" if sg > 0 else "maxima (unstable below the neutral value)"
+    log.append(f"local {ext} of the scan refined ({len(found)}): " + "; ".join(
+        f"{parameter} = {sg * v:.10g} at {oname} = {x:.10g}"
         + ("" if ok else " (bounded Brent did not report success)") for v, x, ok in found)
-        + ("; the smallest is returned" if len(found) > 1 else ""))
+        + ((f"; the {'smallest' if sg > 0 else 'largest'} is returned") if len(found) > 1 else ""))
     if not found[0][2]:
         _warn_user(f"critical(over=): the bounded minimizer did not converge near {oname} = "
                    f"{found[0][1]:.6g}", CorrectnessWarning)
     return found[0][1], log
+
+
+def _real_up_to_phases(L: np.ndarray, M: np.ndarray, tol: float = 1e-10) -> tuple[bool, str]:
+    """Whether the pencil (L, M) is real after a phase on each row and each column, judged on its
+    entries: diag(e^{-i r}) (L, M) diag(e^{-i c}) real to tol x the largest modulus of each matrix.
+    Then L + s M and its conjugate have the same eigenvalues, the mirror pairs of check_path test 3
+    (Taylor-Goldstein carries i alpha on the buoyancy and is real for b -> i b). The phases are
+    propagated over the nonzero entries (a spanning forest of the row-column graph) and every entry
+    is checked; (True, "") or (False, the largest imaginary part left, relative)."""
+    A = np.concatenate([np.asarray(L, complex), np.asarray(M, complex)], axis=0)
+    n = L.shape[0]
+    scale = np.concatenate([np.full(n, np.abs(L).max(initial=0.0)),
+                            np.full(n, np.abs(M).max(initial=0.0))])
+    scale = np.where(scale > 0, scale, 1.0)
+    big = np.abs(A) > tol * scale[:, None]
+    rows, cols = A.shape
+    # a row of M is the same equation as the row of L: they share one phase
+    rph = np.full(n, np.nan)
+    cph = np.full(cols, np.nan)
+    ang = np.angle(A)
+    for start in range(n):
+        if not np.isnan(rph[start]):
+            continue
+        rph[start] = 0.0
+        stack = [("r", start)]
+        while stack:
+            kind, k = stack.pop()
+            if kind == "r":
+                for rr in (k, k + n):
+                    for j in np.flatnonzero(big[rr]):
+                        if np.isnan(cph[j]):
+                            cph[j] = ang[rr, j] - rph[k]
+                            stack.append(("c", j))
+            else:
+                for rr in np.flatnonzero(big[:, k]):
+                    i = rr % n
+                    if np.isnan(rph[i]):
+                        rph[i] = ang[rr, k] - cph[k]
+                        stack.append(("r", i))
+    cph = np.where(np.isnan(cph), 0.0, cph)
+    R = np.exp(-1j * np.concatenate([rph, rph]))[:, None] * A * np.exp(-1j * cph)[None, :]
+    err = float((np.abs(R.imag) / scale[:, None]).max(initial=0.0))
+    return (err <= tol, "" if err <= tol else f"imaginary part {err:.1e} of the largest entry "
+            "left after the best row and column phases")
+
+
+def _sign_changes(qs, gs) -> list[tuple[float, float]]:
+    """Sub-brackets (q_i, q_j) of the scan where the growth changes sign: consecutive scan points
+    with a nonzero growth of opposite signs (the zeros between them inside). A growth exactly 0 at
+    an interior scan point is a crossing only when its nonzero neighbours have opposite signs: a
+    touching zero, (r - 1)^2 (r - 2) at the scan point r = 1, is never unstable and counted twice
+    before (r_c = 1 returned for the onset 2: review r051s2_adv, D-i). A zero at an end of the
+    bracket is a crossing there."""
+    sg = [0.0 if g == 0 else float(np.sign(g)) for g in gs]      # -inf (no admissible mode): -1
+    nz = [i for i, v in enumerate(sg) if v != 0]
+    out = []
+    if sg and sg[0] == 0 and len(qs) > 1:
+        out.append((float(qs[0]), float(qs[nz[0]] if nz else qs[-1])))
+    for i, j in zip(nz[:-1], nz[1:], strict=True):
+        if sg[i] != sg[j]:
+            out.append((float(qs[i]), float(qs[j])))
+    if len(sg) > 1 and sg[-1] == 0 and (not out or out[-1][1] != float(qs[-1])):
+        out.append((float(qs[nz[-1]] if nz else qs[0]), float(qs[-1])))
+    return out
 
 
 def _bracket_error(parameter: str, lo: float, hi: float, g_lo: float, g_hi: float,

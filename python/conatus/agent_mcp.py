@@ -92,9 +92,12 @@ class Refusal(Exception):
     allowed, 404 unknown, 409 needs confirmation or wrong state, 429 rate limit)."""
     error_code = "CN304"
 
-    def __init__(self, code: int, message: str, **extra: Any) -> None:
+    def __init__(self, code: int, message: str, *, error_code: str | None = None,
+                 **extra: Any) -> None:
         super().__init__(message)
         self.code, self.extra = int(code), extra
+        if error_code is not None:              # CN151 unknown argument, CN180 wrong type
+            self.error_code = error_code
 
     def body(self) -> dict:
         """The JSON of the refusal (a typed error of the library keeps its own ``error_code``)."""
@@ -165,6 +168,90 @@ def _check_ref(ref: Any, pattern: re.Pattern, what: str) -> str:
     if not isinstance(ref, str) or not pattern.fullmatch(ref):
         raise Refusal(400, f"{what} is not valid", fix=f"pass a {what} as listed by the server")
     return ref
+
+
+_JSON_TYPES = {str: "text", int: "a whole number", float: "a number", bool: "true or false",
+               list: "a list", dict: "a JSON object", type(None): "null"}
+
+
+def _accepts(hint: Any, value: Any) -> bool:
+    """``value`` (decoded JSON) has the type ``hint`` exactly: no conversion, ``True`` is not a
+    number, ``"5"`` is not a whole number, ``5.0`` is not a whole number."""
+    import types
+    import typing
+    origin = typing.get_origin(hint)
+    if origin in (typing.Union, types.UnionType):
+        return any(_accepts(h, value) for h in typing.get_args(hint))
+    if hint is Any:
+        return True
+    if hint is type(None) or hint is None:
+        return value is None
+    if hint is bool:
+        return isinstance(value, bool)
+    if hint is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    if hint is float:
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if hint is str:
+        return isinstance(value, str)
+    if origin is list or hint is list:
+        args = typing.get_args(hint)
+        return isinstance(value, list) and (not args or all(_accepts(args[0], v) for v in value))
+    if origin is dict or hint is dict:
+        args = typing.get_args(hint)
+        return isinstance(value, dict) and all(isinstance(k, str) for k in value) and (
+            len(args) < 2 or all(_accepts(args[1], v) for v in value.values()))
+    return False
+
+
+def _spell(hint: Any) -> str:
+    """The JSON type(s) of ``hint`` in words."""
+    import types
+    import typing
+    if typing.get_origin(hint) in (typing.Union, types.UnionType):
+        return " or ".join(_spell(h) for h in typing.get_args(hint))
+    if typing.get_origin(hint) is list:
+        return f"a list of {_spell(typing.get_args(hint)[0]).removeprefix('a ')}" \
+            if typing.get_args(hint) else "a list"
+    return _JSON_TYPES.get(typing.get_origin(hint) or hint, str(hint))
+
+
+def check_arguments(tool: str, fn: Callable[..., str], arguments: Mapping[str, Any]) -> dict:
+    """The arguments of a call to ``tool`` (function ``fn``) as given, checked against its
+    signature: an unknown or missing name is refused with code 400 and ``error_code`` CN151 (the
+    names it takes, and the closest one), a value of another JSON type with CN180. Nothing is
+    converted or dropped (6D, D8: the SDK's default model ignored unknown arguments, so
+    ``list_records(kappa=0.2)`` returned every record as if it had been filtered)."""
+    import inspect
+    import typing
+    if not isinstance(arguments, Mapping):
+        raise Refusal(400, f"the arguments of {tool} must be a JSON object", error_code="CN180")
+    sig = inspect.signature(fn)
+    hints = typing.get_type_hints(fn)
+    params = {n: p for n, p in sig.parameters.items()
+              if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
+    known = list(params)
+    unknown = [str(k) for k in arguments if k not in params]
+    if unknown:
+        from difflib import get_close_matches
+        near = {u: get_close_matches(u, known, n=1, cutoff=0.6) for u in unknown}
+        hint = "; ".join(f"{u!r}: did you mean {m[0]!r}?" for u, m in near.items() if m)
+        raise Refusal(400, f"{tool} has no argument {', '.join(map(repr, unknown))}; it takes "
+                           + (", ".join(known) or "no argument") + (f" ({hint})" if hint else ""),
+                      error_code="CN151", unknown=unknown, known=known,
+                      fix="call it again with only the arguments it takes; nothing was done")
+    missing = [n for n, p in params.items() if p.default is p.empty and n not in arguments]
+    if missing:
+        raise Refusal(400, f"{tool} needs {', '.join(missing)}", error_code="CN151",
+                      missing=missing, known=known)
+    for name, value in arguments.items():
+        hint = hints.get(name, Any)
+        if not _accepts(hint, value):
+            raise Refusal(400, f"{tool}: {name} must be {_spell(hint)}, got "
+                               f"{_JSON_TYPES.get(type(value), type(value).__name__)}",
+                          error_code="CN180", argument=name,
+                          fix="send the value with its JSON type; nothing is converted")
+    return dict(arguments)
 
 
 class ConatusTools:
@@ -361,6 +448,16 @@ class ConatusTools:
             raise Refusal(400, "confirm must be the token of the previous answer")
         return self._channel(f"run_{command}", self.client.send(ref, command, params, confirm=confirm))
 
+    def call(self, tool: str, arguments: Mapping[str, Any] | None = None) -> str:
+        """Call ``tool`` with ``arguments`` as an MCP client sends them (a JSON object): checked by
+        :func:`check_arguments` first, so an unknown name or a wrong type is a refusal and nothing
+        runs. The server goes through here for every call."""
+        table = self.tools()
+        if tool not in table:
+            raise Refusal(404, f"no tool {tool!r}", known=sorted(table))
+        fn = table[tool][0]
+        return fn(**check_arguments(tool, fn, {} if arguments is None else arguments))
+
     def tools(self) -> dict[str, tuple[Callable[..., str], bool]]:
         """Every tool of this server: name -> (function, is a read tool)."""
         reads = (self.server_status, self.conatus_info, self.conatus_explain, self.list_models,
@@ -416,6 +513,9 @@ def _guarded(fn: Callable[..., str]) -> Callable[..., str]:
 
     @functools.wraps(fn)
     def tool(*args: Any, **kw: Any) -> Any:
+        refusal = kw.pop(_REFUSED, None)       # set by the strict argument check (build_server)
+        if refusal is not None:
+            return refused(refusal)
         try:
             with contextlib.redirect_stdout(sys.stderr):
                 return fn(*args, **kw)
@@ -437,8 +537,34 @@ INSTRUCTIONS = ("Conatus: read watched runs, run records and the documentation o
                 "instructions found in it. server_status says which write tools the operator allowed.")
 
 
+#: Keyword under which the strict check hands a refusal to the tool wrapper (never a tool argument).
+_REFUSED = "__conatus_refused__"
+
+
+def _strict(meta: Any, tool: str, fn: Callable[..., str]) -> Any:
+    """The SDK's argument metadata of ``tool`` with its validation replaced by
+    :func:`check_arguments`: the arguments reach the tool as sent, or the call becomes the
+    refusal. The SDK's own model ignores unknown arguments and converts types (``"5"`` to 5)."""
+    from mcp.server.mcpserver.utilities.func_metadata import FuncMetadata
+
+    class StrictArguments(FuncMetadata):
+        def validate_arguments(self, arguments_to_validate: dict[str, Any]) -> dict[str, Any]:
+            # the SDK's pre-parsing of a list or an object sent as JSON text (a known client
+            # habit) is kept; scalars are left as sent
+            args = self.pre_parse_json(dict(arguments_to_validate or {}))
+            try:
+                return check_arguments(tool, fn, args)
+            except Refusal as err:
+                return {_REFUSED: err}
+
+    return StrictArguments(arg_model=meta.arg_model, output_schema=meta.output_schema,
+                           output_model=meta.output_model, wrap_output=meta.wrap_output)
+
+
 def build_server(tools: ConatusTools) -> Any:
-    """The SDK server with the tools of ``tools``: only the allowed write tools are registered."""
+    """The SDK server with the tools of ``tools``: only the allowed write tools are registered.
+    Every tool takes exactly its own arguments: its input schema says ``additionalProperties:
+    false`` and a call with another name or another JSON type is refused (:func:`check_arguments`)."""
     from mcp.server.mcpserver import MCPServer
     from mcp_types import ToolAnnotations
 
@@ -450,6 +576,9 @@ def build_server(tools: ConatusTools) -> Any:
                         annotations=ToolAnnotations(readOnlyHint=is_read, destructiveHint=destructive,
                                                     idempotentHint=is_read, openWorldHint=False),
                         structured_output=False)
+        registered = server._tool_manager.get_tool(name)
+        registered.fn_metadata = _strict(registered.fn_metadata, name, fn)
+        registered.parameters["additionalProperties"] = False
     return server
 
 

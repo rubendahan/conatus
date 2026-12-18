@@ -1,8 +1,7 @@
 """The experimental features of the release (shipped, tested, not promised).
 
  (§2, scope) lists what 0.2 ships without promising it: the Studio and its
-hub, more than one GPU, shells beyond the tested grid sizes, channel and pipe orbits, and resolvent
-analysis. Their first use in a process emits one :class:`~conatus.errors.ExperimentalWarning`
+hub, shells beyond the tested grid sizes, and channel and pipe orbits. Their first use in a process emits one :class:`~conatus.errors.ExperimentalWarning`
 naming the feature; the same list is printed in the guide ("Experimental features"), README,
 AGENTS.md and ``llms.txt`` (the development test suite keeps them in step).
 """
@@ -18,12 +17,10 @@ __all__ = ["EXPERIMENTAL", "experimental", "SHELL_TESTED_SIZE"]
 EXPERIMENTAL: dict[str, str] = {
     "studio": "the Studio (the web page, its server and its client, python -m conatus studio)",
     "hub": "the Studio hub and relay (several runs, remote control, accounts)",
-    "distributed": "runs on more than one GPU (DistributedIVPSolver with backend='cuda')",
     "shell_resolution": "spherical-shell simulations larger than the largest shell grid the test "
                         "suite runs",
     "orbits": "periodic orbits and travelling waves of 3-D channel and pipe flow (ShootingRPO, "
               "PipeTravellingWave)",
-    "resolvent": "resolvent analysis (lin.resolvent, resolvent_modes)",
 }
 
 #: The largest spherical-shell grid (N_phi, N_theta, N_r) that the test suite runs: the GPU example

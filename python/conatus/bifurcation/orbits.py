@@ -20,7 +20,7 @@ overflow; the trivial multiplier, exactly 1 for the continuous orbit, is reporte
 the error of that one multiplier (the direction along the orbit), stored on every point. It does
 not measure the transverse multipliers. The Liouville defect |Σ ln|μ_i| − T ∫ tr J dτ| / max(1,
 T ∫ |tr J| dτ) is stored too: the collocation volume change against the continuous one, a check
-on all the multipliers together (their product), not on each (C9, r031f).
+on all the multipliers together (their product), not on each (C9).
 
 Test functions along an orbit branch: ``lpc`` (fold of cycles,
 t_p), ``bpc`` (Π s(μ_i − 1) over non-trivial multipliers: a second multiplier at +1 without a
@@ -34,12 +34,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
+import scipy.linalg as sla
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from ..continuation.core import ContinuationSettings
 from ..errors import ConvergenceError, OptionError, UnsupportedError, did_you_mean
-from .driver import ArclengthDriver, Curve, CurvePoint, Factors, flipped
+from .driver import (ArclengthDriver, Curve, CurvePoint, Factors, flipped, state_units,
+                     term_scale)
 from .system import DynamicalSystem
 from .._repr import compact_repr
 
@@ -271,7 +273,7 @@ class PeriodicOrbitProblem:
             if s > 1e100 or s < 1e-100:
                 P /= s
                 logscale += np.log(s)
-        # Liouville: det M = exp(T ∫ tr J dτ) for the continuous orbit (C9, r031f)
+        # Liouville: det M = exp(T ∫ tr J dτ) for the continuous orbit (C9)
         self.liouville_defect = abs(logdet - trace_int) / max(1.0, trace_abs)
         return P, logscale
 
@@ -313,17 +315,45 @@ class PeriodicOrbitProblem:
         return out
 
     def _repetitions(self, z: np.ndarray, accuracy: float) -> tuple[int, list[float]]:
-        """Primitive-period check (hunt 5A K4, r031f): the largest k in 2..8 with
-        ‖u(1/k) − u(0)‖ / max_τ‖u − ū‖ below 1e3 x ``accuracy`` (the orbit is then k laps of an
-        orbit of period T/k), 1 otherwise; and the measured distances for k = 2..8. The scale is the
-        excursion about the mean ū, so that a shift of the state's origin changes nothing (0.3.1
-        review: max_τ‖u‖ flagged one lap of an orbit far from the origin as eight)."""
+        """Primitive-period check (GPT review of 0.5.0, GP8): the largest k in
+        2..8 such that u(τ + 1/k) = u(τ) over the whole orbit within 1e3 x ``accuracy``, component
+        by component in units of that component's excursion about its mean (the orbit is then k
+        laps of an orbit of period T/k), 1 otherwise; and the near-return distances
+        max_c |u_c(1/k) − u_c(0)| / s_c for k = 2..8, which only nominate candidates.
+
+        Scales: s_c = max_τ |u_c − ū_c|, so that a shift of the state's origin changes nothing
+        (0.3.1 review). One scale per component: with the largest excursion for all, a component
+        1e-10 times smaller was invisible and a one-lap orbit whose half-period points differ only
+        in it was reported as two laps (GP8). Each component is compared within 1e3 x
+        ``accuracy`` or its own rounding level 1e3 eps max|u_c| / s_c, whichever is larger; a
+        component whose rounding level exceeds 1e-3 of its excursion (an excursion 1e-10 on an
+        offset 1e9) carries no usable information and is left out, as is one whose tolerance
+        exceeds 1e-2 (a poorly resolved orbit); with no component left the count is 1. The check of the whole orbit compares the collocation polynomial at 4
+        points per mesh interval with its shift by 1/k: a near-return at τ = 0 alone depends on
+        the phase origin."""
         U, _, _ = self.split(z)
-        scale = max(float(np.abs(U - U.mean(axis=0)).max()), 1e-300)
-        tol = 1e3 * max(float(accuracy), 1e-12)
-        d = [float(np.abs(self.interpolate(U, np.array([1.0 / k]))[0] - U[0]).max()) / scale
-             for k in range(2, 9)]
-        reps = [k for k, dk in zip(range(2, 9), d, strict=True) if dk < tol]
+        exc = np.abs(U - U.mean(axis=0)).max(axis=0)
+        noise = 1e3 * np.finfo(float).eps * np.abs(U).max(axis=0)
+        use = exc > 1e3 * noise
+        if not use.any():
+            return 1, [np.inf] * 7
+        tol = np.maximum(1e3 * max(float(accuracy), 1e-12), noise / np.maximum(exc, 1e-300))
+        # a comparison looser than 1e-2 of the excursion (a poorly converged orbit) cannot tell
+        # one lap from several: such components are left out too
+        use &= tol < 1e-2
+        if not use.any():
+            return 1, [np.inf] * 7
+        Uc, sc, tol = U[:, use], exc[use], tol[use]
+        tau = np.linspace(0.0, 1.0, 4 * self.mesh.ntst, endpoint=False)
+        base = self.interpolate(Uc, tau)
+        d, reps = [], []
+        for k in range(2, 9):
+            gap = np.abs(self.interpolate(Uc, np.array([1.0 / k]))[0] - Uc[0]) / sc
+            d.append(float(gap.max()))
+            if np.all(gap < tol):
+                shifted = self.interpolate(Uc, np.mod(tau + 1.0 / k, 1.0))
+                if np.all(np.abs(shifted - base) / sc < tol):
+                    reps.append(k)
         return (max(reps) if reps else 1), d
 
     # --- mesh adaptation -------------------------------------------------------------------------
@@ -394,6 +424,118 @@ _CONJUGATE_TOL = 1e-6
 MARGINAL_MULTIPLIER_TOL = 1e-6
 
 
+#: The trivial multiplier of an orbit is identified at a point only when the multiplier closest to
+#: 1 is closer by at least this factor than every other one above rounding (declared in
+#: ``conatus.tolerances.DECLARED``). Otherwise the two cannot be told apart: a
+#: multiplier within TRIVIAL_SEPARATION x |μ_triv − 1| of 1 may be the trivial one, and a branch
+#: point of cycles on it is reported unresolved, never converged.
+TRIVIAL_SEPARATION = 10.0
+#: Newton polish steps of the orbit corrector after the scaled criterion (driver.POLISH_DROP).
+ORBIT_POLISH = 2
+#: Collapse guard (declared in ``conatus.tolerances.DECLARED``): a corrected orbit whose
+#: amplitude (max over τ of |u_i(τ) − mean u_i| in the units u_i of variable i, the largest
+#: of the nodes over the period, max over i) falls below this fraction of the largest amplitude met on
+#: its curve has collapsed onto an equilibrium: the constant state solves the collocation
+#: equations for every T and p (15 such points "converged" past a fold of cycles).
+#: Relative to the branch's own amplitude, so a Hopf-born branch of small amplitude is not stopped.
+ORBIT_COLLAPSE_REL = 1e-6
+#: A corrected orbit whose multiplier closest to 1 is farther than this from 1 (and than the
+#: rounding of the multipliers) has no trivial multiplier: it is not a periodic orbit of the branch
+#: (declared in ``conatus.tolerances.DECLARED``).
+TRIVIAL_LOST = 0.5
+#: Typed statuses of a refused orbit point: they lead the curve's stop reason.
+COLLAPSED = "collapsed onto an equilibrium"
+NOT_AN_ORBIT = "trivial multiplier lost"
+
+
+class _CollapseGuard:
+    """Refuses corrected orbit points that are not periodic orbits of the branch.
+
+    ``units``: one unit per state variable, from the start point of the curve (driver.state_units:
+    the variable's largest |u| over the nodes, never an absolute 1, D7). ``ref``: the largest
+    amplitude met on the curve so far (its own scale), updated on every accepted point."""
+
+    def __init__(self, pb: PeriodicOrbitProblem, z0: np.ndarray, ds_max: float) -> None:
+        groups = np.tile(np.arange(pb.n), pb.mesh.npts)
+        u = state_units(z0, pb.nu, groups, n_par=1, par_floor=ds_max)[:pb.nu]
+        self.units = u.reshape(pb.mesh.npts, pb.n).max(axis=0)
+        self.ref = self.amplitude(pb, z0)
+
+    def amplitude(self, pb: PeriodicOrbitProblem, z: np.ndarray) -> float:
+        """max_i max_τ |u_i(τ) − mean u_i| / units_i (nodes of one period, the repeated end left out)."""
+        U = pb.split(z)[0][:-1]
+        dev = np.abs(U - U.mean(axis=0)).max(axis=0)
+        return float(np.max(dev / self.units))
+
+    def seen(self, pb: PeriodicOrbitProblem, z: np.ndarray) -> None:
+        self.ref = max(self.ref, self.amplitude(pb, z))
+
+    def check(self, pb: PeriodicOrbitProblem, z: np.ndarray, data: Mapping | None):
+        """None, or (status, why) for a point that is not a periodic orbit of the branch."""
+        a = self.amplitude(pb, z)
+        if data is None or "multipliers" not in data:
+            mu, err, _ = pb.multipliers(z)
+        else:
+            mu, err = np.asarray(data["multipliers"]), float(data["trivial_error"])
+        lost = err > TRIVIAL_LOST and err > _multiplier_rounding(0.0, mu)
+        nums = (f"amplitude {a:.1e} against the curve's {self.ref:.1e} (in the units of each "
+                f"variable), |μ_triv − 1| = {err:.1e}")
+        if self.ref > 0 and a < ORBIT_COLLAPSE_REL * self.ref:
+            return COLLAPSED, (f"{COLLAPSED}: {nums}; the corrected state is constant up to "
+                               f"{ORBIT_COLLAPSE_REL:g} of the branch amplitude (a constant state "
+                               "solves the collocation equations for any T and p), not an orbit "
+                               "of the branch")
+        if lost:
+            return NOT_AN_ORBIT, (f"{NOT_AN_ORBIT}: {nums}; no Floquet multiplier within "
+                                  f"{TRIVIAL_LOST:g} of 1, so the point is not a periodic orbit "
+                                  "of the branch")
+        return None
+
+
+def _trivial_confusion(mu: np.ndarray) -> float:
+    """Radius about 1 inside which a multiplier cannot be told from the trivial one at this point:
+    TRIVIAL_SEPARATION x |μ_triv − 1| when a second multiplier lies inside it, 0 otherwise. Two
+    multipliers both at rounding level (n eps max(1, |μ|max): an exactly neutral mode and the
+    trivial one) are no confusion: the neutral-factor handling of the tests applies to them."""
+    d = np.sort(np.abs(np.asarray(mu) - 1.0))
+    if d.size < 2:
+        return 0.0
+    band = 10 * d.size * np.finfo(float).eps * max(1.0, float(np.abs(mu).max()))
+    r = TRIVIAL_SEPARATION * float(d[0])
+    return r if band < d[1] < r else 0.0
+
+
+def _trivial_unidentified(ev) -> str | None:
+    """Why a branch point of cycles cannot be resolved, or None.
+
+    At the two corrected points of its step the trivial multiplier must be identified
+    (:func:`_trivial_confusion` = 0), or a multiplier outside the larger confusion radius R of the
+    two must change the sign of Π (μ − 1) over that step (the same number of them at both ends).
+    Else the sign change of the test may be the trivial multiplier's own error passing a slow or
+    neutral spectator: the event is unresolved (f820 at's scaled corrector: |μ_triv − 1|
+    up to 6e-9 beside a spectator at 1 − 6.28e-10 gave two converged false BPCs)."""
+    ends = ev.data.get("step_ends") or ev.data.get("bracket_ends")
+    if not ends or any(q.data is None or "multipliers" not in q.data for q in ends):
+        return None
+    R = max(float(q.data.get("trivial_confusion", 0.0)) for q in ends)
+    if R <= 0:
+        return None
+    signs, counts = [], []
+    for q in ends:
+        mu = np.asarray(q.data["multipliers"])
+        f = (mu - 1.0)[(np.abs(mu) >= RESOLVED_REL * max(1.0, float(np.abs(mu).max())))
+                       & (np.abs(mu - 1.0) > R)]
+        counts.append(f.size)
+        signs.append(np.sign(np.cos(float(np.sum(np.angle(f.astype(complex)))))) if f.size else 1.0)
+    if counts[0] == counts[1] and signs[0] != signs[1]:
+        return None
+    return (f"trivial multiplier not identified: at the corrected points of the step a second "
+            f"multiplier lies within {TRIVIAL_SEPARATION:g} x |μ_triv − 1| of 1 (radius {R:.1e}) "
+            "and no multiplier outside that radius crosses +1; the sign change may be the error of "
+            "the trivial multiplier passing a slow or neutral spectator (finer mesh or smaller "
+            "corrector tolerance)")
+
+
 def _multiplier_rounding(trivial_error: float, mu: np.ndarray) -> float:
     """Accuracy of the multipliers: 10 x max(|μ_triv − 1|, n eps max(1, |μ|max)). A factor μ ± 1
     or μ_i μ_j − 1 below it is at that accuracy (an exactly neutral mode gives μ = 1): left out of
@@ -434,6 +576,7 @@ def continue_orbits(problem: PeriodicOrbitProblem, z0: np.ndarray, settings: Con
     pb.set_reference(pb.split(z0)[0])
     if fix_start:
         z0 = _correct_fixed_p(pb, z0, settings)
+    guard = _CollapseGuard(pb, z0, settings.ds_max)
     notes = [f"periodic orbits of {pb.sys.origin} in {pb.parameter}: orthogonal collocation, "
              f"ntst = {pb.mesh.ntst}, ncol = {pb.mesh.ncol} (Gauss points), integral phase condition",
              "mesh: " + ("uniform, fixed" if remesh_every is None else
@@ -443,10 +586,30 @@ def continue_orbits(problem: PeriodicOrbitProblem, z0: np.ndarray, settings: Con
                          "data['mesh'] (read it with problem.on_mesh(point.data['mesh'])), and the "
                          "problem ends on the mesh of the last point"),
              "arclength norm: nodes weighted 1/npts (discrete L2 in τ), T and p weight 1",
+             # a limitation, stated
+             f"resolution of the curve: steps up to ds_max = {settings.ds_max:g}; events are found "
+             "from sign changes between consecutive points, so two events of one test inside a "
+             "step (e.g. two folds of cycles closer than the step) leave no sign change and are "
+             "not reported; lower ds_max to resolve features smaller than the step",
+             "corrector residual: max_i |H_i| / s_i, s_i = Σ_j |H_z,ij| (|z_j| + u_j) row by row "
+             "(u_j: each state variable's largest |u| over the start nodes, T and p at the start)",
              "Floquet multipliers from the collocation monodromy (condensation); "
              "|μ_triv − 1| (error of the trivial multiplier only) and the Liouville defect "
              "(product of all multipliers against exp(T ∫ tr J)) stored on every point; multipliers below "
              f"{RESOLVED_REL:g} x max(1, |μ|max) are unresolved (count stored) and left out of the tests",
+             f"corrector polish: after the scaled criterion, up to {ORBIT_POLISH} Newton steps, "
+             "each kept while it lowers the scaled residual tenfold and is shorter than the "
+             "previous Newton step (the multipliers are as accurate as the residual)",
+
+             f"collapse guard: a corrected point whose amplitude (max over the period of "
+             f"|u_i − mean u_i| in each variable's own units) is below {ORBIT_COLLAPSE_REL:g} x "
+             f"the largest on the curve ('{COLLAPSED}'), or whose multiplier closest to 1 is "
+             f"farther than {TRIVIAL_LOST:g} from 1 ('{NOT_AN_ORBIT}'), is refused like a corrector "
+             "failure (step halved); the curve then stops with that status, never converged",
+             "trivial multiplier: identified at a point when the multiplier closest to 1 is "
+             f"closer by {TRIVIAL_SEPARATION:g}x than every other above rounding; otherwise a "
+             "branch point of cycles whose sign change no multiplier clearly away from 1 explains "
+             "is unresolved (status 'trivial multiplier not identified'), never converged",
              f"stability: 'unstable' counts nontrivial |μ| > 1 + {MARGINAL_MULTIPLIER_TOL:g}; "
              f"||μ| − 1| <= {MARGINAL_MULTIPLIER_TOL:g} is near-marginal (stored as 'marginal', listed "
              "below), not counted"]
@@ -456,7 +619,7 @@ def continue_orbits(problem: PeriodicOrbitProblem, z0: np.ndarray, settings: Con
     cv = None
     while True:
         seg = settings if remesh_every is None else _with_points(settings, min(remesh_every, remaining))
-        cv = _run_segment(pb, z0, seg, t_dir, tests, bounds, period_max)
+        cv = _run_segment(pb, z0, seg, t_dir, tests, bounds, period_max, guard)
         off = len(all_points) - (1 if all_points else 0)
         pts = cv.points if not all_points else cv.points[1:]
         for p_ in pts:
@@ -474,11 +637,15 @@ def continue_orbits(problem: PeriodicOrbitProblem, z0: np.ndarray, settings: Con
         old_mesh = pb.mesh
         z_new, t_new = pb.remesh(last.z, pb.equidistributed_mesh(pb.split(last.z)[0]), last.tangent)
         drv = ArclengthDriver(pb.residual, pb.jacobian, settings,
-                              weights=np.concatenate([np.full(pb.nu, 1.0 / pb.mesh.npts), [1.0, 1.0]]))
+                              weights=np.concatenate([np.full(pb.nu, 1.0 / pb.mesh.npts), [1.0, 1.0]]),
+                              scale=_orbit_scale(pb, z_new, settings.ds_max), polish=ORBIT_POLISH)
         pb.set_reference(pb.split(z_new)[0])
         try:
             # re-correct on the hyperplane through the interpolated point (arclength corrector)
             z0 = drv.correct(z_new, t_new / drv.norm(t_new))[0]
+            out = guard.check(pb, z0, None)
+            if out:
+                raise ConvergenceError(out[1])
             t_dir = t_new
         except ConvergenceError as e:
             # remeshing refused: keep the previous mesh and point (declared in the notes)
@@ -487,6 +654,13 @@ def continue_orbits(problem: PeriodicOrbitProblem, z0: np.ndarray, settings: Con
             pb.set_mesh(old_mesh)
             pb.set_reference(pb.split(last.z)[0])
             z0, t_dir = last.z, last.tangent
+    guarded = [(ds, why) for ds, why in all_ref if why.startswith((COLLAPSED, NOT_AN_ORBIT))]
+    if guarded:
+        # every refusal by the collapse guard is named, also when smaller steps then
+        # went on along the branch (the stop reason names it when the curve ends on it)
+        notes.append(f"collapse guard refused {len(guarded)} corrected step(s): "
+                     + "; ".join(f"ds = {ds:.3g}: {why.split(':')[0]}" for ds, why in guarded[:5])
+                     + (" ..." if len(guarded) > 5 else ""))
     near = [(i, q.data["marginal"]) for i, q in enumerate(all_points)
             if q.data is not None and len(q.data.get("marginal", ()))]
     if near:
@@ -509,21 +683,77 @@ def _correct_fixed_p(pb: PeriodicOrbitProblem, z: np.ndarray, cfg: ContinuationS
     """Newton on the collocation system at fixed p (square: nodes + T)."""
     z = z.copy()
     pb.set_reference(pb.split(z)[0])
+    scale = _orbit_scale(pb, z, cfg.ds_max)           # row by row, as the corrector
+    step = np.inf
     for k in range(cfg.max_newton + 1):
         r = pb.residual(z)
-        err = float(np.max(np.abs(r)))
+        err = float(np.max(np.abs(r) / scale(z)))
         if err <= cfg.tolerance:
-            return z
+            return _polish_fixed_p(pb, z, err, scale, step)
         if k == cfg.max_newton or not np.isfinite(err):
             break
         A = pb.jacobian(z, with_p=False).tocsc()
         dz = spla.spsolve(A, -r)
+        step = float(np.linalg.norm(dz))
         z[:pb.nu + 1] += dz
-    raise ConvergenceError(f"periodic orbit: fixed-parameter Newton not converged (max|R| = {err:.2e})",
+    raise ConvergenceError(f"periodic orbit: fixed-parameter Newton not converged (max|R|/scale = "
+                           f"{err:.2e}, row by row)",
                            fix="smaller predictor amplitude, finer mesh, or larger max_newton")
 
 
-def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max) -> Curve:
+def _polish_fixed_p(pb: PeriodicOrbitProblem, z: np.ndarray, err: float, scale,
+                    step: float = np.inf) -> np.ndarray:
+    """The corrector polish of ArclengthDriver (driver.POLISH_DROP) for the fixed-p Newton: a step
+    is kept when it lowers the scaled residual by POLISH_DROP and is shorter than the previous
+    Newton step ``step``."""
+    from .driver import POLISH_DROP
+    for _ in range(ORBIT_POLISH):
+        try:
+            dz = spla.spsolve(pb.jacobian(z, with_p=False).tocsc(), -pb.residual(z))
+        except (RuntimeError, np.linalg.LinAlgError, FloatingPointError):
+            break
+        if not float(np.linalg.norm(dz)) < step:
+            break
+        step = float(np.linalg.norm(dz))
+        zt = z.copy()
+        zt[:pb.nu + 1] += dz
+        rt = pb.residual(zt)
+        if not (np.all(np.isfinite(dz)) and np.all(np.isfinite(rt))):
+            break
+        et = float(np.max(np.abs(rt) / scale(zt)))
+        if et * POLISH_DROP > err:
+            break
+        z, err = zt, et
+    return z
+
+
+def _pair_accuracy(pb, z: np.ndarray, pair: np.ndarray, zero: float) -> float:
+    """Accuracy of a pair of multipliers: the multiplier accuracy ``zero`` (_multiplier_rounding)
+    divided by the eigenvalue condition s = |y^H x| / (‖y‖ ‖x‖) of the worse of the two (left y,
+    right x eigenvectors of the monodromy at z). A near-defective pair (s -> 0) has a large one."""
+    P, ls = pb.monodromy(z)
+    w, vl, vr = sla.eig(P, left=True, right=True)
+    w = w * np.exp(ls)
+    s = []
+    for m in pair:
+        k = int(np.argmin(np.abs(w - m)))
+        y, x = vl[:, k], vr[:, k]
+        s.append(abs(np.vdot(y, x)) / max(float(np.linalg.norm(y) * np.linalg.norm(x)), 1e-300))
+    smin = min(s)
+    return float(zero / smin) if smin > 0 else np.inf
+
+
+def _orbit_scale(pb, z0: np.ndarray, ds_max: float = 0.0):
+    """Corrector residual scale of an orbit curve, row by row: the size of the terms of
+    each collocation, periodicity and phase row, Σ_j |H_z,ij| (|z_j| + u_j), with units u_j from
+    the start point (each node: its |u|, a node at rounding level of its variable the variable's
+    largest |u|; T: its start value; p: at least ds_max). 0.5.0 tested max|H| <= tolerance, absolute: void for a state in small units, out of
+    reach for large ones."""
+    groups = np.tile(np.arange(pb.n), pb.mesh.npts)
+    return term_scale(pb.jacobian, state_units(z0, pb.nu, groups, n_par=1, par_floor=ds_max))
+
+
+def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max, guard) -> Curve:
     nu = pb.nu
 
     def H(z):
@@ -541,14 +771,19 @@ def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max) -> Curve:
         dist = np.abs(nontriv) - 1.0
         zero = _multiplier_rounding(err, mu)
         return {"multipliers": mu, "trivial_error": err, "nontrivial": nontriv[keep],
+                # radius about 1 where a multiplier may be the trivial one
+                "trivial_confusion": _trivial_confusion(mu),
                 "liouville_defect": float(pb.liouville_defect),
-                # k > 1: the point is k laps of an orbit of period T/k (hunt 5A K4, r031f)
+                # k > 1: the point is k laps of an orbit of period T/k
                 "repetitions": pb._repetitions(z, err)[0],
                 "unresolved": int(np.sum(~keep)),
                 "unstable": int(np.sum(dist > MARGINAL_MULTIPLIER_TOL)),
                 # every nontrivial multiplier, the unresolved ones included: a crossing that the
                 # tests cannot see is then reported as an unresolved crossing (H1, o01)
                 "crossing_count": int(np.sum(dist > zero)), "factor_zero": zero,
+                # accuracy of one multiplier near the unit circle, whatever the others (GP3):
+                # sets the location uncertainty of an event (driver.LOCATION_REL)
+                "factor_floor": 10 * max(err, nontriv.size * np.finfo(float).eps),
                 "marginal": nontriv[np.abs(dist) <= MARGINAL_MULTIPLIER_TOL],
                 "mesh": pb.mesh}
 
@@ -556,17 +791,17 @@ def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max) -> Curve:
         return float(pt.tangent[-1])
 
     def t_pd(pt: CurvePoint) -> Factors:
-        return Factors(pt.data["nontrivial"] + 1.0, pt.data["factor_zero"])
+        return Factors(pt.data["nontrivial"] + 1.0, pt.data["factor_zero"], pt.data["factor_floor"])
 
     def t_ns(pt: CurvePoint) -> Factors | float:
         mu = pt.data["nontrivial"]
         if mu.size < 2:
             return 1.0
         return Factors((mu[:, None] * mu[None, :] - 1.0)[np.triu_indices(mu.size, 1)],
-                       pt.data["factor_zero"])
+                       pt.data["factor_zero"], pt.data["factor_floor"])
 
     def t_bpc(pt: CurvePoint) -> Factors:
-        return Factors(pt.data["nontrivial"] - 1.0, pt.data["factor_zero"])
+        return Factors(pt.data["nontrivial"] - 1.0, pt.data["factor_zero"], pt.data["factor_floor"])
 
     all_t = {"lpc": t_lpc, "pd": t_pd, "ns": t_ns, "bpc": t_bpc}
 
@@ -579,11 +814,17 @@ def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max) -> Curve:
             return None, "no resolved nontrivial multiplier at the located point"
 
         def pick(dist, fac):
-            # the factor that changed sign across the bracket, the closest to 0 among them (the
-            # closest overall can be a slow spectator: hunt 5A, K2)
+            # the factor that changed sign across the bracket (the critical factor the driver
+            # followed), the closest to 0 among them; the closest overall can be a slow or neutral
+            # spectator (GPT review of 0.5.0, GP3). When no factor is identified the
+            # class rests on the closest one only: the event is then not converged.
             f = flipped(ev, mu, "nontrivial", fac)
-            if f is not None and f.any():
-                dist = np.where(f, dist, np.inf)
+            if f is not None and (f & np.isfinite(dist)).any():
+                return np.where(f, dist, np.inf)
+            if ev.converged:
+                ev.converged = False
+                ev.reason = ("no multiplier factor changed sign across the bracket: the class "
+                             "rests on the factor closest to 0, which may be a spectator")
             return dist
 
         if name == "bpc":
@@ -593,6 +834,13 @@ def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max) -> Curve:
             k = int(np.argmin(pick(np.abs(mu - 1.0), lambda m: m - 1.0)))
             ev.data["critical_distance"] = float(abs(mu[k] - 1.0))
             ev.detail = f"second multiplier μ = {mu[k].real:+.10f} at +1 (branch point of cycles)"
+            # the factor μ − 1 is the one the trivial multiplier can be mistaken for
+            # (PD: μ + 1, NS: a conjugate pair, are not: a real pair at 1 is a neutral saddle)
+            ev.data.pop("status", None)              # set again on a re-classification
+            why = _trivial_unidentified(ev)
+            if why is not None:
+                ev.converged, ev.reason = False, why
+                ev.data["status"] = "trivial multiplier not identified"
             return "bpc", None
         if name == "pd":
             k = int(np.argmin(pick(np.abs(mu + 1.0), lambda m: m + 1.0)))
@@ -621,6 +869,18 @@ def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max) -> Curve:
             return None, (f"neutral saddle cycle (pair {pair[0]:.4g}, {pair[1]:.4g} has product 1 "
                           "and is not conjugate)")
         if np.all(np.abs(pair.imag) > cfg.hopf_imag_tol * max(1.0, float(np.abs(pair).max()))):
+            # the imaginary part against the accuracy of the pair: two PD
+            # crossings 1e-7 apart with a nonnormal coupling K = 1e2 gave a near-double real pair
+            # at -1 that rounding split into a complex pair (|Im μ| ~ 1e-6), reported as a converged
+            # Neimark-Sacker. Accuracy of each multiplier: factor_zero / s, s = |y^H x| / (‖y‖ ‖x‖)
+            # the condition of the eigenvalue (left y, right x eigenvectors of the monodromy)
+            acc = _pair_accuracy(pb, ev.point.z, pair, float(ev.point.data["factor_zero"]))
+            if float(np.abs(pair.imag).max()) <= acc:
+                return None, (f"unresolved: the pair {pair[0]:.10g} has |Im μ| = "
+                              f"{float(np.abs(pair.imag).max()):.1e} within its accuracy {acc:.1e} "
+                              "(eigenvalue condition of the pair): a double period doubling, a "
+                              "1:2 or 1:1 resonance or a Neimark-Sacker point cannot be told apart "
+                              "at this accuracy; not reported as Neimark-Sacker")
             ang = float(abs(np.angle(pair[0])))
             ev.data.update(multiplier=pair[0], angle=ang)
             ev.detail = (f"μ = exp(±{ang:.10f} i), |μ| = {abs(pair[0]):.12f}, "
@@ -630,6 +890,10 @@ def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max) -> Curve:
 
     def on_accept(pt):
         pb.set_reference(pb.split(pt.z)[0])
+        guard.seen(pb, pt.z)
+
+    def accept(pt):
+        return guard.check(pb, pt.z, pt.data)
 
     def stop(pt):
         T = pt.z[nu]
@@ -640,7 +904,9 @@ def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max) -> Curve:
     # norm: discrete L2 in τ on the nodes (weight 1/npts), 1 on T and p (declared in the notes)
     w = np.concatenate([np.full(nu, 1.0 / pb.mesh.npts), [1.0, 1.0]])
     drv = ArclengthDriver(H, Hz, cfg, tests={k: all_t[k] for k in tests}, data=data,
-                          classify=classify, on_accept=on_accept, weights=w,
+                          classify=classify, on_accept=on_accept, accept=accept, weights=w,
+                          scale=_orbit_scale(pb, z0, cfg.ds_max),
+                          scale_text="(Σ_j |H_z,ij| (|z_j| + u_j), row by row)", polish=ORBIT_POLISH,
                           count_check={"pd", "ns"} <= set(tests) and bool({"lpc", "bpc"} & set(tests)))
     if t_dir is None:
         t_dir = np.zeros(z0.size)

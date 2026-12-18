@@ -74,7 +74,8 @@ class _StageCachedFlowMap(FlowMap):
     nsteps × (stages + 1) states."""
 
     def _record(self, X0):
-        key = (np.asarray(X0).tobytes(), self.solver.dt)
+        from ..io._identity import value_key
+        key = (value_key(X0), self.solver.dt)
         if getattr(self, "_key", None) != key:
             self._subs, X = [], self.xp.asarray(X0, dtype=self.dtype)
             for st in self._steps:
@@ -83,8 +84,10 @@ class _StageCachedFlowMap(FlowMap):
                                       fix="cache_stages=False, or a Runge-Kutta scheme")
                 subs = self._rk_stages(X, st)
                 self._subs.append(subs)
-                X = subs[-1][-1]
-            self._end, self._key = X, key
+                Xp, X = X, subs[-1][-1]
+            # the output rule of FlowMap (multipliers as the solver writes them, r051c4)
+            self._end = self.extrapolated(X, Xp, X0) if self._subs else X
+            self._key = key
         return self._subs
 
     def end(self, X0):
@@ -93,28 +96,34 @@ class _StageCachedFlowMap(FlowMap):
 
     def jvp(self, X0, V):
         subs = self._record(X0)
-        dX = self.xp.asarray(V, dtype=self.dtype)
+        dX = prev = self.xp.asarray(V, dtype=self.dtype)
         for st, s in zip(self._steps, subs, strict=True):
-            dX = self._rk_jvp(s, dX, st)
-        return dX
+            prev, dX = dX, self._rk_jvp(s, dX, st)
+        return self.extrapolated(dX, prev, X0)          # FlowMap's output rule (r051c4)
 
 
 @dataclass
 class ShootingRPOResult:
-    """A converged (or best) relative periodic orbit of the discrete map."""
+    """A relative periodic orbit of the discrete map (from ``solve``), or a candidate whose
+    residuals were only evaluated (from ``result``: kind "candidate", status "unverified")."""
     __repr__ = compact_repr   # one line, arrays by shape
     X: np.ndarray
     T: float
     shifts: dict
-    residual: float                     # ‖R‖ / ‖X_S‖ (field entries of the subspace)
-    residual_vs_base: float | None      # ‖R‖ / ‖(X − base)_S‖
+    residual: float                     # projected: ‖R_S‖ / ‖X_S‖ (field entries of the subspace)
+    residual_vs_base: float | None      # ‖R_S‖ / ‖(X − base)_S‖
     newton: NewtonKrylovResult | None
     nsteps: int
     notes: list = field(default_factory=list)
-    # hunt 5A (r031f): a steady state solves the shooting equations for a continuum of (T, a);
-    # the solve classifies its result as the 1-D finder does (ecs.solutions._guard_steady)
-    kind: str = "relative_periodic_orbit"     # or "equilibrium", "travelling_wave", "trivial"
-    status: str = "converged"                 # "retracted": not an orbit; "repeated" (see notes)
+    # full closure ‖τ(−a)Φ_T(X) − X‖ / ‖X_S‖ over every field entry, inside and outside the
+    # subspace (GP2, review of 0.5.0: the projected residual alone hid a drift of a whole period)
+    residual_full: float = float("nan")
+    # a steady state solves the shooting equations for a continuum of (T, a);
+    # the solve classifies its result as the 1-D finder does (ecs.solutions._guard_steady).
+    # GP7 (review of 0.5.0): the defaults describe an unsolved candidate; only solve() sets
+    # "relative_periodic_orbit" / "converged", after Newton and the full-closure check.
+    kind: str = "candidate"     # "relative_periodic_orbit", "equilibrium", "travelling_wave", "trivial"
+    status: str = "unverified"  # "converged"; "retracted": not an orbit; "repeated" (see notes)
     repetitions: int = 1                      # k > 1: k laps of an orbit of period T / k (K4)
 
     @property
@@ -128,9 +137,12 @@ class ShootingRPOResult:
         head = {"relative_periodic_orbit": "Relative periodic orbit",
                 "equilibrium": "RETRACTED, an equilibrium, not an orbit",
                 "travelling_wave": "RETRACTED, a travelling wave (relative equilibrium), not an orbit",
-                "trivial": "RETRACTED, the trivial state, not an orbit"}.get(self.kind, self.kind)
+                "trivial": "RETRACTED, the trivial state, not an orbit",
+                "candidate": "UNVERIFIED candidate (residuals evaluated, not solved)"
+                }.get(self.kind, self.kind)
         lines = [f"{head}: T = {self.T:.10g}, {sh}; discrete map of {self.nsteps} "
-                 f"steps (dt = {self.dt:.6g}); residual ‖τ(−a)Φ_T(X) − X‖/‖X‖ = {self.residual:.3e}"
+                 f"steps (dt = {self.dt:.6g}); residual ‖τ(−a)Φ_T(X) − X‖/‖X‖ projected on the "
+                 f"subspace {self.residual:.3e}, over every field entry {self.residual_full:.3e}"
                  + (f", /‖X − base‖ = {self.residual_vs_base:.3e}"
                     if self.residual_vs_base is not None else "")]
         if self.newton is not None:
@@ -194,6 +206,65 @@ class ShootingRPO:
             require_equivariant(solver, lambda X, op=op, a=cell: op.shift(X, a), [low], where,
                                 f"translation symmetry along {c}",
                                 f"leave {c} out of shifts=, or remove the explicit dependence on {c}")
+        # GP2 (review of 0.5.0): the declared group was used without a check, and a flow leaving
+        # its subspace (w' = 1 under w -> -w) was reported as an orbit with residual 1e-15, the
+        # off-subspace drift masked. Each generator must commute with one step of the discrete
+        # map, and the step must keep the fixed subspace.
+        full = np.where(group.field_entry, rng.standard_normal(self.n), 0.0)
+        gen = self.base + amp * full if self.base is not None else amp * full
+        self.symmetry_checks = self._check_group([probe], [gen], where)
+
+    def _step(self, X):
+        """One step Φ_dt(X) of the discrete scheme at the solver's current dt."""
+        s = self.solver
+        return np.asarray(s.rk_stages(np.asarray(X, dtype=float), 0.0, s.dt)[-1])
+
+    def _check_group(self, sub_probes, gen_probes, where: str) -> list[str]:
+        """Refuse (SymmetryError) a declared group that the discrete map does not respect.
+
+        Subspace: for X in S (field entries projected, taus kept), the part of the one-step
+        change Φ_dt(X) − X outside S, relative to the whole change. Generators: for each g,
+        ‖Φ_dt(g X) − g Φ_dt(X)‖ relative to ‖Φ_dt(X) − X‖ (field entries; tau entries left as
+        they are). Both above EQUIVARIANCE_TOL are refused. A necessary condition on the probes:
+        the full closure is gated again after Newton (:meth:`solve`). Returns the notes."""
+        from .equivariance import EQUIVARIANCE_TOL
+        g, f = self.group, self.group.field_entry
+        off = f & ~g.mask
+        tiny = np.finfo(float).tiny
+        worst_sub, worst_gen = 0.0, {}
+        for X in sub_probes:
+            Xs = np.where(f, X * g.mask, X)
+            dY = (self._step(Xs) - Xs)
+            rel = float(np.linalg.norm(dY[off])) / max(float(np.linalg.norm(dY[f])), tiny)
+            worst_sub = max(worst_sub, rel)
+            if not rel <= EQUIVARIANCE_TOL:
+                raise SymmetryError(
+                    f"{where}: one step of the flow leaves the fixed subspace of the declared group "
+                    f"(relative part outside {rel:.1e} > EQUIVARIANCE_TOL = {EQUIVARIANCE_TOL:g})",
+                    why="the equations do not have the declared symmetry (a forcing, coefficient or "
+                        "field sign breaks it): the projected residual would hide the part of the "
+                        "orbit that leaves the subspace",
+                    fix="check the field signs and axis actions of each DiagonalSymmetry against the "
+                        "equations, or drop the generator")
+        for X in gen_probes:
+            Y = self._step(X)
+            size = max(float(np.linalg.norm((Y - X)[f])), tiny)
+            for gi, gen in enumerate(g.generators):
+                act = lambda V, gi=gi: np.where(f, g.signs[gi] * V, V)   # noqa: E731
+                rel = float(np.linalg.norm((self._step(act(X)) - act(Y))[f])) / size
+                worst_gen[gen.name] = max(worst_gen.get(gen.name, 0.0), rel)
+                if not rel <= EQUIVARIANCE_TOL:
+                    raise SymmetryError(
+                        f"{where}: the discrete map does not commute with the declared symmetry "
+                        f"{gen.name!r} (relative defect {rel:.1e} > EQUIVARIANCE_TOL = "
+                        f"{EQUIVARIANCE_TOL:g})",
+                        why="a symmetry that the equations do not have makes the subspace, the "
+                            "isotypic Floquet components and the reported residual meaningless",
+                        fix="check the field signs and axis actions of this DiagonalSymmetry against "
+                            "the equations, or drop it")
+        gens = ", ".join(f"{k} {v:.1e}" for k, v in worst_gen.items()) or "no generator"
+        return [f"declared group checked on one step of the discrete map: subspace leak "
+                f"{worst_sub:.1e}, generator defects {gens} (bound {EQUIVARIANCE_TOL:g})"]
 
     def explain(self) -> str:
         """The declared shooting problem: unknowns, discrete map, phase conditions, Jacobian."""
@@ -262,7 +333,13 @@ class ShootingRPO:
         return Y
 
     def residual_full(self, X, T: float, a: dict):
-        """τ(−a) Φ_T(X) − X on the field entries of the subspace (full-length vector)."""
+        """τ(−a) Φ_T(X) − X on every field entry, inside and outside the subspace (full-length
+        vector, tau entries 0): the closure that :meth:`solve` checks after Newton."""
+        return (self.unshift(self.phi(X, T), a) - X) * self.group.field_entry
+
+    def residual_projected(self, X, T: float, a: dict):
+        """τ(−a) Φ_T(X) − X on the field entries of the subspace (full-length vector): the
+        residual Newton solves. Equal to :meth:`residual_full` when the flow keeps the subspace."""
         return (self.unshift(self.phi(X, T), a) - X) * self.group.mask
 
     def time_direction(self, X, T: float):
@@ -296,6 +373,13 @@ class ShootingRPO:
                               fix="a0 = {name: shift} for every name of shifts=")
         defect = float(self.group.defect(np.asarray(X0, dtype=float)))
         X0 = self.embed(self.active(X0))
+        # the subspace is checked again near the seed (its amplitude, not only a small probe; a
+        # small perturbation in S keeps the step change above rounding at a steady seed)
+        self.solver.set_dt(T0 / self.nsteps)
+        pert = self.embed(np.random.default_rng(2).standard_normal(self.idx.size))
+        nX0 = float(np.linalg.norm(self.active(X0)))
+        Xp = X0 + 1e-3 * max(nX0, 1.0) / float(np.linalg.norm(pert)) * pert
+        seed_check = self._check_group([Xp], [], "ShootingRPO.solve (near the seed)")
         t_ref = self.active(self.time_direction(X0, T0))
         t_ref = t_ref / np.linalg.norm(t_ref)
         d_ref = []
@@ -312,7 +396,7 @@ class ShootingRPO:
 
         def R(z):
             X, T, a = unpack(z)
-            r = self.active(self.residual_full(X, T, a))
+            r = self.active(self.residual_projected(X, T, a))
             nr = float(np.linalg.norm(r))
             if on_improve is not None and nr < best[0]:
                 best[0] = nr
@@ -321,7 +405,8 @@ class ShootingRPO:
 
         def columns(z):
             """∂R/∂T (central difference of discrete maps) and ∂R/∂a (exact), once per z."""
-            key = z.tobytes()
+            from ..io._identity import value_key
+            key = value_key(z)
             if cache.get("key") != key:
                 X, T, a = unpack(z)
                 e = self.dT_rel * T
@@ -348,12 +433,32 @@ class ShootingRPO:
         X, T, a = unpack(res.z)
         sol = self.result(X, T, a, res)
         sol.notes.append(f"initial symmetry defect of X0 (removed by projection): {defect:.2e}")
+        sol.notes += self.symmetry_checks + seed_check
+        # GP2: Newton converged on the subspace rows; the orbit is accepted only if the closure
+        # over every field entry (outside the subspace too) is within the Newton accuracy
+        from .solutions import FULL_RESIDUAL_FACTOR
+        from ..errors import NewtonNotConverged
+        nX = float(np.linalg.norm(self.active(X)))
+        tot = sol.residual_full * nX / scale
+        bound = FULL_RESIDUAL_FACTOR * float(newton.tol)
+        if not tot <= bound:
+            raise NewtonNotConverged(
+                f"ShootingRPO.solve: Newton converged on the subspace, but the full closure "
+                f"‖τ(−a)Φ_T(X) − X‖/scale = {tot:.3e} > {FULL_RESIDUAL_FACTOR:g} x tol = {bound:.1e} "
+                f"(projected residual {sol.residual * nX / scale:.3e})",
+                why="the flow leaves the declared symmetry subspace along this orbit: the part "
+                    "outside it does not close, so this is not a relative periodic orbit",
+                fix="check the declared group against the equations (field signs, forcing), or "
+                    "search in a larger subspace")
+        sol.notes.append(f"full closure over every field entry ‖·‖/scale = {tot:.3e} <= "
+                         f"{FULL_RESIDUAL_FACTOR:g} x tol = {bound:.1e}")
+        sol.kind, sol.status = "relative_periodic_orbit", "converged"
         return self.classify(sol, scale)
 
     def classify(self, sol: ShootingRPOResult, scale: float) -> ShootingRPOResult:
         """Retract a solve that converged onto the trivial state or a steady state.
 
-        Hunt 5A (r031f): a travelling wave and an equilibrium (KS E2) solve τ(−a) Φ_T(X) = X for
+        a travelling wave and an equilibrium (KS E2) solve τ(−a) Φ_T(X) = X for
         a continuum of (T, a) and were returned as relative periodic orbits with residual 1e-13,
         while the 1-D finder retracts them. Same criteria as ``conatus.ecs.solutions``: trivial
         when ‖X_S‖ < TRIVIAL_TOL x scale; steady when the state keeps its shape along the period,
@@ -402,15 +507,17 @@ class ShootingRPO:
         return self._primitive(sol, states, X, nX, STEADY_TOL * floor)
 
     def _primitive(self, sol, states, X, nX: float, tol: float) -> ShootingRPOResult:
-        """Primitive-period check (hunt 5A K4, r031f): for k = 2..8 dividing nsteps, is
+        """Primitive-period check: for k = 2..8 dividing nsteps, is
         τ(−s) X_{n/k} = X for some shift s (s from a/k + m L/k, m = 0..k-1, refined by
         Gauss–Newton)? Below ``tol`` the orbit is k laps of an orbit of period T/k: status
         "repeated", ``repetitions = k`` and a note. Only the declared shifts are tried (not the
         other elements of the group)."""
         import itertools
+
+        from .._periods import excursion, repetitions
         names = list(self.shift_ops)
-        meas, found = [], 1
-        for k in [k for k in range(2, 9) if self.nsteps % k == 0]:
+
+        def distance(k: int) -> tuple[float, None]:
             U = states[self.nsteps // k - 1]
             best = np.inf
             for ms in itertools.product(range(k), repeat=len(names)) if len(names) <= 2 else [(0,) * len(names)]:
@@ -423,13 +530,15 @@ class ShootingRPO:
                     Jc = np.column_stack([-self.active(self.shift_ops[c].apply(Y)) for c in names])
                     step = np.linalg.lstsq(Jc, -F, rcond=None)[0]
                     d = {c: d[c] + float(step[i]) for i, c in enumerate(names)}
-                best = min(best, float(np.linalg.norm(self.active(self.unshift(U, d) - X))) / nX)
-            meas.append(f"k = {k}: {best:.1e}")
-            if best < tol:
-                found = k
-        sol.notes.append("primitive-period check: min_s ‖τ(−s) Φ_{T/k}(X) − X‖/‖X‖ "
-                         + (", ".join(meas) if meas else "(no k in 2..8 divides nsteps)")
-                         + f" vs {tol:.1e}")
+                best = min(best, float(np.linalg.norm(self.active(self.unshift(U, d) - X))))
+            return best, None
+        # the shared rule: distances against the accuracy of the states (tol x ‖X‖),
+        # reported relative to the excursion of the orbit about its mean; not judged when the
+        # excursion is not above that accuracy
+        found, _, _, note = repetitions(distance, [k for k in range(2, 9) if self.nsteps % k == 0],
+                                        excursion=excursion([X, *states], self.active),
+                                        band=tol * nX)
+        sol.notes.append(note + " (min_s ‖τ(−s) Φ_{T/k}(X) − X‖)")
         if found > 1:
             sol.repetitions, sol.status = found, "repeated"
             sol.notes.append(f"REPEATED ORBIT: the state returns at T/{found} = {sol.T / found:.10g}; "
@@ -437,18 +546,23 @@ class ShootingRPO:
         return sol
 
     def result(self, X, T: float, a: dict, newton=None) -> ShootingRPOResult:
-        """Residuals of (X, T, a) as a ShootingRPOResult (also for an unconverged candidate)."""
-        r = self.residual_full(X, T, a)
-        nr = float(np.linalg.norm(r))
+        """Residuals of (X, T, a) as a ShootingRPOResult: kind "candidate", status "unverified"
+        (GP7, review of 0.5.0: an unsolved candidate was labelled a converged orbit). Only
+        :meth:`solve` (Newton, full-closure check, steady and primitive-period checks) labels an
+        orbit. Both residuals are reported: projected on the subspace, and over every field entry."""
+        full = self.residual_full(X, T, a)
+        nr = float(np.linalg.norm(full * self.group.mask))
+        nf = float(np.linalg.norm(full))
         nX = float(np.linalg.norm(self.active(X)))
         rb = None
         if self.base is not None:
             nb = float(np.linalg.norm(self.active(X - self.base)))
             rb = nr / nb if nb else None
         a = {c: _wrap(v, self.shift_ops[c].length) for c, v in a.items()}
-        sol = ShootingRPOResult(np.asarray(X), float(T), a, nr / nX, rb, newton, self.nsteps)
-        sol.notes.append("residual of the discrete map (FlowMap, exact); field entries of the "
-                         f"subspace ({self.idx.size} unknowns), taus slaved")
+        sol = ShootingRPOResult(np.asarray(X), float(T), a, nr / nX, rb, newton, self.nsteps,
+                                residual_full=nf / nX)
+        sol.notes.append("residual of the discrete map (FlowMap, exact); projected: field entries of "
+                         f"the subspace ({self.idx.size} unknowns), full: every field entry; taus slaved")
         return sol
 
     # ------------------------------------------------------------------ Floquet

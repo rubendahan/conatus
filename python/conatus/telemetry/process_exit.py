@@ -1,6 +1,6 @@
-"""How the Python process ends, for the final status of a watched run (hunt 5F, SF1).
+"""How the Python process ends, for the final status of a watched run.
 
-A watch closes at exit (``atexit``) and sends the final status. Before 0.3.2 that status carried
+A watch closes at exit (``atexit``) and sends the final status. Before 0.4.0 that status carried
 ``failed`` only when the exception was raised inside ``sim.run``: a script that raised between
 two runs or after the last one, or called ``sys.exit(3)``, was shown "finished". :func:`install`
 records

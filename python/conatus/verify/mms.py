@@ -105,9 +105,12 @@ def to_sympy(e: E.Expr, fields: Mapping[E.Field, Any], params: Mapping[str, Any]
                 return [sy.diff(f, cs[1]), -sy.diff(f, cs[0])]
             if len(cs) == 2:
                 return sy.diff(f[1], cs[0]) - sy.diff(f[0], cs[1])
-            return [sy.diff(f[2], cs[1]) - sy.diff(f[1], cs[2]),
-                    sy.diff(f[0], cs[2]) - sy.diff(f[2], cs[0]),
-                    sy.diff(f[1], cs[0]) - sy.diff(f[0], cs[1])]
+            # physical frame of cross (cartesian_frame_sign), as the discretization
+            from ..ir.expr_algebra import cartesian_frame_sign
+            s = int(cartesian_frame_sign(x.coordsys))
+            return [s * (sy.diff(f[2], cs[1]) - sy.diff(f[1], cs[2])),
+                    s * (sy.diff(f[0], cs[2]) - sy.diff(f[2], cs[0])),
+                    s * (sy.diff(f[1], cs[0]) - sy.diff(f[0], cs[1]))]
         raise NotImplementedError(f"to_sympy: {type(x).__name__}")
 
     return rec(e)

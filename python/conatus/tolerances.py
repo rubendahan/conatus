@@ -273,6 +273,14 @@ DECLARED: dict[str, Declared] = dict([
        "drift test is relative, and a mode below this fraction of the spectrum's scale is near "
        "zero for it (judged against the floor); no unit of the eigenvalue enters (audit "
        "invariance; was max(|sigma|, 1))"),
+    _d("conatus.solvers.evp.DRIFT_SHIFT_FACTOR", 10.0, "detection",
+       "a finer spectrum whose median real (imaginary) part is farther from 0 than this many median "
+       "absolute deviations carries a common shift (Doppler -i k U0, a constant term); the drift "
+       "is then measured from that centre, not from 0, for the modes nearer it than 0 (P1b, "
+       "review r051 R5)"),
+    _d("conatus.solvers.evp.DRIFT_SHIFT_ROUNDING", 1e-8, "detection",
+       "floor of the drift reference as a fraction of the common shift |c| of the spectrum: the "
+       "eigenvalues carry rounding errors of eps |c| times the pencil's conditioning"),
     _d("conatus._scales.SPECTRAL_FLOOR", 1e-3, "detection",
        "near zero for a relative test on an eigenvalue: below this fraction of the median modulus "
        "of the nonzero eigenvalues of the spectrum (Hopf / neutral-saddle split of equilibria, "
@@ -282,8 +290,17 @@ DECLARED: dict[str, Declared] = dict([
        "ARPACK tol = 0 is machine precision (the strictest), each mode's residual is returned",
        ("conatus.solvers.evp:solve_sparse(tol)",)),
     _d("conatus.resolution.SOLVE_DATA_PROBE_TOL", 1e-2, "detection",
-       "relative misfit of a callable given field off the grid against the interpolant of its grid "
-       "values, above which the grid does not represent it (warned, nothing changed)"),
+       "misfit of a callable given field off the grid against the interpolant of its grid "
+       "values, relative to the data's variation about its mean (not to its largest "
+       "value, which a constant mean inflates), above which the grid does not represent it "
+       "(warned, nothing changed)"),
+    _d("conatus.resolution.SOLVE_DATA_PROBE_FLOOR", 1e-10, "detection",
+       "floor of the variation in the data probe's misfit, as a fraction of the data's largest value "
+       "on the line: a smaller variation is the rounding of a constant, not data to judge"),
+    _d("conatus.resolution.SOLVE_DATA_PROBE_ROUNDING", 1e3 * 2.220446049250313e-16, "detection",
+       "a component of a given field below this fraction of its largest component on the line is "
+       "rounding and not judged by the data probe; every larger component is judged against its "
+       "own variation (review r051 R10)"),
     _d("conatus.resolution.SOLVE_DATA_PROBE_BUDGET", 1.0, "limiter",
        "seconds for one evaluation of a callable given field on a line, above which the callable is "
        "not sampled off the grid (stated in explain())"),
@@ -318,6 +335,22 @@ DECLARED: dict[str, Declared] = dict([
        "exponent with a larger real part far from every target is found and added (above it, "
        "explain() states that such exponents are not excluded); the default of "
        "operator_floquet(dense_check)"),
+    _d("conatus.growth.periodic.MONODROMY_STEP_TOL", 1e-4, "detection",
+       "operator_floquet(method='monodromy'): relative change of a returned multiplier between "
+       "steps and 2 x steps above it warns (ResolutionWarning); the change is also the residual"),
+    _d("conatus.growth.periodic.HILL_NH_DRIFT_TOL", 1e-7, "detection",
+       "operator_floquet(method='hill'): change of the leading exponent between Nh and "
+       "Nh + max(2, Nh // 4) harmonics, relative to max(|mu|, omega), above which it warns "
+       "(ResolutionWarning: not converged in Nh, or a spurious eigenvalue of an ill-conditioned "
+       "pencil)"),
+    _d("conatus.growth.periodic.HILL_BALANCE_MAX_EXP", 256, "limiter",
+       "operator_floquet(method='hill'): bound on the base-2 exponents of the balancing scales "
+       "of the Hill pencil"),
+    _d("conatus.growth.periodic.HILL_BALANCE_SWEEPS", 400, "iteration cap",
+       "operator_floquet(method='hill'): largest number of alternating sweeps of the balancing"),
+    _d("conatus.growth.periodic.MONODROMY_NEGLIGIBLE", 1e-6, "detection",
+       "operator_floquet(method='monodromy'): multipliers below it times the largest are not "
+       "judged by MONODROMY_STEP_TOL (decayed modes)"),
     _d("conatus.growth.periodic.LEAK_MAX", 1e-8, "refusal", _CHECK,
        ("conatus.growth.periodic:operator_floquet(leak_max)",)),
     _d("conatus.growth.periodic.FOLD_ROUNDING", 1e3 * 2.220446049250313e-16, "detection",
@@ -373,6 +406,12 @@ DECLARED: dict[str, Declared] = dict([
        "a travelling wave with |c| ||dx U|| below TW_SPEED_TOL x the Newton tol x scale is "
        "relabelled an equilibrium (c = 0 within the accuracy of the solve), value in the notes"),
     # runs and solves: detections and refusals of wrong-looking results
+    _d("conatus.model.interfaces.JUMP_RTOL", 1e-6, "detection",
+       "compound interval: a given whose one-sided values at an interface (Chebyshev interpolant "
+       "of each piece; also its derivatives where the equation differentiates it) differ by more "
+       "than this, relative to its size, is discontinuous there: the interface conditions become "
+       "the continuity of the fluxes (divergence form) or the model is refused; a continuous "
+       "given represented to NCC_TAIL_TOL differs by far less"),
     _d("conatus.model.initial_check.INITIAL_TAIL_TOL", 1e-6, "detection",
        "callable initial data whose relative spectral tail beyond the resolution (sampled on "
        "twice the grid, per axis) exceeds it are not fully resolved: InitialDataWarning once, "
@@ -416,6 +455,13 @@ DECLARED: dict[str, Declared] = dict([
     _d("conatus.datadriven.dmd.RANK_NOTE_RTOL", 1e-12, "detection", _NOTE),
     _d("conatus.datadriven.dmd.ZERO_EIGENVALUE_TOL", 1e-14, "refusal",
        "DMD eigenvalue |μ| below it: the exact modes Y G / μ are undefined, refused with the count"),
+    _d("conatus.datadriven.dmd.TIMES_UNIFORM_RTOL", 1e-9, "refusal",
+       "exact DMD with times=: every step within it (relative) of dt, else refused (exact DMD "
+       "fits one map over a fixed step; non-uniform times need method='optimized')"),
+    _d("conatus.datadriven.dmd.STATIONARITY_TOL", 1e-6, "refusal",
+       "optimized DMD: |J^T r| / |Z|^2 at the end of the variable projection (rates in units of "
+       "the time span, data of order 1); above it the stop is not a stationary point and is "
+       "refused"),
     # verification report (pass thresholds, printed beside each measured value)
     _d("conatus.verify.report.RECONSTRUCTION_TOL", 1e-10, "check", _VERIFY),
     _d("conatus.verify.report.RESIDUAL_TOL", 1e-12, "check", _VERIFY),
@@ -442,8 +488,30 @@ DECLARED: dict[str, Declared] = dict([
        "a point of a Hopf curve is kept only when the eigenvalues of J (QZ, independent of the "
        "augmented system) hold ±iω, ω = √κ, within it x max(1, |λ|max); κ <= 0 ends the curve"),
     _d("conatus.bifurcation.codim2.BT_KAPPA_TOL", 1e-6, "detection",
-       "a zero-Hopf test zero with |ω²| below it x max(1, |λ|max²) is reported as the "
-       "Bogdanov–Takens point, not a fold–Hopf point (the event keeps κ = ω²)"),
+       "a zero-Hopf test zero with |ω²| below it x ω0² (ω0: the Hopf frequency at the start of "
+       "the curve) is reported as the Bogdanov–Takens point, not a fold–Hopf point (the event "
+       "keeps κ = ω²)"),
+    _d("conatus.bifurcation.driver.LOCATION_REL", 1e-6, "acceptance",
+       "a factor event is converged only when its zero is located within this fraction of the "
+       "step from the accuracy of the critical factor (Factors.floor / its rate of change over the "
+       "step); beyond it the event is reported unresolved with that uncertainty (GP3, 0.5.1)"),
+    _d("conatus.bifurcation.orbits.TRIVIAL_SEPARATION", 10.0, "detection",
+       "the trivial Floquet multiplier is identified at a point only when the multiplier closest "
+       "to 1 is closer by this factor than every other one above rounding; otherwise a branch "
+       "point of cycles not explained by a multiplier outside that radius is unresolved "
+       "(status 'trivial multiplier not identified')"),
+    _d("conatus.bifurcation.driver.POLISH_DROP", 10.0, "acceptance",
+       "corrector polish (periodic orbits, up to 2 steps): after the scaled criterion a further "
+       "Newton step is kept only when it lowers the scaled residual by this factor and is shorter "
+       "than the previous Newton step; no absolute floor"),
+    _d("conatus.bifurcation.orbits.ORBIT_COLLAPSE_REL", 1e-6, "acceptance",
+       "a corrected orbit whose amplitude (max over the period of |u_i - mean u_i| in each "
+       "variable's own units) is below this fraction of the largest amplitude on its curve is "
+       "refused as 'collapsed onto an equilibrium' (step halved; the curve stops with that status "
+       "at ds_min), never converged"),
+    _d("conatus.bifurcation.orbits.TRIVIAL_LOST", 0.5, "acceptance",
+       "a corrected orbit whose Floquet multiplier closest to 1 is farther than this from 1 (and "
+       "than the rounding of the multipliers) is refused as 'trivial multiplier lost'"),
     _d("conatus.bifurcation.orbits.RESOLVED_REL", 1e-8, "detection",
        "orbit multipliers below it x max(1, |μ|max) are unresolved by the collocation product: "
        "counted and left out of the stability tests (explain() prints the count)"),
@@ -464,6 +532,14 @@ DECLARED: dict[str, Declared] = dict([
     _d("conatus.manifolds.ecs_system:ecs_system(degree_tol)", 1e-8, "refusal", _CHECK),
     _d("conatus.manifolds.parametrization:unstable_manifold(degree_tol)", 1e-8, "refusal", _CHECK),
     _d("conatus.manifolds.parametrization:unstable_manifold(resonance_tol)", 1e-10, "refusal", _CHECK),
+    _d("conatus.manifolds.parametrization:unstable_manifold(independence_tol)", 1e-6, "refusal",
+       "eigenvectors of the kept unstable eigenvalues with smallest over largest singular value of "
+       "their real basis (unit columns) at or below it are dependent (a Jordan block or near it): "
+       "UnsupportedError with the measured value; 100 times the sqrt(eps) at which an exact Jordan "
+       "block perturbed by rounding splits"),
+    _d("conatus.manifolds._spectral.PAIR_TOL", 1e-8, "detection",
+       "a complex unstable eigenvalue's conjugate partner is matched within this fraction of its "
+       "modulus (real QZ returns exact pairs); no match is a ConvergenceError"),
     _d("conatus.manifolds.snaking:restrict_system(invariance_tol)", 1e-12, "refusal", _CHECK),
     _d("conatus.manifolds.connections:find_connection(max_iterations)", 50, "iteration cap", _CAP),
     # algorithm controls: how fast, never how accurate (the residual is tested
@@ -495,6 +571,14 @@ DECLARED: dict[str, Declared] = dict([
     _d("conatus.floquet.roots.SECANT_STALL_STEPS", 6, "iteration cap",
        "find_root (Hill, cascade): the secant stops when its step has not halved for this many "
        "consecutive iterations, reported as a stall (not converged), never as convergence"),
+    _d("conatus.floquet.roots.WINDING_POINTS_PER_DEGREE", 4, "refusal",
+       "HillBlocks.winding: initial points of the circle walk per unit of the degree of det M "
+       "(Hill operators linear in the exponent), so that a cluster of zeros near the centre "
+       "cannot alias; a second walk from other points must agree, else ConvergenceError"),
+    _d("conatus.floquet.roots.WINDING_DEGREE_POINTS_MAX", 4096, "iteration cap",
+       "cap on the initial points set from the degree in HillBlocks.winding (evaluations of "
+       "det M); above it the requested points, the cross-check walk and the degree bound remain"),
+    _d("conatus._constraints.CONSTRAINT_RANK_TOL", 1e-10, "rank", _RANK),
     _d("conatus.solvers.nlbvp.NEWTON_MAX_ITERATIONS", 50, "iteration cap",
        "Newton iterations of a boundary-value solve (tol required); reaching it raises "
        "NewtonNotConverged with the residual of every iterate",
@@ -572,13 +656,24 @@ ALGORITHM_DEFAULTS: dict[str, Declared] = dict([
     _d("conatus.nonmodal.energy:max_growth(n_scan)", 64, "algorithm control",
        "points of the uniform scan bracketing the maximum of G(t) before bounded Brent to the "
        "required xtol (MAX_GROWTH_N_SCAN); a narrow peak needs more, stated with n_scan="),
-    _d("conatus.growth.optimize:optimal_growth(max_evals)", 200, "iteration cap",
-       "Nelder-Mead evaluation budget; reaching it gives the status "
-       "INCOMPLETE_BUDGET, never JOINT_CONVERGED"),
-    _d("conatus.growth.optimize:optimal_growth(simplex_step)", (0.005, 0.001, 0.005),
-       "algorithm control", "initial Nelder-Mead simplex edges in (log kx, t0, log T): relative "
-       "for kx and T, in units of the forcing period for t0 (OPTIMAL_GROWTH_SIMPLEX_STEP); the "
-       "path of the search only, xtol and fatol are required; printed by OptimalGrowth.explain()"),
+    _d("conatus.nonmodal.pseudospectra.ENERGY_BOUND_TOL", 1e-6, "detection",
+       "G(t) of a tau generator above exp(2 omega t) (omega: Galerkin numerical abscissa) by more "
+       "than this relative excess is warned (CorrectnessWarning): the energy method forbids it "
+       ""),
+    _d("conatus.nonmodal.galerkin.MULTIPLIER_LEAK", 1e-8, "refusal",
+       "Galerkin generator: relative work of the multipliers (pressure) on the admissible states "
+       "above which the generator is refused (UnsupportedError): the multiplier would act on the "
+       "projected dynamics"),
+    _d("conatus.nonmodal.galerkin.QUADRATURE_TOL", 1e-13, "convergence",
+       "Galerkin generator with non-polynomial coefficients: the Gauss-Legendre node count is "
+       "doubled until the weak form changes by less than this (relative)"),
+    _d("conatus.nonmodal.galerkin.QUADRATURE_MAX", 8192, "iteration cap",
+       "Galerkin generator: most Gauss-Legendre nodes tried for non-polynomial coefficients; "
+       "beyond, ConvergenceError"),
+    _d("conatus.nonmodal.galerkin.RANK_GAP", 1e3, "refusal",
+       "Galerkin generator: smallest ratio between the singular values kept and dropped of the "
+       "constraint rows (each row scaled to its largest entry, energy coordinates); below it the "
+       "rank of the constraints is not clear and the generator is refused"),
     _d("conatus.ecs.solutions:equilibrium_eigenvalues(dense_max)", 2000, "algorithm control",
        "dense QZ up to this active size (every eigenvalue, marginal ones included), ARPACK at "
        "the required arnoldi_tol above it"),
@@ -646,7 +741,6 @@ ALGORITHM_DEFAULTS: dict[str, Declared] = dict([
 #: Internal deciding literals (float literals inside the library's comparisons, G4): a second
 #: table, by meaning, with the functions that use each value (``conatus._tolerances_internal``;
 #: the development test suite). Not part of ``__all__``.
-from ._tolerances_internal import INTERNAL  # noqa: E402,F401
 
 
 def ncc_floor_text(plan: Any, residual: float | None = None) -> str | None:
@@ -661,9 +755,10 @@ def ncc_floor_text(plan: Any, residual: float | None = None) -> str | None:
     (1e-10..4e-9) or clearly not (1e-7..1e-1); a result that needs more digits declares
     ``ncc_tail_tol=`` smaller and a resolution that reaches it."""
     reps = getattr(plan, "ncc_reports", None) or {}
-    tails = [(max(float(r.tail), float(getattr(r, "dropped_max", 0.0) or 0.0)), r.name)
-             for r in reps.values()
-             if not getattr(r, "exact", False) and not getattr(r, "rounding", 0.0) > 0]
+    # one protocol for every NCC report class: floor_tails() -> [(tail, name)]; the
+    # compound, mapped-metric and polynomial reports had no .tail and explain() raised
+    # AttributeError
+    tails = [t for r in reps.values() for t in r.floor_tails()]
     if not tails:
         return None
     t, name = max(tails)

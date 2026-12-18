@@ -93,7 +93,7 @@ TUNABLES: tuple[Tunable, ...] = (
     Tunable("conatus.studio.client.HubClient(timeout)", 30.0, _S, "timing",
             "HTTP timeout of a hub client request", _ARG),
     Tunable("conatus.studio.client.connect(timeout)", 30.0, _S, "timing",
-            "HTTP timeout of conatus.studio.connect()", "argument"),
+            "HTTP timeout of conatus.studio.client.connect()", "argument"),
     # ---- comparison (conatus.studio.compare) -----------------------------------------------------
     Tunable("conatus.studio.compare.MAX_RUNS", 8, "runs", "display",
             "runs compared at once (the page's categorical palette has 8 slots, never cycled)"),
@@ -122,6 +122,9 @@ TUNABLES: tuple[Tunable, ...] = (
             "one audit line per throttled address in this time"),
     Tunable("conatus.studio.agentapi.MAX_PNG_PIXELS", 1 << 24, "values", "security",
             "largest frame drawn as PNG, and largest image returned"),
+    Tunable("conatus.studio.hub.PNG_WORKERS", 2, "threads", "security",
+            "frames drawn as PNG at once by the hub; further requests wait their turn (a bounded "
+            "pool, so frame requests cannot occupy every thread)"),
     Tunable("conatus.studio.hub --max-runs", 200, "runs", "limit", "= Hub(max_runs)",
             "hub serve --max-runs"),
     Tunable("conatus.studio.hub.MAX_WAITS", 4, "requests", "security",

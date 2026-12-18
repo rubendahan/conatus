@@ -37,7 +37,7 @@ import numpy as np
 
 from ..continuation.core import ContinuationSettings
 from ..errors import ConvergenceError, OptionError, UnsupportedError
-from .driver import ArclengthDriver, Curve, Factors
+from .driver import ArclengthDriver, Curve, Factors, state_units, term_scale
 from .equilibria import _rounding, generalized_eigenvalues
 from .normal_form import normal_form
 from .system import DynamicalSystem
@@ -45,12 +45,19 @@ from .system import DynamicalSystem
 # kernel tolerance of the first Lyapunov coefficient l1 computed along a Hopf curve (diagnostic
 # column; declared default: conatus.tolerances.DECLARED); a failure is recorded in l1_error
 L1_KERNEL_TOL = 1e-6
-#: A zero-Hopf test zero on a Hopf curve with |κ| = ω² <= BT_KAPPA_TOL x max(1, |λ|max²) is the
-#: Bogdanov–Takens point (ω → 0), not a fold–Hopf point (classification; declared).
+#: A zero-Hopf test zero on a Hopf curve is the Bogdanov–Takens point (ω → 0), not a fold–Hopf
+#: point, when κ = ω² vanishes there along the curve: |κ| at the event is at most BT_KAPPA_TOL
+#: times |κ| at the curve point just before it (classification; declared). Lot (GPT review GL5, supersedes's ω0² threshold, which the reviewer will
+#: reconcile): 0.5.0 compared |κ| with BT_KAPPA_TOL x max(1, |λ|max²), so a stable spectator
+#: K = 1e4 turned a fold–Hopf point into BT's BT_KAPPA_TOL x ω0² (ω at the start of the
+#: curve) depends on where the curve starts and on how ω varies along it. The local ratio depends
+#: on neither (ω would have to change 1e6-fold within one step), nor on time units (κ scales as
+#: e² at both points), spectators or the order of the variables.
 BT_KAPPA_TOL = 1e-6
-#: A point of a Hopf curve is kept only when the eigenvalues of J hold ±iω, ω = √κ, within
-#: HOPF_PAIR_TOL x max(1, |λ|max) (each of the pair; an independent check of the augmented
-#: system; declared).
+#: A point of a Hopf curve is kept only when the eigenvalues of J hold ±iω, ω = √κ: the distance
+#: of each of ±iω to the spectrum, less the rounding level of the eigenvalues (10 n eps |λ|max),
+#: is at most HOPF_PAIR_TOL x ω (an independent check of the augmented system; declared). 0.5.0
+#: divided by max(1, |λ|max): the check was void beside a stiff mode or for slow time units.
 HOPF_PAIR_TOL = 1e-6
 
 __all__ = ["continue_codim2"]
@@ -102,6 +109,7 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
         q[p1], q[p2] = float(z[-2]), float(z[-1])
         return q
 
+    kappa_start = [1.0]          # κ0 = ω0² of a Hopf curve (fallback of the BT test)
     if kind == "fold":
         i0 = int(np.argmin(np.abs(lam)))
         state["b"] = np.real(vl[:, i0]) / np.linalg.norm(np.real(vl[:, i0]))
@@ -171,11 +179,19 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
         state["B"] = np.linalg.qr(np.column_stack([pv.real, pv.imag]))[0]
         state["C"] = np.linalg.qr(np.column_stack([qv.real, qv.imag]))[0]
         I = np.eye(n)
+        # J² + κ I divided by its size at the start: the borders B, C are unit
+        # vectors, so in a time unit c the bordered matrix mixed blocks of size c² and 1 and its
+        # rounding depended on c (a Hopf curve beside a spectator 1e8 times faster stopped at
+        # c = 1e-12, "the eigenvalues of J do not hold ±iω", and ran at c = 1). G is divided by
+        # the same constant: same zeros, one bordered matrix for every time unit
+        J0 = system.J(x0, base)
+        sA = max(float(np.abs(J0 @ J0).max(initial=0.0)), w0 ** 2)
+        sA = sA if sA > 0 else 1.0
 
         def bordered(z):
             x, kap, q = z[:n], z[n], pars(z)
             J = system.J(x, q)
-            A = J @ J + kap * I
+            A = (J @ J + kap * I) / sA
             K = np.block([[A, state["B"]], [state["C"].T, np.zeros((2, 2))]])
             rhs = np.zeros((n + 2, 2))
             rhs[n:] = np.eye(2)
@@ -207,7 +223,7 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
                     out[i, j, n] = -w @ v
                     out[i, j, n + 1] = -w @ dps[0]
                     out[i, j, n + 2] = -w @ dps[1]
-            return out.reshape(4, n + 3), Gm.ravel()
+            return out.reshape(4, n + 3) / sA, Gm.ravel()
 
         def top_rows(z):
             x, q = z[:n], pars(z)
@@ -216,11 +232,17 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
                               system.Gp(x, p2, q)[:, None]])
 
         z0 = np.concatenate([x0, [w0 ** 2, base[p1], base[p2]]])
+        kappa_start[0] = float(w0 ** 2)
         # choose the two entries of G once (best-conditioned augmented Jacobian), declared
         dg, _ = dG(z0)
         best, pick = -1.0, (0, 3)
         for a_, b_ in combinations(range(4), 2):
             A = np.vstack([top_rows(z0), dg[[a_, b_]]])
+            # rows equilibrated first: the top rows scale with the time unit c and the
+            # G rows do not, so at c = 1e-12 every pair had smin ~ c and rounding chose a pair
+            # that does not sense Re λ (a point 1.6e-4 off the Hopf curve was accepted)
+            rs = np.abs(A).max(axis=1)
+            A = A / np.where(rs > 0, rs, 1.0)[:, None]
             smin = np.linalg.svd(A, compute_uv=False)[-1]
             if smin > best:
                 best, pick = smin, (a_, b_)
@@ -235,6 +257,7 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
             return np.vstack([top_rows(z), dg[list(pick)]])
 
         def on_accept(pt):
+            state.setdefault("kappas", []).append(float(pt.z[n]))   # κ of every curve point (BT test)
             x, kap, q = pt.z[:n], pt.z[n], pars(pt.z)
             J = system.J(x, q)
             A = J @ J + kap * I
@@ -258,9 +281,8 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
             d["det_sign"] = float(np.real(np.linalg.slogdet(J)[0]))
             if kap > 0:          # distance of ±iω from the spectrum (independent of G = 0)
                 w = np.sqrt(kap)
-                d["hopf_pair_error"] = float(max(np.min(np.abs(ev - 1j * w)),
-                                                 np.min(np.abs(ev + 1j * w)))
-                                             / max(1.0, float(np.abs(ev).max())))
+                dist = max(np.min(np.abs(ev - 1j * w)), np.min(np.abs(ev + 1j * w)))
+                d["hopf_pair_error"] = float(max(dist - _rounding(ev), 0.0) / w)
             return d
 
         def stop(pt):
@@ -308,9 +330,14 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
     def classify(name, ev):
         if name == "zh" and kind == "hopf":
             # det J = 0 also where ω → 0 (the Bogdanov–Takens point): not a fold–Hopf point
-            kap = ev.point.z[n]
-            if abs(kap) <= BT_KAPPA_TOL * max(1.0, np.abs(ev.point.data["eigenvalues"]).max() ** 2):
-                return None, f"det J = 0 with κ = ω² = {kap:.1e}: the Bogdanov–Takens point"
+            kap = float(ev.point.z[n])
+            hist = state.get("kappas", [])
+            i0 = ev.between[0]
+            kref = abs(float(hist[i0])) if 0 <= i0 < len(hist) else abs(kappa_start[0])
+            if abs(kap) <= BT_KAPPA_TOL * kref:
+                return None, (f"det J = 0 with κ = ω² = {kap:.1e}, which vanishes there along the "
+                              f"curve (|κ| <= BT_KAPPA_TOL x |κ| = {kref:.1e} at the point before "
+                              "the event): the Bogdanov–Takens point")
         if name in ("zh", "hh") and kind == "fold" or name == "hh":
             lam_ = ev.point.data["eigenvalues"]
             if kind == "fold":
@@ -340,8 +367,17 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
 
     # the crossing count is compared with the events when every test of the curve is active (H1:
     # a neutral-saddle sign change and a zero-Hopf point in one step cancelled in the zh product)
+    # corrector residual row by row against the size of the terms of each row (0.5.0:
+    # an absolute test max|H| <= tolerance, never reached at a time unit 1e6 and void at 1e-12):
+    # s_i = Σ_j |H_z,ij| (|z_j| + u_j), u_j = |z0_j| (a state component starting at 0 takes the
+    # largest |x0_j|, ds_max if x0 = 0 up to rounding (D7); the two parameters at least ds_max),
+    # as continue_equilibria's corrector
+    scale = term_scale(Hz, state_units(z0, n, n_par=2, par_floor=settings.ds_max,
+                                       check=(H, Hz, 10 * settings.tolerance)))
+
     drv = ArclengthDriver(H, Hz, settings, tests={k: all_tests[k] for k in tests}, data=data,
-                          classify=classify, on_accept=on_accept,
+                          classify=classify, on_accept=on_accept, scale=scale,
+                          scale_text="(Σ_j |H_z,ij| (|z_j| + u_j), row by row)",
                           count_check=set(tests) >= set(all_tests))
     t0 = np.zeros(z0.size)
     t0[-1] = np.sign(direction) or 1.0

@@ -41,8 +41,8 @@ def _nlbvp(N):
     return pb, b, x, u, (f, gl, gr)
 
 
-# Convergence studies in N: the coarse points are under-resolved on purpose (exp(u) at N = 8: tail
-# 2e-2), the measured error includes that truncation and must still converge to 1e-12; the
+# Convergence studies in N: the coarse points are under-resolved on purpose (sech(u)^2 at N = 12:
+# tail 2.5e-2 of its variation), the measured error includes that truncation and must still converge to 1e-12; the
 # accepted coefficient tail is declared, the convergence criteria are unchanged.
 STUDY = {"ncc_tail_tol": 0.1}
 
@@ -60,7 +60,9 @@ def _solve_nlbvp(N):
 
 @pytest.mark.slow
 def test_nlbvp_mms_exp_tanh_converges_spectrally():
-    Ns, errs = [8, 12, 16, 20, 24, 32], []
+    # from N = 12: the Jacobian coefficient sech(u)^2 has a tail of 0.38 of its variation at N = 8
+    # (mean-free NCC tail; 0.027 of its largest value), 0.025 at N = 12
+    Ns, errs = [12, 14, 16, 20, 24, 32], []
     for N in Ns:
         _, _, sol, err = _solve_nlbvp(N)
         assert sol.converged

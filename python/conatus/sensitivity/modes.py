@@ -137,8 +137,23 @@ def mode_pair(system: ModalSystem, *, N: int, target: complex, adjoint: str,
     Le, Me, mu, dc, r = balance_pencil(Ld, Md)
     (a, b), VL, VR = sla.eig(-Le, Me, left=True, right=True, homogeneous_eigvals=True)
     VL, VR = VL / r, VR / dc[:, None]
-    scale = np.linalg.norm(Le, 1) / np.linalg.norm(Me, 1)
-    finite = np.abs(b) * scale > infinite_tol * np.abs(a)
+    # the finite/infinite split is the shared rule (decision D, 17/12): the numerical rank of M on
+    # the balanced pencil (solvers.evp._finite_eigenvalues), the rule of solve_dense and of
+    # nonmodal.reduce_pencil, so the direct mode here and the adjoint from state_space are split
+    # alike. infinite_tol is advisory: a pair it would classify differently is warned, not removed
+    from ..solvers.evp import _finite_eigenvalues
+    Lf, Mf, muf, _dcf, _rf = balance_pencil(Ld, Md, free=1.0)
+    split, split_note, _ar, _ak = _finite_eigenvalues(a * (mu / muf), b, Lf, Mf, Md, unit=muf)
+    finite = split
+    ratio = np.abs(b) / np.maximum(np.abs(a * (mu / muf)), np.finfo(float).tiny)
+    disagree = int(np.count_nonzero(split & (ratio <= infinite_tol))
+                   + np.count_nonzero(~split & (ratio > infinite_tol)))
+    if disagree:
+        from ..errors import CorrectnessWarning, _warn_user
+        _warn_user(f"mode_pair: infinite_tol = {infinite_tol:g} (|beta| <= infinite_tol |alpha| in "
+                   f"the eigenvalue unit {muf:.3e}) would classify {disagree} QZ pair(s) "
+                   "differently from the numerical rank of M on the balanced pencil; the rank rule "
+                   "was applied (" + split_note + ")", CorrectnessWarning)
     lam = np.full(a.shape, np.inf + 0j)
     lam[finite] = mu * a[finite] / b[finite]
     i = int(np.argmin(np.where(finite, np.abs(lam - target), np.inf)))
@@ -158,7 +173,9 @@ def mode_pair(system: ModalSystem, *, N: int, target: complex, adjoint: str,
         raise SpectralError(f"eigenvalue {sigma:.6g} is (nearly) multiple (gap {gap:.1e}): "
                             "first-order sensitivities are not defined for it")
 
-    ss = state_space(desc, infinite_tol=infinite_tol)
+    # the tau generator: the discrete adjoint must be that of the pencil the direct mode solves
+    # (state_space defaults to the energy-consistent Galerkin generator since 0.5.1)
+    ss = state_space(desc, infinite_tol=infinite_tol, generator="tau")
     if adjoint == "discrete":
         Ah = ss.A.conj().T
         lam_a, q = _eig_near(Ah, np.conj(sigma))
@@ -166,7 +183,8 @@ def mode_pair(system: ModalSystem, *, N: int, target: complex, adjoint: str,
         ua = ss.to_state @ q
     else:
         adj = system.formal_adjoint(adjoint_bcs)
-        lam_a, ua, ssa = continuous_adjoint_mode(adj, N, sigma, infinite_tol=infinite_tol)
+        lam_a, ua, ssa = continuous_adjoint_mode(adj, N, sigma, infinite_tol=infinite_tol,
+                                                 generator="tau")
         qa = np.linalg.lstsq(ssa.to_state, ua, rcond=None)[0]
         res_a = float(np.linalg.norm(ssa.A @ qa - lam_a * qa)
                       / (np.linalg.norm(ssa.A, 2) * np.linalg.norm(qa)))

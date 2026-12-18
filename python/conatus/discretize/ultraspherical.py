@@ -21,8 +21,8 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.special import eval_gegenbauer
 
-from ..ir.tails import coefficient_tail
-from ..tolerances import NCC_TAIL_TOL
+from ..ir.tails import VARIATION_FLOOR, coefficient_tail
+from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL
 
 __all__ = [
     "check_lam", "conversion", "conversion_chain", "differentiation", "multiplication_by_t",
@@ -113,6 +113,15 @@ class NCCReport:
         """True when the NCC is exact, rounding-level, or its tail is within the accepted level."""
         return self.exact or self.rounding > 0 or self.tail <= self.accepted_tail
 
+    def floor_tails(self) -> list[tuple[float, str]]:
+        """NCC report protocol (``conatus.tolerances.ncc_floor_text``): the relative accuracy of
+        each represented coefficient, ``[(tail, name)]``; empty when exact or at rounding level.
+        Every report class stored in a plan's ``ncc_reports`` implements it (the
+        compound, mapped-metric and polynomial reports had no ``tail`` and explain() raised)."""
+        if self.exact or self.rounding > 0:
+            return []
+        return [(max(float(self.tail), float(self.dropped_max or 0.0)), self.name)]
+
     def explain(self) -> str:
         """Coefficients used, tail or exactness, and the accepted level of the NCC, one line."""
         s = (f"NCC {self.name}: {self.n_coeffs} of {self.n_given} Chebyshev coefficients used "
@@ -191,7 +200,7 @@ def ncc_policy(tail_tol: float, cutoff: float | None) -> str:
     return s + "; above: refused, never truncated silently"
 
 
-def suggested_size(a: np.ndarray, tol: float) -> int | None:
+def suggested_size(a: np.ndarray, tol: float, tail: float | None = None) -> int | None:
     """Coefficient count predicted to bring the relative tail of ``a`` under ``tol`` (geometric
     decay fitted on the envelope of the second half of the coefficients); None if they do not
     decay. A declared estimate, never applied."""
@@ -206,7 +215,8 @@ def suggested_size(a: np.ndarray, tol: float) -> int | None:
     slope = float(np.polyfit(k, y, 1)[0])
     if not slope < -1e-3:
         return None
-    tail = coefficient_tail(a)
+    if tail is None:
+        tail = coefficient_tail(a)
     extra = (np.log10(tol) - np.log10(max(tail, 1e-300))) / slope
     m = int(np.ceil(n + max(extra, 1.0) + 3))
     return m + (m % 2)
@@ -223,7 +233,8 @@ def _round_up(x: float) -> float:
 
 def _ncc_coeffs(a_T: np.ndarray, name: str, cutoff: float | None, *,
                 tail_tol: float | None = None, exact: bool = False,
-                axis: str | None = None, floor: float = 0.0) -> tuple[np.ndarray, NCCReport]:
+                axis: str | None = None, floor: float = 0.0,
+                mean_free: bool = True) -> tuple[np.ndarray, NCCReport]:
     """Chebyshev coefficients of an NCC, truncated at the declared ``cutoff`` (None: all kept),
     with their report.
 
@@ -237,27 +248,58 @@ def _ncc_coeffs(a_T: np.ndarray, name: str, cutoff: float | None, *,
     ``axis``: name of the sampled direction (for the message). ``floor``: absolute rounding level
     of the computation of the coefficient (``Plan``: ``NCC_ROUNDING`` x its data scale x the
     amplification of its derivatives); a tail at or below it is rounding, not under-resolution
-    (e.g. U'' of a linear U, numerically zero): not judged, and the report says so."""
+    (e.g. U'' of a linear U, numerically zero): not judged, and the report says so.
+
+    ``mean_free`` (default; ``a_T[0]`` is the coefficient of the constant function): the tail and
+    the cutoff are relative to the variation, the largest coefficient above ``a_T[0]`` (before 0.5.1,
+    relative to max |a|: U = 1e8 + tanh(z / 0.05) at N = 32 was accepted with a tail of
+    1e-11 and its eigenvalues were wrong; the same U without the mean is refused). The rounding
+    of the mean itself, ``NCC_ROUNDING`` x eps x |a_T[0]|, then also counts as rounding (U = 1e8 + z
+    has coefficients of ~1e-8 from the rounding of its samples). ``mean_free=False`` where the
+    first function is not a constant (the radial series of l > 0 on the sphere, spin components)."""
     tol = NCC_TAIL_TOL if tail_tol is None else tail_tol
     a = np.asarray(a_T)
     n_given = a.size
     amax = float(np.max(np.abs(a))) if a.size else 0.0
     accepted = max(tol, cutoff or 0.0)
-    rounding = not exact and amax > 0 and float(np.max(np.abs(a[-3:]))) <= floor
-    if not exact and amax > 0 and not rounding:
-        given_tail = coefficient_tail(a)
-        if not given_tail <= accepted:
+    mean_free = mean_free and n_given > 1
+    # the reference of tail and cutoff: the variation (mean left out) or the largest coefficient
+    ref = float(np.max(np.abs(a[1:]))) if mean_free else amax
+    if mean_free and not ref > VARIATION_FLOOR * abs(complex(a[0])):
+        ref = 0.0                 # a constant to rounding: nothing to judge or truncate
+    last = float(np.max(np.abs(a[-3:]))) if a.size else 0.0
+    rounding = not exact and amax > 0 and last <= floor
+    if not exact and ref > 0 and not rounding:
+        given_tail = coefficient_tail(a, mean_free=mean_free)
+        mean_rounding = NCC_ROUNDING * np.finfo(float).eps * abs(complex(a[0])) if mean_free else 0.0
+        if not given_tail <= accepted and last <= mean_rounding:
+            floor, rounding = mean_rounding, True        # the rounding of the mean, not judged
+        elif not given_tail <= accepted:
             raise _unresolved(a, name, given_tail, accepted, tol, axis)
     keep = n_given
     dropped = 0.0
     if cutoff is not None and amax > 0:
-        big = np.nonzero(np.abs(a) > cutoff * amax)[0]
+        big = np.nonzero(np.abs(a) > cutoff * (ref if ref > 0 else amax))[0]
         keep = int(big[-1]) + 1 if big.size else 1
         dropped = float(np.max(np.abs(a[keep:]))) if keep < n_given else 0.0
     a = a[:keep]
-    tail = float(np.max(np.abs(a[-3:]))) / amax if amax > 0 and not exact else 0.0
+    if exact or not ref > 0:
+        tail = 0.0
+    elif mean_free:
+        tail = float(np.max(np.abs(a[-3:]))) / ref if a.size > 1 else 0.0
+    else:
+        tail = float(np.max(np.abs(a[-3:]))) / amax
     rep = NCCReport(name, keep, n_given, tail, dropped, cutoff, exact, tol, floor if rounding else 0.0)
     return a, rep
+
+
+def has_derivative(f) -> bool:
+    """True when the coefficient expression ``f`` differentiates its data (d, grad, div, curl,
+    lap): its constant parts then carry the amplified interpolation error of the data as their
+    only variation, which a mean-free tail would judge (review r051 R3)."""
+    from ..ir import expr as E
+    kinds = (E.Differentiate, E.Gradient, E.Divergence, E.Curl, E.Laplacian)
+    return any(isinstance(x, kinds) for x in f.walk())
 
 
 def _unresolved(a: np.ndarray, name: str, given_tail: float, accepted: float, tol: float,
@@ -266,7 +308,7 @@ def _unresolved(a: np.ndarray, name: str, given_tail: float, accepted: float, to
     from ..errors import DiscretizationError
     n_given = a.size
     along = f" along {axis}" if axis else ""
-    n_new = suggested_size(a, tol)
+    n_new = suggested_size(a, tol, given_tail)
     grow = (f"raise the resolution{along} to about N = {n_new} (predicted from the decay of its "
             f"coefficients; N = {n_given} now)" if n_new is not None else
             f"raise the resolution{along} (its coefficients do not decay at N = {n_given}: is the "

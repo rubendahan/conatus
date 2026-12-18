@@ -56,7 +56,7 @@ MiB = 2 ** 20
 # plan caches), which no buffer model predicts. Measured as nvidia-smi's per-process figure minus
 # (CuPy pool held + core pool live + cached), after the time steps, 24 cases per GPU (RB 2D
 # 256x64..1024x256 and channel 3D 32^3..96^3, RK443 and SBDF2): A100 439-496 MiB
-# (run), L40S 449-504 MiB (run); it grows
+#, L40S 449-504 MiB; it grows
 # slightly with the problem (cuFFT plans). Declared conservative value: 512 MiB, the largest
 # measured floor rounded up. CUDA 12.9 / CuPy 13-14 / driver 580: another stack may differ.
 CUDA_PROCESS_FLOOR_BYTES = 512 * MiB
@@ -512,7 +512,7 @@ class _Model(_XTModel):
 
     def __init__(self, host, fused, scheme: str, rhs_exprs, *, startup: str = "lower_order",
                  cufft_query: bool = False, plan_cache_size: int = 16, fc2d: bool | None = None,
-                 set_state_fields: tuple = ()) -> None:
+                 set_state_fields: tuple = (), alg: dict | None = None) -> None:
         if fused is None:
             raise NotImplementedError("memory planner: only f_backend='fused' is modelled "
                                       "(the evaluator's temporaries are not written down)")
@@ -567,6 +567,14 @@ class _Model(_XTModel):
         # transient); () models a state given in coefficients
         self.set_state_fields = tuple(set_state_fields)
         self.rk_fused = None          # None: the runtime's rule (real systems fused); tests force it
+        # algebraic rows and multipliers of the solver (timestep/algebraic.py; from 0.5.1, absent
+        # from the model until 0.5.1: 2.2-6.3 % of the CuPy pool unseen on an L40S):
+        # rows (constant rows imposed each solve), mult/det/dif (column counts of multipliers,
+        # determined and differential unknowns), start ("consistent", "inconsistent", "det":
+        # the path rule 2 took on the first step). None: no algebraic rows modelled
+        self.alg = alg if alg and (alg.get("rows", 0) or alg.get("mult", 0)) else None
+        self.mult_prev = None                    # rule 3: previous step mean (persistent)
+        self.hist_PM: list = []                  # CN family: multipliers of the history levels
 
     # ------------------------------------------------------------------ setup
     def setup(self) -> None:
@@ -1021,6 +1029,112 @@ class _Model(_XTModel):
         P.phase = ph
         return x
 
+    # ------------------------------------------------------------------ algebraic rows
+    def _alg_first_step(self) -> None:
+        """algebraic.info (device index and data arrays, persistent) and rule 2 (start) at the
+        first step: L X, the rows' residual; a violated start solves once more for the
+        correction (``det``: the determined unknowns are replaced in a copy of X)."""
+        a = self.alg
+        if a is None:
+            return
+        P, it = self.P, self.it
+        ph, P.phase = P.phase, "algebraic rows"
+        r = a.get("rows", 0)
+        if r:
+            P.alloc(r * 8, "constants", "algebraic rows (index)")
+            P.alloc(r * it, "constants", "algebraic rows (data g)")
+        for k in ("mult", "det", "dif"):
+            if a.get(k, 0):
+                P.alloc(a[k] * 8, "constants", f"{k} columns (index)")
+        if r:
+            LX = self.matvec("integrator temporaries", "start: L X")
+            P.phase = "algebraic rows"
+            g = P.alloc(r * it, "integrator temporaries", "start: (L X)[rows]")
+            res = P.alloc(r * it, "integrator temporaries", "start: residual")
+            P.free(g)
+            if a.get("start") in ("inconsistent", "det"):
+                R = P.alloc(self.n * it, "integrator temporaries", "start: R (zeros)")
+                t = P.alloc(r * it, "integrator temporaries", "start: b res")
+                P.free(t)
+                corr = self.solve(self._first_key(), R)
+                P.phase = "algebraic rows"
+                for _ in range(2):                    # max |X[dif]|, max |corr[dif]|
+                    t1 = P.alloc(a.get("dif", 0) * it, "integrator temporaries", "start: [dif]")
+                    t2 = P.alloc(a.get("dif", 0) * 8, "integrator temporaries", "start: |.|")
+                    P.free(t1)
+                    t3 = P.alloc(8, "integrator temporaries", "start: max")
+                    P.free(t2, t3)
+                if a.get("start") == "det":
+                    Xn = P.alloc(self.n * it, "state", "start: X (copy)")
+                    d = a.get("det", 0) * it
+                    t1 = P.alloc(d, "integrator temporaries", "start: X[det]")
+                    t2 = P.alloc(d, "integrator temporaries", "start: corr[det]")
+                    t3 = P.alloc(d, "integrator temporaries", "start: sum")
+                    P.free(t1, t2, t3)
+                    P.free(self.X)
+                    self.X = Xn
+                P.free(R, corr)
+            P.free(res, LX)
+        P.phase = ph
+
+    def _first_key(self):
+        """Factor key of the first solve of the first step (algebraic._first_factor)."""
+        from ..timestep.integrator import cn_coefficients, rk_tableau, scheme_family
+        fam = scheme_family(self.scheme)
+        if fam == "sbdf":
+            return ("SBDF", 1)
+        if fam == "cn":
+            a, b, _c = cn_coefficients("CNAB1")
+            return ("CN", a[0], b[0])
+        return (1.0, float(rk_tableau(self.scheme)[1][1][1]))
+
+    def _impose(self) -> None:
+        """Rule 1 in each solve: rhs[rows] = beta g (one temporary beta g)."""
+        if self.alg is not None and self.alg.get("rows", 0):
+            self.P.free(self.P.alloc(self.alg["rows"] * self.it, "integrator temporaries",
+                                     "beta g (rows)"))
+
+    def _finish(self, P_new: int) -> None:
+        """Rule 3 after the step mean ``P_new``: extrapolated with the previous mean (three
+        temporaries), the mean kept for the next step, the previous one released."""
+        P, m = self.P, self.alg["mult"] * self.it
+        if self.mult_prev is not None:
+            t1 = P.alloc(m, "integrator temporaries", "P - P_prev")
+            t2 = P.alloc(m, "integrator temporaries", "w (P - P_prev)")
+            P.free(t1)
+            t3 = P.alloc(m, "integrator temporaries", "P + w (P - P_prev)")
+            P.free(t2, t3)
+        P.retag(P_new, "multipliers (rule 3)")
+        P.free(self.mult_prev)
+        self.mult_prev = P_new
+
+    def _rk_mean(self, H) -> None:
+        """algebraic.rk_mean (Python reference counts): per nonzero H_sk a gather and a product,
+        a running sum, the division by sum H_sk; then _finish."""
+        P, m = self.P, self.alg["mult"] * self.it
+        s = len(H) - 1
+        acc = term = None
+        for k in range(s + 1):
+            if H[s][k] == 0:
+                continue
+            g = P.alloc(m, "integrator temporaries", "stage[mult]")
+            new_term = P.alloc(m, "integrator temporaries", "H_sk stage[mult]")
+            P.free(g)
+            if term is not None and term != acc:
+                P.free(term)                  # the previous term, once added to the sum
+            term = new_term
+            if acc is None:
+                acc = term
+            else:
+                new = P.alloc(m, "integrator temporaries", "running sum")
+                P.free(acc)
+                acc = new
+        mean = P.alloc(m, "integrator temporaries", "step mean P")
+        P.free(acc)
+        if term is not None and term != acc:
+            P.free(term)
+        self._finish(mean)
+
     # ------------------------------------------------------------------ schemes
     def rk_step(self) -> None:
         from ..timestep.integrator import rk_tableau
@@ -1059,10 +1173,15 @@ class _Model(_XTModel):
                             P.free(t)
             P.free(rhs)
             rhs = new
+            self._impose()
             Xi = self.solve((1.0, float(H[i][i])), rhs)
             P.phase = "step"
             P.retag(Xi, "RK stages" if i < s else "state")
             X.append(Xi)
+        if self.alg is not None and self.alg.get("mult", 0):
+            from ..timestep.algebraic import theta_rk
+            if theta_rk(H, c) != 0:
+                self._rk_mean(H)
         P.free(rhs, MX0, *Fs, *LX, *X[1:-1])
         P.free(self.X)
         self.X = X[-1]
@@ -1088,6 +1207,7 @@ class _Model(_XTModel):
             t2 = P.alloc(V, "integrator temporaries", "a/dt M X")
             t3 = P.alloc(V, "integrator temporaries", "c F - a/dt M X")
             P.free(t1, t2, t3)
+        self._impose()
         x = self.solve(("SBDF", q), rhs)                   # one factorization per order q
         P.phase = "step"
         P.retag(x, "state")
@@ -1109,14 +1229,36 @@ class _Model(_XTModel):
         P.phase = "step"
         P.retag(f, "multistep history")
         self.hist_F.insert(0, f)
+        mult = self.alg is not None and self.alg.get("mult", 0)
+        m = (self.alg["mult"] * self.it) if mult else 0
+        if mult:                                  # X[mult].copy() of _push_cn_history
+            g = P.alloc(m, "integrator temporaries", "X[mult]")
+            self.hist_PM.insert(0, P.alloc(m, "multipliers (rule 3)", "X[mult] (history)"))
+            P.free(g)
         while len(self.hist_MX) > s:
             P.free(self.hist_MX.pop(), self.hist_LX.pop(), self.hist_F.pop())
+        while len(self.hist_PM) > len(self.hist_MX):
+            P.free(self.hist_PM.pop())
         a, b, _c = cn_coefficients(self.scheme if len(self.hist_MX) >= s else "CNAB1")
         zero = P.alloc(V, "integrator temporaries", "rhs base (zeros)")
         rhs = P.alloc(V, "integrator temporaries", "rhs")
         P.free(zero)
+        self._impose()
         x = self.solve(("CN", a[0], b[0]), rhs)            # one factorization per (a0, b0)
         P.phase = "step"
+        if mult:                                  # _cn_step: b_0 Xn[mult] + sum_j b_j p_j
+            from ..timestep.algebraic import theta_cn
+            need = [j for j in range(1, len(b)) if b[j] != 0]
+            if theta_cn(b) != 0 and all(j - 1 < len(self.hist_PM) for j in need):
+                g = P.alloc(m, "integrator temporaries", "Xn[mult]")
+                acc = P.alloc(m, "integrator temporaries", "b_0 Xn[mult]")
+                P.free(g)
+                for _j in need:
+                    t = P.alloc(m, "integrator temporaries", "b_j p_j")
+                    new = P.alloc(m, "integrator temporaries", "running sum")
+                    P.free(acc, t)
+                    acc = new
+                self._finish(acc)
         P.retag(x, "state")
         P.free(self.X, rhs)
         self.X = x
@@ -1129,6 +1271,8 @@ class _Model(_XTModel):
             scheme_family(self.scheme)]
         for k in range(int(steps)):
             self.P.step = k
+            if k == 0:
+                self._alg_first_step()
             step()
         return self.P
 
@@ -1359,7 +1503,7 @@ def memory_report(solver, steps: int | None = None, cufft_query: bool | None = N
     host._plan_dt = float(solver.dt)                    # actual factor keys (level streams)
     m = _Model(host, solver._fused, solver.scheme, solver._rhs_exprs, startup=solver.startup,
                cufft_query=q, fc2d=getattr(solver, "_fc2d", None) is not None,
-               set_state_fields=set_state_fields)
+               set_state_fields=set_state_fields, alg=_alg_of(solver))
     return _report(m, steps or _steps_for(solver.scheme))
 
 
@@ -1385,6 +1529,21 @@ def plan_memory(plan, scheme: str, *, f_backend: str = "fused", reduced: bool | 
     q = _gpu_present() if cufft_query is None else cufft_query
     m = _Model(host, fu, scheme, rhs, startup=startup, cufft_query=q, set_state_fields=set_state_fields)
     return _report(m, steps or _steps_for(scheme))
+
+
+def _alg_of(solver) -> dict | None:
+    """Sizes of the algebraic rows and multipliers of ``solver`` (timestep/algebraic.py) for the
+    model, and the path its start took (rule 2; "consistent" before the first step)."""
+    from ..timestep import algebraic
+    d = algebraic.info(solver)
+
+    def size(a):
+        return 0 if a is None else int(a.size)
+    note = str(solver.__dict__.get("_start_note", ""))
+    start = ("det" if "were computed at t0" in note
+             else "inconsistent" if "violates the algebraic rows" in note else "consistent")
+    return {"rows": size(d.get("rows")), "mult": size(d.get("mult_cols")),
+            "det": size(d.get("det_cols")), "dif": size(d.get("diff_cols")), "start": start}
 
 
 def _gpu_present() -> bool:

@@ -2,7 +2,7 @@
 
 u_t + u u_x + u_xx + u_xxxx = 0 on (0, 22), periodic; same problem, basis (RealFourier N = 32,
 dealias 3/2) and scheme (RK443, dt = 0.01) as docs/site/tutorials/code/t05_ks_orbits.py and the
-Studio run. A transient of ``--transient`` time units is discarded,
+Studio. A transient of ``--transient`` time units is discarded,
 then u(x, t) is sampled every ``--sample`` over ``--window``; x is synthesized exactly from the
 Fourier coefficients (no interpolation in x), t is linearly resampled to the pixel columns.
 Image: time runs left to right, x upwards; red u < 0, glass u > 0, black u = 0.

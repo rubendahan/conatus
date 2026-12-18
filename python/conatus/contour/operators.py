@@ -165,6 +165,10 @@ class Operator:
     #: caller's declaration: only then may a box be cut and its halves counted on their own (a
     #: wrong declaration would otherwise hide a root behind a half with winding 0)
     structural_poles: bool = False
+    #: upper bound on the degree of det T when it is a polynomial (a pencil: the number of
+    #: nonzero rows of M; a linear Hill operator: harmonics times the nonzero rows of the mass
+    #: block); None otherwise. A winding above it is refused (0.5.0 review)
+    degree: int | None = None
 
     def factor(self, z: complex):
         """An object with ``slogdet() -> (phase, log|det|)`` and ``solve(B)``."""
@@ -211,6 +215,9 @@ class Pencil(Operator):
                             f"{'sparse (SuperLU)' if self.sparse else 'dense'} LU as unit phase "
                             "and log modulus with both permutation signs")
         self._nL, self._nM = _norm1(self.L), _norm1(self.M)
+        Mr = sp.csr_matrix(self.M) if self.sparse else self.M
+        self.degree = int(np.count_nonzero(np.diff(Mr.indptr))) if self.sparse else int(
+            np.count_nonzero(np.any(Mr != 0, axis=1)))
         self.scale_definition = ("||L||_1 + |z| ||M||_1 (a backward error relative to the "
                                  "pencil's coefficients)")
 
@@ -324,6 +331,9 @@ class HillBlocksOperator(Operator):
         self.poles = 0 if linear else poles
         self.needs_reference = not linear
         self.structural_poles = linear
+        if linear:
+            mass = np.asarray(hill.mass)
+            self.degree = self.K * int(np.count_nonzero(np.any(mass != 0, axis=1)))
         self.scale_definition = ("an upper bound of ||T(z)||_1: the largest diagonal block plus "
                                  "the couplings")
         self.kind = f"Hill operator [{hill.label}] (harmonics -{hill.Nh}..{hill.Nh}, block {hill.size})"

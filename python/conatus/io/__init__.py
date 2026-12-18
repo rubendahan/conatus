@@ -118,7 +118,7 @@ class AnalysisData:
     parameters: dict = field(default_factory=dict)
     conatus_version: str = ""
     # the time step of each row (None for files written before 0.3.1, which hold one dt in
-    # attrs["dt"]); attrs["dt"] is the step of the last row (hunt 5C, M3)
+    # attrs["dt"]); attrs["dt"] is the step of the last row
     dt: np.ndarray | None = None
 
     def to_xarray(self):
@@ -190,7 +190,7 @@ class CheckpointData:
     parameters: dict = field(default_factory=dict)
     conatus_version: str = ""
     # the time step of each row (None for files written before 0.3.1, which hold one dt in
-    # attrs["dt"]); attrs["dt"] is the step of the last row (hunt 5C, M3)
+    # attrs["dt"]); attrs["dt"] is the step of the last row
     dt: np.ndarray | None = None
 
     def to_xarray(self):

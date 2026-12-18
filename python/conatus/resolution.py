@@ -15,18 +15,20 @@ Definitions (all declared; the thresholds are module constants printed in every 
   direction (all other axes and all tensor components included, so one line per variable and
   direction), then made monotone from the right, ``E[m] = max_{m' >= m} e[m']`` (spectra with
   zero odd/even modes, e.g. by symmetry, do not fool the fit).
-* **tail**: ``E[M - n_tail] / max(E)``, i.e. the largest coefficient among the last
+* **tail**: ``E[M - n_tail] / E[1]``, i.e. the largest coefficient among the last
   ``n_tail = max(TAIL_MIN_MODES, ceil(TAIL_FRACTION * M))`` mode numbers relative to the largest
-  coefficient (``M`` = number of mode numbers).
+  coefficient above mode 0 (``M`` = number of mode numbers). The mean is left out, so a constant
+  offset does not change the tail (0.5.1; before, ``max(E)`` held the mean and an offset of 1e7
+  made an unresolved front "resolved").
 * **decay rate** ``sigma`` (per mode, natural log): least-squares slope of ``-log E[m]`` over the
-  last ``FIT_FRACTION`` of the mode numbers whose ``E`` is above ``FIT_FLOOR * max(E)`` (the
+  last ``FIT_FRACTION`` of the mode numbers above 0 whose ``E`` is above ``FIT_FLOOR * E[1]`` (the
   round-off plateau is excluded); needs ``MIN_FIT_POINTS`` points.
 * **verdict**: ``resolved`` if tail <= target (``TAIL_TARGET``), ``marginal`` if tail <=
   ``TAIL_MARGINAL``, ``under-resolved`` above; ``zero`` for an identically zero field;
   ``too few modes`` (tail NaN, not judged, not resolved) when the tail window would cover every
   mode number, the mean included.
 * **modes for a target** (the "how many modes?" assistant): smallest ``M'`` whose predicted tail,
-  ``exp(a - sigma (M' - n_tail(M'))) / max(E)`` from the fitted line ``log E = a - sigma m``, is
+  ``exp(a - sigma (M' - n_tail(M'))) / E[1]`` from the fitted line ``log E = a - sigma m``, is
   <= target; converted to a basis size (``N = M'`` for polynomials, ``N = 2 M'`` for Fourier).
   **Assumption**: the exponential (geometric) decay seen in the resolved modes continues beyond
   them. It holds for analytic fields in the asymptotic regime; it is wrong for pre-asymptotic
@@ -84,9 +86,20 @@ SOLVE_TAIL_FLOOR = 1e-10
 SOLVE_TAIL_MIN_MODES = 8
 
 #: A callable given field is sampled at points off the grid and compared with the interpolant of its
-#: grid values. A misfit above this fraction of its largest value means the grid does not see it (T64
-#: at N = 32 is constant on the grid). Same level as ``SOLVE_DATA_TAIL_TOL``.
+#: grid values. A misfit above this fraction of its variation (largest distance of its values on the
+#: line from their mean, not its largest value) means the grid does not see it (T64 at
+#: N = 32 is constant on the grid). Same level as ``SOLVE_DATA_TAIL_TOL``.
 SOLVE_DATA_PROBE_TOL = 1e-2
+#: The variation in the misfit's denominator is at least this fraction of the data's largest value
+#: on the line: a variation below it is the rounding of a constant (a mean of 1e12 carries errors
+#: of ~1e-4 in its samples), not data to judge. A floor tied to the data's own size, never an
+#: absolute 1. Same level as ``SOLVE_TAIL_FLOOR``.
+SOLVE_DATA_PROBE_FLOOR = 1e-10
+#: A component of a given field whose largest value on the line is below this fraction of the
+#: field's largest component is the rounding of the computation that produced it (a cancellation
+#: such as x cos t + y sin t), not data to judge: its misfit against its own variation would be
+#: noise. 1e3 eps, the rounding level of NCC_ROUNDING; every larger component is judged on its own.
+SOLVE_DATA_PROBE_ROUNDING = 1e3 * float(np.finfo(float).eps)
 #: Directions larger than this are not probed (the interpolation costs N^2 per line).
 SOLVE_DATA_PROBE_MAX = 4096
 #: At most this many points off the grid per line: the misfit needs a sample, and each point costs N.
@@ -164,7 +177,8 @@ class DirectionResolution:
         if self._fit is None or self.decay_rate is None or self.decay_rate <= 0:
             return None
         a, sigma = self._fit
-        emax = float(self.envelope.max())
+        E = self.envelope
+        emax = float(E[1]) if E.size >= 2 and E[1] > 0 else float(E.max())  # above mode 0
         for M in range(max(TAIL_MIN_MODES, 1), MAX_MODES_ESTIMATE):
             if M - _n_tail(M) < 1:            # a window holding the mean judges nothing
                 continue
@@ -218,7 +232,10 @@ def _analyse(variable: str, c: np.ndarray, axis: int, basis, target: float,
         # would be 1 whatever the data (earlier versions: a constant on N = 4 Fourier
         # modes was "under-resolved, tail 1.0"; same rule as the run-time check of lot B)
         tail = envelope_tail(E, emax) if M - nt >= 1 else float("nan")
-        idx = np.nonzero(E > FIT_FLOOR * emax)[0]
+        # the fit and its floor follow the variation (modes above 0), not the mean (SW4)
+        ref = float(E[1]) if M >= 2 and E[1] > 0 else emax
+        idx = np.nonzero(E > FIT_FLOOR * ref)[0]
+        idx = idx[idx >= 1] if M >= 2 and idx.size and (idx >= 1).sum() >= MIN_FIT_POINTS else idx
         idx = idx[int(len(idx) * (1 - FIT_FRACTION)):] if len(idx) >= 2 * MIN_FIT_POINTS else idx
         npts = int(idx.size)
         if npts >= MIN_FIT_POINTS:
@@ -540,6 +557,7 @@ class SolutionTails:
     data_worst: float | None = None                     # largest tail of the data
     aliased: list[str] = field(default_factory=list)    # given fields the grid cannot see
     unprobed: list[str] = field(default_factory=list)   # callables the probe left alone, and why
+    small_data: list[str] = field(default_factory=list)  # data too small beside the other data
 
     def statement(self) -> str:
         """The explain() line(s) of the check."""
@@ -562,7 +580,7 @@ class SolutionTails:
             lines.append("resolution check: not sampled off the grid: " + "; ".join(self.unprobed))
         if self.aliased:
             lines.append("resolution check: INPUT DATA NOT RESOLVED, " + "; ".join(self.aliased)
-                         + f" (largest misfit off the grid, above SOLVE_DATA_PROBE_TOL = "
+                         + f" (largest misfit off the grid relative to the data's variation, above SOLVE_DATA_PROBE_TOL = "
                          f"{SOLVE_DATA_PROBE_TOL:g}): the grid values of this data do not represent "
                          "it, whatever the tails say; raise N")
         if self.short:
@@ -575,6 +593,10 @@ class SolutionTails:
         if self.small:
             lines.append(f"resolution check: not judged, below {SOLVE_TAIL_FLOOR:g} of the largest "
                          "unknown: " + ", ".join(self.small))
+        if self.small_data:
+            lines.append(f"resolution check: tail not judged, below {SOLVE_TAIL_FLOOR:g} of the largest "
+                         "data: " + ", ".join(self.small_data) + " (its callables are still sampled "
+                         "off the grid on their own)")
         return "\n  ".join(lines)
 
     def warn(self) -> None:
@@ -660,14 +682,21 @@ def _axis_tails(plan, v, a: np.ndarray, unread: list[str], short: list[str], lab
 def _rhs_tails(out: SolutionTails, plan, rhs: Any) -> None:
     """The right-hand sides as the grid sees them (``SOLVE_DATA_TAIL_TOL``). Integrating data smooths
     it, so a step in the data can leave a tail below ``SOLVE_TAIL_TOL`` on the solution and values 3 %
-    off. Data of round-off size beside the others is left out."""
+    off. Data of round-off size beside the others (below ``SOLVE_TAIL_FLOOR`` of the largest) is
+    not judged, and explain() names it (``small_data``): the tail of rounding noise says nothing
+    (audit023), and leaving it out without a word hid a narrow source between the nodes beside a
+    second datum (r03; the callables themselves are sampled off the grid on their own,
+    :func:`data_alias_probe`)."""
     arrays = [(i, eq, np.asarray(r)) for i, (eq, r) in enumerate(zip(plan.problem.equations, rhs,
                                                                      strict=True)) if np.size(r)]
     if not arrays or not all(np.all(np.isfinite(a)) for _, _, a in arrays):
         return
     top = max(float(np.abs(a).max()) for _, _, a in arrays)
     for i, eq, a in arrays:
-        if not float(np.abs(a).max()) > SOLVE_TAIL_FLOOR * top:
+        size = float(np.abs(a).max())
+        if not size > SOLVE_TAIL_FLOOR * top:
+            if size > 0:
+                out.small_data.append(f"data of equation {i}")
             continue
         label = f"data of equation {i}"
         v = SimpleNamespace(name=label, rank=int(eq.rhs.rank), domain=eq.domain)
@@ -689,14 +718,20 @@ def _probe_points(basis: Any, count: int) -> np.ndarray:
     return 0.5 * (lo + hi) + 0.5 * (hi - lo) * np.cos(np.pi * (0.02 + 0.96 * frac))
 
 
-def _interpolate_fourier(values: np.ndarray, g0: float, length: float, x: np.ndarray) -> np.ndarray:
-    """Trigonometric interpolant of the columns of ``values`` (equispaced nodes along axis 0) at x."""
+def _interpolate_fourier(values: np.ndarray, g0: float, length: float, x: np.ndarray,
+                         size: int | None = None) -> np.ndarray:
+    """The function a Fourier basis of ``n`` modes holds for the columns of ``values``
+    (equispaced nodes along axis 0), at x: the trigonometric interpolant without the Nyquist mode
+    k = n/2, which the real and complex Fourier bases do not store (keeping it as a
+    cosine gave cos(n x / 2) a zero misfit while the solve dropped it)."""
     n = values.shape[0]
     c = np.fft.fft(values, axis=0) / n
     k = np.fft.fftfreq(n, 1.0 / n)
     E = np.exp(2j * np.pi * np.outer(x - g0, k) / length)
-    if n % 2 == 0:                    # the Nyquist mode, as a cosine
-        E[:, n // 2] = np.cos(2 * np.pi * (n // 2) * (x - g0) / length)
+    if n % 2 == 0:                    # the Nyquist mode is not held by the basis
+        E[:, n // 2] = 0.0
+    if size is not None and size < n:  # samples on a finer grid: the basis keeps |k| < size/2
+        E[:, np.abs(k) >= size / 2] = 0.0
     out = E @ c
     return out.real if np.isrealobj(values) else out
 
@@ -754,7 +789,8 @@ def _cell_full(cell: Any) -> bool:
 def data_alias_probe(plan: Any, unprobed: list[str] | None = None) -> list[tuple[str, str, int, float]]:
     """(given field, coordinate, N, misfit) of each callable given field and each direction whose
     grid does not represent it: the callable at points off the grid against the interpolant of its
-    values on the grid, along lines through the grid, relative to its largest value. A sampled
+    values on the grid, along lines through the grid, relative to its variation (:func:`_misfit`;
+    relative to its largest value, a constant mean hid the misfit). A sampled
     tail cannot see this: T64 is constant on the N = 32 Chebyshev grid. On Fourier and Jacobi
     directions; a callable that fails or gives non-finite values off the grid is not judged.
 
@@ -778,14 +814,21 @@ def _probe_callables(plan: Any, unprobed: list[str]) -> list[tuple[str, str, int
     import time
     from .ir.bases import Jacobi, _Fourier
     from .reference import transforms as T
+    from .discretize.plan import Plan
     bad = []
     callables = getattr(plan, "_ncc_callables", None) or {}
+    if callables and not isinstance(plan, Plan):
+        space = getattr(plan, "space", None)
+        if space is None or not hasattr(space, "grids"):
+            unprobed.extend(f"given {f.name} (mapped geometry)" for f in callables)
+            return bad
+        return _probe_curved(plan, space, callables, unprobed)
     coords = plan.domain.coordsys.coords
-    # data of round-off size beside the other data is not judged, as in the tails
-    top_all = max((float(np.abs(plan._ncc_data[f]).max(initial=0.0)) for f in callables
-                   if np.all(np.isfinite(plan._ncc_data[f]))), default=0.0)
+    # every callable is judged on its own values, whatever its grid values are beside the other
+    # data: sin(64 x) is zero on the 64-point grid, and with every grid value zero the former skip
+    # "grid values below SOLVE_TAIL_FLOOR of the largest" never sampled it
     for f, fn in callables.items():
-        if f.domain is None or not float(np.abs(plan._ncc_data[f]).max(initial=0.0)) > SOLVE_TAIL_FLOOR * top_all:
+        if f.domain is None:
             continue
         if _reads_generator(fn):
             unprobed.append(f"given {f.name} holds a random generator")
@@ -826,20 +869,139 @@ def _probe_callables(plan: Any, unprobed: list[str]) -> list[tuple[str, str, int
                 if v.shape[1] != p.shape[1] or not (np.all(np.isfinite(v)) and np.all(np.isfinite(p))):
                     worst = 0.0
                     break
-                top = max(float(np.abs(v).max()), float(np.abs(p).max()))
-                if not top > 0:
-                    continue
                 if isinstance(b, _Fourier):
                     q = _interpolate_fourier(v, float(nodes[0]), float(b.bounds[1] - b.bounds[0]), pts)
                 else:
                     q = _interpolate_polynomial(v, nodes, pts)
-                worst = max(worst, float(np.abs(q - p).max()) / top)
+                worst = max(worst, _misfit(v, p, q))
             if reason:
                 unprobed.append(reason)
                 break
             if worst > SOLVE_DATA_PROBE_TOL:
                 bad.append((f.name, c.name, int(b.size), worst))
     return bad
+
+
+def _probe_curved(plan: Any, S: Any, callables: dict, unprobed: list[str]) -> list[tuple[str, str, int, float]]:
+    """The data probe on a polar, cylindrical or spherical plan (it found nothing to
+    sample there and said nothing). Along each Fourier direction of the data (phi, and z on a
+    cylinder) the callable is sampled on the data grid the plan projects from (``space.grids("data")``,
+    the other coordinates fixed as in ``coeffs_from_data``) and off it; the function the basis
+    holds (modes |k| < N/2 of those samples) is compared with the callable off the grid. The
+    radial and polar (theta) directions are not sampled: named in ``unprobed``."""
+    import time
+    from .ir.bases import _Fourier
+    coords = plan.domain.coordsys.coords
+    nd = len(coords)
+    grids = [np.asarray(g, dtype=float).ravel() for g in S.grids("data")]
+    theta = getattr(S, "theta", None)
+
+    def fill(c):                      # value of a coordinate absent from the data's domain
+        if c == S.phi:
+            return 0.0
+        if theta is not None and c == theta:
+            return np.pi / 2
+        if c == S.r:
+            return float(S.br.bounds[1])
+        return float(S.bz.bounds[0])
+    bad = []
+    # every callable is judged on its own values: its coefficients can all be zero when the data
+    # grid folds it onto a dropped mode (cos(12 phi) on 24 points, N_phi = 16)
+    for f, fn in callables.items():
+        if f.domain is None:
+            continue
+        if _reads_generator(fn):
+            unprobed.append(f"given {f.name} holds a random generator")
+            continue
+        present = [f.domain.has(c) for c in coords]
+        skipped = [c.name for c, h in zip(coords, present, strict=True)
+                   if h and not isinstance(f.domain.basis(c), _Fourier)]
+        repeatable, reason = None, None
+        for i, c in enumerate(coords):
+            b = f.domain.basis(c) if present[i] else None
+            if not isinstance(b, _Fourier) or not 4 <= b.size <= SOLVE_DATA_PROBE_MAX:
+                continue
+            nodes = grids[i]
+            pts = _probe_points(b, min(2 * nodes.size + 7, SOLVE_DATA_PROBE_POINTS))
+
+            def ev(xs, line, i=i, fn=fn, present=present):
+                args = []
+                for j, cj in enumerate(coords):
+                    if j == i:
+                        a = np.asarray(xs, dtype=float)
+                    elif present[j]:
+                        a = np.array([grids[j][int(line * grids[j].size)]])
+                    else:
+                        a = np.array([fill(cj)])
+                    args.append(a.reshape([-1 if k == j else 1 for k in range(nd)]))
+                raw = np.asarray(fn(*args))
+                want = raw.shape[:max(raw.ndim - nd, 0)] + tuple(len(xs) if k == i else 1 for k in range(nd))
+                arr = np.broadcast_to(raw, np.broadcast_shapes(raw.shape, want))
+                return np.moveaxis(arr, arr.ndim - nd + i, 0).reshape(len(xs), -1)
+            worst = 0.0
+            for line in (0.37, 0.71):
+                try:
+                    started = time.perf_counter()
+                    v = ev(nodes, line)
+                    took = time.perf_counter() - started
+                    if took > SOLVE_DATA_PROBE_BUDGET:
+                        reason = f"given {f.name} takes {took:.1f} s for one evaluation on a line"
+                        worst = 0.0
+                        break
+                    if repeatable is None:
+                        repeatable = bool(np.array_equal(v, ev(nodes, line), equal_nan=True))
+                    if not repeatable:
+                        reason = f"given {f.name} gives different values at the same points"
+                        worst = 0.0
+                        break
+                    p = ev(pts, line)
+                except Exception:  # noqa: BLE001 -- user code off its grid: stated as not judged
+                    worst = 0.0
+                    break
+                if v.shape[1] != p.shape[1] or not (np.all(np.isfinite(v)) and np.all(np.isfinite(p))):
+                    worst = 0.0
+                    break
+                q = _interpolate_fourier(v, float(nodes[0]), float(b.bounds[1] - b.bounds[0]), pts,
+                                         size=int(b.size))
+                worst = max(worst, _misfit(v, p, q))
+            if reason:
+                unprobed.append(reason)
+                break
+            if worst > SOLVE_DATA_PROBE_TOL:
+                bad.append((f.name, c.name, int(b.size), worst))
+        if skipped and not reason:
+            unprobed.append(f"given {f.name} along {', '.join(skipped)} (curved geometry: only the "
+                            "Fourier directions are probed)")
+    return bad
+
+
+def _misfit(v: np.ndarray, p: np.ndarray, q: np.ndarray) -> float:
+    """Misfit off the grid ``max |q - p|`` (q: the interpolant of the grid values v at the points
+    off the grid, p: the callable there; one column per component) relative to the variation of
+    the data on the line, each component on its own: the largest distance of the component's
+    values (on and off the grid) from their mean, floored at ``SOLVE_DATA_PROBE_FLOOR`` times its
+    largest value; the largest over the components. Adding a constant to the data changes
+    neither (relative to max(|v|, |p|), f = 1e3 + sin(65 x) at N = 64 hid a misfit of
+    2 behind its mean and the solution was 0.5 off, without a word), and a large component does
+    not hide an aliased one beside it (review r051 R10: W = (1e3 sin x, sin 65 x) at N = 64 was
+    judged on one denominator, 2e3, and the misfit 2 of its second component read 2e-3). A
+    component below ``SOLVE_DATA_PROBE_ROUNDING`` of the largest is rounding and not judged. 0.0
+    when the data is zero on the line, on and off the grid."""
+    both = np.concatenate([v, p], axis=0)
+    if not both.size:
+        return 0.0
+    tops = np.abs(both).max(axis=0)
+    top = float(tops.max())
+    if not top > 0:
+        return 0.0
+    spread = np.abs(both - both.mean(axis=0, keepdims=True)).max(axis=0)
+    gap = np.abs(q - p).max(axis=0)
+    worst = 0.0
+    for t, sp, g in zip(tops, spread, gap, strict=True):
+        if not t > SOLVE_DATA_PROBE_ROUNDING * top:
+            continue
+        worst = max(worst, float(g) / max(float(sp), SOLVE_DATA_PROBE_FLOOR * float(t)))
+    return worst
 
 
 def _aliased_text(found: list[tuple[str, str, int, float]]) -> list[str]:
@@ -851,8 +1013,8 @@ def warn_aliased(aliased: list[str]) -> None:
     if aliased:
         from .errors import UnderResolvedWarning, _warn_user
         _warn_user("input data is not resolved by this grid: " + "; ".join(aliased)
-                   + f" (relative misfit between the callable off the grid and the interpolant of "
-                   f"its grid values, above SOLVE_DATA_PROBE_TOL = {SOLVE_DATA_PROBE_TOL:g}). The "
+                   + f" (misfit between the callable off the grid and the interpolant of "
+                   f"its grid values, relative to the data's variation about its mean, above SOLVE_DATA_PROBE_TOL = {SOLVE_DATA_PROBE_TOL:g}). The "
                    "computed fields see the aliased data; raise N. Nothing was changed.",
                    UnderResolvedWarning)
 

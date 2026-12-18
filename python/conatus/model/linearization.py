@@ -54,6 +54,17 @@ class Linearization:
         self._base_warned = False
         self.model = model
         names = {u.name for u in model.unknowns}
+        if not isinstance(about, Mapping):
+            # 6D D5: about=0 and about=[('T', 0)] were a bare AttributeError ('int' object has
+            # no attribute 'items')
+            raise InputTypeError(
+                f"linearize(about={about!r:.80}): about is a mapping {{unknown: value}}, got "
+                f"{type(about).__name__}",
+                why="the base state gives a value to each unknown by name",
+                fix="about={" + ", ".join(f"{u.name!r}: 0" for u in model.unknowns
+                                          if u.role != "pressure") + "} (each value a number or "
+                    "a function of the coordinates)",
+                doc=_LIN_DOC)
         self.about = {}
         for k, v in about.items():
             n = getattr(k, "name", k)
@@ -72,7 +83,7 @@ class Linearization:
                         "number or a function of the coordinates)",
                     doc=_LIN_DOC)
             if isinstance(v, (str, bytes)):
-                # SECURITY.md: an expression given as text would be evaluated (hunt 5E, R3: it was
+                # SECURITY.md: an expression given as text would be evaluated (it was
                 # a bare TypeError from deep inside the compilation)
                 raise InputTypeError(
                     f"about: {n}={v!r} is a string",
@@ -353,6 +364,13 @@ class Linearization:
                 comp.time in eq.lhs.free_parameters() | eq.rhs.free_parameters()
                 for eq in comp.problem.equations):
             return None, "", "the equations depend on t"
+        # the residual is assembled from the Cartesian plan's grid data and group layouts; on the
+        # polar, spherical and mapped plans it printed an internal AttributeError
+        from ..discretize.terrain_plan import has_terrain
+        kind = comp.problem.variables[0].domain.coordsys.kind if comp.problem.variables else ""
+        if kind in ("Polar", "Cylindrical", "S2", "Spherical") or has_terrain(comp.problem):
+            return None, "", ("not implemented on curved and mapped geometries; check the base "
+                              "state by evaluating its equations, or by a time run started from it")
         try:
             return self._steady_residual(comp, around, ncc)
         except Exception as exc:  # noqa: BLE001 -- a detection: say why it did not run, never fail the solve
@@ -584,6 +602,9 @@ class Linearization:
         for g in plan.groups:
             if all(abs(item.k - kk) < 1e-12 * max(1.0, abs(kk)) for item, kk in zip(g, want, strict=True)):
                 return g
+        from .model import _negative_k_refusal
+        _negative_k_refusal(dict(zip(fourier, want, strict=True)),
+                            [dict(zip(fourier, (it.k for it in g), strict=True)) for g in plan.groups])
         raise ResolutionError(f"no group with k = {k!r} at this resolution", doc=_LIN_DOC)
 
     def eigenvalues(self, N: Any, *, k: Any = None, dealias: Any = None, drift: Any = None,
@@ -690,6 +711,18 @@ class Linearization:
                               why="the pencil is built for one group of Fourier wavenumbers on "
                                   "Chebyshev walls", fix="lin.eigenvalues(N, ...) per value",
                               doc=_LIN_DOC)
+        if any(a is None for a in getattr(geo, "_axes", {}).values()):
+            # a curvilinear geometry (disk, annulus, pipe, ball, shell) reached
+            # group_of with a PolarGroup (bare TypeError) or geo._axes[c].bounds of None
+            # (bare AttributeError)
+            from ..errors import UnsupportedError
+            raise UnsupportedError(
+                f"parametric() on the curvilinear geometry {type(geo).__name__}",
+                why="the parametric pencil is built for groups of Fourier wavenumbers on Chebyshev "
+                    "walls; the groups of a curvilinear plan (azimuthal m, axial kz) are not "
+                    "supported by it yet",
+                fix="lin.eigenvalues(N, m=..., kz=...) at each parameter value (a scan, with a "
+                    "root finder on the growth for a critical value)", doc=_LIN_DOC)
         wn = self.wavenumber_names() if geo.bounded_coord is not None else {}
         params = self.model.params
         clash = [n for n in wn if n in params and n in over]

@@ -1,6 +1,6 @@
 """An orbit search that lands on a steady state (equilibrium or travelling wave) is retracted.
 
-Found by the first Studio Newton seed (run): a pre-periodic-orbit search
+Found by the first Studio Newton seed: a pre-periodic-orbit search
 converged (residual 7e-12) onto the equilibrium E2 (‖v(u)‖/‖u‖ = 1.3e-11, energy 0.43816), since a
 steady state solves S τ_ℓ Φ_T(u) = u for a continuum of (T, ℓ); it was returned as "provisional".
 """

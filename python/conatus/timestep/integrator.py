@@ -108,6 +108,31 @@ def _equation_rows(host, k: int) -> np.ndarray:
     return np.unique(host._rhs_maps[k].tocoo().row)
 
 
+def check_state_keys(solver, data: Any, where: str) -> None:
+    """Refuse initial data that is not a mapping from unknowns of the plan: a dict
+    keyed by names, a key of another problem or a plain state vector were ignored and the state
+    started from zero."""
+    from ..errors import InputTypeError
+    names = ", ".join(v.name for v in solver.system.variables)
+    if not isinstance(data, Mapping):
+        raise InputTypeError(f"{where}({type(data).__name__}): the data are a mapping "
+                             "{unknown: data}", why="a state vector or a sequence has no names: "
+                             "it would be ignored and the state would start from zero",
+                             fix=f"{where}({{u: lambda x: ...}}) with the Field objects of the "
+                                 f"problem ({names}); a global state vector is assigned with "
+                                 "solver.X = vector")
+    V = set(solver.system.variables)
+    bad = [k for k in data if not (isinstance(k, E.Expr) and k in V)]
+    if bad:
+        shown = ", ".join(repr(k) if isinstance(k, str) else getattr(k, "name", repr(k)) for k in bad)
+        raise InputTypeError(f"{where}: {shown} is not an unknown of this solver's problem",
+                             why="data for a key that is not one of its Field objects would be "
+                                 "ignored (the unknown would start from zero)",
+                             fix=f"key the data by the Field objects of the problem: {names}"
+                                 + (" (names are accepted by the high-level sim.initial(u=...))"
+                                    if any(isinstance(k, str) for k in bad) else ""))
+
+
 def _check_version(meta: dict, path: Any) -> None:
     """Warn when a checkpoint was written by another Conatus version, or by one that did not
     record it (before 0.3.1). The identity and the numerics are compared anyway; the warning says
@@ -126,6 +151,15 @@ def _check_version(meta: dict, path: Any) -> None:
           "(see the CHANGELOG between them).", CheckpointWarning, stacklevel=4)
 
 
+def _discretization_options(plan: Any) -> dict:
+    """The options of ``plan`` that change its matrices without changing the equations: the
+    declared NCC truncation and the assembly method. ``ncc_tail_tol`` is a refusal threshold
+    (an accepted plan has the same matrices) and is not recorded."""
+    cutoff = getattr(plan, "ncc_cutoff", None)
+    return {"ncc_cutoff": None if cutoff is None else float(cutoff),
+            "assembly": str(getattr(plan, "assembly", "direct"))}
+
+
 class IVPSolver:
     """Constant-step IMEX solver of a discretized IVP (see module docstring)."""
 
@@ -139,9 +173,9 @@ class IVPSolver:
                  startup_substeps: int = 2, time_parameter: str | None = None,
                  backend: str = "cpu", f_backend: str = "evaluator",
                  complexify: bool = False, decouple: bool = False, bc_time: str = "auto",
-                 check_finite: bool | int = True) -> None:
+                 check_finite: bool | int = True, start: str = "auto") -> None:
         setup_scheme(self, scheme, startup, where=f"IVPSolver(plan, {scheme!r}, ...)",
-                     bc_time=bc_time)
+                     bc_time=bc_time, start=start)
         self._finite_every = finite_cadence(check_finite, f"IVPSolver(plan, {scheme!r}, ...)")
         check_dt_backend(dt, backend, f"IVPSolver(plan, {scheme!r}, ...)")
         self.plan = plan
@@ -272,6 +306,7 @@ class IVPSolver:
     def set_state(self, data: Mapping[E.Field, Any], t: float = 0.0) -> None:
         """Initial condition: FieldData (explicit layout) or callables of the coordinate grids.
         Variables not given start at zero. Resets the multistep history."""
+        check_state_keys(self, data, "IVPSolver.set_state")
         coeffs = []
         for v, shape in zip(self.system.variables, self.system.var_shapes, strict=True):
             if v in data:
@@ -287,6 +322,30 @@ class IVPSolver:
         self._history_origin = 0                    # see _steps_since_history
         self._t_initial = float(t)                  # start time of the chain (checkpoints)
         self._reset_history()
+        self._new_start()
+        self._last_X = None
+
+    def _note_rebound(self) -> None:
+        """A state array bound by the caller (``solver.X = ...``) since the last step is a new
+        initial state for the rules of timestep/algebraic.py, as ``set_state`` makes it: the start
+        rule runs again and the multipliers' previous step mean is dropped (first order on the
+        next step, as after ``initial()``). Before, the extrapolation was silently
+        skipped while the CN history kept the old multipliers: lagged taus and pressure (2e-4 at
+        step 100). Changes made in place (``solver.X += ...``) are a continuation. The
+        multistep history of M X, L X and F is kept, as in 0.5.0 (``set_state`` resets it)."""
+        last = self.__dict__.get("_last_X")
+        if last is None or last is self.X:
+            return
+        self._new_start()
+        self._last_X = None
+
+    def _new_start(self) -> None:
+        """A new initial state: the algebraic unknowns are computed at the first step and the
+        multipliers' previous step mean is forgotten (timestep/algebraic.py, rules 2 and 3)."""
+        self._start_pending = True
+        self._start_damp = 0
+        self._start_note = ""
+        self._mult_prev = None
 
     def _reset_history(self) -> None:
         """Forget the multistep history (M X, L X, F of the previous steps)."""
@@ -490,21 +549,42 @@ class IVPSolver:
         (``bc_time='auto'`` resolved; the reason of a fallback is in ``explain()``)."""
         return self._bc_resolve()[0]
 
-    def bc_rows(self):
+    def _td_rows(self):
         """Device rows of the time-dependent boundary data imposed at stage times, or None (no
-        such data, or bc_time='step'). FlowMap zeroes the same rows in the tangent and the
-        adjoint (their right-hand side does not depend on the state)."""
+        such data, or bc_time='step')."""
         if getattr(self, "_bc_request", "auto") == "step" or self.bc_time == "step":
             return None
         bcd = self._bc_data()
         return None if bcd is None else bcd[2]
 
+    def bc_rows(self):
+        """Device rows whose right-hand side :meth:`impose_bc` sets from data that do not depend
+        on the state, or None: the constant algebraic rows (timestep/algebraic.py, rule 1) and
+        the rows of time-dependent boundary data imposed at stage times. FlowMap zeroes the same
+        rows in the tangent and the adjoint."""
+        if "_bc_rows_cache" in self.__dict__:
+            return self._bc_rows_cache
+        from . import algebraic
+        parts = [r for r in (algebraic.info(self)["rows"],) if r is not None]
+        td = self._td_rows()
+        if td is not None:
+            parts.append(self._bc_data()[1])
+        rows = None if not parts else self.xp.asarray(np.unique(np.concatenate(parts)))
+        self._bc_rows_cache = rows
+        return rows
+
     def impose_bc(self, rhs, t: float, beta: float, G=None):
         """The rows of the time-dependent boundary data of a solve (a M + beta L) X = rhs
         replaced by beta g(t), so that L_row X = g(t) at the time t of the state computed
         (``G``: the boundary values to impose instead, a global vector -- bc_time='rk'). No-op
-        (same array, same bits) without such data or with bc_time='step'."""
-        rows = self.bc_rows()
+        (same array, same bits) without such data or with bc_time='step'.
+
+        The constant algebraic rows (boundary conditions, constraints, gauges whose right-hand
+        side depends neither on the state nor on time) are set to ``beta g`` first, in every
+        mode (timestep/algebraic.py, rule 1)."""
+        from . import algebraic
+        rhs = algebraic.impose(self, rhs, beta)
+        rows = self._td_rows()
         if rows is None:
             return rhs
         if G is None:
@@ -517,7 +597,7 @@ class IVPSolver:
         g'(t + c_j dt), the boundary values of stage i of one RK step from t (the scheme's
         implicit tableau applied to g'); None in the other modes. g' is evaluated once per
         abscissa c_j that is used."""
-        if self.bc_time != "rk" or self.bc_rows() is None:
+        if self.bc_time != "rk" or self._td_rows() is None:
             return None
         g0 = self._data_rhs(t)
         dg: dict = {}
@@ -533,6 +613,34 @@ class IVPSolver:
         return G
 
     def _bc_text(self) -> str:
+        """explain() lines on time-dependent boundary data, algebraic rows and multipliers ('' when
+        there are none)."""
+        from . import algebraic
+        return self._f_time_text() + self._bc_text_td() + algebraic.text(self)
+
+    def _f_time_text(self) -> str:
+        """explain() line on coefficients and sources of F that depend on the time parameter
+        (inspiration survey 09/12: a base flow U(y, t) frozen over the stages of a Runge-Kutta
+        step costs the scheme its order; here F is evaluated at each stage's own time)."""
+        tp = self.time_parameter
+        if not tp or not hasattr(self, "_rhs_exprs"):
+            return ""
+        bcd = self._bc_data()
+        bc_eqs = set(bcd[0]) if bcd is not None else set()
+        eqs = [str(k) for k, e in enumerate(self._rhs_exprs)
+               if e is not None and k not in bc_eqs
+               and tp in {p.name for p in e.free_parameters()}]
+        if not eqs:
+            return ""
+        when = ("at each stage time t_n + c_i dt (RK stages; the RK443 start-up substeps too)"
+                if getattr(self, "family", "rk") == "rk" and not self.order else
+                "at the time of each level, F(X_j, t_j) for every history level t_j (the RK443 "
+                "start-up substeps at their stage times)")
+        return (f"\n  time-dependent coefficients and sources in F (equation(s) {', '.join(eqs)}, "
+                f"{tp}): evaluated {when}, never frozen at the step's start; the scheme keeps its "
+                "order on smooth data (stiff forcing may reduce RK orders, see the guide)")
+
+    def _bc_text_td(self) -> str:
         """explain() line on time-dependent boundary data ('' when there are none)."""
         req = getattr(self, "_bc_request", "auto")
         bcd = self._bc_data() if self.time_parameter else None
@@ -568,10 +676,17 @@ class IVPSolver:
         self._MXh.appendleft(sysm.M @ self.X)
         self._LXh.appendleft(sysm.L @ self.X)
         self._Fh.appendleft(self.F(self.X, self.t))
+        from . import algebraic
+        mc = algebraic.info(self)["mult_cols"]
+        ph = self.__dict__.setdefault("_Pmh", deque())
+        if mc is not None:
+            ph.appendleft(self.X[mc].copy())          # the multipliers as stored (rule 3)
         while len(self._MXh) > self._nhist:
             self._MXh.pop()
             self._LXh.pop()
             self._Fh.pop()
+        while len(ph) > len(self._MXh):
+            ph.pop()
 
     def _cn_coefficients_now(self, nhist: int):
         """Coefficients of this step: the scheme's once the history is full, CNAB1 before
@@ -600,10 +715,44 @@ class IVPSolver:
         coefs = self._cn_coefficients_now(len(self._MXh))
         rhs = self._cn_rhs(coefs, self._MXh, self._LXh, self._Fh)
         rhs = self.impose_bc(rhs, self.t + self.dt, coefs[1][0])
-        self.X = self._solve_state(coefs[0][0] / self.dt, coefs[1][0], rhs)
+        Xn = self._solve_state(coefs[0][0] / self.dt, coefs[1][0], rhs)
+        from . import algebraic
+        if algebraic.active(self):
+            # rule 3: the multiplier mean sum_j b_j p_j (b_0 on the new solve, b_j on the states
+            # of the history, as stored) extrapolated to t_n+1
+            b, ph = coefs[1], self._Pmh
+            need = [j for j in range(1, len(b)) if b[j] != 0]
+            if all(j - 1 < len(ph) and ph[j - 1] is not None for j in need):
+                P = b[0] * Xn[algebraic.info(self)["mult_cols"]]
+                for j in need:
+                    P = P + b[j] * ph[j - 1]
+                algebraic.finish(self, Xn, P, algebraic.theta_cn(b), self.t + self.dt, self.dt)
+            else:          # multipliers of a history level not known (restart): as solved
+                self._mult_order = 0
+        self.X = Xn
 
     def _rk_step(self, X0: np.ndarray, t: float, dt: float, tableau) -> np.ndarray:
         return self.rk_stages(X0, t, dt, tableau)[-1]
+
+    def _rk_substeps(self, h: float, n: int, tableau=None) -> np.ndarray:
+        """``n`` Runge--Kutta substeps of size ``h`` from the state (RK443 when no tableau: the
+        start-up of the CN family), the multipliers of the last one at its end time
+        (timestep/algebraic.py, rule 3)."""
+        from . import algebraic
+        tab = rk_tableau("RK443") if tableau is None else tableau
+        X, t = self.X, self.t
+        act = algebraic.active(self)
+        for i in range(n):
+            st = self.rk_stages(X, t, h, tab)
+            X = st[-1]
+            if act and i == n - 1:
+                A, H, c = tab
+                th = algebraic.theta_rk(H, c)
+                if th != 0:
+                    algebraic.finish(self, X, algebraic.rk_mean(self, st, H), th, t + h, h,
+                                     span=h * n)
+            t += h
+        return X
 
     @renames("conatus.timestep.integrator:IVPSolver.rk_stages")
     def rk_stages(self, x0: np.ndarray, t: float, dt: float, tableau=None, F=None) -> list:
@@ -648,35 +797,33 @@ class IVPSolver:
     def step(self) -> None:
         """One step of the declared scheme (start-up steps of a multistep scheme included)."""
         check_params_unchanged(self, "IVPSolver.step")
-        if self.order:
+        from . import algebraic
+        self._note_rebound()
+        algebraic.start(self)                         # rule 2 (first step after set_state)
+        if self.__dict__.get("_start_damp", 0):
+            self._start_damp -= 1
+            self._damped_first_step()
+        elif self.order:
             need_startup = self.startup == "rk443" and self._steps_since_history() < self.order - 1
             if need_startup:
                 # record history at the current state, then advance with RK443 substeps
                 self._MXh.appendleft(self.system.M @ self.X)
                 self._Fh.appendleft(self.F(self.X, self.t))
-                h = self.dt / self.startup_substeps
-                X, t = self.X, self.t
-                for _ in range(self.startup_substeps):
-                    X = self._rk_step(X, t, h, rk_tableau("RK443"))
-                    t += h
-                self.X = X
+                self.X = self._rk_substeps(self.dt / self.startup_substeps, self.startup_substeps)
             else:
                 self._sbdf_step(self.order)
         elif self.family == "cn":
             if self.startup == "rk443" and self._steps_since_history() < self._nhist - 1:
                 # record the history at the current state, then advance with RK443 substeps
                 self._push_cn_history()
-                h = self.dt / self.startup_substeps
-                X, t = self.X, self.t
-                for _ in range(self.startup_substeps):
-                    X = self._rk_step(X, t, h, rk_tableau("RK443"))
-                    t += h
-                self.X = X
+                self.X = self._rk_substeps(self.dt / self.startup_substeps, self.startup_substeps)
             else:
                 self._cn_step()
         else:
-            self.X = self._rk_step(self.X, self.t, self.dt, self._rk)
+            self.X = self._rk_substeps(self.dt, 1, self._rk)
         self.iteration += 1
+        algebraic.commit(self)
+        self._last_X = self.X                         # the array this step left (_note_rebound)
         self.t = self._t0 + (self.iteration - self._it0) * self.dt   # no accumulated round-off
         if self._fused is not None and self.backend == "cuda":
             self._fused.check_real_projection()       # device-accumulated check (CPU: immediate)
@@ -688,6 +835,29 @@ class IVPSolver:
     @property
     def _it0(self) -> int:
         return getattr(self, "_it_origin", 0)
+
+    def _restart_clock(self, t: float) -> None:
+        """A run from a given state at time ``t`` (FlowMap, travelling-wave maps): iteration 0,
+        time and iteration origins at this start, and the multistep history started here, so the
+        start-up (RK443 substeps or lower order) is the one of a fresh solver even after a restart
+        that discarded a history (GL2: an origin left at the restart's iteration ran the start-up
+        on every step of the map while its tangent and adjoint did not). The history itself is
+        cleared by the caller."""
+        self.t, self.iteration = float(t), 0
+        self._t_origin, self._it_origin = float(t), 0
+        self._history_origin = 0
+
+    def _damped_first_step(self) -> None:
+        """One of the first ``DAMP_STEPS`` steps from a given state that violates the algebraic
+        rows, for a scheme whose implicit part does not annihilate stiff modes
+        (timestep/algebraic.py, rule 2, ``UNDAMPED``): ``startup_substeps`` L-stable RK443
+        substeps, then the multistep history starts at the new state, so the given state is
+        never read again (CNLF2 and MCNAB2 would carry its L X_0 into their second step). The
+        start-up of the scheme (``startup``) runs from there."""
+        n = self.startup_substeps
+        self.X = self._rk_substeps(self.dt / n, n)
+        self._reset_history()
+        self._history_origin = self.iteration + 1
 
     def _steps_since_history(self) -> int:
         """Steps since the multistep history started: the iteration, except after a restart that
@@ -779,6 +949,34 @@ class IVPSolver:
 
     @renames("conatus.timestep.integrator:IVPSolver.run_graph")
     def run_graph(self, steps: int) -> None:
+        """See :meth:`_run_graph_replay`. A new initial state starts as in :meth:`step`
+        (timestep/algebraic.py, rule 2; damped first steps taken with :meth:`step`). With
+        multipliers (pressure, taus) and a scheme that does not collocate them at the new time,
+        the captured step writes them as :meth:`step` does (rule 3: step mean extrapolated to the
+        new time, one weight at constant dt), so the replay equals :meth:`run` bit for bit
+        (r051c4; from to r051c3 the replayed steps kept the raw last-stage multipliers and
+        a tail of eager steps restored them, while the fields read the raw ones through L X)."""
+        from . import algebraic
+        # per-step hooks of a Simulation and a CPU backend: refused before anything advances,
+        # also when every step of the call is an eager one (damped start, multiplier tail; the
+        # eager steps skip the hooks too): run_graph(1) of RK443 with a pressure ran one eager
+        # step without the refusal (merge of r051c2)
+        self._refuse_graph_with_hooks()
+        if self.backend != "cuda":
+            raise OptionError("run_graph needs backend='cuda' (it replays a captured CUDA graph)",
+                              fix="IVPSolver(..., backend='cuda'), or run(steps) on the CPU",
+                              doc="docs/site/guide/timesteppers.md")
+        self._note_rebound()
+        algebraic.start(self)
+        steps = check_steps(steps, "IVPSolver.run_graph", "steps")
+        while steps and self.__dict__.get("_start_damp", 0):
+            self.step()                    # the damped first steps (rule 2) are not captured
+            steps -= 1
+        if steps:
+            self._run_graph_replay(steps)
+            self._last_X = self.X                     # a continuation, not a rebound state
+
+    def _run_graph_replay(self, steps: int) -> None:
         """Advance ``steps`` steps by replaying one captured CUDA graph per step (backend='cuda'
         only). Same arithmetic as :meth:`run`: one step is captured once, then replayed; this
         removes the per-kernel launch/Python latency. Explicit opt-in. A time-dependent F is
@@ -790,7 +988,14 @@ class IVPSolver:
         SBDF: the multistep history lives in fixed device buffers during the replay (rotated by
         copies inside the graph, same values as the Python deque) and is written back to the
         deque afterwards, so :meth:`run`, checkpoints and restarts continue identically. Steps
-        before the history is full (start-up) are taken with :meth:`step` first."""
+        before the history is full (start-up) are taken with :meth:`step` first.
+
+        A solver owned by a ``Simulation`` that carries per-step hooks (``sim.output``,
+        ``sim.particles``, ``sim.dye``, ``sim.checkpoints``, ``sim.properties``, ``sim.watch``)
+        is refused before anything advances: the replayed graph never calls them, so t and the
+        iteration moved while no row was written, no tracer moved and no checkpoint was kept
+        (0.5.1). Use ``sim.run(steps=n)`` there."""
+        self._refuse_graph_with_hooks()              # first: nothing has moved yet
         if self.backend != "cuda":
             raise OptionError("run_graph needs backend='cuda' (it replays a captured CUDA graph)",
                               fix="IVPSolver(..., backend='cuda'), or run(steps) on the CPU",
@@ -821,7 +1026,13 @@ class IVPSolver:
                 steps -= 1
             if steps <= 0:
                 return
-            self.xp.cuda.get_current_stream().synchronize()   # start-up steps done (see above)
+        mult = self._graph_mult()
+        while steps > 0 and mult is not None and not self._graph_mult_ready(mult):
+            self.step()                      # rule 3's previous step mean, at the steady weight
+            steps -= 1
+        if steps <= 0:
+            return
+        self.xp.cuda.get_current_stream().synchronize()       # eager steps done (see above)
         key = (self.dt, self.scheme)
         g = getattr(self, "_graph", None)
         if g is None or g["key"] != key:
@@ -831,6 +1042,8 @@ class IVPSolver:
             g["X"][...] = self.X
             if multistep:
                 self._history_to_buffers(g)
+            if mult is not None:
+                g["Pprev"][...] = self._mult_prev["P"]
             for i0 in range(0, steps, self._GRAPH_TABLE_ROWS):
                 i1 = min(steps, i0 + self._GRAPH_TABLE_ROWS)
                 nsl = 0
@@ -855,12 +1068,78 @@ class IVPSolver:
             self._buffers_to_history(g)
         self.iteration += steps
         self.t = self._t0 + (self.iteration - self._it0) * self.dt
+        if mult is not None:          # the last replayed step's mean, as step() commits it
+            self._mult_prev = {"tau": self.t - mult["lag"], "lag": mult["lag"],
+                               "P": g["Pprev"].copy(), "X": self.X, "it": self.iteration,
+                               "w": mult["w"]}
+            self._mult_order = 2
+            self.__dict__.pop("_mult_pend", None)
         if self._fused is not None:
             self._fused.check_real_projection()
         if self._finite_every:
             # one device reduction per run_graph call (no per-step host sync inside the graph:
             # a blow-up is reported at the end of the call, with the last iteration checked)
             self._check_finite("IVPSolver.run_graph (end of the call)")
+
+    def _refuse_graph_with_hooks(self) -> None:
+        """Refuse ``run_graph`` when the Simulation owning this solver carries per-step hooks.
+
+        ``Simulation`` keeps a weak reference to itself on its solver (``_simulation``); its
+        ``_per_step_hooks()`` names what ``sim.run`` calls between steps. A captured CUDA graph
+        replays the step arithmetic only: before 0.5.1 these hooks were skipped in silence while
+        ``t`` and ``iteration`` advanced. A bare solver (no Simulation) has no attached hooks
+        (callbacks of :meth:`run` are given per call), so nothing changes for it."""
+        ref = getattr(self, "_simulation", None)
+        sim = ref() if ref is not None else None
+        hooks = sim._per_step_hooks() if sim is not None else []
+        if hooks:
+            from ..errors import UnsupportedError
+            raise UnsupportedError(
+                "run_graph: this solver belongs to a Simulation with per-step hooks attached: "
+                + ", ".join(hooks),
+                why="a replayed CUDA graph repeats the step arithmetic only; the hooks are calls "
+                    "made between steps by sim.run, which the graph never makes (t and the "
+                    "iteration would advance with no row written, no tracer moved and no "
+                    "checkpoint kept)",
+                fix="sim.run(steps=n) (same arithmetic, every hook on its cadence), or run_graph "
+                    "on a Simulation without outputs, particles, dye, checkpoints, properties "
+                    "or watch",
+                doc="docs/site/guide/gpu.md")
+
+    def _graph_mult(self) -> dict | None:
+        """Rule 3 in the captured step (timestep/algebraic.py): None without multipliers or with
+        a scheme that collocates them at the new time (SBDF, theta = 0); else its lag theta dt,
+        its weight at constant dt (the one :meth:`step` uses, ``algebraic.ext_weight``) and the
+        step's mean coefficients."""
+        from . import algebraic
+        if self.order or not algebraic.active(self):
+            return None
+        if self.family == "cn":
+            b = self._cn[1]
+            th = algebraic.theta_cn(b)
+        else:
+            th = algebraic.theta_rk(*self._rk[1:])
+            b = None
+        if th == 0:
+            return None
+        lag = th * self.dt
+        w = algebraic.ext_weight(lag, self.dt, lag)
+        return {"lag": lag, "w": w, "b": b} if w is not None else None
+
+    def _graph_mult_ready(self, mult: dict) -> bool:
+        """The state carries the previous step mean at the steady weight (the first replayed step
+        extrapolates as every other), and for the CN family the multipliers of every history
+        level used by the mean."""
+        from . import algebraic
+        prev = self.__dict__.get("_mult_prev")
+        if (prev is None or prev.get("X") is not self.X or prev.get("it") != self.iteration
+                or algebraic.ext_weight(mult["lag"], self.dt, algebraic.prev_lag(self, prev))
+                != mult["w"]):
+            return False
+        if mult["b"] is None:
+            return True
+        ph = self.__dict__.get("_Pmh", ())
+        return len(ph) == self._nhist and all(p is not None for p in ph)
 
     def _sbdf_steady(self) -> bool:
         """History long enough for a full-order multistep step (SBDF or CN; no start-up left)."""
@@ -875,6 +1154,11 @@ class IVPSolver:
         g: dict = dict(stream=stream, pool=pool)
         with cp.cuda.using_allocator(pool.malloc), stream:
             g["X"] = Xbuf = self.X.copy()
+            g["mult"] = mult = self._graph_mult()
+            if mult is not None:                  # rule 3 state (see _graph_mult)
+                g["Pprev"] = self._mult_prev["P"].copy()
+                if mult["b"] is not None:
+                    g["PMh"] = cp.stack([p for p in self._Pmh])
             if self.order:
                 n, q = self.system.n, self.order
                 g["MXh"] = cp.zeros((q, n), dtype=self.system.dtype)
@@ -894,6 +1178,8 @@ class IVPSolver:
                 self._cn_graph_step(g)                                # warm-up: plans, factors, pool
                 self._history_to_buffers(g)
                 Xbuf[...] = self.X
+                if mult is not None:
+                    g["Pprev"][...] = self._mult_prev["P"]
                 stream.synchronize()
                 stream.begin_capture()
                 self._cn_graph_step(g)
@@ -902,19 +1188,23 @@ class IVPSolver:
                 Fst = gts.stage_F(self.t, self.dt, self._rk[2])
                 gts.begin(capturing=False)
                 try:
-                    self.rk_stages(Xbuf, self.t, self.dt, self._rk, F=Fst)    # warm-up (kernels)
+                    self._rk_graph_step(g, Xbuf, F=Fst)               # warm-up (kernels)
+                    if mult is not None:
+                        g["Pprev"][...] = self._mult_prev["P"]
                     stream.synchronize()
                     gts.begin(capturing=True)
                     stream.begin_capture()
-                    g["keep"] = Xn = self.rk_stages(Xbuf, self.t, self.dt, self._rk, F=Fst)[-1]
+                    g["keep"] = Xn = self._rk_graph_step(g, Xbuf, F=Fst)
                     Xbuf[...] = Xn
                 finally:
                     gts.end()
             else:
-                self._rk_step(Xbuf, self.t, self.dt, self._rk)       # warm-up: plans, factors, pool
+                self._rk_graph_step(g, Xbuf)                         # warm-up: plans, factors, pool
+                if mult is not None:
+                    g["Pprev"][...] = self._mult_prev["P"]
                 stream.synchronize()
                 stream.begin_capture()
-                g["keep"] = Xn = self._rk_step(Xbuf, self.t, self.dt, self._rk)
+                g["keep"] = Xn = self._rk_graph_step(g, Xbuf)
                 Xbuf[...] = Xn
             g["graph"] = stream.end_capture()
         return g
@@ -923,6 +1213,20 @@ class IVPSolver:
         """Device slots of the time factors of F for a captured step (run_graph of a
         time-dependent F), or None: not supported by this solver (refused)."""
         return None
+
+    def _rk_graph_step(self, g: dict, Xbuf, F=None):
+        """One Runge--Kutta step on the graph's buffers (mirror of :meth:`_rk_substeps` with one
+        substep): the stages, then rule 3 on the multipliers with the weight of _graph_mult and
+        the previous mean in ``g["Pprev"]`` (same arithmetic as algebraic.finish)."""
+        st = self.rk_stages(Xbuf, self.t, self.dt, self._rk, F=F)
+        Xn = st[-1]
+        mult = g.get("mult")
+        if mult is not None:
+            from . import algebraic
+            P = algebraic.rk_mean(self, st, self._rk[1])
+            Xn[algebraic.info(self)["mult_cols"]] = P + mult["w"] * (P - g["Pprev"])
+            g["Pprev"][...] = P
+        return Xn
 
     def _sbdf_graph_step(self, g: dict) -> None:
         """One full-order SBDF step on the fixed buffers (mirror of :meth:`_sbdf_step`): rotate
@@ -937,7 +1241,8 @@ class IVPSolver:
         a, c = sbdf_coefficients(q)
         rhs = sbdf_rhs(self.xp, sysm.n, sysm.dtype,
                        [(c[j], Fh[j - 1], a[j] / dt, MXh[j - 1]) for j in range(1, q + 1)])
-        X[...] = self._solve_state(a[0] / dt, 1.0, rhs)
+        from . import algebraic
+        X[...] = self._solve_state(a[0] / dt, 1.0, algebraic.impose(self, rhs, 1.0))
 
     def _cn_graph_step(self, g: dict) -> None:
         """One full-history CN step on the fixed buffers (mirror of :meth:`_cn_step`)."""
@@ -951,7 +1256,23 @@ class IVPSolver:
         LXh[0] = sysm.L @ X
         Fh[0] = self.F(X, self.t)
         a, b, _c = self._cn
-        X[...] = self._solve_state(a[0] / self.dt, b[0], self._cn_rhs(self._cn, MXh, LXh, Fh))
+        from . import algebraic
+        mult = g.get("mult")
+        if mult is not None:          # the multipliers of the levels, as stored (_push_cn_history)
+            mc, PMh = algebraic.info(self)["mult_cols"], g["PMh"]
+            for j in range(q - 1, 0, -1):
+                PMh[j] = PMh[j - 1]
+            PMh[0] = X[mc]
+        rhs = algebraic.impose(self, self._cn_rhs(self._cn, MXh, LXh, Fh), b[0])
+        Xn = self._solve_state(a[0] / self.dt, b[0], rhs)
+        if mult is not None:          # rule 3, the arithmetic of _cn_step and algebraic.finish
+            P = b[0] * Xn[mc]
+            for j in range(1, len(b)):
+                if b[j] != 0:
+                    P = P + b[j] * PMh[j - 1]
+            Xn[mc] = P + mult["w"] * (P - g["Pprev"])
+            g["Pprev"][...] = P
+        X[...] = Xn
 
     def _history_to_buffers(self, g: dict) -> None:
         for j, (mx, f) in enumerate(zip(self._MXh, self._Fh, strict=True)):
@@ -960,11 +1281,16 @@ class IVPSolver:
         if "LXh" in g:
             for j, lx in enumerate(self._LXh):
                 g["LXh"][j] = lx
+        if "PMh" in g:
+            for j, p in enumerate(self._Pmh):
+                g["PMh"][j] = p
 
     def _buffers_to_history(self, g: dict) -> None:
         # After a full-order step the deque holds exactly ``_nhist`` entries (see _sbdf_step,
         # _cn_step; _nhist = order for SBDF).
         q = self._nhist
+        self._Pmh = (deque(g["PMh"][j].copy() for j in range(q)) if "PMh" in g
+                     else deque([None] * q))     # multipliers of the levels (rule 3)
         self._MXh = deque(g["MXh"][j].copy() for j in range(q))
         self._Fh = deque(g["Fh"][j].copy() for j in range(q))
         if "LXh" in g:
@@ -982,11 +1308,14 @@ class IVPSolver:
                     nhist_LX=len(self._LXh), bc_time=self.bc_time,
                     time_parameter=self.time_parameter,
                     history_origin=self._history_origin)
-        # the library that wrote the state (hunt 5C: none was recorded); compared on load
+        # the library that wrote the state (none was recorded); compared on load
         from .. import __version__
         meta["conatus_version"] = str(__version__)
         from ..io._identity import history_operators
         meta["history_operators"] = history_operators(self)
+        # the discretisation options that change M or L without changing the equations (hunt
+        # 6C, C10: a checkpoint written with ncc_cutoff=1e-2 restarted silently without it)
+        meta["discretization"] = _discretization_options(self.plan)
         # what the state is a state of (model, equations, parameters, resolution, geometry):
         # compared at restart, with the differences allowed so far
         from ..io._identity import checkpoint_identity
@@ -1004,6 +1333,23 @@ class IVPSolver:
             arrays[f"F{i}"] = h(f)
         for i, lx in enumerate(self._LXh):              # CN family: L X history
             arrays[f"LX{i}"] = h(lx)
+        # multipliers at the state's time (timestep/algebraic.py, rule 3): the multipliers of the
+        # history levels (CN family) and the previous step mean, so that a restart extrapolates
+        # them exactly as the uninterrupted run (bit for bit)
+        pm = [i for i, p in enumerate(self.__dict__.get("_Pmh", ())) if p is not None]
+        for i in pm:
+            arrays[f"PM{i}"] = h(self._Pmh[i])
+        meta["mult_history"] = pm
+        prev = self.__dict__.get("_mult_prev")
+        if prev is not None and prev.get("X") is self.X and prev.get("it") == self.iteration:
+            arrays["MULTP"] = h(prev["P"])
+            meta["mult_prev_tau"] = float(prev["tau"])
+            if prev.get("lag") is not None:
+                meta["mult_prev_lag"] = float(prev["lag"])
+            meta["mult_order"] = int(self.__dict__.get("_mult_order", 1))
+        if self.__dict__.get("_start_damp", 0):        # cut between the damped first steps
+            meta["start_damp"] = int(self._start_damp)  # (timestep/algebraic.py, rule 2)
+        meta["start"] = str(getattr(self, "start", "auto"))   # the start convention (r051c2)
         return meta, arrays
 
     def save_checkpoint(self, path: str | Path, *, grids: bool = False) -> Path:
@@ -1062,12 +1408,28 @@ class IVPSolver:
         changed = compare_identity(meta, self, allow, "load_checkpoint", path)
         _check_version(meta, path)
         self._check_options(meta)
+        old_start, my_start = meta.get("start", "auto"), getattr(self, "start", "auto")
+        if old_start != my_start:
+            # item 1: a from_dedalus checkpoint ('as_given') restarted silently
+            # under 'auto' and the reverse (older checkpoints: 'auto', the only convention then)
+            if "start" not in allow:
+                raise OptionError(
+                    f"checkpoint mismatch on start: {old_start!r} vs {my_start!r}",
+                    why="the start convention decides how the rows without a time derivative and "
+                        "the multipliers are carried (timestep/algebraic.py): a restart never "
+                        "changes the numerics silently",
+                    fix=f"build the solver with start={old_start!r}, or allow=('start',) to "
+                        "continue under the new convention deliberately",
+                    doc="docs/site/guide/timesteppers.md")
+        self._check_operators(meta, changed, path)
         check_payload(meta, arrays, self.X.shape, path)
         stale = self._stale_history(meta, changed, allow, path)
         self._apply_checkpoint(meta, arrays, keep_history=not stale)
+        start_changed = ([f"start {old_start!r} -> {my_start!r}"] if old_start != my_start
+                         else [])
         self._restart_changes = list(meta.get("restart_changes", [])) + [
             f"restart from {path.name} (t = {float(meta['t']):g}) with {change} (allowed by "
-            f"allow={allow!r})" for change in changed]
+            f"allow={allow!r})" for change in [*changed, *start_changed]]
         if stale:
             self._restart_changes.append(
                 f"restart from {path.name}: multistep history discarded ({stale}); the next steps "
@@ -1086,6 +1448,17 @@ class IVPSolver:
                                   "(a restart never changes the numerics silently)",
                                   fix=f"build the solver with {key}={meta[key]!r} to restart "
                                       "from this checkpoint", doc="docs/site/guide/timesteppers.md")
+        old_d = meta.get("discretization")
+        if old_d is not None:
+            mine_d = _discretization_options(self.plan)
+            for key in sorted(set(old_d) | set(mine_d)):
+                if old_d.get(key) != mine_d.get(key):
+                    raise OptionError(
+                        f"checkpoint mismatch on {key}: {old_d.get(key)!r} vs {mine_d.get(key)!r} "
+                        "(a discretisation option that changes the operators; a restart never "
+                        "changes the numerics silently)",
+                        fix=f"build the solver with {key}={old_d.get(key)!r} to restart from this "
+                            "checkpoint", doc="docs/site/guide/timesteppers.md")
         if self.time_parameter and self._bc_data() is not None:
             old = meta.get("bc_time", "step")         # older checkpoints: the step convention
             if old != self.bc_time:
@@ -1109,6 +1482,53 @@ class IVPSolver:
                               fix=f"build the solver with time_parameter="
                                   f"{meta['time_parameter']!r} to restart from this checkpoint",
                               doc="docs/site/guide/timesteppers.md")
+
+    def _check_operators(self, meta: dict, changed: list[str], path: Path) -> None:
+        """Refuse a checkpoint whose mass matrix or linear operator differ from this solver's
+        while nothing that defines them differs (same identity, same rows, same options): another
+        discretisation option made them (RK222 and SBDF2 restarted a checkpoint
+        written with ``ncc_cutoff=1e-2`` without it, the continued run 3.2e-4 away from the
+        uninterrupted one, no warning). Every scheme, with or without a multistep history. A
+        checkpoint of another Conatus version is continued with a warning (the assembly may have
+        changed between versions; :func:`_check_version` warns too)."""
+        old = meta.get("history_operators")
+        if changed or not old:
+            return
+        from ..io._identity import CheckpointWarning, history_operators
+        mine = history_operators(self)
+        if old.get("rows") != mine.get("rows"):
+            return                     # equations declared in another order: _stale_history
+        names = {"M": "the mass matrix", "L": "the linear operator"}
+        diff = [names[k] for k in ("M", "L") if old.get(k) != mine.get(k)]
+        if not diff:
+            return
+        from .. import __version__
+        what = " and ".join(diff)
+        if "identity" not in meta:
+            # no recorded identity: the parameters were not compared, so a parameter changed on
+            # purpose and a discretisation option cannot be told apart (warned, not refused)
+            warnings.warn(f"load_checkpoint: {path.name}: {what} of this solver differ from those "
+                          "of the writer; the checkpoint records no identity, so a changed "
+                          "parameter and a changed discretisation option cannot be told apart",
+                          CheckpointWarning, stacklevel=3)
+            return
+        if meta.get("conatus_version") != str(__version__):
+            warnings.warn(f"load_checkpoint: {path.name}: {what} of this solver differ from those "
+                          f"of the writer (Conatus {meta.get('conatus_version')}); the model, "
+                          "parameters and options agree, so the assembly changed between the "
+                          "versions: the continuation is not the run the checkpoint belongs to",
+                          CheckpointWarning, stacklevel=3)
+            return
+        raise OptionError(
+            f"load_checkpoint: {path} was written with other operators: {what} differ while the "
+            "model, equations, parameters, data and numerics agree",
+            why="a discretisation option that changes the matrices (ncc_cutoff, assembly, or one "
+                "not recorded by this checkpoint) differs between the writer and this solver; the "
+                "continued run would not be the run the checkpoint belongs to",
+            fix="build the solver with the discretisation options of the run that wrote the "
+                "checkpoint" + (f" ({meta['discretization']})" if meta.get("discretization")
+                                else ""),
+            doc="docs/site/guide/timesteppers.md")
 
     def _stale_history(self, meta: dict, changed: list[str], allow: tuple, path: Path) -> str:
         """What makes the stored multistep history invalid for this solver ('' if nothing). The
@@ -1153,6 +1573,20 @@ class IVPSolver:
         self._MXh = deque(dev(arrays[f"MX{i}"]) for i in range(nh))
         self._Fh = deque(dev(arrays[f"F{i}"]) for i in range(nh))
         self._LXh = deque(dev(arrays[f"LX{i}"]) for i in range(nl))
+        # multipliers of the history levels and the previous step mean, when the checkpoint
+        # recorded them (from 0.5.1; before: not recorded, first order on the next step)
+        pm = set(meta.get("mult_history", ())) if keep_history else set()
+        self._Pmh = deque(dev(arrays[f"PM{i}"]) if i in pm and f"PM{i}" in arrays else None
+                          for i in range(nl))
+        self._mult_prev, self._start_pending = None, False   # a continuation, not a new start
+        self._start_damp = int(meta.get("start_damp", 0)) if keep_history else 0
+        self._last_X = self.X                         # a continuation (see _note_rebound)
+        if keep_history and "MULTP" in arrays and "mult_prev_tau" in meta:
+            self._mult_prev = {"tau": float(meta["mult_prev_tau"]), "P": dev(arrays["MULTP"]),
+                               "X": self.X, "it": int(meta["iteration"]),
+                               "lag": (float(meta["mult_prev_lag"]) if "mult_prev_lag" in meta
+                                       else None)}
+            self._mult_order = int(meta.get("mult_order", 1))
         self.iteration, self.t = int(meta["iteration"]), float(meta["t"])
         self._history_origin = (int(meta.get("history_origin", 0)) if keep_history
                                 else self.iteration)
@@ -1265,7 +1699,7 @@ class IVPSolver:
         # values (bc_time='step': about first order; 'stage': RK443 order 2): kept whole
         bc = self._bc_text().strip()
         if bc:
-            lines.append("  " + bc)
+            lines.append("  " + bc.replace("\n  ", "\n  "))
         lines += ["  " + n for n in self._short_notes() if n]
         lines += self._restart_lines()
         lines.append(self._finite_text())

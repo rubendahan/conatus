@@ -1,0 +1,50 @@
+# check_reference.py | sources sha256 1780ec9483578eeec685348f97675e597e10a2b03a242af4f14b31a66e38b129 | conatus 0.5.0 | python 3.12.14 | numpy 2.5.3 | scipy 1.17.1 | 2026-11-11 | 8 s | AMD EPYC 9254 24-Core Processor | OMP_NUM_THREADS 1
+reference: Orr-Sommerfeld outside the shipped examples, two independent methods
+
+the oracles on the published value (Orszag 1971, Re = 1e4, alpha = 1)
+  check                                                        measured  tolerance  status
+  collocation, 129 points: |c - c_Orszag|                       3.7e-09      1e-07  PASS
+  shooting (8 secant steps): |c - c_Orszag|                     1.3e-09      7e-09  PASS
+  shooting value 0.237526488820+0.003739670623j, last secant step 6.9e-14
+
+poiseuille, Re = 8000, alpha = 1
+  check                                                        measured  tolerance  status
+  Conatus keeps 64 modes; least stable c = 0.2470750602+0.0026644104j
+  collocation oracle: change of its 12 least stable modes from 129 to 161 points 8.8e-08
+  12 least stable Conatus modes found by collocation            9.3e-08      1e-06  PASS
+  12 least stable collocation modes found by Conatus            9.3e-08      1e-06  PASS
+  6 least stable Conatus modes: shooting from each moves it by    1.4e-14      1e-09  PASS
+  shooting oracle: c = 0.247075060175+0.002664410371j (3 secant steps, last step 6.7e-13; change with a 100 times looser integration 1.8e-12)
+  least stable mode: |c_Conatus - c_shooting|                   1.4e-14      1e-09  PASS
+
+couette, Re = 1000, alpha = 1.2
+  check                                                        measured  tolerance  status
+  Conatus keeps 65 modes; least stable c = 0.6302367207-0.1135103534j
+  collocation oracle: change of its 12 least stable modes from 129 to 161 points 9.0e-06
+  12 least stable Conatus modes found by collocation            8.9e-06      9e-05  PASS
+  12 least stable collocation modes found by Conatus            8.9e-06      9e-05  PASS
+  6 least stable Conatus modes: shooting from each moves it by    7.4e-14      1e-09  PASS
+  shooting oracle: c = -0.630236720698-0.113510353425j (3 secant steps, last step 1.3e-13; change with a 100 times looser integration 4.3e-14)
+  least stable mode: |c_Conatus - c_shooting|                   2.3e-14      1e-09  PASS
+
+couette-poiseuille, Re = 5000, alpha = 1.1
+  check                                                        measured  tolerance  status
+  Conatus keeps 61 modes; least stable c = 0.9747880653-0.0472601032j
+  collocation oracle: change of its 12 least stable modes from 129 to 161 points 2.6e-07
+  12 least stable Conatus modes found by collocation            2.1e-07      3e-06  PASS
+  12 least stable collocation modes found by Conatus            2.1e-07      3e-06  PASS
+  6 least stable Conatus modes: shooting from each moves it by    3.5e-14      1e-09  PASS
+  shooting oracle: c = 0.974788065331-0.047260103217j (4 secant steps, last step 6.7e-14; change with a 100 times looser integration 5.6e-13)
+  least stable mode: |c_Conatus - c_shooting|                   5.0e-15      1e-09  PASS
+
+cosine, Re = 4000, alpha = 1
+  check                                                        measured  tolerance  status
+  Conatus keeps 67 modes; least stable c = 0.2711581257+0.0150784564j
+  collocation oracle: change of its 12 least stable modes from 129 to 161 points 1.5e-07
+  12 least stable Conatus modes found by collocation            1.7e-07      1e-06  PASS
+  12 least stable collocation modes found by Conatus            1.7e-07      1e-06  PASS
+  6 least stable Conatus modes: shooting from each moves it by    2.7e-14      1e-09  PASS
+  shooting oracle: c = 0.271158125664+0.015078456398j (3 secant steps, last step 7.1e-13; change with a 100 times looser integration 2.2e-12)
+  least stable mode: |c_Conatus - c_shooting|                   2.7e-14      1e-09  PASS
+
+RESULT reference: 18 passed, 0 failed, 0 known limitation(s) reproduced

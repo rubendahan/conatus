@@ -287,8 +287,20 @@ class SpoolClient:
         out.sort(key=lambda r: (order.get(r["state"], 9), -(r["last_wall"] or 0)))
         return self._ok(now=now, runs=out, spool=str(self.spool))
 
+    @staticmethod
+    def _count(value: Any, name: str, minimum: int) -> dict | None:
+        """A refusal unless ``value`` is a whole number >= ``minimum`` (list slices would read
+        0 and negative counts as "everything" or "all but")."""
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            return {"api": agentapi.API_VERSION, "ok": False, "code": 400,
+                    "error": f"{name} must be an integer >= {minimum}, got {value!r}"}
+        return None
+
     def status(self, ref: str, *, log: int = 20, events: int = 20) -> dict:
         """One run in full."""
+        bad = self._count(log, "log", 0) or self._count(events, "events", 0)
+        if bad:
+            return bad
         got = self._run(ref)
         if isinstance(got, dict):
             return got
@@ -305,18 +317,18 @@ class SpoolClient:
         if isinstance(max, bool) or not isinstance(max, int) or max < 1:     # 0: ZeroDivisionError
             return {"api": agentapi.API_VERSION, "ok": False, "code": 400,
                     "error": f"max must be an integer >= 1, got {max!r}"}
-        rows = [r for r in st.scalars if float(r.get("wall") or 0) > since]
-        stride = _max(1, -(-len(rows) // max))
-        sel = rows[::stride]
-        if rows and sel[-1] is not rows[-1]:
-            sel.append(rows[-1])
-        keep = {"wall", "t", "iteration", *(names or [])}
-        out = [{k: v for k, v in r.items() if (not names and k not in ("v", "kind", "run_id"))
-                or k in keep} for r in sel]
-        return self._ok(key=rid, count=len(rows), stride=stride, rows=out)
+        try:
+            got = agentapi.select_scalars(st, since=since, names=names, max_rows=max,
+                                          drop=("v", "kind", "run_id"))
+        except agentapi.CommandRefused as err:
+            return {"api": agentapi.API_VERSION, "key": rid, **err.body()}
+        return self._ok(key=rid, **got)
 
     def log(self, ref: str, n: int = 100) -> dict:
         """The last ``n`` log records and events."""
+        bad = self._count(n, "n", 1)
+        if bad:
+            return bad
         got = self._run(ref)
         if isinstance(got, dict):
             return got
@@ -443,10 +455,6 @@ class SpoolClient:
         except OSError:
             pass
         return {**out, "pilots": [], "relays": {}, "recent": recent[::-1], "who": self.who}
-
-
-def _max(a: int, b: int) -> int:
-    return a if a > b else b
 
 
 # ============================================================================== configuration

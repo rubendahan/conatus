@@ -108,10 +108,12 @@ for (const r of allRoutes) {
 // The documentation in the same index (W1: the site search found 0 of the Sphinx pages). With
 // CN_DOCS_HTML (web/build.sh --with-docs), every page of the built Sphinx site is read: one document
 // per <section id> of its <article role="main">, under the page title, text cut to DOC_TEXT
-// characters (the API pages are many; the snippet only has to say where to look). The index, the
-// genindex/search pages, highlighted sources (_modules) and raw sources (_sources) are skipped.
-const DOC_TEXT = 700;
+// characters, the cap of the site pages (at 700, 458 of 1074 sections were cut and names further
+// down a section could not be found). The index, the genindex/search pages, highlighted sources
+// (_modules) and raw sources (_sources) are skipped. Each page also goes into the sitemap.
+const DOC_TEXT = 4000;
 let docDocs = 0;
+const docPages = [];
 const docsDir = process.env.CN_DOCS_HTML;
 if (docsDir && fs.existsSync(path.join(docsDir, "index.html"))) {
   const skip = /^(_modules|_sources|_static|_images|_downloads|_sphinx_design_static)\/|^(genindex|search|py-modindex)\.html$/;
@@ -126,6 +128,7 @@ if (docsDir && fs.existsSync(path.join(docsDir, "index.html"))) {
     const title = textOf((html.match(/<title>([\s\S]*?)<\/title>/) || [, rel])[1]).replace(/\s*[-–—|]\s*Conatus.*$/, "");
     const page = `Docs · ${title}`;
     const docPath = "/docs/" + rel;
+    docPages.push(docPath);
     art.split(/(?=<section id=")/).forEach((part, i) => {
       const idm = part.match(/^<section id="([^"]+)"/);
       const hm = part.match(/<h([1-4])[^>]*>([\s\S]*?)<\/h\1>/);
@@ -159,7 +162,8 @@ const today = new Date().toISOString().slice(0, 10);
 // SITE_URL is the full address of the site, base path included (https://host/conatus): the base
 // is added only when there is no SITE_URL (it was added twice: /conatus/conatus/ in every entry).
 const locBase = SITE_URL || (BASE === "/" || BASE.startsWith(".") ? "" : BASE.replace(/\/$/, ""));
-const locs = allRoutes.filter((r) => r.path !== "/404").map((r) => `  <url><loc>${locBase}${r.path === "/" ? "/" : r.path + "/"}</loc><lastmod>${today}</lastmod></url>`);
+const locs = allRoutes.filter((r) => r.path !== "/404").map((r) => `  <url><loc>${locBase}${r.path === "/" ? "/" : r.path + "/"}</loc><lastmod>${today}</lastmod></url>`)
+  .concat(docPages.map((p) => `  <url><loc>${locBase}${p}</loc><lastmod>${today}</lastmod></url>`));
 fs.writeFileSync(path.join(clientDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${locs.join("\n")}\n</urlset>\n`);
 // robots.txt: search engines are kept out unless the build sets INDEXABLE=1 (the published site does).
 fs.writeFileSync(path.join(clientDir, "robots.txt"), process.env.INDEXABLE === "1"

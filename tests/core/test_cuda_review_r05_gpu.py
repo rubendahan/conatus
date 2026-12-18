@@ -121,7 +121,7 @@ def test_solve_mapped_refuses_or_survives_an_aliased_rhs(rng):
     """rhs and x the same buffer with different maps: every system reads its right-hand side
     while other systems write their solutions into the same array. With many more systems than
     resident blocks, a late block reads entries an early block already overwrote (wrong values on
-    an L40S before run). Oracle: the same maps out of place.
+    an L40S before). Oracle: the same maps out of place.
     Either the call is refused or it equals the oracle."""
     import cupy as cp
     n, batch = 40, 8192

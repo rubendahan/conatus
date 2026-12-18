@@ -162,8 +162,11 @@ class SolverIntegrator:
 
     def flow(self, x0: np.ndarray, t: float) -> np.ndarray:
         """Φ_t(x0) with nsteps = round(t/dt) steps of dt; t must be a multiple of dt (1e-9)."""
+        from ..timestep.run_checks import is_whole
         n = int(round(t / self.dt))
-        if abs(n * self.dt - t) > 1e-9 * max(1.0, abs(t)):
+        # whole number of steps in the unit of dt (0.5.0: 1e-9 max(1, |t|) in time, so that for
+        # dt = 1e-12 any t was accepted and rounded to whole steps)
+        if not is_whole(t / self.dt):
             raise OptionError(f"SolverIntegrator.flow: t = {t:.12g} is not a multiple of dt = {self.dt:g}")
         X = self.embed(x0)
         for _ in range(n):
@@ -176,10 +179,11 @@ class SolverIntegrator:
         dense output then spans ``every`` steps with the same Hermite rule, declared)."""
         from ..errors import check_count
         check_count(every, "every", "SolverIntegrator.integrate")
+        from ..timestep.run_checks import is_whole
         n = int(round(until / self.dt))
         if n < 1:
             raise OptionError("SolverIntegrator.integrate: until < dt")
-        if abs(n * self.dt - until) > 1e-9 * max(1.0, abs(until)):     # as flow(): never rounded
+        if not is_whole(until / self.dt):     # as flow(): never rounded, in the unit of dt
             raise OptionError(f"SolverIntegrator.integrate: until = {until:.12g} is not a multiple "
                               f"of dt = {self.dt:g}", fix=f"until = {n * self.dt:.12g} ({n} steps)")
         X = self.embed(x0)

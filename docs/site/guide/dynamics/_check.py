@@ -77,7 +77,7 @@ def eigenvalues() -> None:
 
     # [eig-left]
     left = m.eigenvalues(N=64, left=True)                 # right and left eigenvectors
-    j = int(left.values.imag.argmax())
+    j = int(left.order()[0])                              # least stable; spurious modes ranked last
     mode = P.least_stable(Re=1e4, alpha=1.0)
     print(f"dc/dRe = {P.sensitivity(mode, 'Re'):.3e}")    # from the left and right eigenvectors
     # [/eig-left]
@@ -460,7 +460,8 @@ def adjoint() -> None:
 
     flow = parallel_shear_flow(1 - Y**2, kx=1.0, kz=0.0, Re=2000.0, walls="no-slip")
     bcs = [(f, 0, side) for f in ("u", "v", "w") for side in ("left", "right")]
-    cmp = compare_adjoints(flow, bcs, 64, target=-0.05 + 0.3j, infinite_tol=1e-10)
+    cmp = compare_adjoints(flow, bcs, 64, target=-0.05 + 0.3j, infinite_tol=1e-10,
+                           generator="tau")       # the tau discretization: they converge with N
     print(cmp.explain())                           # discrete adjoint vs continuous adjoint
     # [/adj-continuous]
 

@@ -275,7 +275,7 @@ class MissingFileError(ConatusError, FileNotFoundError):
 class UnsafeFileError(ConatusError, ValueError):
     """A file to read holds something the loaders refuse: an HDF5 external, soft or virtual link,
     a dataset in external storage, or pickled objects in a ``.npz`` (SECURITY.md). Derives from
-    ``ValueError``, which these refusals raised before 0.3.2."""
+    ``ValueError``, which these refusals raised before 0.4.0."""
 
     error_code = "CN171"
     doc = _doc("unsafefileerror")
@@ -437,10 +437,13 @@ class ExperimentalWarning(UserWarning):
 #: message points there instead of one recipe. `pip install ".[gpu]"` is right for a pip wheel and
 #: wrong in the conda recipe, which takes CuPy from conda-forge (a second CuPy from pip breaks it);
 #: both need the core built with CONATUS_CUDA=ON.
+#: The page is named by its web address, valid for an installed copy, and by its source path.
 GPU_INSTALL_DOC = "docs/site/install.md#gpu-cuda-install"
-GPU_INSTALL_FIX = (f"follow the GPU install ({GPU_INSTALL_DOC}): CuPy for your CUDA version "
-                   "(conda: cupy-core from conda-forge; pip wheel: the gpu extra) and the core "
-                   "built with CONATUS_CUDA=ON")
+GPU_INSTALL_URL = "https://rubendahan.github.io/conatus/docs/install.html#gpu-cuda-install"
+GPU_INSTALL_FIX = ("install the CUDA wheel of the release (the +cu12 wheel with the gpu extra: no "
+                   "compiler, no CUDA toolkit), or build the core with CONATUS_CUDA=ON and CuPy for "
+                   "your CUDA version (conda: cupy-core from conda-forge); GPU install: "
+                   f"{GPU_INSTALL_URL} ({GPU_INSTALL_DOC} in the source)")
 
 
 def require_cupy(what: str):

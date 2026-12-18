@@ -76,6 +76,20 @@ class Ensemble:
                        fix="build the member solvers with an SBDF1-4 or IMEX Runge–Kutta scheme "
                            "(RK111, RK222, RK443, RKSMR, RKGFY); the CN multistep family "
                            "(CNAB1/2, MCNAB2, CNLF2) runs with IVPSolver only")
+        for s in solvers:
+            # the ensemble step solves without the projection a curvilinear step applies after
+            # every solve (m = 0 real fields, shift-reflect: IVPSolver._solve_state), on a system
+            # layout of Cartesian plans: refused, never stepped differently from a single run
+            # (a disk solver raised a bare AttributeError from the batched system)
+            if getattr(s, "_m0proj", None) is not None or not hasattr(
+                    getattr(s.system, "host", s.system), "_cbuckets"):
+                from ..errors import UnsupportedError
+                raise UnsupportedError(
+                    f"Ensemble: {type(s).__name__} on a {type(s.plan).__name__} is not supported",
+                    why="the ensemble step mirrors the Cartesian IVPSolver step; curvilinear plans "
+                        "project the state after every solve (m = 0 real fields), which the "
+                        "batched step does not do",
+                    fix="run the members as single IVPSolver runs, or use a Cartesian plan")
         for s in solvers[1:]:
             for a in ("scheme", "dt", "startup", "startup_substeps", "backend"):
                 if getattr(s, a) != getattr(s0, a):
@@ -113,6 +127,7 @@ class Ensemble:
         self.X = X.copy()
         self.t, self.iteration, self._t0 = float(t), 0, float(t)
         self._MXh, self._Fh = [], []
+        self._mult_prev = None
 
     def F(self, X):
         self.n_F += 1
@@ -142,8 +157,97 @@ class Ensemble:
                     rhs += (dt * A[i][k]) * Fs[k]
                 if H[i][k] != 0:
                     rhs -= (dt * H[i][k]) * LX[k]
-            X.append(sysm.solve(1.0, dt * H[i][i], rhs))
+            X.append(sysm.solve(1.0, dt * H[i][i], self._impose_alg(rhs, dt * H[i][i])))
+        X[-1] = self._mean_mult(X, H)
         return X
+
+    def _extrapolate_mult(self, Y):
+        """``IVPSolver``'s rule for the multipliers of a step (timestep/algebraic.py, rule 3, same
+        arithmetic): the step mean ``P`` written by :meth:`_mean_mult`, centred at
+        ``t_new - theta dt``, extrapolated to ``t_new`` with the previous step's mean when that
+        step produced the current state (``P`` itself on the first step after ``set_states``).
+        The tangent maps (``chaos``) use ``rk_stages`` and keep the mean itself."""
+        groups = self.__dict__.get("_mult_groups")
+        if groups is None:
+            self._mean_mult([Y], [[1.0]])              # builds the groups (no change for 1 stage)
+            groups = self._mult_groups
+        if not groups:
+            return Y
+        from ..timestep import algebraic
+        A, H, c = self._rk
+        th = algebraic.theta_rk(H, c)
+        if th == 0:
+            return Y
+        h = self.dt
+        lag = th * h
+        prev = self.__dict__.get("_mult_prev")
+        w = (algebraic.ext_weight(lag, h, prev["lag"])
+             if prev is not None and prev["it"] == self.iteration else None)
+        Ps = []
+        for gi, (members, mc) in enumerate(groups):
+            sub = Y[members]
+            P = sub[..., mc].copy()
+            Ps.append(P)
+            if w is not None:
+                sub[..., mc] = P + w * (P - prev["P"][gi])
+                Y[members] = sub
+        self._mult_prev = {"lag": lag, "P": Ps, "it": self.iteration + 1}
+        return Y
+
+    def _mean_mult(self, stages: list, H):
+        """The last stage with the multipliers of every member (pressure, taus: unknowns without
+        time derivative that no right-hand side reads, timestep/algebraic.py rule 3) replaced by
+        the step mean ``sum_k H_sk S_k / sum_k H_sk``, as ``FlowMap`` writes it. The stage value
+        depends on the step's input multipliers through ``H_s0`` (RKGFY, RKSMR: a multiplier
+        ``-H_s0 / H_ss`` of modulus about 1, a spurious neutral direction of the tangent map and
+        positive Lyapunov exponents of a stable state); the mean does not (it is fixed by the
+        unknowns with a time derivative). The same linear map for states and tangent vectors
+        (``chaos.tangent.rk_tangent_step``); unchanged for RK111 (``H_s0 = 0``)."""
+        from ..timestep import algebraic
+        groups = self.__dict__.get("_mult_groups")
+        if groups is None:
+            groups = []
+            for i, sv in enumerate(self.solvers):
+                mc = algebraic.info(sv)["mult_cols"]
+                members = np.nonzero(np.asarray(self.member_of) == i)[0]
+                if mc is not None and members.size:
+                    groups.append((self.xp.asarray(members), mc))
+            self._mult_groups = groups
+        s = len(stages) - 1
+        if not groups or s == 0:
+            return stages[-1]
+        Y = stages[-1].copy()
+        for members, mc in groups:                  # the arithmetic of algebraic.rk_mean
+            P = None
+            for k in range(s + 1):
+                if H[s][k] != 0:
+                    term = H[s][k] * stages[k][members][..., mc]
+                    P = term if P is None else P + term
+            sub = Y[members]
+            sub[..., mc] = P / sum(H[s])
+            Y[members] = sub
+        return Y
+
+    def _impose_alg(self, rhs, beta: float):
+        """The constant algebraic rows of every member (boundary conditions, constraints,
+        gauges) set to ``beta g`` of that member's solver, as ``IVPSolver.impose_bc`` does
+        (timestep/algebraic.py, rule 1; ``beta = 0``: the tangent's rows). ``rhs``: (B, n) or
+        (B, k, n)."""
+        from ..timestep import algebraic
+        groups = self.__dict__.get("_alg_groups")
+        if groups is None:
+            groups = []
+            for i, sv in enumerate(self.solvers):
+                d = algebraic.info(sv)
+                members = np.nonzero(np.asarray(self.member_of) == i)[0]
+                if d["rows"] is not None and members.size:
+                    groups.append((self.xp.asarray(members), d["rows_dev"], d["G_dev"]))
+            self._alg_groups = groups
+        for members, rows, G in groups:
+            sub = rhs[members]
+            sub[..., rows] = beta * G if beta != 0 else 0
+            rhs[members] = sub
+        return rhs
 
     def _sbdf_step(self, q_max: int) -> None:
         """Mirror of ``IVPSolver._sbdf_step`` (history of M X and F, newest first)."""
@@ -156,7 +260,7 @@ class Ensemble:
         rhs = self.xp.zeros((self.B, self.n), dtype=self.dtype)
         for j in range(1, q + 1):
             rhs += c[j] * self._Fh[j - 1] - (a[j] / dt) * self._MXh[j - 1]
-        self.X = sysm.solve(a[0] / dt, 1.0, rhs)
+        self.X = sysm.solve(a[0] / dt, 1.0, self._impose_alg(rhs, 1.0))
 
     def step(self) -> None:
         """One step for every member (mirror of ``IVPSolver.step``)."""
@@ -174,7 +278,7 @@ class Ensemble:
             else:
                 self._sbdf_step(self.order)
         else:
-            self.X = self.rk_stages(self.X, self.dt, self._rk)[-1]
+            self.X = self._extrapolate_mult(self.rk_stages(self.X, self.dt, self._rk)[-1])
         self.iteration += 1
         self.t = self._t0 + self.iteration * self.dt
 

@@ -335,8 +335,12 @@ class PseudoArclength:
         return float(np.sqrt(np.sum(w * np.abs(v[:-1]) ** 2) + abs(v[-1]) ** 2))
 
     def _rel(self, g: np.ndarray, x: np.ndarray, p: float) -> float:
-        sc = 1.0 if self.scale_fn is None else max(float(self.scale_fn(x, p)), 1e-300)
-        return float(np.max(np.abs(g))) / sc
+        """max|G| / scale; ``scale(x, p)`` may return one value per row (each row, e.g. each
+        equation's rows, against its own terms), then max_i |G_i| / scale_i."""
+        if self.scale_fn is None:
+            return float(np.max(np.abs(g)))
+        sc = np.maximum(np.asarray(self.scale_fn(x, p), dtype=float), 1e-300)
+        return float(np.max(np.abs(g) / sc))
 
     def tangent(self, x: np.ndarray, p: float, t_prev: np.ndarray) -> np.ndarray:
         """Unit tangent at (x, p) from the bordered system, oriented along ``t_prev``."""

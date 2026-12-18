@@ -1,0 +1,44 @@
+# check_convergence.py | sources sha256 055015245a24d4cf818771cb049eb799de18a8a75b19a0166e2283bd7760e61f | conatus 0.5.0 | python 3.12.14 | numpy 2.5.3 | scipy 1.17.1 | 2026-11-11 | 14 s | AMD EPYC 9254 24-Core Processor | OMP_NUM_THREADS 1
+convergence: least stable Orr-Sommerfeld eigenvalue against the resolution
+
+poiseuille, Re = 10000, alpha = 1: oracle c = 0.237526488820+0.003739670623j (3 secant steps, last step 9.6e-14)
+  check                                                        measured  tolerance  status
+  N              24       32       40       48       64       80       96      128      160      192      256
+  |c - c*|  9.0e-03  4.4e-05  5.4e-06  8.7e-08  1.7e-12  1.7e-14  1.8e-14  2.2e-14  1.7e-14  1.7e-14  1.1e-14
+  first size with an error below 1e-09: N = 64
+  largest error for N from 96 to 256                            2.2e-14      1e-09  PASS
+  largest ratio of successive errors before the plateau         1.2e-01      1e+00  PASS
+
+poiseuille, Re = 8000, alpha = 1: oracle c = 0.247075060175+0.002664410371j (3 secant steps, last step 8.7e-14)
+  check                                                        measured  tolerance  status
+  N              24       32       40       48       64       80       96      128      160      192      256
+  |c - c*|  4.7e-03  8.6e-05  2.8e-06  2.6e-08  2.1e-13  1.8e-14  1.4e-14  1.4e-14  2.2e-14  2.7e-14  2.9e-15
+  first size with an error below 1e-09: N = 64
+  largest error for N from 96 to 256                            2.7e-14      1e-09  PASS
+  largest ratio of successive errors before the plateau         3.2e-02      1e+00  PASS
+
+couette, Re = 1000, alpha = 1.2: oracle c = -0.630236720698-0.113510353425j (3 secant steps, last step 2.4e-13)
+  check                                                        measured  tolerance  status
+  N              24       32       40       48       64       80       96      128      160      192      256
+  |c - c*|  5.0e-03  1.0e-05  1.4e-09  2.2e-14  5.6e-15  1.8e-14  1.7e-14  2.4e-14  1.1e-13  5.6e-14  3.3e-13
+  first size with an error below 1e-09: N = 48
+  largest error for N from 96 to 256                            3.3e-13      1e-09  PASS
+  largest ratio of successive errors before the plateau         2.0e-03      1e+00  PASS
+
+couette-poiseuille, Re = 5000, alpha = 1.1: oracle c = 0.974788065331-0.047260103217j (4 secant steps, last step 1.2e-14)
+  check                                                        measured  tolerance  status
+  N              24       32       40       48       64       80       96      128      160      192      256
+  |c - c*|  1.3e-02  2.4e-03  2.5e-05  9.8e-08  9.0e-14  5.5e-15  7.2e-15  5.7e-15  6.2e-15  6.9e-15  9.0e-15
+  first size with an error below 1e-09: N = 64
+  largest error for N from 96 to 256                            9.0e-15      1e-09  PASS
+  largest ratio of successive errors before the plateau         1.8e-01      1e+00  PASS
+
+cosine, Re = 4000, alpha = 1: oracle c = 0.271158125664+0.015078456398j (3 secant steps, last step 4.4e-13)
+  check                                                        measured  tolerance  status
+  N              24       32       40       48       64       80       96      128      160      192      256
+  |c - c*|  1.1e-03  4.8e-06  3.4e-08  6.0e-11  2.1e-14  2.2e-14  2.3e-14  2.7e-14  3.4e-14  2.2e-14  7.0e-14
+  first size with an error below 1e-09: N = 48
+  largest error for N from 96 to 256                            7.0e-14      1e-09  PASS
+  largest ratio of successive errors before the plateau         7.1e-03      1e+00  PASS
+
+RESULT convergence: 10 passed, 0 failed, 0 known limitation(s) reproduced

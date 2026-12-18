@@ -19,7 +19,7 @@ import scipy.sparse.linalg as spla
 from ..adjoint import FlowMap
 from ..errors import InputTypeError, NewtonNotConverged, OptionError, SymmetryError, UnsupportedError
 from .fourier_ops import FourierOps
-from .newton import NewtonKrylovHookstep, NewtonKrylovResult, _rate_scale
+from .newton import NewtonKrylovHookstep, NewtonKrylovResult
 from .._deprecation import renames
 from ..tolerances import REQUIRED, require
 
@@ -135,7 +135,8 @@ class _CachedFlowMap(FlowMap):
     """FlowMap whose trajectory is cached for the last X0 (GMRES calls jvp many times at one X0)."""
 
     def trajectory(self, X0):
-        key = np.asarray(X0).tobytes()
+        from ..io._identity import value_key
+        key = value_key(X0)
         if getattr(self, "_traj_key", None) != key:
             self._traj = super().trajectory(X0)
             self._traj_key = key
@@ -160,6 +161,10 @@ class Flow:
 
     def jvp(self, X: np.ndarray, V: np.ndarray) -> np.ndarray:
         return self._lu_M.solve(self._lin._JF(X, V) - self.system.L @ V)
+
+    def terms(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The two terms of v(X): M⁻¹ F(X) and M⁻¹ L X (their sizes are the residual scale)."""
+        return self._lu_M.solve(self.solver.F(X, 0.0)), self._lu_M.solve(self.system.L @ X)
 
     def explain(self) -> str:
         """What v(X) and its Jacobian are made of."""
@@ -187,10 +192,29 @@ TRIVIAL_TOL = 1e-8      # ‖u‖ < TRIVIAL_TOL · scale ⇒ trivial state (decl
 TW_SPEED_TOL = 1.0
 
 
+def _term_scale(sizes, where: str) -> tuple[float, str]:
+    """Residual scale of a Newton search: the largest of the sizes of the terms of the equation
+    at the seed. It scales with the equation, so a time unit (v -> e v), a state unit
+    (u -> k u) or a factor on the equations leaves ‖R‖/scale unchanged. 0.5.0 used
+    max(1, ‖x0‖) x min(1, ‖J u‖): the floor at 1 made the test absolute for small states (a seed
+    in units 1e-12 was accepted after 0 iterations) and the rate probe was capped at 1. All
+    terms zero (a seed at an unforced trivial state) leaves the smallest positive number: R is
+    then exactly zero there."""
+    sizes = {k: float(v) for k, v in sizes.items()}
+    top = max(sizes.values(), default=0.0)
+    note = (f"{where}: residual scale = largest term of the equation at the seed, "
+            + ", ".join(f"{k} {v:.3e}" for k, v in sizes.items()))
+    return (top if top > 0 else float(np.finfo(float).tiny)), note
+
+
 def _guard_trivial(sol: ECSSolution, scale: float) -> ECSSolution:
     """A Newton run that lands on u ≈ 0 is not a new solution: retract it explicitly."""
-    sol.notes.append(f"trivial-state threshold: ‖u‖ < {TRIVIAL_TOL:g} × {scale:.3g} ⇒ retracted")
-    if np.linalg.norm(sol.X) < TRIVIAL_TOL * scale:
+    # ``scale``: the seed's norm, unfloored (max(1, ‖x0‖) retracted every solution
+    # of norm < 1e-8 in small units, and kept the seed's units out of the test)
+    sol.notes.append(f"trivial-state threshold: ‖u‖ < {TRIVIAL_TOL:g} × {scale:.3g} (the seed's "
+                     "norm) ⇒ retracted")
+    nx = float(np.linalg.norm(sol.X))
+    if nx < TRIVIAL_TOL * scale or nx == 0:
         sol.status = "retracted"
         sol.notes.append("converged to the trivial state u = 0 (not a new solution)")
     return sol
@@ -293,23 +317,27 @@ def _guard_steady(sol: ECSSolution, orb: _Orbit) -> ECSSolution:
 
 
 #: Largest number of repetitions k tested by the primitive-period check of the orbit finders
-#: (hunt 5A K4, r031f): k = 2..MULTIPLE_MAX dividing the number of steps.
+#:: k = 2..MULTIPLE_MAX dividing the number of steps.
 MULTIPLE_MAX = 8
 
 
 def _guard_multiple(sol: ECSSolution, orb: _Orbit) -> ECSSolution:
-    """Primitive period of a converged orbit (hunt 5A K4, r031f).
+    """Primitive period of a converged orbit.
 
     A seed at 2T or 3T of a known orbit converged to the repeated orbit, reported with the
     multiple as its period and no note (PPO 10.25 of KS L = 22 at 3T: T = 30.76, multipliers the
     cubes of the true ones; at 2T without reflection: a "relative periodic orbit" with ℓ = 0). For
     every k = 2..MULTIPLE_MAX dividing the number of steps, the state X_{n/k} (exactly
-    Φ_{T/k}(u) on the same discrete map) is compared with u up to a shift, with and without the
-    reflection R: d_k = min_s min(‖τ_s X_{n/k} − u‖, ‖R τ_s X_{n/k} − u‖) / ‖u‖. When d_k is below
-    STEADY_TOL x the accuracy of the solve, the orbit is the k-fold repetition of an orbit of
-    period T/k: ``params['primitive_period']``, ``params['repetitions']`` and
-    ``params['primitive_reflect']`` are set (largest such k), ``status`` becomes
-    ``"repeated"`` and a note says so. Every measured d_k is in the notes."""
+    Φ_{T/k}(u) on the same discrete map) is compared with u up to a shift, and also after the
+    reflection R when R is a validated symmetry of the equations (``_reflection_validated``):
+    d_k = min_s min(‖τ_s X_{n/k} − u‖, ‖R τ_s X_{n/k} − u‖). When d_k is below the accuracy of the
+    states (STEADY_TOL x the accuracy of the solve x ‖u‖, the size it is relative to), the orbit is
+    the k-fold repetition of an orbit of period T/k: ``params['primitive_period']``,
+    ``params['repetitions']`` and ``params['primitive_reflect']`` are set (largest such k),
+    ``status`` becomes ``"repeated"`` and a note says so. The rule is
+    :func:`conatus._periods.repetitions`: the distances are reported relative to the
+    excursion of the orbit about its mean, and an orbit whose excursion is not above that accuracy
+    is "not judged" (a large mean state no longer reads as a repetition)."""
     if sol.status == "retracted":
         return sol
     X = np.asarray(sol.X)
@@ -320,29 +348,51 @@ def _guard_multiple(sol: ECSSolution, orb: _Orbit) -> ECSSolution:
         sol.notes.append(f"primitive-period check: not done (no k in 2..{MULTIPLE_MAX} divides the "
                          f"{n} steps)" if not ks else "primitive-period check: not done")
         return sol
+    from .._periods import excursion, repetitions
     states = orb.flow(float(T)).trajectory(X)
     newton_rel = getattr(sol.newton, "relative_residual", 0.0) or 0.0
     floor = max(float(sol.residual), float(newton_rel), 1e-15)
-    found, meas = None, []
-    for k in ks:
+    use_refl, refl_note = _reflection_validated(orb, X)
+    sol.notes.append(refl_note)
+
+    def distance(k: int) -> tuple[float, bool]:
         U = np.asarray(states[n // k])
-        plain = _min_shift_distance(orb.ops, U, X) / n0
-        refl = _min_shift_distance(orb.ops, orb.ops.reflect(U), X) / n0
-        dk = min(plain, refl)
-        meas.append(f"k = {k}: {dk:.1e}")
-        if dk < STEADY_TOL * floor:
-            found = (k, refl < plain)
-    sol.notes.append("primitive-period check: min_s ‖(R) τ_s Φ_{T/k}(u) − u‖/‖u‖ "
-                     + ", ".join(meas) + f" vs STEADY_TOL x accuracy = {STEADY_TOL * floor:.1e}")
-    if found:
-        k, r = found
+        plain = _min_shift_distance(orb.ops, U, X)
+        refl = _min_shift_distance(orb.ops, orb.ops.reflect(U), X) if use_refl else np.inf
+        return min(plain, refl), refl < plain
+    k, r, _, note = repetitions(distance, ks, excursion=excursion(states),
+                                band=STEADY_TOL * floor * n0)
+    sol.notes.append(note + " (min_s ‖" + ("(R) " if use_refl else "") + "τ_s Φ_{T/k}(u) − u‖)")
+    if k > 1:
         sol.params.update(primitive_period=float(T) / k, repetitions=k, primitive_reflect=bool(r))
         sol.status = "repeated"
+        # the power relation holds because the map of the primitive period commutes with the
+        # validated symmetries (translations always; R only when validated above)
+        prim = "R τ_s Φ_{T/k}" if r else "τ_s Φ_{T/k}"
         sol.notes.append(f"REPEATED ORBIT: the state returns at T/{k} = {float(T) / k:.10g}"
                          + (" up to the reflection (a preperiodic orbit)" if r else "")
                          + f"; this solution is {k} laps of it, and its multipliers are the "
-                         f"{k}-th powers of the primitive orbit's")
+                         f"{k}-th powers of those of the primitive map {prim} (validated symmetries: "
+                         + ("translation and reflection)" if r else "translation)"))
     return sol
+
+
+def _reflection_validated(orb: _Orbit, X: np.ndarray) -> tuple[bool, str]:
+    """Whether the primitive-period check may use the reflection R u(x) = −u(−x) (GP6, review
+    of 0.5.0: a reflected return was published, with a multiplier-power relation, for equations
+    without the reflection symmetry). A pre-periodic search (``reflect=True``) validated R
+    before the solve; otherwise R is checked on the solution and a low-mode probe, and a defect
+    above EQUIVARIANCE_TOL leaves reflected returns out of the check (stated in the note)."""
+    if orb.reflect:
+        return True, "primitive-period check: reflection R validated before the solve (reflect=True)"
+    from .equivariance import EQUIVARIANCE_TOL, equivariance_defect, low_mode_probe
+    probes = [X, orb.ops._map(X + low_mode_probe(X), _low_half)]
+    d = max(equivariance_defect(orb.solver, orb.ops.reflect, P) for P in probes)
+    if d <= EQUIVARIANCE_TOL:
+        return True, (f"primitive-period check: reflection R validated on the solution (defect "
+                      f"{d:.1e} <= EQUIVARIANCE_TOL = {EQUIVARIANCE_TOL:g}); reflected returns tested")
+    return False, (f"primitive-period check: R is not a symmetry of these equations (defect {d:.1e} > "
+                   f"EQUIVARIANCE_TOL = {EQUIVARIANCE_TOL:g}); reflected returns not tested")
 
 
 @dataclass
@@ -436,7 +486,7 @@ class _Space:
     def __init__(self, ops: FourierOps, n: int, odd: bool, base: np.ndarray | None = None,
                  keep_mean: bool = False, mean_note: str = "") -> None:
         mask = np.ones(n, bool)
-        # H4/G3 (r031f): the stability paths keep the mean as an unknown when it is not conserved
+        # H4/G3: the stability paths keep the mean as an unknown when it is not conserved
         # (keep_mean, from _mean_space); in the odd subspace it is 0 by symmetry
         mask[ops.mean_index] = bool(keep_mean) and not odd
         self.keep_mean, self.mean_note = bool(keep_mean) and not odd, mean_note
@@ -472,7 +522,7 @@ def _mean_space(ops: FourierOps, n: int, apply, *, odd: bool = False,
                 shift: float = 0.0) -> _Space:
     """The space of a stability computation, with the mean dropped only if it is conserved.
 
-    H4/G3 (r031f): equilibrium_eigenvalues, floquet_multipliers, symmetry_breaking_check and
+    H4/G3: equilibrium_eigenvalues, floquet_multipliers, symmetry_breaking_check and
     ecs_system dropped the mean (cos_0) without checking that the equations conserve it: with a
     reaction term (u_t = 0.5 u + u_xx) the mode k = 0, rate 0.5, was missing and the top
     eigenvalue read -0.5. The mean row of the map ``apply`` (minus ``shift`` x identity: 1 for a
@@ -546,14 +596,15 @@ def find_equilibrium(solver, x0: np.ndarray, newton: NewtonKrylovHookstep, *, od
                           "for an equilibrium) instead", doc=_DOC)
     ops, v = FourierOps(solver), Flow(solver)
     sp = _Space(ops, solver.system.n, odd=True, base=x0)
-    if np.abs(ops.reflect(x0) - x0).max() > 1e-12 * max(1.0, np.abs(x0).max()):
+    if np.abs(ops.reflect(x0) - x0).max() > 1e-12 * np.abs(x0).max():      # relative
         raise OptionError("find_equilibrium: the initial guess is not in the antisymmetric "
                           "subspace R u = u", fix="project it: x0 = (x0 + R x0) / 2 with "
                           "R = FourierOps(solver).reflect", doc=_DOC)
-    size = max(1.0, float(np.linalg.norm(x0)))
+    size = float(np.linalg.norm(x0))         # the seed's size: trivial-state threshold
     jvp = lambda z, d: sp.active(v.jvp(sp.full(z), sp.full(d)))  # noqa: E731
-    rate, rate_note = _rate_scale(jvp, sp.active(x0))
-    scale = size * rate
+    tF, tL = v.terms(x0)
+    scale, rate_note = _term_scale({"‖M⁻¹F(u0)‖": np.linalg.norm(sp.active(tF)),
+                                    "‖M⁻¹L u0‖": np.linalg.norm(sp.active(tL))}, "find_equilibrium")
     res = newton.solve(lambda z: sp.active(v(sp.full(z))), jvp, sp.active(x0), scale=scale, log=log)
     X = sp.full(res.z)
     vX = v(X)
@@ -593,11 +644,17 @@ def find_travelling_wave(solver, x0: np.ndarray, c0: float, newton: NewtonKrylov
         body = v.jvp(X, dX) + c * ops.ddx(dX) + dc * ops.ddx(X)
         return np.concatenate([sp.active(body), [ref["t"] @ dX]])
 
-    size = max(1.0, float(np.linalg.norm(x0)))
-    rate, rate_note = _rate_scale(J, np.concatenate([sp.active(x0), [c0]]))
-    scale = size * rate
+    size = float(np.linalg.norm(x0))         # the seed's size: trivial-state threshold
+    tF, tL = v.terms(x0)
+    scale, rate_note = _term_scale({"‖M⁻¹F(u0)‖": np.linalg.norm(sp.active(tF)),
+                                    "‖M⁻¹L u0‖": np.linalg.norm(sp.active(tL)),
+                                    "|c0| ‖∂x u0‖": abs(c0) * np.linalg.norm(sp.active(ops.ddx(x0)))},
+                                   "find_travelling_wave")
+    na = int(sp.mask.sum())
+    # the state rows against the terms; the phase row of R is identically 0 (scale 0: exact)
+    blocks = [(slice(0, na), scale), (slice(na, na + 1), 0.0)]
     try:
-        res = newton.solve(R, J, np.concatenate([sp.active(x0), [c0]]), scale=scale, log=log)
+        res = newton.solve(R, J, np.concatenate([sp.active(x0), [c0]]), scale=blocks, log=log)
     except NewtonNotConverged as err:
         _note_repeated_stagnation(err, solver, c0)
         raise
@@ -607,11 +664,16 @@ def find_travelling_wave(solver, x0: np.ndarray, c0: float, newton: NewtonKrylov
     rel = float(np.linalg.norm(full) / np.linalg.norm(X))
     rel = rel if np.linalg.norm(X) > 0 else float("inf")
     speed = abs(c) * float(np.linalg.norm(ops.ddx(X)))
-    still = speed < TW_SPEED_TOL * float(newton.tol) * scale
+    # against the terms at the solution too: the seed's terms (the Newton scale) can
+    # be smaller than the solution's, and c is determined only to the solution's accuracy
+    sF, sL = v.terms(X)
+    sscale = max(scale, float(np.linalg.norm(sp.active(sF))), float(np.linalg.norm(sp.active(sL))))
+    still = speed < TW_SPEED_TOL * float(newton.tol) * sscale
     cls, kind = (Equilibrium, "equilibrium") if still else (TravellingWave, "travelling_wave")
     sol = cls(kind, X, {"c": c, "space": sp.describe()}, rel, res, _energy(ops, X))
     sol.notes.append(f"speed check: |c| ‖∂x U‖ = {speed:.3e} vs TW_SPEED_TOL·tol·scale = "
-                     f"{TW_SPEED_TOL * float(newton.tol) * scale:.3e}")
+                     f"{TW_SPEED_TOL * float(newton.tol) * sscale:.3e} (scale: the larger term "
+                     "size, at the seed or at the solution)")
     sol.notes.append(gate)
     if still:
         sol.notes.append(f"c = {c:.3g} is zero within the Newton accuracy: this is an equilibrium "
@@ -700,7 +762,8 @@ class _Orbit:
         """∂Φ_T(X)/∂T of the discrete map Φ_T = (one step of size T/n)^n, by a central
         difference of two discrete maps, step PERIOD_FD_REL x T (error O(h²) plus rounding
         eps/h); cached for the last (X, T): one Newton iterate needs it once, GMRES many times."""
-        key = (np.asarray(X).tobytes(), float(T))
+        from ..io._identity import value_key
+        key = (value_key(X), float(T))
         if getattr(self, "_dT_key", None) != key:
             h = PERIOD_FD_REL * abs(float(T))
             self._dT_col = (self.flow(T + h)(X) - self.flow(T - h)(X)) / (2 * h)
@@ -750,8 +813,13 @@ def find_relative_periodic_orbit(solver, x0: np.ndarray, T0: float, ell0: float,
         body = orb.dG(X, T, ell, dX, d[-2], d[-1])
         return np.concatenate([sp.active(body), [ref["v"] @ dX, ref["t"] @ dX]])
 
-    scale = max(1.0, float(np.linalg.norm(x0)))
-    res = newton.solve(R, J, np.concatenate([sp.active(x0), [T0, ell0]]), scale=scale, log=log)
+    # G = S τ_ℓ Φ_T(u) − u is in the units of u: the seed's active size, unfloored (
+    # 0.5.0: max(1, ‖x0‖), an absolute test for a state in small units)
+    scale, scale_note = _term_scale({"‖u0‖ (active)": np.linalg.norm(sp.active(x0))},
+                                    "find_relative_periodic_orbit")
+    na = int(sp.mask.sum())
+    blocks = [(slice(0, na), scale), (slice(na, na + 2), 0.0)]
+    res = newton.solve(R, J, np.concatenate([sp.active(x0), [T0, ell0]]), scale=blocks, log=log)
     X, T, ell = sp.full(res.z[:-2]), float(res.z[-2]), float(res.z[-1])
     ell = float((ell + orb.ops.L / 2) % orb.ops.L - orb.ops.L / 2)       # shift in [−L/2, L/2)
     full = orb.G(X, T, ell)
@@ -763,6 +831,7 @@ def find_relative_periodic_orbit(solver, x0: np.ndarray, T0: float, ell0: float,
                                 "scheme": solver.scheme}, rel, res, _energy(orb.ops, X))
     sol.notes.append("residual = ‖S τ_ℓ Φ_T(u) − u‖/‖u‖ of the discrete map (exact FlowMap)")
     sol.notes.append(gate)
+    sol.notes.append(scale_note)
     if seed:
         sol.notes.append(seed)
     return _guard_multiple(_guard_steady(_guard_trivial(sol, scale), orb), orb)
@@ -889,7 +958,7 @@ def symmetry_breaking_check(solver, sol: ECSSolution, *, dense_max: int = DENSE_
     msp = _mean_space(ops, n, lambda d: v.jvp(sol.X, d))
     _note_mean(sol, "symmetry_breaking_check", msp)
     # the mean (a cos component, R maps it to minus itself) joins the antisymmetric block when
-    # it is not conserved (G3, r031f: u_t = u + u_xx + f, mean rate +1, read "no instability")
+    # it is not conserved (G3: u_t = u + u_xx + f, mean rate +1, read "no instability")
     base = msp.mask.copy()
     sym = base & ops.odd_mask(np.zeros(n))          # R v = v : sin components
     anti = base & ~sym                               # R v = −v: cos components

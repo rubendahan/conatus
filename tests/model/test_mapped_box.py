@@ -376,3 +376,20 @@ def test_under_resolved_metric_names_the_unresolved_direction():
         m.solve((8, 12, 12))
     tol = float(str(ei.value).split("ncc_tail_tol=")[-1].split()[0].rstrip(".,"))
     assert m.solve((8, 12, 12), ncc_tail_tol=tol).max_residual < 1e-13
+
+
+def test_simulation_api_absent_on_mapped_box_is_refused_typed():
+    """Sim.evaluate on a mapped box was a bare AttributeError; every Simulation
+    method the mapped stepper lacks is a typed UnsupportedError naming the mapped domain."""
+    m = cn.Model(_wavy(0.05))
+    m.scalar("u")
+    m.equations("dt(u) - lap(u) = 0")
+    m.at("bottom", u=0)
+    m.at("top", u=0)
+    sim = m.simulate((16, 16), scheme="SBDF1", dt=0.01)
+    calls = {"evaluate": ("u",), "output": ("x.h5", ["u"]), "properties": (), "watch": ("r",),
+             "unwatch": (), "particles": (None,), "dye": ("c", "c.h5"), "cfl": ("u",),
+             "flowmap": (1.0,), "nlop": (), "lyapunov": (1,), "methods": ()}
+    for name, args in calls.items():
+        with pytest.raises(UnsupportedError, match="mapped domain"):
+            getattr(sim, name)(*args)

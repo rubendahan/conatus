@@ -330,6 +330,17 @@ class ReferenceEvaluator:
                 vals = C.chebval(t, coeffs)
             poly = self._bshape(vals, axis, max(f.ndim, r + self.ndim))
             return f * poly
+        if isinstance(x, E.Cross):
+            # an LBVP right-hand side with cross() raised NotImplementedError;
+            # the frame is the one of the IR (cartesian_cross_table), as in the discretization
+            from ..ir.expr_algebra import cartesian_cross_table
+            a, b = ev(x.args[0]), ev(x.args[1])
+            tab = cartesian_cross_table(x.tensorsig[0])
+            shape = np.broadcast_shapes(a.shape[1:], b.shape[1:])
+            out = np.zeros((3,) + shape, dtype=np.result_type(a, b))
+            for (i, j), (k, sign) in tab.items():
+                out[k] += sign * a[i] * b[j]
+            return out
         if isinstance(x, E.TimeDerivative):
             raise NotImplementedError("dt() cannot be evaluated pointwise; it is a solver concept")
         raise NotImplementedError(f"reference evaluator: {type(x).__name__}")
@@ -355,7 +366,10 @@ class ReferenceEvaluator:
         if len(cs) == 2 and rin == 1:
             return self._diff(f[1], cs[0], 0) - self._diff(f[0], cs[1], 0)
         d = lambda i, j: self._diff(f[i], cs[j], 0)  # noqa: E731  d_j f_i
-        return np.stack([d(2, 1) - d(1, 2), d(0, 2) - d(2, 0), d(1, 0) - d(0, 1)])
+        # physical frame of cross (cartesian_frame_sign), not the order of declaration
+        from ..ir.expr_algebra import cartesian_frame_sign
+        s = cartesian_frame_sign(x.coordsys)
+        return s * np.stack([d(2, 1) - d(1, 2), d(0, 2) - d(2, 0), d(1, 0) - d(0, 1)])
 
 
 def _global_domain(e: E.Expr) -> Domain:

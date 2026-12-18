@@ -235,7 +235,7 @@ class AnalysisFile:
                 raise OptionError(f"output(mode='a'): tasks {sorted(new)} differ from the file's "
                                   f"{sorted(old)}", fix="the same task names, or mode='w'", doc=DOC)
             per_row_dt = "dt" in f["scales"]
-            # a file that records the dt of each row (hunt 5C, M3: a dt change during the run left
+            # a file that records the dt of each row (a dt change during the run left
             # the attribute at the first dt, and the chain could resume with neither) accepts
             # another dt; one written before keeps a single dt
             if int(f.attrs["every"]) != self.every or (

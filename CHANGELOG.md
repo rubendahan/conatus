@@ -2,18 +2,247 @@
 
 All notable changes to Conatus.
 
+## [Unreleased]
+
+## [0.5.1] - 2026-12-18
+
+A correctness release: it fixes wrong results given without a warning by 0.5.0 and earlier
+releases. Some results change; see Behaviour changes.
+
+### Fixed: wrong results without a warning
+
+Time stepping
+
+- Equations without a time derivative (boundary conditions, `div(u) = 0`, constraints, taus) were
+  carried through the history of CNAB1, CNAB2, CNLF2 and RKGFY instead of imposed at the new time:
+  Rayleigh-Benard growth 5.21 for 5.54, and 56 to 100 % error at every dt from initial data that
+  violate them. Affected: every release up to 0.5.0.
+- The pressure and every tau variable returned with the state were at the wrong time (about 100 %
+  off with CNAB1, CNAB2, CNLF2, RKGFY; first order with RK222, RK443, RKSMR), and an unknown fixed
+  by a constraint but not given started at 0, which made every scheme first order. The velocity
+  was not affected. Affected: every release up to 0.5.0.
+- `sim.lyapunov` and flow-map derivatives had spurious neutral directions in the pressure and tau
+  entries (an exponent of +0.024 for a stable state), and after a restart that dropped the
+  multistep history a flow map's `jvp` differed from the map by 7.4 to 61 %. Affected: every
+  release up to 0.5.0.
+- `EmbeddedError` measured every unknown against the largest one, so a large unknown hid the error
+  of the others. Affected: every release up to 0.5.0.
+- `sim.run(until=T)` with a callback that changes dt ended at the wrong time (t = 0.55 for
+  `until=1` when dt was halved). Affected: 0.1.0 to 0.5.0.
+- `sim.solver.run_graph(n)` skipped outputs, dye, tracer particles, checkpoints, properties and the
+  Studio watch (tracers 0.3 behind after 30 steps). Affected: 0.1.0 to 0.5.0.
+- Native incompressible flow on `cn.Annulus`, `cn.TaylorCouette` and `problems.taylor_couette` had
+  growing modes at m != 0 (growth rate 53.6 at 32 x 32 for a decaying Stokes flow; a run grew from
+  6e-5 to 4e4 in 10 steps). Affected: 0.5.0; earlier releases not checked.
+
+Equations, geometries and data
+
+- `curl()` in a 3D Box with x, y, z declared in an odd order had the opposite sign (relative error
+  2.0). Affected: 0.1.0 to 0.5.0.
+- Nested powers were folded: `(u**2)**0.5` became `u` (relative error 1.08), and a negative
+  constant to a fractional power gave a complex root in a real problem. Affected: 0.1.0 to 0.5.0.
+- `cn.walls(a, c, b)` ignored a coefficient that jumps at an interface: `dx(k*dx(u)) = 0` with
+  k = 1 | 10 gave u(0) = 1/2 instead of 10/11. Affected: 0.1.0 to 0.5.0. In a time step on a
+  compound interval, a constant source acted in the first piece only.
+- A source that does not depend on r was too small by sqrt(2) on the disk and the pipe and by
+  sqrt(3)/2 on the ball, and a constant on a line or half line became a decaying function (0.53
+  for 1). Affected: 0.5.0 and earlier.
+- A large constant mean hid what three checks measure: aliased data (a solution 0.5 off, 2112
+  times the true variation; affected: 0.2.4 to 0.5.0), unresolved coefficients and drifting
+  eigenvalues (modes 0.7 % off kept; affected: every release up to 0.5.0). Curved plans were not
+  probed for aliased data, and data at the Nyquist wavenumber was dropped (found in 0.5.0).
+- `initial()` copied a scalar callable into every component of a vector unknown. Found in 0.5.0.
+
+Eigenvalues, stability and non-modal analysis
+
+- Transient growth at short times (`energy_growth`, `max_growth`, pseudospectra, resolvent norms
+  and Kreiss constant of a `state_space`) included the work of the tau rows: 14.6 where the true
+  maximum is 1. Affected: 0.1.0 to 0.5.0.
+- `state_space` removed finite eigenvalues larger than 1/`infinite_tol` (a gain of 0.99998 for
+  e^2 = 7.39). Affected: 0.1.0 to 0.5.0.
+- Eigenvalue problems in very different units lost digits or whole modes; `drift=N+1` on a wall
+  axis kept wrong modes (up to 92 % off); the spurious-mode flag depended on the units of the
+  unknowns; small eigenvalues passed the drift test untested; faster modes set aside were not
+  said. Found in 0.5.0, the units problem present since the dense solver.
+- `critical()` could return a neutral value that is not the lowest one, or an end of the interval
+  when the unstable side is below it. `sensitivity()` of a multiple eigenvalue returned an
+  arbitrary slope (+-1 for +-sqrt(5)). Found in 0.5.0.
+- `critical()` counted a scan point where the growth only touches zero as a crossing:
+  (r - 1)^2 (r - 2) returned r_c = 1, a value where nothing is unstable, for the onset 2, with only
+  a warning about the number of sign changes. A crossing now needs growths of opposite signs on its
+  two sides. Affected: 0.1.0 to 0.5.0.
+- Eigenvalues whose rates span more than about 1e16 (fast rows 1e8, a slow row 1e-8 or below):
+  the dense solver dropped the fast modes as infinite, an unstable one included, with M
+  nonsingular and nothing reported as ambiguous. Such a pair is now reported in
+  `infinite_ambiguous` and named in the log. Affected: 0.1.0 to 0.5.0.
+- The spectrum of equilibria, codimension-2 points, manifolds and normal forms (`pencil_spectrum`)
+  on the same pencils returned the slow eigenvalue wrong by factors up to 1e13, without a warning;
+  it is now within 1e-13 of a 60-digit reference. Affected: 0.2.4 to 0.5.0.
+- Also found in 0.5.0: `ParametricEVP` dropped the parameter dependence of rows in small units;
+  shift-invert could miss the nearest modes; a deformed contour on the wrong side of the critical
+  layer gave another problem's eigenvalue; narrow coefficients and adaptive fits were checked on
+  the nodes only; `mode_pair` split finite and infinite modes by another rule than the solver.
+- Floquet and gains: `optimal_gain` returned 0.135 for e^2 when auxiliary rows were combined;
+  secant root searches reported a root 1.4e-6 off as converged; a winding count returned 0 for 16
+  exponents; monodromy showed residual 0 beside a large error; Floquet-Hill returned 0.5015 for
+  an exponent of exactly 0.5. Found in 0.5.0.
+
+Nonlinear solvers, continuation and exact coherent structures
+
+- `NewtonSolver` and `PeriodicNewtonSolver` reported a problem converged while one equation was
+  unsolved beside a much larger variable (error 0.9), and `PeriodicNewtonSolver` at large N
+  accepted a guess 30 % off (amplitude error 0.11 at tol = 1e-8). Affected: 0.1.0 to 0.5.0.
+  `NLBVPContinuation` had the same single scale, and the exact coherent structure searches were
+  absolute for small states. Found in 0.5.0.
+- `continue_orbits` and `continue_codim2` tested the corrector absolutely (multipliers 2e-4 off at
+  state unit 1e-6), reported Neimark-Sacker points that are split real pairs and zero-Hopf points
+  as Bogdanov-Takens. Affected: 0.1.0 to 0.5.0.
+- Periodic-orbit continuation past a fold of cycles kept points collapsed onto the equilibrium as
+  converged orbits. Affected: 0.5.0.
+- Bifurcation events at the edge of the rounding band were reported converged, the equilibrium
+  corrector accepted uncorrected points (a Hopf point at 24.726 for 24.737), a pole was located as
+  a generalized Hopf point, and a one-lap cycle was counted as two laps. Found in 0.5.0.
+- `ShootingRPO` accepted a declared symmetry the equations do not have, and returned as converged
+  an orbit whose component outside the symmetric subspace drifted by a whole period; `result()`
+  labelled unsolved candidates converged. Found in 0.5.0. An orbit about a large mean state was
+  reported as repeated (known since 0.3.1).
+- Invariant manifolds and connections: a small unstable complex pair became two real copies, a
+  defective eigenvalue gave a rank-1 chart, a quartic field passed as cubic, and roots close
+  together were missed by `poincare_crossings` and `scan_connection`. Affected: 0.1.0 to 0.5.0.
+
+Data-driven analysis, runs and translation
+
+- `dmd(method="exact")` ignored `times=` (rates wrong; reconstruction 71 % off); optimized DMD
+  depended on the unit of time with SciPy 1.17 and later (rates 15 % off). Affected: 0.1.0 to
+  0.5.0. `spod(onesided=True)` accepted some complex Gram matrices (energy 0.725 for 0.5;
+  affected: 0.2.2 to 0.5.0). `cn.time_average` intervals of intermittent series covered 79 %
+  (affected: 0.1.0 to 0.5.0).
+- Cached functions that read files, the registry or the process state came back from the cache
+  with stale values, as did a bound method whose receiver changed. Affected: 0.5.0 and earlier. A
+  restart under another `ncc_cutoff` continued with RK222 and SBDF2 (difference 3.2e-4), and
+  `initial()` after outputs appended a second trajectory to the first one's files. Found in 0.5.0.
+- `from_dedalus` said complete while it computed something else: a left-hand-side field written
+  after `build_solver` ran with its new value (3.1 % off; affected: 0.1.0 to 0.5.0); a time step
+  that changes, stop rules from argparse, `right_handed=False`, odd orders of x, y, z and a second
+  solver were translated wrongly or dropped (affected: 0.5.0 and earlier).
+
+### Fixed
+
+- `explain()` of an LBVP solution with a coefficient on a compound or mapped axis, and of a
+  `NewtonSolver` solution, raised `AttributeError` (affected: 0.1.0 to 0.5.0).
+- Bare `AttributeError`, `LinAlgError`, `JSONDecodeError` and `BadZipFile` are now typed errors or
+  skipped with a warning: `NewtonSolver` on curved and mapped plans, `Ensemble` on a disk,
+  `continue_equilibria` beside a stiff mode, `cn.runs.find` on a damaged record, `cn.io.latest` on
+  a cut checkpoint (it now returns the newest readable one).
+- The fused right-hand side accepts constant powers (`-(1/s)*u*dx(u)`); `continue_codim2` and
+  `KrylovArclength` no longer stall in small time or state units; uniform snapshot times far from
+  zero are no longer refused.
+- `from_dedalus` solves LBVPs with `integ`, interpolation or cross products of data, and reads
+  `d3.Integrate(b, x)` or `np.exp(b)` in equation strings.
+- Studio: with the watch open, the statistics at the end of a run are those of the final state.
+  Lower memory use for PNG frames. Systems of size zero are refused.
+
+### Security
+
+- `tr.to_script()` escapes the Dedalus script text it copies into comments; a line break there
+  could start a line of code.
+- `conatus[studio]` needs `tornado>=6.6.1`, and the Studio hub image pins it (CVE-2026-126347 in
+  6.6).
+
+### Behaviour changes
+
+- `IVPSolver(..., start="auto")` (default, also `m.simulate(start=)`): rows without a time
+  derivative hold at every new time, initial data that violate them are kept with an
+  `InitialDataWarning`, and CNAB1, CNAB2, CNLF2, MCNAB2, RKSMR and RKGFY take their first two steps
+  with RK443 substeps. `start="as_given"` is the Dedalus convention, used by `from_dedalus`.
+  Checkpoints of the other convention need `allow=("start",)`.
+- States compared bit for bit with 0.5.0 differ in the pressure and tau entries; the unknowns with
+  a time derivative are unchanged for a consistent initial state, up to rounding.
+- Native annulus results at m != 0 change. Checkpoints written by 0.5.0 from a native annulus
+  model are refused on restart; `allow=("equations",)` continues from them, about 1e-5 away from
+  the 0.5.0 continuation.
+- Results driven by a source without r change by sqrt(2) on the disk and pipe and by 2/sqrt(3) on
+  the ball. A model declared with x, y, z in an odd order gets the opposite (now right) curl.
+- Now refused: a dt that does not land on `until`; `run_graph` with outputs or other per-step
+  hooks; `initial()` after outputs were written; a restart under another `ncc_cutoff` or
+  `assembly`; constants on a line or half line; angle-dependent data without r on the ball;
+  `drift=N+1` on a wall axis; non-uniform times in exact DMD; unknown keys in `set_state`; unknown
+  arguments of MCP tools; a scalar callable for a vector unknown in `initial()`.
+- Now warned: a cached function that reads external state (computed at every call), `abs()` or
+  `sign()` of fields, ill-conditioned eigenvalues, set-aside faster modes, skewed batch means in
+  `cn.time_average`, Floquet results that change with steps or harmonics.
+- `state_space` builds the energy-consistent Galerkin generator by default; `generator="tau"`
+  gives the former one. `floquet(method="monodromy")` costs about three integrations instead of
+  one. `CertifiedRoot.certify` is relative to |mu| without `scale=`.
+- Spectral tails, data checks and the drift test are measured against the variation, not the mean:
+  some fields and coefficients with a large mean are now reported under-resolved.
+- `reproduce()` reports `identical` only when the registry and the stored files both agree.
+  `from_dedalus` replays Dedalus's own clock (one step more in 88 of 231 pairs tried).
+- `ShootingRPO.result()` returns kind `"candidate"`; `ShootingRPOResult` adds `residual_full`.
+- The `backend="cuda"` refusal and `python -m conatus doctor` name the CUDA wheel and the GPU
+  install page. The PyPI summary says experimental research software.
+
+### Added
+
+- `cn.runs.Run.verify_files(names=None)`: checks each stored output file of a run against the
+  sha256 recorded when it was written.
+- `ParametricEVP.branch_slopes()`: the slopes of the branches through a multiple eigenvalue.
+- `IVPSolver(..., start=)`, `expert.unstable_manifold(..., independence_tol=1e-6)`,
+  `expert.DataInnerProduct(..., imag_coupling=None)` and its property `imaginary_coupling`,
+  `integ(..., phi)` on polar plans.
+- A validation test suite of about 410 slow tests: manufactured solutions derived from the
+  equation strings, rates and budgets read back from files of cut and restarted runs on six
+  geometries, observed orders of the 13 schemes, and bit-for-bit restart identity.
+
+### Documentation
+
+- A "Status of features" page gives each feature a level (stable, beta, experimental) with its
+  evidence; a feature with a wrong result found in the last month is not stable. Only
+  diagnostics, particles and dye are stable today.
+- A validation page with five checks anyone can rerun (`examples/validation/`), a page of known
+  limitations and fixed wrong results, and a guide page *Compound intervals and interfaces*.
+- The Benchmarks page says the MPI and multi-GPU timings were measured with development code
+  that is not in the package. Corrected pages: run registry root, AGENTS.md, displayed outputs,
+  `cn.uncertainty`, environment variables. Site search, sitemap and accessibility improved.
+
+### Known limitations
+
+- Algebraic rows whose right-hand side depends on the unknowns hold at the new time only if the
+  initial state satisfies them. After a restart, MCNAB2 and CNLF2 return first-order multipliers
+  until a step mean is available.
+- On compound Chebyshev intervals the tau entries still gather rounding noise up to about 2e-7
+  after 800 steps (the solution stays at 5e-15). Compare states on the unknowns with a time
+  derivative.
+- A CFL loop with `run(until=)` must choose a dt that lands on `until`; clipping the last step is
+  planned for 0.5.2.
+- The time-stepped gains and the native `h2_norm` and `hinf_norm` still use the tau pencil and
+  include the work of the tau rows at short horizons or large frequencies.
+- With the Galerkin generator, rounding grows like eps N^4 (H2 coefficient accurate to about 1e-9
+  at N = 64).
+- Periodic-orbit continuation in state units 1e-8 cannot turn a fold of cycles; it now stops
+  there with its reason.
+- `cn.time_average` does not detect long memory (coverage 53 to 78 % for fractional Gaussian
+  noise); `SPOD.confidence` covers the Welch expectation, not S(f).
+- An eigenvector returned by `res.mode(i)` is normalised by its maximum on the grid points, so
+  the same mode computed at two resolutions differs by about 1/N^2 in amplitude.
+- `NewtonSolver` can report convergence with a 2 % error when a large additive offset is added
+  to the unknowns.
+
 ## [0.5.0] - 2026-11-11
 
 GPU and multi-GPU, measured on NVIDIA L40S cards: the GPU test suite and the GPU benchmarks run on
 the current code, three wrong results of the low-level CUDA classes are fixed, and the distributed
 solver is timed on up to eight GPUs. The results of the solvers on the CPU are unchanged.
+The distributed solver (`conatus.distributed`, MPI and more than one GPU) is development code that
+is not in this release: the wheel and the public source contain no multi-GPU or MPI execution, and
+its timings were measured on the development tree.
 
 ### Behaviour changes
 
-- `conatus.runtime.cuda.Imex` with an SBDF scheme refuses a `run` that does not continue the
+- `conatus.runtime.cuda.Imex` (an internal class, no public page) with an SBDF scheme refuses a `run` that does not continue the
   previous one (the state and time that run returned). Call `reset()` to start a new trajectory.
   Before, it reused the history of the previous run on the new state and gave wrong values.
-- `conatus.runtime.cuda.BandedBatch.solve_mapped` refuses index maps outside the arrays, repeated
+- `conatus.runtime.cuda.BandedBatch.solve_mapped` (internal) refuses index maps outside the arrays, repeated
   output indices, and `rhs` and `x` in overlapping memory unless they are one array with one map
   for both. Each of these gave wrong values or wrote outside the arrays.
 
@@ -55,7 +284,8 @@ right-hand side, cost estimates before a run, and measured MPI scaling. The thre
 right-hand side changes leave the result of a time step unchanged, bit for bit, at any number of
 threads (checked against 0.3.0 on the IVP cases of the suite). This release also carries the
 fixes planned for 0.3.2 (typed refusals of unknown keywords and unsafe files, run status at exit,
-record trust, Studio connection state).
+record trust, Studio connection state). The MPI scaling was measured with the distributed solver
+of the development tree, which is not in this release: the wheel runs one process per simulation.
 
 ### Behaviour changes
 

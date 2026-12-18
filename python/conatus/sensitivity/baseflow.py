@@ -59,7 +59,7 @@ def _variation(factory: Callable, base) -> dict:
     for blk in ("G", "C"):
         for key, op in getattr(s1, blk).items():
             for c in op.values():
-                if sympy.diff(c, eps) != 0:
+                if not _is_zero(sympy.diff(c, eps)):
                     raise UnsupportedError(f"block {blk}{key} depends on the base state: only the "
                                            "state block A may (pressure/constraint coupling not "
                                            "implemented)")
@@ -67,20 +67,28 @@ def _variation(factory: Callable, base) -> dict:
     for key, op in s1.A.items():
         for k, c in op.items():
             dc = sympy.expand(sympy.diff(c, eps).subs(eps, 0))
-            if dc == 0:
+            if _is_zero(dc):
                 continue
             dc = sympy.expand(dc.xreplace(rep).xreplace({phi: P[0]}))
             if dc.has(phi) or dc.has(sympy.Derivative):
                 raise UnsupportedError(f"A{key}: variation not reducible to φ^(m) up to order "
                                        f"{MAX_PHI_ORDER}")
             poly = sympy.Poly(dc, *P)
-            if poly.total_degree() > 1 or poly.coeff_monomial(1) != 0:
+            if poly.total_degree() > 1 or not _is_zero(poly.coeff_monomial(1)):
                 raise UnsupportedError(f"A{key}: coefficient not linear in the base state")
             for m in range(MAX_PHI_ORDER + 1):
                 e = poly.coeff_monomial(P[m])
-                if e != 0:
+                if not _is_zero(e):
                     out.setdefault(key, {}).setdefault(k, {})[m] = e
     return out
+
+
+def _is_zero(c) -> bool:
+    """An exact zero test that also holds for floats: in SymPy 1.14 ``Float(0.0) != 0`` is True
+    (a coefficient Re = 2000.0 or 0.5*U left a 0.0 behind and every such model was
+    refused as "not linear in the base state")."""
+    z = sympy.sympify(c).is_zero
+    return bool(z)
 
 
 @dataclass
@@ -122,7 +130,7 @@ class BaseFlowSensitivity:
         s1 = self.factory(_sym_expr(self.base) + eps * _sym_expr(dU))
         for blk in ("G", "C"):
             for key, op in getattr(s1, blk).items():
-                if any(sympy.diff(c, eps) != 0 for c in op.values()):
+                if any(not _is_zero(sympy.diff(c, eps)) for c in op.values()):
                     raise UnsupportedError(f"block {blk}{key} depends on the base state: only the "
                                            "state block A may")
         tangent = {key: {k: sympy.diff(c, eps).subs(eps, 0) + _sym_expr(c).subs(eps, 0)

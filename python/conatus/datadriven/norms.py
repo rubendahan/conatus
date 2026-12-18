@@ -78,13 +78,29 @@ class DataInnerProduct:
     w: Any = None                   # quadrature weights (length n)
     F: Any = None                   # upper Cholesky factor of the Gram (W = Fᴴ F)
     note: str = ""
+    #: max_ij |Im W_ij| / sqrt(W_ii W_jj): the imaginary coupling of W in the units of its own
+    #: diagonal (see ``imaginary_coupling``); set by ``gram`` from the declared W
+    imag_coupling: float | None = None
+
+    @property
+    def imaginary_coupling(self) -> float:
+        """max_ij |Im W_ij| / √(W_ii W_jj), 0 for a real W.
+
+        Invariant under a permutation of the entries and under a change of unit of any entry
+        (W -> D W D, D diagonal positive), so a large unrelated entry cannot mask the coupling of
+        two others (GPT review GL10: the earlier test max|Im F| <= tol max|F| on the Cholesky
+        factor was passed at a passive scale 1e12 and depended on the order of the entries)."""
+        if self.kind != "gram" or not np.iscomplexobj(self.F):
+            return 0.0
+        if self.imag_coupling is None:            # built without gram(): recompute W = Fᴴ F
+            self.imag_coupling = _imag_coupling(self.F.conj().T @ self.F)
+        return self.imag_coupling
 
     @property
     def is_real(self) -> bool:
-        """W has no imaginary part beyond the rounding allowed by ``HERMITIAN_TOL``."""
-        if self.kind != "gram" or not np.iscomplexobj(self.F):
-            return True
-        return bool(np.abs(self.F.imag).max() <= HERMITIAN_TOL * np.abs(self.F).max())
+        """W is real up to ``HERMITIAN_TOL`` in the units of its own diagonal (see
+        ``imaginary_coupling``): one-sided spectra of real data keep the energy only then."""
+        return self.imaginary_coupling <= HERMITIAN_TOL
 
     # ------------------------------------------------------------------ constructors
     @classmethod
@@ -123,7 +139,8 @@ class DataInnerProduct:
             F = _ldexp(np.linalg.cholesky(S).conj().T, e // 2)
         except np.linalg.LinAlgError:
             raise OptionError("gram(W): W is not positive definite") from None
-        return cls("gram", W.shape[0], F=F, note=note)
+        return cls("gram", W.shape[0], F=F, note=note,
+                   imag_coupling=_imag_coupling(W) if np.iscomplexobj(W) else 0.0)
 
     @classmethod
     def euclidean(cls, n: int) -> DataInnerProduct:
@@ -188,6 +205,14 @@ class DataInnerProduct:
         what = {"quadrature": "diagonal quadrature weights", "gram": "Hermitian positive-definite "
                 "Gram matrix (Cholesky factor)", "euclidean": "Euclidean (declared)"}[self.kind]
         return f"DataInnerProduct: ⟨a, b⟩ = aᴴ W b, W = {what}, n = {self.n}. {self.note}"
+
+
+def _imag_coupling(W: np.ndarray) -> float:
+    """max_ij |Im W_ij| / √(W_ii W_jj) for a Hermitian positive-definite W (positive diagonal)."""
+    if not np.iscomplexobj(W):
+        return 0.0
+    d = np.sqrt(np.abs(W.real.diagonal()))
+    return float((np.abs(W.imag) / d[:, None] / d[None, :]).max())
 
 
 def check_data(ip: DataInnerProduct, X: Any) -> None:

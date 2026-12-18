@@ -128,4 +128,7 @@ conditions of `cn.Box`.
 - With flat surfaces the system is the one of `cn.Box` (identical solutions to rounding, no
   coupling between Fourier modes).
 - Refused with a message: traces at other heights, horizontal averages at fixed $z$,
-  `periodic(..., complex=True)`, symmetry subspaces, GPU backends.
+  `periodic(..., complex=True)`, symmetry subspaces, GPU backends, `NewtonSolver`, and these
+  simulation methods: `evaluate`, `output`, `properties`, `watch`, `particles`, `dye`, `cfl`,
+  `flowmap`, `nlop`, `lyapunov`, `methods`, `save`, `restart` and checkpoints (`UnsupportedError`).
+- Callable data on a mapped box is not sampled off the grid: the `explain()` of a solve says so.

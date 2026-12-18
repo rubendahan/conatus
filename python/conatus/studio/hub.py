@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import concurrent.futures
 import getpass
 import json
 import os
@@ -112,6 +113,11 @@ LOCAL_RELAY_RATE = 8e6               # bytes/s of the relay of `hub serve --loca
 COMMAND_WINDOW_S = agentapi.COMMAND_WINDOW_S        # window of COMMANDS_PER_MINUTE
 COMMANDS_PER_MINUTE = agentapi.COMMANDS_PER_MINUTE  # per agent or user, on the API: above it 429
 AUDIT_FIELD_BYTES = 512             # a command's cmd/params larger than this are not copied whole
+PNG_WORKERS = 2                     # frames drawn as PNG at once; further requests wait their turn
+#: The pool that draws PNG frames (``?format=png``): at most PNG_WORKERS pictures are drawn at a
+#: time (N3; earlier versions used the default pool, several threads per CPU).
+PNG_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=PNG_WORKERS,
+                                                     thread_name_prefix="cn-hub-png")
 
 
 class Hub:
@@ -1036,6 +1042,21 @@ class V1(Base):
         self.set_status(code)
         self.write({"api": agentapi.API_VERSION, **body})
 
+    #: Query arguments each route reads; any other is refused (6D, D8: an unknown or misspelt
+    #: argument used to be ignored, so the answer looked filtered when it was not).
+    QUERY: dict[str, tuple[str, ...]] = {
+        "ping": (), "whoami": (), "runs": (), "board": (), "commands": (), "audit": ("n",),
+        "run": ("log", "events"), "scalars": ("since", "names", "max"), "log": ("n",),
+        "frame": ("name", "format"), "wait": ("since", "timeout")}
+
+    def only_query(self, route: str) -> None:
+        """400 naming the unknown query arguments of ``route`` and the ones it reads."""
+        known = self.QUERY.get(route, ())
+        unknown = sorted(set(self.request.query_arguments) - set(known))
+        if unknown:
+            raise tornado.web.HTTPError(400, f"unknown query argument(s) {unknown} for {route}; "
+                                             f"it reads {list(known) or 'none'}")
+
     def int_arg(self, name: str, default: int, lo: int, hi: int) -> int:
         """An integer query argument clamped to [lo, hi] (400 if not an integer)."""
         try:
@@ -1048,6 +1069,7 @@ class V1Ping(V1):
     """``GET /api/v1/ping``: the hub's clock (latency, clock skew) and relays up."""
     def get(self) -> None:
         """Answer the hub's wall clock and the number of relays connected."""
+        self.only_query("ping")
         self.answer({"ok": True, "wall": time.time(), "relays_up": len(self.hub.relays),
                      "mode": "local" if self.hub.local else "hub"})
 
@@ -1056,6 +1078,7 @@ class V1WhoAmI(V1):
     """``GET /api/v1/whoami``: the caller as the hub sees it."""
     def get(self) -> None:
         """Name, kind, scope, reachable run patterns, session or token."""
+        self.only_query("whoami")
         w = self.who
         self.answer({"ok": True, "name": w.name, "label": w.label, "kind": w.kind,
                      "scope": w.scope, "runs": list(w.runs) if w.runs else None,
@@ -1066,6 +1089,7 @@ class V1Runs(V1):
     """``GET /api/v1/runs``: brief view of every reachable run, live ones first."""
     def get(self) -> None:
         """Runs sorted by state (running, paused, stale, ended) then most recent."""
+        self.only_query("runs")
         self.hub.seen(self.who, self.client_ip, "runs")
         order = {s: i for i, s in enumerate(agentapi.STATES)}
         runs = [self.hub.run_view(k, brief=True) for k in self.hub.runs if self.who.can_see(k)]
@@ -1078,6 +1102,7 @@ class V1Run(V1):
     """``GET /api/v1/runs/<run>``: one run in full."""
     def get(self, ref: str) -> None:
         """The run view with ``?log=`` and ``?events=`` tails (default 20, at most 500)."""
+        self.only_query("run")
         key = self.key(ref)
         self.hub.seen(self.who, self.client_ip, "status", key)
         self.answer({"ok": True, "now": time.time(), "run": self.hub.run_view(
@@ -1088,6 +1113,7 @@ class V1RunPart(V1):
     """``GET /api/v1/runs/<run>/(scalars|log|frame|wait)``."""
     async def get(self, ref: str, part: str) -> None:
         """Dispatch on the part asked for."""
+        self.only_query(part)
         key = self.key(ref)
         st = self.hub.runs[key]
         self.hub.seen(self.who, self.client_ip, part, key)
@@ -1097,23 +1123,22 @@ class V1RunPart(V1):
             except ValueError:
                 raise tornado.web.HTTPError(400, "since must be a wall time (s)") from None
             names = [n for n in self.get_query_argument("names", "").split(",") if n]
-            rows = [r for r in st.scalars if float(r.get("wall") or 0) > since]
             n_max = self.int_arg("max", 2000, 1, 20000)
-            stride = max(1, -(-len(rows) // n_max))
-            sel = rows[::stride]
-            if rows and sel[-1] is not rows[-1]:
-                sel.append(rows[-1])
-            keep = {"wall", "t", "iteration", *names}
-            out = [{k: v for k, v in r.items() if (not names and k not in ("v", "kind", "run_id",
-                                                                             "relay")) or k in keep}
-                   for r in sel]
-            self.answer({"ok": True, "key": key, "count": len(rows), "stride": stride, "rows": out})
+            try:
+                got = agentapi.select_scalars(st, since=since, names=names, max_rows=n_max)
+            except agentapi.CommandRefused as err:
+                self.answer({"key": key, **err.body()}, err.code)
+                return
+            self.answer({"ok": True, "key": key, **got})
         elif part == "log":
             n = self.int_arg("n", 100, 1, 2000)
             self.answer({"ok": True, "key": key,
                          "log": [agentapi._rec_brief(r) for r in list(st.logs)[-n:]],
                          "events": [agentapi._rec_brief(r) for r in list(st.events)[-n:]]})
         elif part == "frame":
+            fmt = self.get_query_argument("format", "json")   # the request first: 400 before 404
+            if fmt not in ("json", "png"):
+                raise tornado.web.HTTPError(400, f"format must be json or png, got {fmt[:40]!r}")
             name = self.get_query_argument("name", "") or (
                 next((v.get("name") for v in (st.header or {}).get("views") or []
                       if v.get("name") in st.frames), None) or next(iter(sorted(st.frames)), None))
@@ -1121,11 +1146,11 @@ class V1RunPart(V1):
             if fr is None:
                 raise tornado.web.HTTPError(404, f"no frame {name!r} for {key!r} (frames: "
                                                  f"{sorted(st.frames)})")
-            if self.get_query_argument("format", "json") == "png":
+            if fmt == "png":
                 try:
                     # off the event loop: a large frame must not stall the other clients
                     png = await tornado.ioloop.IOLoop.current().run_in_executor(
-                        None, agentapi.frame_png, fr)
+                        PNG_EXECUTOR, agentapi.frame_png, fr)
                 except (ValueError, TypeError, KeyError) as err:
                     raise tornado.web.HTTPError(415, str(err)) from None
                 self.set_header("Content-Type", "image/png")
@@ -1174,6 +1199,11 @@ class V1Commands(V1):
                 raise ValueError
         except ValueError:
             raise tornado.web.HTTPError(400, "body must be a JSON object") from None
+        self.only_query("commands")
+        extra = sorted(set(body) - {"cmd", "params", "confirm"})
+        if extra:
+            raise tornado.web.HTTPError(400, f"unknown field(s) {extra} in the command; a command "
+                                             "has cmd, params and confirm")
         key = self.key(ref)
         if not self.hub.command_allowed(self.who):
             self.set_header("Retry-After", "60")
@@ -1186,6 +1216,7 @@ class V1Board(V1):
     """``GET /api/v1/board``: the dashboard (read only): runs, pilots, relays, recent commands."""
     def get(self) -> None:
         """Agents see the runs they may see and no address of anyone."""
+        self.only_query("board")
         order = {s: i for i, s in enumerate(agentapi.STATES)}
         runs = [self.hub.run_view(k, brief=True) for k in self.hub.runs if self.who.can_see(k)]
         runs.sort(key=lambda r: (order.get(r["state"], 9), -(r["last_wall"] or 0)))
@@ -1209,6 +1240,7 @@ class V1Audit(V1):
     """``GET /api/v1/audit?n=``: the last audit entries (users only)."""
     def get(self) -> None:
         """403 for agent tokens."""
+        self.only_query("audit")
         if self.who.kind != "user":
             raise tornado.web.HTTPError(403, "the audit log is for users, not agent tokens")
         n = self.int_arg("n", 100, 1, 500)

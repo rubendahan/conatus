@@ -58,6 +58,14 @@ class RunState:
             self.last_wall = max(self.last_wall, wall)
         kind = rec.get("kind")
         if kind == "header":
+            if self.header is not None:
+                # a run id used again (a script re-run): the new header starts a new history;
+                # the rows of the previous run are never returned as this run's (
+                # the scalars of two runs, iterations 10..200 then 10..100, were served as one)
+                for q in (self.scalars, self.newton, self.logs, self.events):
+                    q.clear()
+                self.status = None
+                self.frames = {}
             self.header = rec
         elif kind == "scalars":
             self.scalars.append(rec)

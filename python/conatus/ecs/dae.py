@@ -13,7 +13,6 @@ removed and counted.
 from __future__ import annotations
 
 import numpy as np
-import scipy.linalg as sla
 import scipy.sparse.linalg as spla
 
 from ..errors import OptionError, ResolutionError
@@ -39,7 +38,7 @@ class _Lin:
 def find_relative_equilibrium_dae(solver, X0: np.ndarray, c0: float, newton: NewtonKrylovHookstep, *,
                                   coord: str, log=None, c_zero_tol: float = 1e-10) -> ECSSolution:
     """Solve F(U) − L U + c M ∂x U = 0, unknowns (U, c), phase ⟨∂x U*, δU⟩ = 0.
-    ``c_zero_tol``: |c| < c_zero_tol · max(1, max|U|) is reported as an equilibrium (note only;
+    ``c_zero_tol``: |c| ‖M ∂x U‖ < c_zero_tol · ‖L U‖ is reported as an equilibrium (note only;
     declared threshold)."""
     sysm = solver.system
     ops = AxisOps(solver, coord)
@@ -69,8 +68,15 @@ def find_relative_equilibrium_dae(solver, X0: np.ndarray, c0: float, newton: New
         body = lin(X, dX) - L @ dX + c * (M @ ops.ddx(dX)) + dc * (M @ ops.ddx(X))
         return np.concatenate([P.solve(body), [ref @ dX]])
 
-    scale = max(1.0, float(np.linalg.norm(P.solve(L @ X0))))
-    res = newton.solve(R, J, np.concatenate([X0, [c0]]), scale=scale, log=log)
+    # residual scale: the preconditioned residual against the largest of its terms
+    # at the seed, ‖P F(U0)‖, ‖P L U0‖, |c0| ‖P M ∂x U0‖, unfloored (0.5.0: max(1, ‖P L U0‖), an
+    # absolute test for a state in small units); the phase row of R is identically 0
+    sizes = [float(np.linalg.norm(P.solve(solver.F(X0, 0.0)))), float(np.linalg.norm(P.solve(L @ X0))),
+             abs(float(c0)) * float(np.linalg.norm(P.solve(M @ ops.ddx(X0))))]
+    scale = max(*sizes, float(np.finfo(float).tiny))
+    n = X0.size
+    res = newton.solve(R, J, np.concatenate([X0, [c0]]), scale=[(slice(0, n), scale), (slice(n, n + 1), 0.0)],
+                       log=log)
     X, c = res.z[:-1], float(res.z[-1])
     raw = solver.F(X, 0.0) - L @ X + c * (M @ ops.ddx(X))
     rel = float(np.linalg.norm(raw) / np.linalg.norm(L @ X))
@@ -78,8 +84,13 @@ def find_relative_equilibrium_dae(solver, X0: np.ndarray, c0: float, newton: New
     sol = TravellingWave(kind, X, {"c": c, "coord": coord}, rel, res, float("nan"))
     sol.notes.append("residual = ‖F(U) − L U + c M ∂x U‖ / ‖L U‖ (unpreconditioned); Newton on "
                      "the (−L)⁻¹-preconditioned residual")
-    if abs(c) < c_zero_tol * max(1.0, float(np.abs(X).max())):
-        sol.notes.append(f"c ≈ 0 (|c| < c_zero_tol = {c_zero_tol:g} × max(1, max|U|)): equilibrium "
+    sol.notes.append(f"Newton test: ‖P R‖ over the largest term at the seed (‖P F‖ {sizes[0]:.3e}, "
+                     f"‖P L U‖ {sizes[1]:.3e}, |c| ‖P M ∂x U‖ {sizes[2]:.3e})")
+    # the drift term against the linear term (|c| against max(1, max|U|) compared a
+    # speed with a state floored at 1)
+    drift = abs(c) * float(np.linalg.norm(M @ ops.ddx(X)))
+    if drift < c_zero_tol * float(np.linalg.norm(L @ X)):
+        sol.notes.append(f"c ≈ 0 (|c| ‖M ∂x U‖ < c_zero_tol = {c_zero_tol:g} × ‖L U‖): equilibrium "
                          "(drift unknown converged to zero)")
     return sol
 
@@ -108,17 +119,18 @@ def stability_dae(solver, sol: ECSSolution, *, dense_max: int, finite_max: float
     for e in np.eye(n):
         cols.append(lin(sol.X, e) + c * (M @ ops.ddx(e)))
     A = np.column_stack(cols) - sysm.L.toarray()
-    (a, b), V = sla.eig(A, M, right=True, homogeneous_eigvals=True)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        sig = a / b
-    ok = np.isfinite(sig) & (np.abs(sig) < finite_max)
+    # the balanced dense solve and its finite/infinite split (cleanliness audit 11/11)
+    from ..solvers.evp import solve_dense
+    r = solve_dense(-A, M)
+    sig, V = np.asarray(r.values), np.asarray(r.vectors)
+    ok = np.abs(sig) < finite_max
     sig, V = sig[ok], V[:, ok]
     order = np.argsort(-sig.real)
     sig, V = sig[order], V[:, order]
     t = ops.ddx(sol.X)
     tn = float(np.linalg.norm(t))
     marginal, overlap_max = None, float("nan")
-    if tn <= np.finfo(float).eps * max(1.0, float(np.linalg.norm(sol.X))):
+    if tn <= np.finfo(float).eps * float(np.linalg.norm(sol.X)):     # relative
         why = f"not excluded: ∂{coord} U = 0 (state invariant along {coord}, no translation mode)"
     else:
         t = t / tn
@@ -137,7 +149,7 @@ def stability_dae(solver, sol: ECSSolution, *, dense_max: int, finite_max: float
             why = (f"excluded: σ = {complex(sig[i]):.2e}, overlap {overlap_max:.6f}, "
                    f"‖A t‖/‖A‖_F = {kern:.1e}")
     unstable = [complex(s) for k, s in enumerate(sig) if s.real > 0 and k != marginal]
-    return {"eigenvalues": sig, "n_infinite": int((~ok).sum()),
+    return {"eigenvalues": sig, "n_infinite": int(r.n_infinite + (~ok).sum()),
             "marginal": None if marginal is None else complex(sig[marginal]),
             "marginal_overlap": overlap_max, "translation": why,
             "translation_kernel_tol": float(translation_kernel_tol),

@@ -30,6 +30,9 @@ use. `sim.evaluate("dz(T)")` gives grid values of an
 expression written as in the equations; an expression constant in space (`"integ(u@u)/2"`) is
 returned as a number. The stop time of `run(until=t)` must be a whole number of time steps from
 the current time. Otherwise the call is refused and the message gives the number of steps to use.
+When a callback changes dt during the run (a CFL loop), the steps left are counted again. If the
+new dt does not divide the time left, the run stops with an error that names a dt that lands on
+`until`. Every `run(until=)` checks at its end that t equals `until`.
 
 Callable initial data are checked before the run starts. The callable is sampled a second time on
 a grid twice as fine along each direction in turn, and the part of the data that the resolution
@@ -179,6 +182,50 @@ sim = m.simulate(N=(64, 32), scheme="SBDF3", dt=1e-3, startup="rk443")
 
 Either way the choice is printed by `explain()` and written in the *Methods* paragraph.
 
+### Time-dependent coefficients
+
+A coefficient or source of the right-hand side that depends on `t` (an advecting base flow
+`cos(t)*dx(u)`, a forcing `f(y)*sin(t)`) is evaluated at the time of each stage
+($t_n + c_i\,\Delta t$ for Runge–Kutta schemes) or of each history level (multistep schemes), never
+frozen at the start of the step. Every scheme keeps its order on smooth data: the observed order
+on $u_t + \cos(t)\,u_x = \nu u_{xx}$ (exact solution by characteristics) and on a wall-bounded
+manufactured case is tested for the 13 schemes. `explain()` states it.
+
+### Equations without a time derivative
+
+Boundary conditions, `div(u) = 0`, gauges, tau rows and constraints such as `lap(psi) + w = 0`
+have no time derivative. Every scheme imposes them exactly at the time of the state it computes.
+Up to 0.5.0, the Crank–Nicolson multistep schemes and RKGFY carried them through the scheme's
+history instead: from an initial state that violated them, a wall value flipped sign every step
+and `div(u)` kept its initial value.
+
+- **At the start.** Unknowns fixed by such equations and not given (`psi` when only `w` is given)
+  are computed from the given ones at $t_0$. A given state that violates them (a temperature of 1
+  with $T = 0$ at the walls, a velocity with nonzero divergence) is kept as given, and every step
+  imposes them at its new time, so the state satisfies them from the first step on; an
+  `InitialDataWarning` and `explain()` give the residual and say what is done. The exact solution
+  of such data is the limit $t \to t_0^+$: a wall layer of width $\sqrt{\kappa (t - t_0)}$ that
+  SBDF, RK111, RK222 and RK443 resolve at their order. CNAB1, CNAB2, CNLF2, MCNAB2, RKSMR and RKGFY
+  do not annihilate stiff modes, so they take their first two steps with RK443 substeps
+  (`startup_substeps` each) and start their history after them; without that, CNAB2 was wrong by
+  56-100 % at every $\Delta t$ in 0.5.0. Observed orders against the exact series of the heat
+  equation on an interval and a disk: every scheme at its stated order (CN family 2). A
+  projection of the data at $t_0$ is not done:
+  any projection that holds the rows exactly changes the data in a layer whose width is set by
+  $\Delta t$, and costs every scheme its order.
+- **Pressure and taus.** An unknown without time derivative that only acts as a multiplier
+  (pressure, tau variables) is determined by a step only as a mean over the step. The value
+  returned with the state is that mean extrapolated to the state's time (second order; first
+  order on the first step after a new state or restart). SBDF schemes and RK111 solve it at the
+  new time. Flow maps (`sim.flowmap`), their tangents and adjoints, and ensembles
+  (`sim.lyapunov`) return the step mean itself, which does not depend on the multipliers of the
+  input state, so they add no spurious neutral direction. One exception is stated by
+  `explain()`: under CNAB1, CNAB2, CNLF2 and RKGFY a tau unknown that an algebraic equation also
+  ties to the velocity (the first-order form of `div(u) = 0` in the native Rayleigh–Bénard
+  problem) carries an undamped mode of the scheme's own map. The solution is not affected, but a
+  tangent map sees a multiplier of 1, so `sim.lyapunov` refuses RKGFY there; use MCNAB2, SBDF or
+  RK443 for tangent dynamics.
+
 ## Choosing the time step
 
 `dt` stays at the value you give unless you ask for adaptive stepping. Two indicators help you
@@ -190,9 +237,13 @@ choose it, and they answer different questions:
 - **Temporal error**: `EmbeddedError(sim.solver)` compares one step with a lower-order companion
   on the same data (SBDF$q$ against SBDF$q{-}1$, RK443 against RK222, RKSMR or RKGFY against
   RK111; refused for the CN family, which has no companion) and reports the
-  difference: max |X - X_low| / max |X| over the unknowns. The tau variables are left out: they
-  hold the constraint rows, whose round-off grows as `dt` shrinks. The ratio does not change
-  when time or the state is rescaled. It adapts `dt` only if you ask, with `adapt=True` and an explicit `tol=` and
+  difference: the largest, over the unknowns, of max |X_k - X_low,k| over the variation of
+  unknown k on its grid. The tau variables and multipliers (pressure) are left out: they hold the
+  constraint rows, whose round-off grows as `dt` shrinks. Every unknown given nonzero is measured
+  on its own scale, however small next to the others; an unknown exactly zero at the first
+  estimate (the velocity of a conduction state) is left out while it stays at round-off level
+  (below 1e-13 of the largest unknown), named in a warning and in `explain()`, and measured once
+  it grows. The ratio does not change when time, the state or any one unknown is rescaled. It adapts `dt` only if you ask, with `adapt=True` and an explicit `tol=` and
   `safety=` (Runge–Kutta schemes): a step whose estimate exceeds `tol` is rejected, the state
   restored and the step retried with a smaller `dt`; an accepted step proposes the next `dt`.
   If `tol` cannot be met at `dt_min` (or after 20 rejections in a row) a `ConvergenceError` is
@@ -284,7 +335,9 @@ print(np.array_equal(sim.grid("T"), sim2.grid("T")))     # True
 
 A checkpoint loaded into a simulation with different numerics (another `dt`, scheme or start-up)
 is refused with the difference, and so is a checkpoint of another model, other equations, other
-parameter values, other given-field data, another box or another resolution ({doc}`io`); `restart(path, allow=("kappa",))`
+parameter values, other given-field data, another box, another resolution or another
+discretisation option that changes the operators (`ncc_cutoff`, `assembly`), for every scheme
+({doc}`io`); `restart(path, allow=("kappa",))`
 continues the state at a new value of a named parameter, declared by `explain()`. Periodic
 checkpoints, snapshots and runs split over several jobs: {doc}`io`.
 

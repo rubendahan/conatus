@@ -21,7 +21,7 @@ __all__ = ["ecs_system", "ecs_integrator"]
 
 
 def _space(solver, odd: bool):
-    # H4 (r031f): the mean was frozen and described as "(conserved)" without a check; for
+    # H4: the mean was frozen and described as "(conserved)" without a check; for
     # u_t = 0.5 u + u_xx - u u_x the k = 0 rate 0.5 was missing (top eigenvalue -0.5). The mean
     # row of the vector field is measured on random states and the mean kept if not conserved.
     from ..ecs.fourier_ops import FourierOps

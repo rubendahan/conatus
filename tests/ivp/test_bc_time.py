@@ -88,8 +88,11 @@ def test_step_convention_is_untouched_and_constant_data_identical(scheme, monkey
 
     def run(bc_time, plan=plan, patch=False):
         s = IVPSolver(plan, scheme, 1e-2, time_parameter="t", bc_time=bc_time)
-        if patch:
-            monkeypatch.setattr(s, "impose_bc", lambda rhs, t, beta, G=None: rhs)
+        if patch:      # time-dependent rows left as the scheme computes them; the constant
+            # algebraic rows are imposed in every mode (timestep/algebraic.py, rule 1)
+            from conatus.timestep import algebraic
+            monkeypatch.setattr(s, "impose_bc",
+                                lambda rhs, t, beta, G=None: algebraic.impose(s, rhs, beta))
         s.set_state(init)
         s.run(7)
         return s.X.copy()
@@ -109,7 +112,9 @@ def test_step_convention_is_untouched_and_constant_data_identical(scheme, monkey
         s.set_state(init)
         s.run(7)
     assert np.array_equal(s1.X, s2.X) and np.array_equal(s1.X, s3.X)
-    assert s2.bc_rows() is None                                      # no time parameter: no-op
+    # no time parameter: no time-dependent rows (bc_rows() holds the constant algebraic rows,
+    # imposed in every mode: timestep/algebraic.py, rule 1)
+    assert s2._td_rows() is None
 
 
 def test_explain_refusals_and_checkpoint(tmp_path):

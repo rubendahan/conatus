@@ -1,0 +1,99 @@
+# check_units.py | sources sha256 8806e3bc6679fc796a94034d3ac34708ecca9525eea1b1707c29c6d4a5f894c6 | conatus 0.5.0 | python 3.12.14 | numpy 2.5.3 | scipy 1.17.1 | 2026-11-11 | 16 s | AMD EPYC 9254 24-Core Processor | OMP_NUM_THREADS 1
+units: one Orr-Sommerfeld problem under changed normalisations and units
+
+poiseuille, Re = 8000, alpha = 1: with drift=128, the 10 least stable modes (reference c = 0.2470750602+0.0026644104j)
+  check                                                        measured  tolerance  status
+  v equation, h = 0.02, U0 = 0.15 (38 kept)                     8.6e-14      1e-08  PASS
+  v equation, h = 1e-3, U0 = 1e-3 (38 kept)                     3.5e-13      1e-08  PASS
+  v equation, h = 250, U0 = 40 (38 kept)                        1.4e-13      1e-08  PASS
+  v equation, h = 1e-4, U0 = 3e3 (38 kept)                      5.0e-14      1e-08  PASS
+  v equation, walls at y = 0 and y = 2 (38 kept)                0.0e+00      1e-08  PASS
+  v equation, walls at y = 0 and y = 1 (38 kept)                7.9e-14      1e-08  PASS
+  v equation, velocity unit U0 = 1.5 (38 kept)                  5.3e-14      1e-08  PASS
+  v equation, eigenvalue omega = a c (38 kept)                  0.0e+00      1e-08  PASS
+  v equation, omega, h = 0.02, U0 = 0.15 (38 kept)              1.4e-13      1e-08  PASS
+  v equation, eigenvalue s = -i a c (38 kept)                   9.7e-14      1e-08  PASS
+  v equation, s, h = 250, U0 = 40 (38 kept)                     6.0e-14      1e-08  PASS
+  (u, v, p), dimensionless (39 kept)                            1.5e-13      1e-08  PASS
+  (u, v, p), h = 0.02, U0 = 0.15 (39 kept)                      1.8e-13      1e-08  PASS
+  (u, v, p), h = 250, U0 = 40 (39 kept)                         2.3e-13      1e-08  PASS
+  (u, v, p), h = 10, U0 = 1e-3 (37 kept)                        8.5e-13      1e-08  PASS
+
+poiseuille: without drift=, the mode ranked first by the result
+  check                                                        measured  tolerance  status
+  v equation, h = 0.02, U0 = 0.15                               3.3e-15      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, h = 1e-3, U0 = 1e-3                               6.6e-15      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, h = 250, U0 = 40                                  6.9e-15      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, h = 1e-4, U0 = 3e3                                2.7e-15      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, walls at y = 0 and y = 2                          0.0e+00      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, walls at y = 0 and y = 1                          2.4e-15      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, velocity unit U0 = 1.5                            3.0e-15      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, eigenvalue omega = a c                            0.0e+00      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, omega, h = 0.02, U0 = 0.15                        1.6e-15      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, eigenvalue s = -i a c                             5.1e-15      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, s, h = 250, U0 = 40                               1.0e-14      1e-08  PASS
+     ranked first: c = 0.24707506+0.00266441j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  (u, v, p), dimensionless                                      4.4e-15      1e-08  PASS
+  (u, v, p), h = 0.02, U0 = 0.15                                3.5e-15      1e-08  PASS
+  (u, v, p), h = 250, U0 = 40                                   4.8e-15      1e-08  PASS
+  (u, v, p), h = 10, U0 = 1e-3                                  5.3e-15      1e-08  limitation not reproduced here (changelog 0.3.1)
+     ranked first: c = 0.24707506+0.00266441j; 1 value(s) above the reference growth, 1 of them flagged by the spectral-tail test
+
+couette-poiseuille, Re = 5000, alpha = 1.1: with drift=128, the 10 least stable modes (reference c = 0.9747880653-0.0472601032j)
+  check                                                        measured  tolerance  status
+  v equation, h = 0.02, U0 = 0.15 (33 kept)                     1.4e-13      1e-08  PASS
+  v equation, h = 1e-3, U0 = 1e-3 (33 kept)                     1.4e-13      1e-08  PASS
+  v equation, h = 250, U0 = 40 (33 kept)                        9.0e-14      1e-08  PASS
+  v equation, h = 1e-4, U0 = 3e3 (33 kept)                      1.1e-13      1e-08  PASS
+  v equation, walls at y = 0 and y = 2 (33 kept)                0.0e+00      1e-08  PASS
+  v equation, walls at y = 0 and y = 1 (33 kept)                1.1e-13      1e-08  PASS
+  v equation, velocity unit U0 = 1.5 (33 kept)                  1.5e-13      1e-08  PASS
+  v equation, eigenvalue omega = a c (33 kept)                  7.3e-14      1e-08  PASS
+  v equation, omega, h = 0.02, U0 = 0.15 (33 kept)              1.7e-13      1e-08  PASS
+  v equation, eigenvalue s = -i a c (33 kept)                   1.9e-13      1e-08  PASS
+  v equation, s, h = 250, U0 = 40 (33 kept)                     1.2e-13      1e-08  PASS
+  (u, v, p), dimensionless (35 kept)                            1.1e-13      1e-08  PASS
+  (u, v, p), h = 0.02, U0 = 0.15 (35 kept)                      4.8e-14      1e-08  PASS
+  (u, v, p), h = 250, U0 = 40 (35 kept)                         2.4e-13      1e-08  PASS
+  (u, v, p), h = 10, U0 = 1e-3 (32 kept)                        1.3e-12      1e-08  PASS
+
+couette-poiseuille: without drift=, the mode ranked first by the result
+  check                                                        measured  tolerance  status
+  v equation, h = 0.02, U0 = 0.15                               1.2e-15      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, h = 1e-3, U0 = 1e-3                               9.0e-16      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, h = 250, U0 = 40                                  1.8e-15      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, h = 1e-4, U0 = 3e3                                1.8e-15      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, walls at y = 0 and y = 2                          0.0e+00      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, walls at y = 0 and y = 1                          7.9e-16      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, velocity unit U0 = 1.5                            2.3e-16      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, eigenvalue omega = a c                            2.1e-15      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, omega, h = 0.02, U0 = 0.15                        7.9e-16      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, eigenvalue s = -i a c                             2.7e-15      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  v equation, s, h = 250, U0 = 40                               1.4e-15      1e-08  PASS
+     ranked first: c = 0.97478807-0.04726010j; 2 value(s) above the reference growth, 2 of them flagged by the spectral-tail test
+  (u, v, p), dimensionless                                      1.7e-15      1e-08  PASS
+  (u, v, p), h = 0.02, U0 = 0.15                                1.5e-15      1e-08  PASS
+  (u, v, p), h = 250, U0 = 40                                   9.0e-16      1e-08  PASS
+  (u, v, p), h = 10, U0 = 1e-3                                  6.7e-15      1e-08  limitation not reproduced here (changelog 0.3.1)
+
+RESULT units: 58 passed, 0 failed, 0 known limitation(s) reproduced

@@ -67,7 +67,7 @@ def test_complexified_trajectory_matches_real_path():
     # the other runs: the real path from an initial state perturbed by 1e-15 (relative), whose move
     # is the rounding level of these 20 steps; the complexified path must agree within 10x of it
     # (rule, as test_m0_projection; the former fixed 1e-11 was met at 5.6e-13, margin 2.8,
-    # run). The level is the largest of 8 perturbations: one draw spans
+    #). The level is the largest of 8 perturbations: one draw spans
     # a factor of 13 (2.8e-13 to 3.6e-12 for psi on 12 seeds), and the audit of 0.2.1 (N07) saw
     # one draw fail the rule at a ratio of 11.2 on another machine.
     for cx, noise, seed in ((False, 0.0, 0), (True, 0.0, 0),

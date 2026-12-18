@@ -38,6 +38,7 @@ import scipy.linalg as sla
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
+from .._constraints import eliminate_other_columns
 from ..errors import OptionError
 from ..discretize.sphere_eval import _flip
 from ..ir.bases import RealFourier
@@ -233,17 +234,18 @@ class SphereAdmissibleProjector:
                 for b_, (fb, cb, imb, lb, nb) in enumerate(meta):
                     if (fa, ca, ima, la) == (fb, cb, imb, lb):
                         Rinv[a_, b_] = RGinv[na, nb] / np.sqrt(ip.wm[imb])
-            blocks = []
+            blocks, ref = [], 0.0
             if rg.size:
                 Cg = Csr[rg].toarray()
                 oc = np.nonzero((~vmask) & o_ok & (np.abs(Cg).sum(axis=0) > 0))[0]
-                K = _realify(Cg[:, vc]) @ np.kron(np.eye(2), Rinv)
-                if oc.size:
-                    Co = _realify(Cg[:, oc])
-                    Uo, so, _ = np.linalg.svd(Co, full_matrices=False)
-                    Qo = Uo[:, so > rank_tol * max(so.max(), 1e-300)]
-                    K = K - Qo @ (Qo.T @ K)
-                blocks.append(K)
+                # state constraints N^T D Cv R^-1 (N: left null space of Co), ranked relative to
+                # the original rows (GP1 of the 0.5.0 review, conatus._constraints)
+                Co = _realify(Cg[:, oc]) if oc.size else np.zeros((2 * rg.size, 0))
+                K, ref_c, _ = eliminate_other_columns(_realify(Cg[:, vc]), Co, rank_tol,
+                                                      right=np.kron(np.eye(2), Rinv))
+                ref = max(ref, ref_c)
+                if K.shape[0]:
+                    blocks.append(K)
             if real_m0:
                 # reality at m = 0: Re v_flip - Re v_c = 0, Im v_flip + Im v_c = 0 (c < flip),
                 # Im v_c = 0 (own partner: u_r, scalars); rows in v, then times R^-1
@@ -266,24 +268,26 @@ class SphereAdmissibleProjector:
                         r2[k + j], r2[k + i] = 1.0, 1.0
                         rr += [r1, r2]
                 if rr:
-                    blocks.append(np.array(rr) @ np.kron(np.eye(2), Rinv))
-            if not blocks:
+                    Kr = np.array(rr) @ np.kron(np.eye(2), Rinv)
+                    ref = max(ref, float(np.linalg.norm(Kr, 2)))
+                    blocks.append(Kr)
+            if not blocks or ref == 0:
                 continue                                        # unconstrained group
             K = np.vstack(blocks)
             _, s, Vt = np.linalg.svd(K, full_matrices=False)
-            if s.size == 0 or s.max() == 0:
+            keep = s > rank_tol * ref       # relative to the original rows, not to K (GP1)
+            if not keep.any():
                 continue
-            keep = s > rank_tol * s.max()
             if (~keep).any():
-                drop_max = max(drop_max, float(s[~keep].max() / s.max()))
-            keep_min = min(keep_min, float(s[keep].min() / s.max()))
+                drop_max = max(drop_max, float(s[~keep].max() / ref))
+            keep_min = min(keep_min, float(s[keep].min() / ref))
             ranks.append(int(keep.sum()))
             self.groups.append((vc, Vt[keep].T.copy()))
         self.gap, self.ranks = (keep_min, drop_max), ranks
         # padded batch over the realified vector [Re X, Im X, 0] (slot 2n = scratch)
         G = len(self.groups)
-        m = max(2 * len(vc) for vc, _ in self.groups)
-        r = max(U.shape[1] for _, U in self.groups)
+        m = max((2 * len(vc) for vc, _ in self.groups), default=1)   # no group: identity (PH8)
+        r = max((U.shape[1] for _, U in self.groups), default=1)
         idx = np.full((G, m), 2 * n)
         Ub = np.zeros((G, m, r))
         for i, (vc, U) in enumerate(self.groups):
@@ -319,7 +323,7 @@ class SphereAdmissibleProjector:
         return (f"SphereAdmissibleProjector: W-orthogonal projection onto {{v real at m = 0 : "
                 f"C_v v + C_o o = 0}}, C = algebraic rows (no mass) of the discrete shell system "
                 f"(continuity, no-slip rows, gauge), o = {o}; "
-                f"{len(self.groups)} group(s), constraint ranks {min(self.ranks)}..{max(self.ranks)}; "
+                f"{len(self.groups)} group(s), constraint ranks {min(self.ranks, default=0)}..{max(self.ranks, default=0)}; "
                 f"rank_tol = {self.rank_tol:g} (smallest kept singular value {self.gap[0]:.2e}, "
                 f"largest dropped {self.gap[1]:.2e}, relative)")
 

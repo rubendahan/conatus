@@ -14,7 +14,6 @@ from __future__ import annotations
 import warnings
 
 import numpy as np
-import scipy.linalg as sla
 
 from .._deprecation import renames
 from ..discretize import discretize
@@ -71,14 +70,17 @@ def linear_stability_dense(solver: IVPSolver, X: np.ndarray, *, dense_max: int,
                               fix=f"raise dense_max to {n} if that is affordable, or lower N")
     lin = FlowMap(solver, 1)
     J = np.column_stack([lin._JF(X, e) for e in np.eye(n)]) - sysm.L.toarray()
-    a, b = sla.eig(J, sysm.M.toarray(), right=False, homogeneous_eigvals=True)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        sig = a / b
-    ok = np.isfinite(sig) & (np.abs(sig) < finite_max)
+    # the balanced dense solve and its finite/infinite split (rank of M on the balanced pencil;
+    # cleanliness audit 11/11: isfinite & |sigma| < finite_max on the raw QZ depended
+    # on the units); finite_max then filters the finite eigenvalues, counted with the infinite
+    from ..solvers.evp import solve_dense
+    r = solve_dense(-J, sysm.M.toarray())
+    sig = np.asarray(r.values)
+    ok = np.abs(sig) < finite_max
     out = np.sort_complex(sig[ok])[::-1]
     out = out[np.argsort(-out.real)]
     res = np.asarray(out).view(_Eig)
-    res.n_infinite = int((~ok).sum())
+    res.n_infinite = int(r.n_infinite + (~ok).sum())
     return res
 
 

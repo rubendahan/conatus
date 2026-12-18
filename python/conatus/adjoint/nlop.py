@@ -50,6 +50,7 @@ import scipy.linalg as sla
 from scipy.sparse.csgraph import connected_components
 import scipy.sparse as sp
 
+from .._constraints import eliminate_other_columns
 from .._deprecation import renames
 from ..errors import OptionError
 from ..ir.bases import Chebyshev, ComplexFourier, RealFourier
@@ -254,26 +255,26 @@ class AdmissibleProjector:
             same = (kid[ii][:, None] == kid[ii][None, :])
             Rinv = np.where(same, ip.RGinv[ip.iy[ii][:, None], ip.iy[ii][None, :]], 0.0)
             Rinv = Rinv / np.sqrt(ip.wf[ii])[None, :]
-            K = Cv @ Rinv
-            if oc.size:
-                Uo, so, _ = np.linalg.svd(Co, full_matrices=False)
-                Qo = Uo[:, so > rank_tol * max(so.max(), 1e-300)]
-                K = K - Qo @ (Qo.T @ K)
-            _, s, Vt = np.linalg.svd(K, full_matrices=False)
-            if s.size == 0 or s.max() == 0:
+            # state constraints N^T D Cv R^-1 (N: left null space of Co), ranked relative to the
+            # original rows, not to the projected ones (GP1 of the 0.5.0 review, _constraints)
+            K, ref, _ = eliminate_other_columns(Cv, Co, rank_tol, right=Rinv)
+            if K.shape[0] == 0 or ref == 0:
                 continue
-            keep = s > rank_tol * s.max()
+            _, s, Vt = np.linalg.svd(K, full_matrices=False)
+            keep = s > rank_tol * ref
+            if not keep.any():
+                continue
             if (~keep).any():
-                drop_max = max(drop_max, float(s[~keep].max() / s.max()))
-            keep_min = min(keep_min, float(s[keep].min() / s.max()))
+                drop_max = max(drop_max, float(s[~keep].max() / ref))
+            keep_min = min(keep_min, float(s[keep].min() / ref))
             ranks.append(int(keep.sum()))
             self.groups.append((vc, Vt[keep].T.copy()))
         self.gap = (keep_min, drop_max)
         self.ranks = ranks
         # padded batch for the device: idx (G, m) into an extended vector (slot n = scratch)
         G = len(self.groups)
-        m = max(len(vc) for vc, _ in self.groups)
-        r = max(U.shape[1] for _, U in self.groups)
+        m = max((len(vc) for vc, _ in self.groups), default=1)   # no group: identity (PH8)
+        r = max((U.shape[1] for _, U in self.groups), default=1)
         idx = np.full((G, m), n)
         Ub = np.zeros((G, m, r))
         for i, (vc, U) in enumerate(self.groups):
@@ -306,8 +307,8 @@ class AdmissibleProjector:
         """The projection, its constraint set and the constrained groups."""
         return (f"AdmissibleProjector: W-orthogonal projection onto {{v : C_v v + C_o o = 0}}, C = "
                 f"algebraic rows (no mass) of the discrete system, o = pressure/taus/gauges; "
-                f"{len(self.groups)} constrained group(s), constraint ranks {min(self.ranks)}.."
-                f"{max(self.ranks)}; rank_tol = {self.rank_tol:g} (smallest kept singular value "
+                f"{len(self.groups)} constrained group(s), constraint ranks {min(self.ranks, default=0)}.."
+                f"{max(self.ranks, default=0)}; rank_tol = {self.rank_tol:g} (smallest kept singular value "
                 f"{self.gap[0]:.2e}, largest dropped {self.gap[1]:.2e}, relative)")
 
 

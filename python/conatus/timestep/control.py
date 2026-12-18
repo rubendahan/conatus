@@ -14,6 +14,7 @@ only; SBDF coefficients are constant-step).
 from __future__ import annotations
 
 import numbers
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
@@ -30,6 +31,21 @@ DT_FACTOR_MAX = 2.0
 # adaptive mode: a step whose estimate exceeds tol is rejected (state restored) and retried with
 # a smaller dt, at most MAX_REJECTIONS times in a row (then ConvergenceError: never accepted)
 MAX_REJECTIONS = 20
+# EmbeddedError: an unknown that is exactly zero in the state of its first estimate and has
+# stayed below this fraction of the largest unknown since is round-off noise fed by the others,
+# left out of the per-unknown estimate and named. An unknown given nonzero is always
+# measured, at any scale ratio with the others (with a spectator of size 3e12 the
+# Burgers velocity, 0.27, was dropped and its error reached 116 x tol)
+ROUNDING_LEVEL = 1e-13
+# An unknown given at most this fraction of the largest one may be a seed (noise beside an O(1)
+# temperature) or a genuine small unknown: the size ratio cannot tell, so it is still
+# measured on its own scale, and a ConvergenceError set by such an unknown names it and asks for
+# its scale, EmbeddedError(..., scales={name: U}) (item 7)
+SEED_LEVEL = 1e-8
+# Floor of the variation an unknown is measured against, relative to its largest coefficient:
+# the error of a near-constant unknown (variation at its rounding) is still relative to a scale
+# 1e8 above its rounding (review r051 R8)
+VARIATION_FLOOR = 1e-8
 
 __all__ = ["CFL", "EmbeddedError", "TauWatch"]
 
@@ -131,8 +147,9 @@ class EmbeddedError:
     """Temporal error of one step, from a lower-order companion on the same data."""
 
     def __init__(self, solver: IVPSolver, adapt: bool = False, tol: float | None = None,
-                 safety: float | None = None, dt_min: float = 0.0, dt_max: float = np.inf) -> None:
-        # flags and numbers checked first (hunt 5C, M4: adapt="no" adapted, tol=True was 1.0,
+                 safety: float | None = None, dt_min: float = 0.0, dt_max: float = np.inf,
+                 scales: Mapping[str, float] | None = None) -> None:
+        # flags and numbers checked first (adapt="no" adapted, tol=True was 1.0,
         # tol="1e-6" raised a bare TypeError, tol and safety without adapt were ignored)
         from ..errors import check_flag, check_real
         adapt = check_flag(adapt, "adapt", "EmbeddedError")
@@ -198,9 +215,23 @@ class EmbeddedError:
                               f"dt_max={dt_max!r}", fix="dt_min=0.0, dt_max=np.inf (no bound)",
                               doc=_DOC)
         self.adapt, self.tol, self.safety = adapt, tol, safety
+        # declared scales (item 7, decision): an unknown whose initial value is a
+        # seed (noise of 1e-14 beside an O(1) temperature) is measured against max(variation,
+        # declared scale), not against its own noise; checked against the names at first use
+        self.scales: dict[str, float] = {}
+        for name, v in dict(scales or {}).items():
+            self.scales[str(name)] = check_real(v, f"scales[{name!r}]", "EmbeddedError",
+                                                positive=True)
+        self._limit: tuple[str, float] | None = None   # unknown of the largest ratio, its ratio
         self.dt_min, self.dt_max = float(dt_min), float(dt_max)
         self.last = np.nan
         self.rejected = 0             # adaptive mode: steps rejected (and retried) so far
+        # own scale of each measured unknown: its largest coefficient in the state of the first
+        # estimate (None until then); unknowns zero there are skipped while at round-off level
+        # (``skipped``: names, warned once each) and measured once they leave it (``woke``)
+        self._own: dict | None = None
+        self.skipped: set[str] = set()
+        self._woke: set[int] = set()
 
     def step(self) -> float:
         """Advance one step with the main scheme; return ||X - X_low|| / ||X|| (max norm).
@@ -216,6 +247,11 @@ class EmbeddedError:
         if bounded != sv.dt:
             sv.set_dt(bounded)
         X0, t0, it0 = sv.X.copy(), sv.t, sv.iteration
+        mult0 = sv.__dict__.get("_mult_prev")         # multipliers' previous step mean (rule 3)
+        # a first step after set_state: the start (timestep/algebraic.py, rule 2) runs again on a
+        # retried step, at its own dt (before r051c2 a retried first step skipped it)
+        pend0 = bool(sv.__dict__.get("_start_pending", False))
+        damp0 = int(sv.__dict__.get("_start_damp", 0))
         first = None
         for _ in range(MAX_REJECTIONS + 1):
             err = self._attempt()
@@ -233,14 +269,22 @@ class EmbeddedError:
             # rejected: back to the start of the step, retry with a smaller dt
             self.rejected += 1
             sv.X, sv.t, sv.iteration = X0.copy(), t0, it0
+            sv._last_X = sv.X                         # restored, not a rebound state
+            if mult0 is not None:                     # the retried step extrapolates as before
+                sv._mult_prev = dict(mult0, X=sv.X)
+            if pend0:
+                sv._start_pending, sv._start_damp = True, 0
+            else:                                     # a damped start step is retried damped
+                sv._start_damp = damp0
             if sv.dt <= self.dt_min:
                 sv.set_dt(sv.dt)                   # clock origin back at t0
                 raise ConvergenceError(
                     f"EmbeddedError: estimate {err:.3e} > tol = {self.tol:g} at dt = dt_min = "
                     f"{self.dt_min:g}", where=f"t = {t0:g}",
                     why="the step cannot be made accurate enough within the declared bounds; it "
-                        "is never accepted above tol",
-                    fix="lower dt_min, raise tol, or check the state (a blow-up?)", doc=_DOC)
+                        "is never accepted above tol" + self._seed_hint(),
+                    fix="lower dt_min, raise tol, declare scales= for a seeded unknown, or check "
+                        "the state (a blow-up?)", doc=_DOC)
             new = max(sv.dt * max(DT_FACTOR_MIN, min(fac, 1.0)), self.dt_min)
             sv.set_dt(new)
         e0, dt0 = first
@@ -250,12 +294,16 @@ class EmbeddedError:
             why=("the estimate of the unknowns did not decrease when dt did: it is at the "
                  "round-off of the state, so this tol cannot be met at any dt, or the right-hand "
                  "side is not smooth in time" if not err < e0 / 10 else
-                 "the estimate decreased with dt but not below tol within the retries"),
-            fix="raise tol, or check the state and the forcing", doc=_DOC)
+                 "the estimate decreased with dt but not below tol within the retries")
+                + self._seed_hint(),
+            fix="raise tol, declare scales= for a seeded unknown, or check the state and the "
+                "forcing", doc=_DOC)
 
     def _attempt(self) -> float:
         """One step with the main scheme and its estimate (no adaptation)."""
         sv = self.solver
+        if self._own is None:
+            self._own = self._own_scales(sv.X)
         if sv.order:
             sv.step()
             if len(sv._MXh) < sv.order:          # still in startup: no estimate yet
@@ -290,8 +338,10 @@ class EmbeddedError:
 
     def _physical(self) -> list[int] | None:
         """Indices (in ``system.variables``) of the unknowns the estimate measures: every
-        variable that is not a tau variable. None when the solver has no per-variable view (the
-        whole state is measured then)."""
+        variable that is neither a tau variable nor a multiplier (pressure: its value at the new
+        time is extrapolated from step means, timestep/algebraic.py, rule 3; the companion's is
+        the raw solve). None when the solver has no per-variable view (the whole state is
+        measured then)."""
         if not hasattr(self, "_phys"):
             sv = self.solver
             taus = getattr(getattr(sv, "plan", None), "taus", None)
@@ -299,24 +349,120 @@ class EmbeddedError:
             if taus is None or vars_ is None or not hasattr(sv.system, "scatter"):
                 self._phys = None
             else:
-                idx = [k for k, v in enumerate(vars_) if v not in taus]
-                self._phys = idx if idx and len(idx) < len(vars_) else None
+                try:
+                    from .algebraic import info
+                    mult = set(info(sv)["mult_vars"])
+                except Exception:  # noqa: BLE001 -- solvers without the classification
+                    mult = set()
+                idx = [k for k, v in enumerate(vars_) if v not in taus and v.name not in mult]
+                self._phys = idx if idx else None
         return self._phys
 
     def _relative(self, X: Any, X_low: Any) -> float:
-        """max |X - X_low| / max |X| over the physical unknowns. The tau variables are left out
-        (hunt 5C, M2): they absorb the constraint rows, and their round-off grows like 1/dt, so
-        at dt c = 1e-6 (c a diffusivity) they gave 9e-2 for a true error of 1e-12 and drove the
-        adaptive step to 1e-22. The ratio is unchanged by a rescaling of time or of the state."""
+        """The largest, over the physical unknowns, of max |X_k - X_low,k| (coefficients) over
+        the variation of unknown k on its grid (max - min per component, the largest component).
+
+        Per unknown: one global denominator, the largest unknown with its mean,
+        let a temperature in K or a pressure in Pa hide the velocity's error (estimate 1e-8,
+        true error 1.8e-4). The measure is unchanged by a constant added to an unknown, by a
+        rescaling of any one unknown or of time. An unknown given nonzero is always measured
+        (its own scale, r051c2: a rule relative to the largest unknown dropped a
+        velocity of 0.27 next to a spectator of 3e12). An unknown exactly zero in the first
+        estimated state (the velocity of a conduction state) is left out, named in a warning
+        and in explain(), while it stays below ``ROUNDING_LEVEL`` times the largest unknown
+        (round-off fed by the others), and measured from the step it grows above. An unknown with no variation is measured against its
+        largest value. The tau variables are left out (their round-off grows like
+        1/dt and drove the step to 1e-22), and so are the multipliers (see :meth:`_physical`)."""
         idx = self._physical()
+        sv = self.solver
+        if self._own is None:              # _relative called directly: the step's own state
+            self._own = self._own_scales(X)
+        if self.scales:
+            known = {v.name for v in sv.system.variables}
+            bad = sorted(set(self.scales) - known)
+            if bad:
+                raise OptionError(f"EmbeddedError: scales= names unknowns that the problem does "
+                                  f"not have: {', '.join(bad)}",
+                                  fix="scales={name: scale} with names among "
+                                      + ", ".join(sorted(known)), doc=_DOC)
         if idx is None:
             num, den = float(np.max(np.abs(X - X_low))), float(np.max(np.abs(X)))
-        else:
-            sc = self.solver.system.scatter
-            d, x = sc(X - X_low), sc(X)
-            num = max(float(np.max(np.abs(d[k]))) if d[k].size else 0.0 for k in idx)
-            den = max(float(np.max(np.abs(x[k]))) if x[k].size else 0.0 for k in idx)
-        return num / max(den, 1e-300)
+            return num / max(den, 1e-300)
+        sc = sv.system.scatter
+        d, x = sc(X - X_low), sc(X)
+        host = (lambda a: a) if sv.xp is np else sv.xp.asnumpy
+        big = [float(np.max(np.abs(x[k]))) if x[k].size else 0.0 for k in idx]
+        top = max(big) if big else 0.0
+        out = 0.0
+        names = [v.name for v in sv.system.variables]
+        for k, b in zip(idx, big, strict=True):
+            if not d[k].size:
+                continue
+            if self._own.get(k, 1.0) == 0.0 and k not in self._woke:
+                if b <= ROUNDING_LEVEL * top:          # zero at the start, round-off since
+                    self._skip(names[k], b, top)
+                    continue
+                self._woke.add(k)                      # it grew: measured from now on
+            if b == 0.0:
+                continue
+            num = float(np.max(np.abs(host(d[k]))))
+            if num == 0.0:
+                continue
+            var = self._variation(names[k])
+            # an unknown nearly constant on the grid (variation at the rounding of its size) is
+            # measured against VARIATION_FLOOR x its size, not its rounding (review r051 R8:
+            # rejections until ConvergenceError)
+            # (the variation when it is above VARIATION_FLOOR x the size, else the size itself:
+            # flooring the variation at 1e-8 x size made dt(u) = 1 from u = 0, a constant in x,
+            # measured against 1e-8 of its size, so its round-off rejected the first adaptive
+            # step, integrator bisect G4, audit021 n16 / F705)
+            den = max(var if var > VARIATION_FLOOR * b else b, self.scales.get(names[k], 0.0))
+            r = num / den
+            if r > out:
+                out, self._limit = r, (names[k], self._own.get(k, 1.0) / max(top, 1e-300))
+        return out
+
+    def _seed_hint(self) -> str:
+        """The why/fix sentence of a ConvergenceError whose limiting unknown was given at a seed
+        level (own scale <= SEED_LEVEL times the largest unknown) without a declared scale."""
+        lim = self._limit
+        if lim is None or lim[0] in self.scales or not lim[1] <= SEED_LEVEL:
+            return ""
+        return (f"; the estimate is set by {lim[0]!r}, given at {lim[1]:.1e} of the largest "
+                f"unknown and measured on its own scale: if that value is a seed (noise), "
+                f"declare the scale it will reach, EmbeddedError(..., scales={{{lim[0]!r}: ...}})")
+
+    def _own_scales(self, X: Any) -> dict:
+        """{index: largest |coefficient|} of the measured unknowns in state X."""
+        idx = self._physical()
+        if idx is None:
+            return {}
+        x = self.solver.system.scatter(X)
+        return {k: float(np.max(np.abs(x[k]))) if x[k].size else 0.0 for k in idx}
+
+    def _skip(self, name: str, b: float, top: float) -> None:
+        """Record (and warn once) an unknown left out of the estimate as round-off."""
+        if name in self.skipped:
+            return
+        self.skipped.add(name)
+        import warnings
+        warnings.warn(f"EmbeddedError: unknown '{name}' is left out of the error estimate: it was "
+                      f"exactly zero in the first estimated state and is at round-off level "
+                      f"({b:.1e}, below {ROUNDING_LEVEL:g} of the largest unknown, {top:.1e}); "
+                      "it is measured again as soon as it grows above that level (explain() "
+                      "lists it)", RuntimeWarning, stacklevel=4)
+
+    def _variation(self, name: str) -> float:
+        """max - min of unknown ``name`` on its grid (largest over the components; real and
+        imaginary parts added); 0 when the grid is not available."""
+        sv = self.solver
+        try:
+            g = np.asarray(sv.grid(name))
+        except Exception:  # noqa: BLE001 -- solvers without a grid view: measured on max |x|
+            return 0.0
+        dim = getattr(getattr(getattr(sv, "plan", None), "domain", None), "dim", g.ndim)
+        comps = g.reshape(-1, *g.shape[g.ndim - dim:]) if g.ndim > dim else g[None]
+        return max(float(np.ptp(c.real)) + float(np.ptp(np.imag(c))) for c in comps)
 
     def _repr_html_(self) -> str:       # Jupyter display (conatus.notebook)
         from ..notebook import explain_html
@@ -329,11 +475,19 @@ class EmbeddedError:
                 f"[{DT_FACTOR_MIN:g}, {DT_FACTOR_MAX:g}]; a step above tol is rejected and "
                 f"retried with a smaller dt, {self.rejected} rejected so far)"
                 if self.adapt else "report only, dt unchanged")
-        over = ("the unknowns, tau variables excluded" if self._physical() is not None
-                else "the whole state")
-        return (f"EmbeddedError({self.solver.scheme} vs {self.companion}): relative max-norm "
-                f"difference of one step over {over}, {mode}; a temporal error estimate, "
-                "unrelated to CFL")
+        over = ("each unknown against its own variation on the grid (largest ratio; tau "
+                "variables and multipliers excluded; an unknown given nonzero is always "
+                "measured, whatever its size next to the others; an unknown exactly zero in the "
+                "first estimated state is left out while below "
+                f"{ROUNDING_LEVEL:g} of the largest one (round-off), named here"
+                + (": left out so far: " + ", ".join(sorted(self.skipped)) if self.skipped
+                   else ": none so far")
+                + ("; declared scales (floor of the denominator): "
+                   + ", ".join(f"{n}={v:g}" for n, v in sorted(self.scales.items()))
+                   if self.scales else "") + ")"
+                if self._physical() is not None else "the whole state (relative to its largest value)")
+        return (f"EmbeddedError({self.solver.scheme} vs {self.companion}): max-norm difference "
+                f"of one step, {over}, {mode}; a temporal error estimate, unrelated to CFL")
 
 
 class TauWatch:

@@ -56,7 +56,7 @@ def _clean(op: Op) -> Op:
     out = {}
     for k, c in op.items():
         c = sympy.expand(c)
-        if c != 0:
+        if sympy.sympify(c).is_zero is not True:     # Float(0.0) != 0 in SymPy 1.14 (PH9)
             out[k] = c
     return out
 
@@ -152,7 +152,7 @@ class ModalSystem:
                           [f"continuous adjoint (formal, energy weights {w}) of '{self.name}'"])
         adj._direct = self
         res = self.green_concomitant(adj)
-        if any(r != 0 for r in res.values()):
+        if any(sympy.sympify(r).is_zero is not True for r in res.values()):   # 0.0 is zero (PH9)
             raise BoundaryConditionError(
                 "declared adjoint boundary conditions leave a nonzero Green concomitant",
                 where=", ".join(f"{s}: {r}" for s, r in res.items()),
@@ -374,7 +374,7 @@ def parallel_shear_flow(U, *, kx: float, kz: float, Re: float,
     adv = _add(lap, {0: -sympy.I * kx_ * U})
     A = {("u", "u"): adv, ("v", "v"): adv, ("w", "w"): adv}
     Uy = sympy.diff(U, Y)
-    if Uy != 0:
+    if sympy.sympify(Uy).is_zero is not True:
         A[("u", "v")] = {0: -Uy}
     G = {("u", "p"): {0: -sympy.I * kx_}, ("v", "p"): {1: sympy.Integer(-1)},
          ("w", "p"): {0: -sympy.I * kz_}}

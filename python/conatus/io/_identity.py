@@ -50,6 +50,7 @@ import inspect
 import os
 import random as _random_module
 import sys
+import threading
 import types
 import warnings
 from collections.abc import Iterable, Mapping
@@ -65,7 +66,7 @@ IDENTITY_VERSION = 2
 IDENTITY_KEYS = ("model", "resolution", "geometry", "equations", "parameters", "data", "functions")
 #: Categories ``allow=`` accepts besides parameter, given-field and function names ("resolution"
 #: is never allowed).
-ALLOWABLE = ("parameters", "data", "functions", "model", "equations", "geometry")
+ALLOWABLE = ("parameters", "data", "functions", "model", "equations", "geometry", "start")
 _DOC = "docs/site/guide/io.md"
 #: Top-level packages whose code is identified by name and version, never walked: their
 #: executed code is in the cache key's code fingerprint (numpy, scipy, conatus) or is a library.
@@ -99,6 +100,18 @@ def array_digest(a: Any) -> dict:
     if a.dtype.hasobject:
         raise Undeclared("an array of Python objects")
     return {"shape": [int(s) for s in a.shape], "dtype": a.dtype.str, "sha256": _sha(a.tobytes())}
+
+
+def value_key(a: Any) -> tuple:
+    """Exact key of an array for an in-memory cache: (shape, dtype, bytes of the C-order copy).
+    Two arrays share a key only when they hold the same numbers with the same shape and dtype
+    (raw ``tobytes()`` keys, used before 0.5.1, gave a reshaped state or a complex vector and the
+    real vector of its interleaved parts the same key; cleanliness audit 11/11, item 7). Not a
+    persisted digest: :func:`array_digest` is the stored one."""
+    if type(a).__module__.split(".")[0] == "cupy":
+        a = a.get()
+    a = np.ascontiguousarray(np.asarray(a))
+    return (tuple(int(s) for s in a.shape), a.dtype.str, a.tobytes())
 
 
 def _is_library(module: str | None) -> bool:
@@ -169,6 +182,23 @@ DYNAMIC_READS = frozenset({
     # files and other external input
     "open", "read_text", "read_bytes", "load", "loads", "loadtxt", "genfromtxt", "fromfile",
     "read_csv", "read_json", "read_hdf", "File", "urlopen", "input",
+    "memmap", "fromregex", "loadmat", "whosmat", "read_parquet", "read_excel", "read_feather",
+    "read_pickle", "read_table", "read_fwf", "read_sql", "open_dataset", "open_mfdataset",
+    "open_zarr", "imread",
+    # conatus's own readers of files and of the run registry (cn.io.read,
+    # cn.io.latest and sim.restart inside a cached function returned the value of the first
+    # file after the file changed); cn.runs.find and cn.runs.get are caught by object
+    # (:func:`_resolved_reads`), their names being too common
+    "read", "latest", "restart", "load_checkpoint", "read_checkpoint", "CheckpointSeries",
+    "AnalysisFile", "load_field", "load_return", "read_arrays",
+    # queries of the file system: sizes, dates, existence, directory listings
+    "stat", "lstat", "getsize", "getmtime", "getatime", "getctime", "exists", "lexists",
+    "isfile", "isdir", "islink", "ismount", "is_file", "is_dir", "is_symlink", "samefile",
+    "listdir", "scandir", "iterdir", "walk", "glob", "iglob", "rglob", "readlink", "realpath",
+    "abspath", "absolute", "resolve", "expanduser", "cwd", "home", "disk_usage", "access",
+    # the state of the process: command line, working directory, process id, CPUs, host
+    "argv", "orig_argv", "getcwd", "getcwdb", "getpid", "getppid", "sched_getaffinity",
+    "cpu_count", "process_cpu_count", "getlogin", "gethostname", "getuid", "uname",
     # external processes (review H10: subprocess.run(['date', '+%N']) kept a cached value)
     "subprocess", "Popen", "check_output", "check_call", "getoutput", "getstatusoutput"})
 
@@ -280,6 +310,95 @@ def _hidden_state_reads(code: types.CodeType, g: Mapping | None = None) -> list[
     return sorted(out)
 
 
+# --------------------------------------------------- reads observed while a computation runs
+#: Audit events (PEP 578) that read external state: a file opened for reading, a directory
+#: listed or globbed, a file mapped, a process started, a socket or a URL opened.
+_READ_EVENTS = frozenset({"open", "os.listdir", "os.scandir", "glob.glob", "glob.glob/2",
+                          "mmap.__new__", "subprocess.Popen", "os.system", "os.exec",
+                          "os.posix_spawn", "os.spawn", "socket.connect", "urllib.Request"})
+_OBSERVERS = threading.local()
+_HOOKED = False
+
+
+def _code_paths() -> tuple[str, ...]:
+    """Directories whose files are code and installed data (the interpreter, site-packages, the
+    conatus package): reading them is importing, not reading the computation's input."""
+    import sysconfig
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    dirs = {sys.prefix, sys.base_prefix, sys.exec_prefix, here,
+            *(sysconfig.get_paths().get(k, "") for k in ("stdlib", "platstdlib", "purelib",
+                                                          "platlib"))}
+    return tuple(os.path.join(os.path.realpath(d), "") for d in dirs if d)
+
+
+def _audit(event: str, args: tuple) -> None:
+    """The audit hook: records the reads of the observers of the current thread. Never raises
+    (an exception in an audit hook would fail the user's operation)."""
+    stack = getattr(_OBSERVERS, "stack", None)
+    if not stack or event not in _READ_EVENTS:
+        return
+    try:
+        _record(event, args, stack)
+    except Exception:  # noqa: BLE001 -- the hook must not break the read it observes
+        for seen in stack:
+            seen.reads.append(f"{event} (not decoded)")
+
+
+def _record(event: str, args: tuple, stack: list) -> None:
+    if event == "open":
+        path, mode = (tuple(args) + (None, None))[:2]
+        if not isinstance(path, (str, bytes, os.PathLike)):
+            return                                  # a file descriptor: opened before
+        mode = "r" if mode is None else str(mode)
+        if not ("r" in mode or "+" in mode):
+            return                                  # a write is an output, not an input
+        path = os.fsdecode(path)
+        if path.endswith((".py", ".pyc", ".so", ".pyd", ".pth")):
+            return
+        real = os.path.realpath(path)
+        if real.startswith(_CODE_PATHS):
+            return
+        for seen in stack:
+            if not real.startswith(seen.ignore):
+                seen.reads.append(f"open({path!r})")
+    else:
+        what = args[0] if args else ""
+        text = os.fsdecode(what) if isinstance(what, (str, bytes)) else what
+        for seen in stack:
+            seen.reads.append(f"{event}({text!r})")
+
+
+_CODE_PATHS: tuple[str, ...] = ()
+
+
+class observe_reads:  # noqa: N801 -- used as a context manager, like open
+    """``with observe_reads(ignore=(dir,)) as seen: ...``: ``seen.reads`` lists the external
+    reads made by the current thread inside the block (files opened for reading outside the
+    interpreter, site-packages and conatus, directory listings, globs, memory maps, processes,
+    sockets). The static scan (:func:`callable_identity`) works on names and known objects; a
+    library function that opens a file under another name is seen here. Reads in
+    other threads or processes are not seen, nor queries that raise no audit event (``os.stat``:
+    those are refused by the static scan)."""
+
+    def __init__(self, ignore: Iterable[str] = ()) -> None:
+        self.reads: list[str] = []
+        self.ignore = tuple(os.path.join(os.path.realpath(str(d)), "") for d in ignore)
+
+    def __enter__(self) -> observe_reads:
+        global _HOOKED, _CODE_PATHS
+        if not _HOOKED:
+            _CODE_PATHS = _code_paths()
+            sys.addaudithook(_audit)                # cannot be removed: idle outside a block
+            _HOOKED = True
+        if not hasattr(_OBSERVERS, "stack"):
+            _OBSERVERS.stack = []
+        _OBSERVERS.stack.append(self)
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        _OBSERVERS.stack.remove(self)
+
+
 def value_identity(v: Any, what: str, seen: set[int] | None = None,
                    _active: set[int] | None = None) -> Any:
     """Content identity of a value a computation reads: data by content (numbers, strings,
@@ -322,9 +441,105 @@ def value_identity(v: Any, what: str, seen: set[int] | None = None,
     raise Undeclared(f"{what} is a {type(v).__name__}, which has no content hash")
 
 
+_EXTERNAL: list[tuple[Any, str]] | None = None
+
+
+def _external_readers() -> list[tuple[Any, str]]:
+    """(callable, what it reads) for library and conatus callables whose result depends on the
+    file system, the run registry or the state of the process. Compared by object,
+    so an alias (``from os.path import getsize as size``, ``import scipy.io as sio``) is caught
+    where the name scan sees another name. Built once; modules not yet imported are skipped and
+    looked up again at the next call."""
+    import glob
+    import pathlib
+    import shutil
+    fs, proc = "the file system", "the state of the process"
+    out: list[tuple[Any, str]] = []
+
+    def add(objs: Iterable[Any], what: str) -> None:
+        out.extend((getattr(o, "__func__", o), what) for o in objs if o is not None)
+    p = os.path
+    add((os.stat, os.lstat, os.listdir, os.scandir, os.walk, os.access, os.readlink,
+         p.getsize, p.getmtime, p.getatime, p.getctime, p.exists, p.lexists, p.isfile, p.isdir,
+         p.islink, p.ismount, p.samefile, p.realpath, p.abspath, p.expanduser,
+         glob.glob, glob.iglob, shutil.disk_usage, np.memmap, np.fromregex),
+        fs)
+    P = pathlib.Path
+    add((getattr(P, n, None) for n in ("stat", "lstat", "exists", "is_file", "is_dir",
+                                       "is_symlink", "iterdir", "glob", "rglob", "walk",
+                                       "read_text", "read_bytes", "open", "resolve", "absolute",
+                                       "cwd", "home", "samefile", "readlink", "owner", "group",
+                                       "expanduser")), fs)
+    add((os.getcwd, os.getcwdb, os.getpid, os.getppid, getattr(os, "sched_getaffinity", None),
+         os.cpu_count, getattr(os, "process_cpu_count", None), os.getlogin,
+         getattr(os, "getuid", None), getattr(os, "uname", None)), proc)
+    for mod, names, what in (("scipy.io", ("loadmat", "whosmat", "mmread", "readsav"), fs),
+                             ("socket", ("gethostname",), proc), ("platform", ("node", "uname"), proc),
+                             ("conatus.io", ("read", "latest", "read_checkpoint", "explain",
+                                             "CheckpointSeries", "AnalysisFile"), fs),
+                             ("conatus.runs", ("find", "get", "compare", "lineage",
+                                               "to_dataframe", "reproduce", "Registry", "Run",
+                                               "load_return"), "the run registry")):
+        m = sys.modules.get(mod)
+        if m is not None:
+            add((getattr(m, n, None) for n in names), what)
+    return out
+
+
+_OPTIONAL_READER_MODULES = ("scipy.io", "socket", "platform", "conatus.io", "conatus.runs")
+_EXTERNAL_LOADED: tuple[bool, ...] = ()
+
+
+def _external_reader(fn: Any) -> str | None:
+    """What ``fn`` reads when it is one of :func:`_external_readers` (None otherwise)."""
+    global _EXTERNAL, _EXTERNAL_LOADED
+    loaded = tuple(m in sys.modules for m in _OPTIONAL_READER_MODULES)
+    if _EXTERNAL is None or loaded != _EXTERNAL_LOADED:  # a module imported since: rebuilt
+        _EXTERNAL, _EXTERNAL_LOADED = _external_readers(), loaded
+    f = getattr(fn, "__func__", fn)
+    return next((what for obj, what in _EXTERNAL if f is obj), None)
+
+
+def _resolved_reads(code: types.CodeType, g: Mapping | None) -> list[str]:
+    """The attribute chains of ``code`` rooted at a global (``cn.runs.find``, ``sio.loadmat``,
+    ``sys.argv``) that resolve, through modules and classes, to a reader of external state
+    (:func:`_external_readers`, :data:`DYNAMIC_READS`). The name scan sees ``find``, a name too
+    common to refuse; the object it names is a registry query."""
+    import dis
+    g = {} if g is None else g
+    out: set[str] = set()
+    ins = [x for x in dis.get_instructions(code) if x.opname not in _SKIP]
+    for i, x in enumerate(ins):
+        if x.opname not in ("LOAD_GLOBAL", "LOAD_NAME") or not isinstance(x.argval, str) \
+                or x.argval not in g:
+            continue
+        obj, chain = g[x.argval], [x.argval]
+        j = i + 1
+        while (isinstance(obj, (types.ModuleType, type)) and j < len(ins)
+               and ins[j].opname in ("LOAD_ATTR", "LOAD_METHOD")
+               and isinstance(ins[j].argval, str)):
+            try:
+                obj = getattr(obj, ins[j].argval)
+            except Exception:  # noqa: BLE001 -- an attribute that cannot be read: stop there
+                break
+            chain.append(ins[j].argval)
+            j += 1
+            what = (_external_reader(obj) if callable(obj) else
+                    "the command line" if any(obj is a for a in (sys.argv, getattr(sys, "orig_argv", None))) else None)
+            if what:
+                out.add(f"{'.'.join(chain)} (reads {what})")
+    for c in code.co_consts:
+        if isinstance(c, types.CodeType):
+            out |= set(_resolved_reads(c, g))
+    return sorted(out)
+
+
 def _state_reader(fn: Any) -> str | None:
     """What the library callable ``fn`` itself reads, whatever name the code calls it by (an alias
     such as ``from os import getenv as lookup`` has no name the code scan can see)."""
+    ext = _external_reader(fn)
+    if ext:
+        return ext
     owner = getattr(fn, "__self__", None)
     if owner is np.random.mtrand._rand or owner is _random_module._inst:
         return "the state of a global random generator"
@@ -371,6 +586,20 @@ def callable_identity(fn: Any, what: str | None = None, seen: set[int] | None = 
     module = getattr(fn, "__module__", None)
     if isinstance(fn, np.ufunc):
         return {"library": f"numpy.{fn.__name__}", "version": np.__version__}
+    owner = getattr(fn, "__self__", None)
+    if (isinstance(fn, (types.MethodType, types.BuiltinMethodType)) and owner is not None
+            and not isinstance(owner, (types.ModuleType, type))):
+        # a bound method reads its receiver (``data.sum``, ``spline.__call__``): the receiver's
+        # content is part of the identity, whatever the library of the method (GPT review GL11:
+        # library methods were identified by name alone, so a changed array or interpolant kept
+        # the cache key); a receiver without a content hash makes the call uncacheable
+        if isinstance(fn, types.MethodType):
+            meth = callable_identity(fn.__func__, what, seen)
+        else:
+            cls = type(owner)
+            meth = {"library": f"{cls.__module__}:{cls.__qualname__}.{fn.__name__}",
+                    "version": _version(cls.__module__)}
+        return {"method": meth, "self": value_identity(owner, f"{what} (bound object)", seen)}
     if isinstance(fn, type) or isinstance(fn, types.BuiltinFunctionType) or _is_library(module):
         if isinstance(fn, type) and not _is_library(module):
             # a user class: by the code of its methods (its state is not hashed: declared)
@@ -393,6 +622,11 @@ def callable_identity(fn: Any, what: str | None = None, seen: set[int] | None = 
             f"{what}: its code uses {', '.join(dyn)}, a read whose target is chosen at run time "
             "(a computed attribute or name, the environment or a file): what it reads has no "
             "content hash")
+    resolved = _resolved_reads(code, getattr(fn, "__globals__", None))
+    if resolved:
+        raise Undeclared(
+            f"{what}: its code calls {', '.join(resolved)}: what it reads has no content hash "
+            "and can change while the code and its values do not; pass the data as an argument")
     hidden = _hidden_state_reads(code, getattr(fn, "__globals__", None))
     if hidden:
         raise Undeclared(
@@ -662,7 +896,12 @@ def stepping(solver: Any) -> dict:
     device system (the record called complete omitted several)."""
     system = getattr(solver, "system", None)
     host = getattr(system, "host", system)
-    return {"scheme": _attr(solver, "scheme"), "dt": _attr(solver, "dt"),
+    # the start convention (r051c2 item 1): recorded only when not the default, so
+    # that records and cache keys of 'auto' runs keep their digest while 'as_given' and 'auto'
+    # runs never share one (CNAB2 quench: 0.78 apart)
+    start = _attr(solver, "start")
+    extra = {"start": start} if start not in (None, "auto") else {}
+    return {**extra, "scheme": _attr(solver, "scheme"), "dt": _attr(solver, "dt"),
             "startup": _attr(solver, "startup"),
             "startup_substeps": _attr(solver, "startup_substeps"),
             "time_parameter": _attr(solver, "time_parameter"),

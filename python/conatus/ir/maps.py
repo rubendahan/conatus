@@ -30,6 +30,13 @@ discretized continuous spectrum U(y) = c moves below the real axis (for U = tanh
 Im tanh(y - i delta) = -sin(2 delta)/(cosh 2y + cos 2 delta) < 0); this is how inviscid neutral
 modes are continued through c_i = 0 without a critical-layer singularity on the path. The path,
 not the physics, changes: the eigenfunction on the grid is its analytic continuation (declared).
+Sign condition: the critical point of a growing mode lies at Im y_c ~ c_i / U'(y_r); with
+U' > 0 it is above the real axis and delta > 0 is right; with U' < 0 (the faster stream below,
+U = -tanh y) it is below, a path shifted down by delta crosses it and removes the mode, and the
+sign of delta must be reversed; with U' of both signs (a jet) no constant shift is valid (hunt
+6M, SM1: U = -tanh y at delta = 0.4 returned the stable mirror -0.375i of the unstable +0.375i).
+``ParametricEVP.least_stable`` and ``critical`` check path independence (the selected mode found
+again, and none less stable, on the path shifted by delta / 2) and refuse otherwise.
 Boundary conditions are only allowed at the endpoints (+-inf) on a shifted path.
 """
 from __future__ import annotations
@@ -151,8 +158,11 @@ class CoordinateMap:
         s = f"{self!r}: {self.formula()}, y in {self.bounds}"
         if self.contour:
             s += (f"; path shifted into the complex plane, y(xi) - {self.contour:g} i: eigenvalues "
-                  "of modes analytic above the path are unchanged, the continuous spectrum moves "
-                  "below the real axis (analytic continuation, declared)")
+                  "of modes whose critical points lie on the far side of the path from it are "
+                  "unchanged, the continuous spectrum U(y) = c moves below the real axis when "
+                  "U' > 0 (analytic continuation, declared; U' < 0 needs the opposite sign of "
+                  "contour, and U' of both signs no constant shift: path independence is checked "
+                  "by ParametricEVP.least_stable and critical)")
         return s
 
 

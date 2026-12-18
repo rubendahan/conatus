@@ -296,7 +296,7 @@ def test_neimark_sacker():
 def test_unresolved_multipliers_do_not_trigger_events():
     """With a strongly unstable direction (multiplier e^{5T} ~ 4e13), the small multipliers of
     the collocation monodromy carry round-off ~ eps |μ|max and flipped the pd / ns tests at random
-    (Lorenz near its homoclinic orbit, run). They are now counted as
+    (Lorenz near its homoclinic orbit). They are now counted as
     unresolved and left out of the tests (declared)."""
     def rhs(X, P):
         c, s, w, p = X["c"], X["s"], X["w"], X["p"]

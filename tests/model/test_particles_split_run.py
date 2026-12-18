@@ -1,6 +1,7 @@
 """Splitting a run into one-step calls changed the particle
 convergence order (begin_run cleared the flow history at every call)."""
 import numpy as np
+import pytest
 
 import conatus as cn
 
@@ -32,6 +33,11 @@ def test_state_change_between_runs_resets_history():
     s = m.simulate(8, scheme="RK443", dt=0.1).initial(u=lambda x: (np.ones_like(x),))
     p = s.particles([[0.]])
     s.run(steps=2)
-    s.initial(u=lambda x: (2 * np.ones_like(x),))
+    # since 0.5.1 a new initial state after a written particle trajectory is refused (one
+    # simulation, one trajectory: the tracers would join two runs as one series)
+    with pytest.raises(cn.errors.OptionError, match="already wrote a trajectory"):
+        s.initial(u=lambda x: (2 * np.ones_like(x),))
+    # a state changed under the tracers (other velocity coefficients) restarts the flow history
+    s.solver.X = 2 * s.solver.X
     p.begin_run()
     assert len(p._hist) == 1

@@ -252,7 +252,7 @@ def __getattr__(name: str):
         raise AttributeError(f"module 'conatus.expert' has no attribute '{name}'")
     defined_in = _defining_modules(name)
     if defined_in:
-        # hunt 5E, R1: X.ShootingRPO named no module (only the names 0.1 exported here did)
+        # X.ShootingRPO named no module (only the names 0.1 exported here did)
         raise NameNotExportedError(
             f"conatus.expert does not export {name}: it is conatus.{defined_in[0]}.{name}",
             why="conatus.expert exports the documented names of the expert layer only; "

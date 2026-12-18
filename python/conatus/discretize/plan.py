@@ -26,7 +26,7 @@ from scipy.sparse.csgraph import structural_rank
 
 from ..errors import RankError  # public class: conatus.errors
 from ..ir import expr as E
-from ..ir.bases import RealFourier
+from ..ir.bases import Hermite, Laguerre, RealFourier
 from ..ir.domain import Domain
 from ..ir.problem import EVP, IVP, LBVP, Problem
 from ..ir.symmetry import SymmetryError, component_parity
@@ -262,7 +262,25 @@ class LBVPSolution:
                 f"[{worst[0]}] (sparse LU, scipy SuperLU)")
         floor = ncc_floor_text(self.plan, worst[1])        # digits claimed honestly
         tails = self._tails.statement()
-        return text + (f"\n  {floor}" if floor else "") + (f"\n  {tails}" if tails else "")
+        inter = interface_text(self.plan.problem)          # the rule that was imposed
+        return (text + (f"\n  {floor}" if floor else "") + (f"\n  {tails}" if tails else "")
+                + (f"\n  {inter}" if inter else ""))
+
+
+def interface_text(problem: Problem) -> str | None:
+    """The interface conditions of a compound interval imposed by the problem (equations with
+    one-sided traces), in one line: which quantities are continuous at which interface; None
+    without an interface. A flux (k*dx(u)) appears as written: with a coefficient that jumps
+    there it replaces the continuity of the derivative."""
+    rows = []
+    for eq in problem.equations:
+        sides = [n for n in eq.lhs.walk() if isinstance(n, E.Interpolate) and n.side]
+        if sides:
+            rows.append(f"[{str(eq.lhs)} = {eq.rhs}]")
+    if not rows:
+        return None
+    return ("interface conditions (compound interval; continuity of the value and derivatives, "
+            "or of the flux where a coefficient jumps): " + "; ".join(rows))
 
 
 def _ncomp(tensorsig) -> int:
@@ -476,10 +494,33 @@ class Plan:
         shape = self._grid_shape(dom, e.tensorsig)
         if not e.free_fields() and e.domain is None:
             v = ReferenceEvaluator(self.domain).evaluate(e, {}, self.params)
-            return np.broadcast_to(v, shape).copy()
-        ev = ReferenceEvaluator(Domain.union(dom, e.domain) or self.domain)
-        v = ev.evaluate(e, data, self.params)
+        else:
+            # the grid of every node, not only of the result: integ(b) or b(z=0.3) has a smaller
+            # domain than b (an LBVP for a scalar w = integ(b) raised a bare
+            # AttributeError); a reduced axis comes back with length 1 and broadcasts to the
+            # equation's shape
+            full = Domain.union(dom, e.domain)
+            for x in e.walk():
+                full = Domain.union(full, x.domain)
+            ev = ReferenceEvaluator(full or self.domain)
+            v = ev.evaluate(e, data, self.params)
+        self._refuse_unbounded_constant(np.asarray(v), dom, len(e.tensorsig))
         return np.broadcast_to(v, shape).copy()
+
+    def _refuse_unbounded_constant(self, v: np.ndarray, dom: Domain | None, rank: int) -> None:
+        """Data constant along a Hermite or Laguerre axis of ``dom`` (a number, a parameter, a
+        function of the other coordinates) is not representable there: the functions decay at
+        infinity. Its projection was a different, decaying function, solved without a warning
+        (b08: the line's bounded solution u = 1 of u'' - u = -1 came out as 0.53).
+        Refused, as a constant tau or gauge on such an axis already was."""
+        if dom is None or not v.size or not np.any(v):
+            return
+        from .families import _no_constant
+        for i, c in enumerate(self.domain.coordsys.coords):
+            b = dom.basis(c)
+            if (isinstance(b, (Hermite, Laguerre)) and b.size > 1
+                    and (v.ndim <= rank + i or v.shape[rank + i] == 1)):
+                raise _no_constant(b)
 
     def _to_coeffs(self, g: np.ndarray, dom: Domain | None, rank: int) -> np.ndarray:
         for i, c in enumerate(self.domain.coordsys.coords):

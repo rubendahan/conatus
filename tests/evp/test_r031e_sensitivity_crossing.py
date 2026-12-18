@@ -1,4 +1,4 @@
-"""Eigenvalue sensitivity at a multiple eigenvalue (hunt 5D).
+"""Eigenvalue sensitivity at a multiple eigenvalue.
 
 Oracle (Rellich): L(p) = -(I + p B), M = I, B = [[1, 2], [2, -1]] symmetric. The branches through
 the double eigenvalue 1 at p = 0 are 1 + p eig(B), slopes +-sqrt(5). The first-order formula on one

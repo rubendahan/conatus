@@ -57,6 +57,7 @@ _ENTRIES = (
         "conatus.ecs.edge:EdgeTracker.fate",
         "conatus.ecs.fourier_ops:AxisOps.__init__",
         "conatus.ecs.pipe:_neutral_mode",
+        "conatus.model.model:_negative_k_refusal",
         "conatus.ecs.solutions:_mean_space",
         "conatus.ir.domain:_check_curvilinear",
         "conatus.ir.domain:_check_spherical",
@@ -113,9 +114,7 @@ _ENTRIES = (
         "conatus.ecs.shooting:ShootingRPO.__init__",
         "conatus.ecs.solutions:find_equilibrium",
         "conatus.growth.periodic:PeriodicOperator.energy_factor",
-        "conatus.manifolds.connections:unstable_left_basis",
         "conatus.manifolds.orbits:orbit_manifold_seeds",
-        "conatus.manifolds.parametrization:unstable_manifold",
         "conatus.model.run:Simulation.evaluate",
         "conatus.timestep.polar:PolarGlobalSystem.gather_state",
         "conatus.timestep.real_projection:M0RealProjection.__init__",
@@ -124,6 +123,7 @@ _ENTRIES = (
     Internal("STRUCTURAL_ZERO_13", 1e-13, "structural zero",
              _ZERO + " (complex views and real projections of assembled blocks)", (
                  "conatus.discretize.polar_eval:PolarSpace.embed",
+                 "conatus.discretize.sphere_eval:embed_coeffs",
                  "conatus.timestep.spectral:SpectralEvaluator.to_coeffs",
                  "conatus.timestep.system:GlobalSystem._complex_view",
                  "conatus.timestep.system:GlobalSystem._multi_complex_views",
@@ -133,6 +133,7 @@ _ENTRIES = (
              "cross blocks of a pencil, a pairing that vanishes by symmetry)", (
                  "conatus.discretize.polar_plan:PolarPlan._axisymmetric",
                  "conatus.discretize.polar_plan:PolarPlan.ncc_radial",
+                 "conatus.discretize.polar_eval:PolarSpace.const_radial",
                  "conatus.discretize.polar_plan:PolarPlan.ncc_spin_coeffs",
                  "conatus.discretize.polar_plan:_PolarCompiler._trace_dot",
                  "conatus.discretize.sphere_compiler:_SphereCompiler._trace_dot",
@@ -172,16 +173,13 @@ _ENTRIES = (
              "inside its step; the whole-steps refusals of run(until=), NLOP, FTLE and the "
              "terrain run use timestep.integrator.is_whole, WHOLE_STEPS_TOL, the same value)", (
                  "conatus.adjoint.stagetime:StageTimeFused.coefficient_time_of",
-                 "conatus.manifolds.trajectory:SolverIntegrator.flow",
-                 "conatus.manifolds.trajectory:SolverIntegrator.integrate",
                  "conatus.model.linearization:Linearization._N",
-                 "conatus.translate.dedalus_result:DedalusTranslation.steps",
              )),
     Internal("SAME_VALUE", 1e-9, "classification",
              "two computed values taken as the same (uniform output spacing, equal ratios of a "
              "temporal convergence study, an optimum on a bound of the search box); a label of "
              "the result, never a change of a value",
-             ("conatus.growth.optimize:optimal_growth", "conatus.model.watch:_is_uniform",
+             ("conatus.model.watch:_is_uniform",
               "conatus.verify.uncertainty:_temporal")),
     Internal("SAME_STAGNATION", 1e-3, "classification",
              "two stalled travelling-wave searches of one solver whose final relative residuals "
@@ -193,7 +191,7 @@ _ENTRIES = (
     Internal("BORDER_RTOL", 1e-5, "classification",
              "optimal_growth reports BORDER when the optimum lies within this relative distance "
              "of a bound of the box (NumPy's default rtol, written out)",
-             ("conatus.growth.optimize:optimal_growth",)),
+             ()),
     Internal("CHECK_10", 1e-10, "verification",
              "an object built from exact data is verified to this relative bound before use "
              "(ball regularity map, the harmonic step map of a periodic propagator, the parity "
@@ -213,8 +211,6 @@ _ENTRIES = (
                  "conatus.discretize.polar:Disk.bessel_modes",
                  "conatus.discretize.terrain_plan:TerrainPlan.to_grid",
                  "conatus.growth.periodic:_hill_dense_above",
-                 "conatus.manifolds.parametrization:unstable_manifold",
-                 "conatus.nonmodal.energy:galerkin_numerical_abscissa",
                  "conatus.sensitivity.modes:mode_pair",
                  "conatus.timestep.real_projection:M0RealProjection.__init__",
                  "conatus.timestep.symmetry_projection:ShiftReflectProjection.__init__",
@@ -238,6 +234,11 @@ _ENTRIES = (
              "a spectral envelope whose fitted log10 slope is not below -1e-3 per mode is not "
              "decaying: no resolution can be suggested from it (said, never guessed)",
              ("conatus.discretize.ultraspherical:suggested_size", "conatus.ir.terrain:_unresolved_metric")),
+    Internal("BALANCE_SWEEP_STOP", 1e-3, "iteration stop",
+             "the alternating log least-squares balance of a Hill pencil stops when no row or "
+             "column exponent changes by more than 1e-3 (in log2 units) in a sweep; the scales "
+             "are then rounded to powers of 2, so a smaller change cannot alter them",
+             ("conatus.growth.periodic:_hill_balance",)),
     Internal("DISTINCT_EXPONENT", 1e-3, "detection",
              "two folded Floquet exponents closer than this (relative) are candidates for the "
              "same mode found from two targets; their eigenvector overlap decides (OVERLAP)",
@@ -255,9 +256,19 @@ _ENTRIES = (
              "(determinant secants) is stalling; reported (the hookstep shrinks its trust "
              "region), never accepted as converged",
              ("conatus.bifurcation.driver:ArclengthDriver.locate",
-              "conatus.bifurcation.driver:ArclengthDriver._track_band",
+              "conatus.bifurcation.driver:ArclengthDriver._bracket_factor",
               "conatus.ecs.newton:NewtonKrylovHookstep.solve",
               "conatus.floquet.roots:determinant_secant")),
+    Internal("REPETITION_COMPONENT_NOISE", 1e3, "detection",
+             "primitive-period check of a collocation orbit: a component whose excursion is not "
+             "1e3 times its rounding level (1e3 eps max|u_c|) carries no usable information and "
+             "is left out (GP8, 0.5.1)",
+             ("conatus.bifurcation.orbits:PeriodicOrbitProblem._repetitions",)),
+    Internal("REPETITION_TOL_MAX", 1e-2, "detection",
+             "primitive-period check: a component compared more loosely than 1e-2 of its "
+             "excursion cannot tell one lap from several and is left out; with none left the "
+             "count is 1 (GP8, 0.5.1)",
+             ("conatus.bifurcation.orbits:PeriodicOrbitProblem._repetitions",)),
     Internal("REAL_FACTOR", 1e-8, "classification",
              "a factor of a characteristic product with |Im f| <= 1e-8 |f| is real (a conjugate "
              "pair that close to the axis counts twice with the same real part, so the sign of "
@@ -354,10 +365,6 @@ _ENTRIES = (
                  "tests.invariance.test_inv_adjoint:test_flowmap_identities_every_scheme",
                  "tests.invariance.test_inv_adjoint:test_flowmap_time_dependent_from_t0",
              )),
-    Internal("INFINITE_EIGENVALUE", 1e14, "detection",
-             "eigenvalues of a tau pencil above it in modulus are its infinite eigenvalues "
-             "(beta ~ 0), not tau modes to report",
-             ("conatus.timestep.tau_modes:_find_tau_modes",)),
 )
 
 #: Every internal deciding literal, by name (see the module docstring).

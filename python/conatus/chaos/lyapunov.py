@@ -431,6 +431,15 @@ def lyapunov_spectrum(solver, x0, *, n_vectors: int, transient_steps: int,
         raise OptionError(f"n_vectors must be in [1, n = {n}]")
     ens = Ensemble(solver, B, rhs=rhs)
     require_rk(ens)
+    from ..timestep.algebraic import neutral_tau_mode
+    nt = neutral_tau_mode(solver)
+    if nt:                     # an exponent 0 from tau unknowns, not from the dynamics
+        from ..errors import UnsupportedError
+        raise UnsupportedError(
+            f"Lyapunov exponents with {solver.scheme} on this problem: {nt}",
+            why="the leading exponents would be those of the undamped tau mode (0), not of the "
+                "flow: a stable state gave +0.007 to +0.024 instead of -6.04",
+            fix="build the simulation with scheme='RK443' (or RK222, RKSMR) for sim.lyapunov")
     if isinstance(inner, str):
         if inner != "euclidean":
             raise OptionError(f"inner must be 'euclidean' or a diagonal weight array, got {inner!r}")

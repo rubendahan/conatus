@@ -39,10 +39,14 @@ coordinate name, an operator name or a name starting with `tau_` is refused.
 
 A callable given by `m.given` is called on the grid to build the problem. `m.solve` and `m.simulate`
 then call it up to five more times per direction, off the grid, to check that the grid represents
-it. Those calls do not change the computed values. The global NumPy and Python random states are
+it. The check compares the variation of the callable (its mean removed), and every callable is
+checked, also one that is small beside the others. Those calls do not change the computed values. The global NumPy and Python random states are
 restored. A callable that holds a random generator, gives two different answers at the same points,
 or takes more than one second per evaluation is not checked, and the `explain()` of a solve says so. A callable that
-counts its own calls sees the extra ones.
+counts its own calls sees the extra ones. On the disk, annulus, pipe, sphere, shell and ball the check
+runs along phi (and z on a pipe); the `explain()` of a solve says that the radial and theta
+directions are not sampled. On a mapped box the callable is not sampled off the grid, and
+`explain()` says so.
 
 A function of your own enters the equations by its name. It is evaluated on the dealiased grid
 (not alias-free, as `explain()` says), and takes and returns arrays (CuPy arrays on the GPU):
@@ -72,7 +76,9 @@ discrete system. So `solve()` also measures the spectral tail of each unknown al
 `SOLVE_TAIL_TOL` it issues an `UnderResolvedWarning`, and `sol.explain()` prints the tail in every case.
 It never changes `N`: `resolution_report(sol.plan, sol)` estimates how many modes are needed. A tail is a
 necessary sign of convergence, not a proof. A direction below 8 mode numbers is not judged, nor is a mapped
-domain or a compound, Hermite or Laguerre direction. `explain()` says so, so compare two values of `N` there.
+domain or a compound, Hermite or Laguerre direction. An unknown whose coefficients are all below `1e-10` of
+the largest unknown's is not judged either, so a very large unknown can hide an unresolved small one.
+`explain()` says so, so compare two values of `N` there.
 On a Cartesian domain the right-hand side is read too, above `SOLVE_DATA_TAIL_TOL`, because integrating
 a step in the data can leave a small tail on the solution and wrong values. A solution with real content
 in the last 10 % of its modes is warned even if it is exact there, such as a polynomial of degree `N - 1`

@@ -16,7 +16,7 @@ other axes on their own grids), and transforms along that axis: Fourier axes on 
 points (wavenumbers up to N), bounded polynomial axes on 2N Chebyshev--Gauss points (degrees up
 to 2N - 1). The **relative tail** is the largest coefficient the resolution N does not keep
 (``|k| >= N/2`` on a Fourier axis, degree ``>= N`` on a bounded axis) over the largest
-coefficient. It is the part of the data the run never sees. Two levels (earlier versions: a
+coefficient above mode 0 (the mean is left out: a constant offset changes nothing). It is the part of the data the run never sees. Two levels (earlier versions: a
 single refusal at 1e-6 refused the coarse N of every resolution study):
 
 * above ``INITIAL_TAIL_REFUSE`` (1e-2) the data are **clearly wrong** and refused, naming the
@@ -49,7 +49,7 @@ from ..errors import InputTypeError, ResolutionError
 
 #: Relative tail of callable initial data (module docstring) above which they are not fully
 #: resolved: warned (InitialDataWarning) and recorded by explain(). The part of the data the
-#: resolution cannot hold, relative to the largest coefficient; smooth data resolved to a few
+#: resolution cannot hold, relative to the largest coefficient above mode 0; smooth data resolved to a few
 #: parts per million pass silently.
 INITIAL_TAIL_TOL = 1e-6
 #: Relative tail (and relative jump between the two ends of a periodic axis) above which callable
@@ -98,8 +98,11 @@ def _lost_fraction(vals: np.ndarray, axis: int, b: Any, kind: str) -> float:
         c = sfft.dct(vals[(slice(None),) * axis + (slice(None, None, -1),)], type=2, axis=axis)
         lost = np.arange(2 * N) >= N
     a = np.moveaxis(np.abs(c), axis, -1).reshape(-1, 2 * N)
-    top = float(a.max()) if a.size else 0.0
-    if not top > 0:
+    # relative to the variation (every coefficient but mode 0): a constant offset leaves the
+    # fraction unchanged (T0 + an unresolved front was silent at T0 = 1e7)
+    mean, top = (float(a[:, 0].max()), float(a[:, 1:].max())) if a.size else (0.0, 0.0)
+    from ..ir.tails import VARIATION_FLOOR
+    if not top > VARIATION_FLOOR * mean:
         return 0.0
     return float(a[:, lost].max() / top)
 
@@ -163,7 +166,13 @@ def check_callable(sim: Any, name: str, fn: Any, field: Any,
     if not np.array_equal(v0, sample()):           # random noise: no resolution to measure
         return ([f"initial data of {name}: the callable does not return the same values twice "
                  "(random?): finiteness checked, resolution not judged"], [])
-    top = float(np.max(np.abs(v0))) if v0.size else 0.0
+    # the variation of the data, not their largest value: a jump at the end of a period is
+    # judged against what varies (a constant offset hid it)
+    top = float(np.max(v0) - np.min(v0)) if v0.size and np.isrealobj(v0) else (
+        float(np.max(np.abs(v0 - v0.ravel()[0]))) if v0.size else 0.0)
+    from ..ir.tails import VARIATION_FLOOR
+    if v0.size and not top > VARIATION_FLOOR * float(np.max(np.abs(v0))):
+        top = 0.0                                  # a constant to rounding: nothing to judge
     unchecked, warned = [], []
     for i, (c, b) in enumerate(zip(coords, bases, strict=True)):
         if b is None or b.size <= 1:
@@ -183,7 +192,7 @@ def check_callable(sim: Any, name: str, fn: Any, field: Any,
                     raise ResolutionError(
                         f"initial({name}=<callable>): the data are not periodic on axis "
                         f"{c.name}: the values at its two ends differ by {jump / top:.1e} of the "
-                        f"largest value (tolerance INITIAL_TAIL_REFUSE = "
+                        f"variation of the data, max - min (tolerance INITIAL_TAIL_REFUSE = "
                         f"{INITIAL_TAIL_REFUSE:g})",
                         why="a periodic axis holds periodic data only: the jump at the end of "
                             "the period is spread over every Fourier mode (Gibbs), the run "
@@ -209,14 +218,14 @@ def check_callable(sim: Any, name: str, fn: Any, field: Any,
             L = b.bounds[1] - b.bounds[0]
             what = (f"aliased or not periodic on axis {c.name}: N = {N} keeps the "
                     f"wavenumbers |k| < {N // 2} (in units of 2 pi / {L:g}), but the "
-                    f"function holds {lost:.1e} of its largest coefficient at |k| >= "
+                    f"function holds {lost:.1e} of its largest non-mean coefficient at |k| >= "
                     f"{N // 2}")
             hint = (f"raise N along {c.name} (aliasing: the content above the resolution "
                     f"folds onto resolved wavenumbers), or check that the function has the "
                     f"period {L:g} of the box (sin(2*pi*x) on periodic(2*pi) is not periodic)")
         else:
             what = (f"not resolved on axis {c.name}: N = {N} keeps the polynomial degrees "
-                    f"< {N}, but the function holds {lost:.1e} of its largest coefficient at "
+                    f"< {N}, but the function holds {lost:.1e} of its largest non-mean coefficient at "
                     f"degree >= {N}")
             hint = f"raise N along {c.name}, or smooth the data"
         if lost > INITIAL_TAIL_REFUSE:

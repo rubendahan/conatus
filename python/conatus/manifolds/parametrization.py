@@ -15,13 +15,14 @@ homological equation
 
     (J − (α·λ) M) a_α = −[N(P)]_α,   N(P) = ½ B(P̃, P̃) + ⅙ C(P̃, P̃, P̃),   P̃ = P − x₀,
 
-which is exact when G is a polynomial of degree ≤ 3 (``degree`` declared and **verified** on a
-random line: G(x₀ + h u) must be a polynomial of that degree in h; the measured defect is
-reported). A resonance α·λ = λ_k(J, M) makes the left side singular: refused (UnsupportedError)
+which is exact when G is a polynomial of degree ≤ 3 (``degree`` declared and **sampled** on a
+random line: each component of G(x₀ + h u) must be a polynomial of that degree in h; the largest
+componentwise defect is reported). A resonance α·λ = λ_k(J, M) makes the left side singular: refused (UnsupportedError)
 when σ_min / σ_max < ``resonance_tol``. Complex-conjugate pairs are handled in complex
 coordinates (s, s̄); the real manifold is P(s, s̄), whose imaginary part (rounding) is reported.
 
-Validity: the invariance defect E(s) = ‖G(P(s)) − M DP(s) Λ s‖ / ‖G‖-scale is measured on the
+Validity: the invariance defect E(s) = ‖W (G(P(s)) − M DP(s) Λ s)‖ / ‖W M DP(s) Λ s‖ (W weights
+each equation by its linear part at x₀, so a scaled equation does not dominate) is measured on the
 circle |s| = ρ (:meth:`UnstableManifold.defect`); :meth:`validity_radius` returns the largest ρ
 with defect below a declared tolerance. Globalization: :meth:`fundamental_domain` gives points
 on |s| = ρ (every orbit of the manifold crosses it exactly once, because |s(t)|² grows strictly
@@ -45,16 +46,24 @@ RADIUS_SCAN = 64
 
 
 def polynomial_degree_defect(system, x0, degree: int, *, par=None, h: float = 0.5, seed: int = 0) -> float:
-    """Relative (degree+1)-th finite difference of h ↦ G(x₀ + h u) on a random unit direction u
-    (zero to rounding iff G is a polynomial of degree ≤ ``degree`` along that line)."""
+    """Largest componentwise relative (degree+1)-th finite difference of h ↦ G(x₀ + h u) on one
+    random unit direction u: for each component i, |Δ^{d+1} G_i| over the largest |G_i| of the
+    samples (zero to rounding iff every G_i is a polynomial of degree ≤ ``degree`` along that
+    line; a component that is exactly zero at every sample counts 0).
+
+    Componentwise, so that an unrelated large equation cannot hide a small one (GPT review GL16:
+    with the whole vector as the scale, a decoupled row -1e6 z made a quartic term pass the cubic
+    test). A sampled check on one line, not a proof."""
     rng = np.random.default_rng(seed)
     u = rng.standard_normal(system.n)
     u *= h / np.linalg.norm(u) * max(1.0, np.linalg.norm(x0))
     m = degree + 1
-    vals = [system.G(np.asarray(x0) + j * u, par) for j in range(m + 1)]
-    diff = sum((-1) ** (m - j) * _binom(m, j) * vals[j] for j in range(m + 1))
-    scale = max(max(np.linalg.norm(v) for v in vals), 1e-300)
-    return float(np.linalg.norm(diff) / scale)
+    vals = np.array([system.G(np.asarray(x0) + j * u, par) for j in range(m + 1)])
+    diff = np.abs(sum((-1) ** (m - j) * _binom(m, j) * vals[j] for j in range(m + 1)))
+    scale = np.abs(vals).max(axis=0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rel = np.where(scale > 0, diff / np.where(scale > 0, scale, 1.0), np.where(diff > 0, np.inf, 0.0))
+    return float(rel.max(initial=0.0))
 
 
 def _binom(n, k):
@@ -86,6 +95,8 @@ class UnstableManifold:
     system: object = field(repr=False)
     par: dict | None = None
     notes: list[str] = field(default_factory=list)
+    #: weight of each equation in :meth:`defect` (see there); None: unit weights
+    row_scale: np.ndarray | None = field(default=None, repr=False)
 
     @property
     def dim(self) -> int:
@@ -124,11 +135,16 @@ class UnstableManifold:
         return out.real
 
     def defect(self, s) -> float:
-        """‖G(P(s)) − M DP(s) Λ s‖ / ‖M DP(s) Λ s‖ at the real parameter point s."""
+        """‖W (G(P(s)) − M DP(s) Λ s)‖ / ‖W M DP(s) Λ s‖ at the real parameter point s, with W
+        the diagonal of 1 / ``row_scale``: each equation i is weighted by the size of its own
+        linear part at x₀, max_j max(|J_ij| / |λ₁|, |M_ij|) (λ₁ the most unstable eigenvalue).
+        Multiplying an equation by a constant, or the time unit, does not change it (0.5.0 used
+        the plain norm: a decoupled equation scaled by 1e6 dominated it)."""
         x = self(s)
         lhs = self.system.G(x, self.par)
         rhs = self.system.M @ self.tangent(s)
-        return float(np.linalg.norm(lhs - rhs) / max(np.linalg.norm(rhs), 1e-300))
+        w = 1.0 if self.row_scale is None else 1.0 / self.row_scale
+        return float(np.linalg.norm(w * (lhs - rhs)) / max(np.linalg.norm(w * rhs), 1e-300))
 
     def circle(self, rho: float, m: int) -> np.ndarray:
         """m real parameter points on the fundamental loop |s| = ρ (d = 1: the two points ±ρ;
@@ -183,7 +199,8 @@ class UnstableManifold:
 
 def unstable_manifold(system, x0, *, order: int, degree: int, eigvec_scale: float,
                       unstable_tol: float, par=None, dims: int | None = None,
-                      resonance_tol: float = 1e-10, degree_tol: float = 1e-8) -> UnstableManifold:
+                      resonance_tol: float = 1e-10, degree_tol: float = 1e-8,
+                      independence_tol: float = 1e-6) -> UnstableManifold:
     """Parametrization of the unstable manifold of the equilibrium ``x0`` of ``system``
     (:class:`~conatus.bifurcation.DynamicalSystem`), to the declared ``order``.
 
@@ -191,53 +208,34 @@ def unstable_manifold(system, x0, *, order: int, degree: int, eigvec_scale: floa
     ``eigvec_scale``: length of each eigenvector (a free scaling of s, declared: it sets how fast
     the coefficients decay); ``unstable_tol``: eigenvalues with Re λ > unstable_tol are unstable
     (declared); ``dims``: keep only the ``dims`` most unstable (a pair counts 2; the slow
-    sub-manifold is then a *strong*-unstable one only if the kept eigenvalues dominate, stated)."""
-    from ..bifurcation.equilibria import generalized_eigenvalues
+    sub-manifold is then a *strong*-unstable one only if the kept eigenvalues dominate, stated);
+    ``independence_tol``: the kept eigenvectors (real and imaginary parts of a pair) must be
+    independent, smallest over largest singular value of their real basis with unit columns above
+    it; a defective (Jordan) eigenvalue is refused with UnsupportedError. Every decision (unstable
+    set, pairs, independence, degree, resonance) is unchanged by the time unit, a permutation of
+    the coordinates or a scaling of each equation."""
+    from ._spectral import unstable_eigenpairs
     if degree not in (2, 3):
         raise OptionError("unstable_manifold: degree must be 2 or 3 (exact B, C truncation)")
     x0 = np.asarray(x0, float)
     dd = polynomial_degree_defect(system, x0, degree, par=par)
     if dd > degree_tol:
         raise UnsupportedError(f"unstable_manifold: G is not a polynomial of degree {degree} "
-                               f"(finite-difference defect {dd:.1e} > degree_tol {degree_tol:g})")
+                               f"(componentwise finite-difference defect {dd:.1e} > degree_tol "
+                               f"{degree_tol:g} on a random line)")
     J = system.J(x0, par)
     M = system.M.toarray() if hasattr(system.M, "toarray") else np.asarray(system.M, float)
-    w, vr, _ = generalized_eigenvalues(J, M, vectors=True)
-    unst = [i for i in range(len(w)) if w[i].real > unstable_tol]
-    if not unst:
+    # unstable eigenvalues, complete conjugate pairs, independent eigenvectors (_spectral: every
+    # decision there is unchanged by the time unit, a permutation or a scaling of each equation)
+    lam, vecs, pairs, n_unst, independence, spec_notes = unstable_eigenpairs(
+        J, M, unstable_tol=unstable_tol, dims=dims, independence_tol=independence_tol,
+        where="unstable_manifold")
+    if not n_unst:
         raise OptionError(f"unstable_manifold: no eigenvalue with Re λ > {unstable_tol:g}")
-    # keep complete conjugate pairs, most unstable first
-    lam, vecs, pairs = [], [], []
-    used = set()
-    for i in unst:
-        if i in used:
-            continue
-        if abs(w[i].imag) > 1e-12 * max(1.0, abs(w[i])):
-            j = min((k for k in unst if k not in used and k != i),
-                    key=lambda k: abs(w[k] - np.conj(w[i])), default=None)
-            if j is None or abs(w[j] - np.conj(w[i])) > 1e-8 * max(1.0, abs(w[i])):
-                raise ConvergenceError("unstable_manifold: complex eigenvalue without its conjugate")
-            if dims is not None and len(lam) + 2 > dims:
-                break
-            vi = vr[:, i] / np.linalg.norm(vr[:, i])
-            vi = vi * np.exp(-1j * np.angle(vi[np.argmax(np.abs(vi))]))   # fix the free phase
-            if w[i].imag < 0:
-                vi, wi = np.conj(vi), np.conj(w[i])
-            else:
-                wi = w[i]
-            pairs.append((len(lam), len(lam) + 1))
-            lam += [wi, np.conj(wi)]
-            vecs += [eigvec_scale * vi, eigvec_scale * np.conj(vi)]
-            used |= {i, j}
-        else:
-            if dims is not None and len(lam) + 1 > dims:
-                break
-            vi = np.real(vr[:, i])
-            vi = vi / np.linalg.norm(vi)
-            vi = vi * np.sign(vi[np.argmax(np.abs(vi))])
-            lam.append(complex(w[i].real))
-            vecs.append(eigvec_scale * vi.astype(complex))
-            used.add(i)
+    if not lam:
+        raise OptionError(f"unstable_manifold: dims = {dims} keeps no direction (a conjugate pair "
+                          "counts 2)")
+    vecs = [eigvec_scale * v for v in vecs]
     lam = np.array(lam)
     d = len(lam)
     coeffs: dict = {}
@@ -245,6 +243,11 @@ def unstable_manifold(system, x0, *, order: int, degree: int, eigvec_scale: floa
         a = [0] * d
         a[j] = 1
         coeffs[tuple(a)] = vecs[j]
+    # weight of each equation: the size of its linear part at x0 in the unit of the time scale
+    # 1/|λ1| (unchanged by the time unit and by a scaling of that equation)
+    Jd = np.asarray(J)
+    row_scale = np.maximum(np.abs(Jd).max(axis=1) / abs(lam[0]), np.abs(M).max(axis=1))
+    row_scale = np.where(row_scale > 0, row_scale, row_scale.max())
     margin = np.inf
     idx = _multi_indices(d, order)
     for a in idx:
@@ -270,7 +273,11 @@ def unstable_manifold(system, x0, *, order: int, degree: int, eigvec_scale: floa
                     if min(g) < 0 or sum(g) < 1 or g not in coeffs:
                         continue
                     rhs += system.C(x0, coeffs[b], coeffs[c], coeffs[g], par) / 6.0
+        # rows equilibrated: the margin does not depend on the scaling of each equation
         A = J - np.dot(a, lam) * M
+        rmax = np.abs(A).max(axis=1)
+        rmax = np.where(rmax > 0, rmax, 1.0)
+        A, rhs = A / rmax[:, None], rhs / rmax
         sv = np.linalg.svd(A, compute_uv=False)
         margin = min(margin, sv[-1] / sv[0])
         if sv[-1] / sv[0] < resonance_tol:
@@ -280,11 +287,16 @@ def unstable_manifold(system, x0, *, order: int, degree: int, eigvec_scale: floa
                                    fix="lower the order or treat the resonant term (normal form)")
         coeffs[a] = np.linalg.solve(A, -rhs)
     man = UnstableManifold(x0, lam, coeffs, int(order), pairs, dd, float(margin), system,
-                           None if par is None else dict(par))
+                           None if par is None else dict(par), row_scale=row_scale)
     man.notes.append(f"eigenvector length {eigvec_scale:g} (declared); unstable: Re λ > {unstable_tol:g}")
-    man.notes.append(f"homological equations exact for a polynomial G of degree {degree} "
-                     f"(measured defect {dd:.1e})")
-    n_unst = sum(1 for i in unst)
+    man.notes.append(f"eigenvectors independent: smallest over largest singular value of the real "
+                     f"basis {independence:.1e} (refused at or below independence_tol "
+                     f"{independence_tol:g})")
+    man.notes.append(f"G sampled as a polynomial of degree ≤ {degree} on one random line "
+                     f"(componentwise finite-difference defect {dd:.1e} ≤ degree_tol "
+                     f"{degree_tol:g}); the homological equations are exact where that holds, and "
+                     "defect() measures the invariance of the result")
+    man.notes.extend(spec_notes)
     if d < n_unst:
         man.notes.append(f"{d} of {n_unst} unstable directions kept (dims = {dims}): "
                          "a sub-manifold of the unstable manifold")

@@ -50,6 +50,12 @@ from .polar_eval import PH, PolarEvaluator, PolarSpace, _comps, spin_k
 __all__ = ["PolarPlan", "PolarGroup"]
 
 
+class _NoGroupError(OptionError, KeyError):
+    """No group of the asked azimuthal wavenumber: an OptionError that keeps the built-in base of
+    the historical raise (KeyError), so ``except KeyError`` still catches it (errors.py,
+    compatibility rule)."""
+
+
 @dataclass(frozen=True)
 class PolarGroup:
     """One azimuthal wavenumber m (and, on a cylinder, one axial wavenumber k_z); ``index`` and
@@ -391,10 +397,18 @@ class _PolarCompiler:
             if S.cyl:
                 row = row * S.bz.length
             return {(): e.map(sp.csr_matrix(row[None, :]), bulk=False, level=None, p=None)}
-        if coords == {S.phi} and not e.bulk:
-            return {(): e.scale(2 * np.pi if self.m == 0 else 0.0)}
+        fourier = {S.phi} | ({S.zc} if S.cyl else set())
+        if S.phi in coords and coords <= fourier:
+            # integral over the Fourier coordinates only (phi, or phi and z): the group's
+            # coefficient times the period(s) where every integrated wavenumber is zero, zero in
+            # the other groups. A function of r stays a function of r (bulk rows kept); lot
+            # r051an uses it to put the annulus divergence tau into the group m = 0 (k_z = 0) only
+            zero = self.m != 0 or (S.cyl and S.zc in coords and self.kz != 0)
+            length = 2 * np.pi * (S.bz.length if S.cyl and S.zc in coords else 1.0)
+            return {(): e.scale(0.0 if zero else length)}
         raise DiscretizationError(f"'{x}': on a polar/cylindrical domain integ() is over the whole "
-                                  "domain (element r dr dphi (dz)) or over phi on a circle")
+                                  "domain (element r dr dphi (dz)) or over the Fourier coordinates "
+                                  "(phi, or phi and z)")
 
     def _lift(self, x: E.Lift) -> dict:
         S = self.P.space
@@ -568,6 +582,9 @@ class PolarPlan:
         self._params_assembled: dict = {}   # the values of the first assembly (param_keys)
         self._ncc_coeffs = {f: self.coeffs_from_data(f, d) for f, d in (ncc or {}).items()}
         self._ncc_data = self._ncc_coeffs        # same role as Plan._ncc_data (presence test)
+        # callables: resolution.data_alias_probe samples them off the grid
+        self._ncc_callables = {f: d for f, d in (ncc or {}).items()
+                               if callable(d) and not isinstance(d, FieldData)}
         self.ncc_reports: dict = {}
         self._cache: dict = {}
         self.evaluator = PolarEvaluator(self.space)
@@ -605,7 +622,17 @@ class PolarPlan:
                 if self.space.cyl and kz is None:
                     raise KeyError("cylinder: give kz as well")
                 return g
-        raise KeyError(f"no group m={m}" + (f", kz={kz}" if kz is not None else ""))
+        # typed, with the groups there are (m = -3 on a Taylor-Couette plan was a
+        # bare KeyError; the real azimuthal basis stores m >= 0, the conjugate of m < 0)
+        have = sorted({g.m for g in self.groups})
+        raise _NoGroupError(f"no group m={m}" + (f", kz={kz}" if kz is not None else "")
+                          + f" in this plan (stored m: {have[:12]}{' ...' if len(have) > 12 else ''})",
+                          why="the real azimuthal basis stores m >= 0: the modes of -m are the "
+                              "complex conjugates of those of m" if m < 0 else
+                              "the azimuthal resolution or the axial wavenumbers of the plan do "
+                              "not include it",
+                          fix=f"m={abs(m)} and take the complex conjugate" if m < 0 else
+                              "a larger azimuthal resolution, or the kz the plan was built with")
 
     def coeff_shape(self, dom: Domain | None, rank: int) -> tuple:
         """Full coefficient-array shape of a field of this rank on ``dom``."""
@@ -692,8 +719,23 @@ class PolarPlan:
         S = self.space
         c = self.evaluator.evaluate(f, self._ncc_coeffs, self.params)
         kind = S.kind(f.domain)
-        if kind in ("edge", "const"):
+        if kind == "edge":
             raise DiscretizationError(f"coefficient '{f}' has no radial dependence: use a constant")
+        if kind == "const":
+            # a given constant (m.given(c=1.0)) as a coefficient: the radial coefficients of the
+            # constant 1 times its value (the coefficient form; it was refused)
+            if f.rank:
+                raise DiscretizationError(f"coefficient '{f}' has no radial dependence: use a "
+                                          "constant vector or tensor")
+            flat = np.asarray(c).reshape(-1)
+            if flat.size > 1 and np.abs(flat[1:]).max() > 1e-12 * max(np.abs(flat).max(), 1e-300):
+                raise DiscretizationError(
+                    f"non-constant coefficient '{f}' depends on z only: it couples wavenumbers; "
+                    "not separable")
+            v = complex(flat[0])
+            out ={(): v * S.const_radial()} if v != 0 else {}
+            self._cache[key] = out
+            return out
         c3 = c if S.cyl else c[..., None]
         scale = max(np.abs(c3).max(), 1e-300)
         other = c3.copy()
@@ -743,7 +785,15 @@ class PolarPlan:
         out = {}
         for comp, v in self._axisymmetric(f).items():
             a = v.real if np.max(np.abs(v.imag)) <= 1e-14 * max(np.max(np.abs(v)), 1e-300) else v
-            a, rep = us._ncc_coeffs(a, f"{f}{list(comp)}", self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r")
+            # disk: the first radial function of a spin component is r^|s|, not a constant (no
+            # mean to leave out); annulus: a T series in t for every component, T_0 the constant
+            # (mean-free tail, review r051 R3: U0 + tanh e_phi was judged against U0). Not for a
+            # derivative of data: grad(A r + B/r e_phi) has the constant spin component 2A, whose
+            # only variation is the N^2-amplified interpolation error of B/r (1e-9 at N = 16);
+            # judged against that, Taylor-Couette at N = 16 was refused
+            mean_free = self.space.ops.kind != "disk" and not us.has_derivative(f)
+            a, rep = us._ncc_coeffs(a, f"{f}{list(comp)}", self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r",
+                                    mean_free=mean_free)
             self.ncc_reports[(str(f), comp)] = rep
             out[comp] = a
         return out
@@ -940,7 +990,7 @@ class PolarPlan:
         from ..notebook import explain_html
         return explain_html(self)
 
-    # The call forms documented for a plan exist on every plan type (hunt 5E, R2: the method
+    # The call forms documented for a plan exist on every plan type (the method
     # resolution_report existed on the Cartesian Plan only, so a polar plan raised AttributeError).
     def resolution_report(self, state, **kw):
         """Refused with UnsupportedError (``conatus.resolution.resolution_report`` says why)."""

@@ -1,4 +1,4 @@
-# t10_bifurcations: PASS (exit 0) in 4.0 s | 2026-11-11 | script sha256 6cba9156f3e55076
+# t10_bifurcations: PASS (exit 0) in 4.7 s | 2026-12-18 | script sha256 6cba9156f3e55076
 DynamicalSystem: M dx/dt = G(x; p), n = 3, origin: IR: Lorenz (0-D: one constant Fourier mode)
   parameters: r = 0.5
   mass matrix: identity
@@ -7,17 +7,17 @@ DynamicalSystem: M dx/dt = G(x; p), n = 3, origin: IR: Lorenz (0-D: one constant
   pointwise=True: 0-D system, IR expressions compiled to vectorised numpy (same expressions as the spectral evaluator)
   dG/dr (RHS): exact Laurent reconstruction, exponents [0, 1]
 equilibrium curve: 32 points, r in [1.00047, 31.1039]; stop: r = 31.1039 left (0, 30)
-  branch switch at r = 1: pitchfork (symmetry-breaking); ABE c = (0.000e+00, -7.036e-01, 0.000e+00), known-branch alignment 1.000000000000, step 0.05 (direction +1); first corrected point residual 8.1e-20; S φ = −φ on an S-invariant branch: the other half-branch is the S-image
+  branch switch at r = 1: pitchfork (symmetry-breaking); ABE c = (0.000e+00, -7.036e-01, 0.000e+00), known-branch alignment 1.000000000000, step 0.05 (direction +1); first corrected point residual 4.0e-20; S φ = −φ on an S-invariant branch: the other half-branch is the S-image
   equilibria of IR: Lorenz (0-D: one constant Fourier mode) in r
   stability: #Re λ > 1e-09 (generalized eigenvalues of (J, M); roots are infinite only when M is numerically singular, and data['ambiguous'] counts the roots that test cannot settle)
   tests: fold, branch point, hopf; Hopf test over 3 eigenvalue(s)
-  corrector residual max_i |G_i| / (max_j |[G_x G_p]_ij| max(1, max|z|)) <= tolerance
+  corrector residual max_i |G_i| / (Σ_j |G_x,ij| (|x_j| + u_j) + |G_p,i| |p|) <= tolerance, u_j = |x_j| at the start point (the largest |x_j| for a component at rounding level of the state, ds_max for a state zero up to rounding)
   ds = 0.1 in [1e-09, 2], x1.3 (default) when the corrector takes <= 4 its, /2 on failure
   corrector: tolerance 1e-11, budget 12 (default) its; G_p: analytic G_p (dp_fd=None)
   max points 60
   events: secant budget event_max_iterations = 60 (default), fold_tol = 1e-12 (default) (|t_p|), crossing_tol = 1e-11 (default) (sign bracket / step; PseudoArclength: |Re λ| / max(|λ|, 1e-3 median |λ|)), hopf_imag_tol = 1e-08 (default) (|Im λ| / max(|λ|, 1e-3 median |λ|))
-  corrector failures (step halved): 0; max residual on the curve 7.4e-12
-  hopf at r = 24.7368421053 between points (26, 27), bracket 5.0e-12 of the step, factor -7.30e-16 -> +4.25e-13 across it (located on the factor itself: it is within the rounding level 9.1e-14 near the crossing), residual 3.6e-17: λ = -3.65e-16 ± 9.62453006372 i [located by sign change of hopf bracketed to arclength width <= crossing_tol x step = 1e-11 x 2, budget 60]
+  corrector failures (step halved): 0; max residual on the curve 5.1e-12
+  hopf at r = 24.7368421053 between points (26, 27), bracket 5.0e-12 of the step, factor -7.30e-16 -> +4.25e-13 across it (located on the factor itself: it is within the rounding level 9.1e-14 near the crossing), residual 3.7e-17: λ = -3.65e-16 ± 9.62453006372 i [located by sign change of hopf bracketed to arclength width <= crossing_tol x step = 1e-11 x 2, budget 60]
 Normal form (pitchfork (supercritical)) at r = 1: da/dt = μ Δp a + a3 a³
   β = 0, μ = 0.9090909091, a2 = 0, a3 = -0.1704545455
   x ≈ x0 + a q + a²/2 h2, ‖q‖ = 1 (declared norm), pᵀM q = 1
@@ -43,13 +43,18 @@ periodic orbit curve: 13 points, r in [22.3351, 24.7352], T in [0.652887, 0.7485
   periodic orbits of IR: Lorenz (0-D: one constant Fourier mode) in r: orthogonal collocation, ntst = 40, ncol = 4 (Gauss points), integral phase condition
   mesh: uniform, fixed
   arclength norm: nodes weighted 1/npts (discrete L2 in τ), T and p weight 1
+  resolution of the curve: steps up to ds_max = 1; events are found from sign changes between consecutive points, so two events of one test inside a step (e.g. two folds of cycles closer than the step) leave no sign change and are not reported; lower ds_max to resolve features smaller than the step
+  corrector residual: max_i |H_i| / s_i, s_i = Σ_j |H_z,ij| (|z_j| + u_j) row by row (u_j: each state variable's largest |u| over the start nodes, T and p at the start)
   Floquet multipliers from the collocation monodromy (condensation); |μ_triv − 1| (error of the trivial multiplier only) and the Liouville defect (product of all multipliers against exp(T ∫ tr J)) stored on every point; multipliers below 1e-08 x max(1, |μ|max) are unresolved (count stored) and left out of the tests
+  corrector polish: after the scaled criterion, up to 2 Newton steps, each kept while it lowers the scaled residual tenfold and is shorter than the previous Newton step (the multipliers are as accurate as the residual)
+  collapse guard: a corrected point whose amplitude (max over the period of |u_i − mean u_i| in each variable's own units) is below 1e-06 x the largest on the curve ('collapsed onto an equilibrium'), or whose multiplier closest to 1 is farther than 0.5 from 1 ('trivial multiplier lost'), is refused like a corrector failure (step halved); the curve then stops with that status, never converged
+  trivial multiplier: identified at a point when the multiplier closest to 1 is closer by 10x than every other above rounding; otherwise a branch point of cycles whose sign change no multiplier clearly away from 1 explains is unresolved (status 'trivial multiplier not identified'), never converged
   stability: 'unstable' counts nontrivial |μ| > 1 + 1e-06; ||μ| − 1| <= 1e-06 is near-marginal (stored as 'marginal', listed below), not counted
   ds = 0.2 in [1e-09, 1], x1.3 (default) when the corrector takes <= 4 its, /2 on failure
   corrector: tolerance 1e-09, budget 12 (default) its; G_p: analytic G_p (dp_fd=None)
   max points 12
   events: secant budget event_max_iterations = 60 (default), fold_tol = 1e-12 (default) (|t_p|), crossing_tol = 1e-11 (default) (sign bracket / step; PseudoArclength: |Re λ| / max(|λ|, 1e-3 median |λ|)), hopf_imag_tol = 1e-08 (default) (|Im λ| / max(|λ|, 1e-3 median |λ|))
-  corrector failures (step halved): 0; max residual on the curve 5.8e-10
+  corrector failures (step halved): 0; max residual on the curve 2.6e-16
   no event detected
 fold (codim 2) curve: 15 points, b1 in [0.000137149, 0.58141], b2 in [-1, 1.52501]; stop: b2 = 1.52501 left (-1.5, 1.5)
   fold curve of IR: Bogdanov-Takens (0-D: one constant Fourier mode) in (b1, b2), minimally augmented system (Govaerts 2000); bordering vectors refreshed after every accepted point
@@ -58,8 +63,8 @@ fold (codim 2) curve: 15 points, b1 in [0.000137149, 0.58141], b2 in [-1, 1.5250
   corrector: tolerance 1e-11, budget 12 (default) its; G_p: analytic G_p (dp_fd=None)
   max points 40
   events: secant budget event_max_iterations = 60 (default), fold_tol = 1e-12 (default) (|t_p|), crossing_tol = 1e-11 (default) (sign bracket / step; PseudoArclength: |Re λ| / max(|λ|, 1e-3 median |λ|)), hopf_imag_tol = 1e-08 (default) (|Im λ| / max(|λ|, 1e-3 median |λ|))
-  corrector failures (step halved): 0; max residual on the curve 1.4e-12
-  bt at b1 = -6.71142320592e-16, b2 = -5.82740529294e-16 between points (7, 8), bracket 5.0e-12 of the step, residual 6.7e-16 [located by sign change of bt bracketed to arclength width <= crossing_tol x step = 1e-11 x 0.3, budget 60]
+  corrector failures (step halved): 0; max residual on the curve 4.2e-13
+  bt at b1 = -6.71142320592e-16, b2 = -5.82740529294e-16 between points (7, 8), bracket 5.0e-12 of the step, residual 2.2e-15 [located by sign change of bt bracketed to arclength width <= crossing_tol x step = 1e-11 x 0.3, budget 60]
 hopf (codim 2) curve: 9 points, b1 in [-5.24203e-18, 1.01278e-17], b2 in [-1, -0.166221], kappa in [0.166221, 1]; stop: κ = ω² = -4.591e-02 <= 0: past the Bogdanov–Takens point J has a real pair, not a Hopf pair; the Hopf curve ends at the bt event
   last continued point dropped (b1 = 5.21294e-18, b2 = 0.0459113, κ = -4.591e-02): κ = ω² = -4.591e-02 <= 0: past the Bogdanov–Takens point J has a real pair, not a Hopf pair; the Hopf curve ends at the bt event
   hopf curve of IR: Bogdanov-Takens (0-D: one constant Fourier mode) in (b1, b2), minimally augmented system (Govaerts 2000); bordering vectors refreshed after every accepted point
@@ -69,9 +74,9 @@ hopf (codim 2) curve: 9 points, b1 in [-5.24203e-18, 1.01278e-17], b2 in [-1, -0
   corrector: tolerance 1e-11, budget 12 (default) its; G_p: analytic G_p (dp_fd=None)
   max points 40
   events: secant budget event_max_iterations = 60 (default), fold_tol = 1e-12 (default) (|t_p|), crossing_tol = 1e-11 (default) (sign bracket / step; PseudoArclength: |Re λ| / max(|λ|, 1e-3 median |λ|)), hopf_imag_tol = 1e-08 (default) (|Im λ| / max(|λ|, 1e-3 median |λ|))
-  corrector failures (step halved): 0; max residual on the curve 1.0e-16
-  bt at b1 = 3.99703651411e-18, b2 = 8.32667268469e-17, kappa = -2.77555756156e-17 between points (8, 9), bracket 5.0e-12 of the step, residual 8.9e-17: κ = ω² = -2.78e-17 [located by sign change of bt bracketed to arclength width <= crossing_tol x step = 1e-11 x 0.3, budget 60]
-  (rejected zh between (8, 9): det J = 0 with κ = ω² = 6.3e-14: the Bogdanov–Takens point)
+  corrector failures (step halved): 0; max residual on the curve 1.2e-16
+  bt at b1 = 3.99703651411e-18, b2 = 8.32667268469e-17, kappa = -2.77555756156e-17 between points (8, 9), bracket 5.0e-12 of the step, residual 3.0e-17: κ = ω² = -2.78e-17 [located by sign change of bt bracketed to arclength width <= crossing_tol x step = 1e-11 x 0.3, budget 60]
+  (rejected zh between (8, 9): det J = 0 with κ = ω² = 6.3e-14, which vanishes there along the curve (|κ| <= BT_KAPPA_TOL x |κ| = 1.7e-01 at the point before the event): the Bogdanov–Takens point)
 Landau equation (stationary) at r_c = 0: dA/dt = μ Δr A + g3 A³
   μ = 1+0j, g3 = -0.75+0j (observable of q: 1+0j)
   A² = −Re μ Δp / Re g3 = 1.333333333 Δr

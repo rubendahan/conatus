@@ -229,7 +229,7 @@ def check_call_options(model: Any, kw: dict, accepted: tuple, where: str,
     """Refuse a keyword that is neither an option of ``where`` nor a declared parameter of the
     model, with the close names (the same name in another case first: ``re`` -> ``Re``; a former
     name: its new one). ``named`` is the method whose own keyword arguments (``n_modes``,
-    ``drift``...) are accepted too and listed (hunt 5E, R1: ``eigenvalues(nmodes=)`` suggested
+    ``drift``...) are accepted too and listed (``eigenvalues(nmodes=)`` suggested
     ``method`` and the list omitted ``n_modes``)."""
     from .._keywords import keyword_hint, keyword_names
     params = list(getattr(model, "params", {}) or {})
@@ -329,6 +329,25 @@ def _wavenumber_or_count(fourier: list[str], k: Any, n_modes: Any, method: str) 
     return k, n_modes
 
 
+def _negative_k_refusal(want: Mapping[str, float], groups: list[Mapping[str, float]]) -> None:
+    """The refusal of a negative wavenumber whose opposite has a group (``k=-pi`` was
+    "no group" here while ``parametric`` took it). The groups of a real Fourier axis hold k >= 0
+    only; nothing is substituted, since the modes at -k are the conjugates of those at k only
+    when the operator is real."""
+    if not any(v < 0 for v in want.values()):
+        return
+    flipped = {c: abs(v) for c, v in want.items()}
+    for ks in groups:
+        if all(abs(ks[c] - v) <= 1e-12 * max(1.0, abs(v)) for c, v in flipped.items()):
+            raise ResolutionError(
+                f"k = {dict(want)!r}: the groups of a real periodic axis hold k >= 0 only",
+                why="a real field's Fourier coefficients at -k are the conjugates of those at k, "
+                    "so one group stands for both; for a real operator the modes at -k are the "
+                    "complex conjugates of the modes at k, and for a complex one they differ",
+                fix=f"k={dict(flipped)!r} (and conjugate the eigenvalues if the operator is real), "
+                    "or parametric(...), which takes any real k", doc=_DOC)
+
+
 def _select_group(plan: Any, fourier: list[str], k: Any, which: Mapping[str, Any]) -> Any:
     """The group of wavenumber ``k`` (Cartesian periodic axes) or of ``m=``/``kz=``/``ell=``
     (curvilinear); none given with several groups: refused."""
@@ -343,6 +362,7 @@ def _select_group(plan: Any, fourier: list[str], k: Any, which: Mapping[str, Any
             if all(abs(ks[c] - v) <= 1e-12 * max(1.0, abs(v)) for c, v in want.items()):
                 return g
         avail = sorted({round(float(it.k), 10) for g in groups for it in g})
+        _negative_k_refusal(want, [dict(zip(names, (it.k for it in g), strict=True)) for g in groups])
         raise ResolutionError(f"no group with k = {k!r} at this resolution",
                               why="the wavenumbers of a periodic axis of length L are 2 pi n / L, "
                                   "|n| below half its size",

@@ -253,7 +253,7 @@ class Watch:
                     parameters={k: _plain(v) for k, v in comp.model.params.items()},
                     checkpoint_dir=str(self.checkpoint_dir))     # where checkpoint/fork write (the app says so)
         self.controls_every = float(controls_every_s)
-        # how the script ends decides the final state (hunt 5F, SF1); before the writer thread
+        # how the script ends decides the final state; before the writer thread
         # starts, so that nothing delays what the caller sees right after watch() returns
         process_exit.install()
         self.tel = Telemetry(run_id, spool=spool, capacity=4096, scalar_interval=self.scalars_every,
@@ -617,10 +617,24 @@ class Watch:
         self._solver = solver
         self._cb(solver)
 
+    def end_of_run(self, solver: Any) -> None:
+        """Send the state at the end of one ``sim.run()`` call: t, iteration and every declared
+        statistic, frame and curve, unless already sent at this iteration (the throttles do not
+        apply; no command is read). Earlier versions sent it only at :meth:`close`, so between
+        two runs, or with the watch left open, the page showed the final t beside statistics of
+        an earlier time (V4). Nothing is evaluated after a failure."""
+        if getattr(self, "closed", True) or self.tel.failed:
+            return
+        self._solver = solver
+        try:
+            self._cb(solver, final=True)
+        except Exception as err:  # noqa: BLE001 -- a user callable must not fail the run here
+            self.tel.log(f"end-of-run sample not sent: {type(err).__name__}: {err}", "warning")
+
     def _close_at_exit(self) -> None:
         """The ``atexit`` closer: the interpreter is ending, so how it ends is known. An uncaught
         exception or a non-zero ``sys.exit`` outside ``sim.run`` (between two runs, in
-        post-processing) makes the run failed, not finished (hunt 5F, SF1). Only here: a
+        post-processing) makes the run failed, not finished. Only here: a
         ``sys.exit`` caught inside a running process says nothing about a later close."""
         from ..telemetry import process_exit
         err = process_exit.outcome()

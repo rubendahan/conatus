@@ -50,7 +50,7 @@ TOL = 3e-7                         # relative; measured <= 9e-8 (SBDF3), third o
 # Parameter gradients with SBDF3: the frozen-field products are on the explicit RHS, extrapolated at
 # order 3; measured relative errors dJ/da 1.3e-7 / 2.4e-7, dJ/dD 3.9e-7 / 6.1e-7 (flat / nested form)
 # at dt = 4e-3, and 4.8e-8 / 7.7e-8 at dt = 2e-3 (ratio 8: truncation, identical on CPU and GPU,
-# run). An-type error is a ~20 % error.
+#). An-type error is a ~20 % error.
 TOL_PARAM = {"RK443": TOL, "SBDF3": 1.5e-6}
 T_END = DT * NSTEPS
 

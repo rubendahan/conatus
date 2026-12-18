@@ -160,7 +160,7 @@ if mode == "exit0":
     ("exit3", 3, "failed", "SystemExit"), ("interrupt", None, "failed", "KeyboardInterrupt"),
     ("ok", 0, "finished", None), ("exit0", 0, "finished", None)])
 def test_the_final_state_follows_how_the_script_ends(tmp_path, mode, code, state, error):
-    """Hunt 5F, SF1: a script that raised or exited non-zero outside sim.run was "finished".
+    """A script that raised or exited non-zero outside sim.run was "finished".
     Oracle: the exit status of the process."""
     import os
     import subprocess

@@ -1,0 +1,350 @@
+# Maturity of each public feature: the single source of the "Status of features" page, of the
+# status line at the top of each guide page (docs/site/_ext/feature_status.py) and of llms.txt
+# (docs/site/gen_llms.py).
+#
+# Levels:
+#   stable        a wrong result would be a bug of a kind not seen this month; evidence above
+#                 self-consistency (an analytic value, a published value, an independent method)
+#   beta          works and is tested, but a wrong result without a warning was found in it this
+#                 month, or its evidence is mostly self-consistency, execution or reading
+#   experimental  may change in a minor release without a deprecation; evidence is thin or the
+#                 feature is young
+#
+# Rule (checked by tests/docs/test_feature_status.py): an entry with `silent_this_month = true`,
+# or whose `evidence` contains only the rungs S, X and H of the verification map, is not stable.
+# Rungs: A analytic, R published reference, I independent implementation, C convergence or
+# invariant, S self-consistency, X executed only, H read by a human or an AI.
+# `checked` is the date the entries were last compared with the verification map and the bug
+# records; `silent_this_month` is true when a wrong result without a warning was found in the
+# feature during the month before that date, on the latest release, whether or not a fix is
+# pending. A fix that is not released does not make a feature stable again.
+
+checked = "2026-12-17"
+
+[[feature]]
+name = "Equations written as text (cn.Model)"
+level = "beta"
+evidence = ["S", "I"]
+silent_this_month = true
+pages = ["guide/equations", "guide/boundary_conditions"]
+why = "The parser is mostly compared with the same expression built in Python (self-consistency); independent checks cover a sample of about 500 scenarios. Wrong results without a warning were found in the equation compiler in November and December 2026 (in December: curl() following the declaration order of 3-D axes, (a**m)**n folded to a**(m*n), fixed in 0.5.1)."
+
+[[feature]]
+name = "Fourier, Chebyshev and Legendre bases on boxes and channels"
+level = "beta"
+evidence = ["I", "A"]
+silent_this_month = true
+pages = ["guide/geometries", "guide/bases"]
+why = "Operators are checked against NumPy, SciPy and closed forms. In November 2026, data at exactly the Nyquist wavenumber of a periodic axis was found to be dropped without a warning. In December 2026 a compound interval (cn.walls(a, c, b)) was found to ignore a jump of a coefficient at the interface, without a warning (fixed in 0.5.1)."
+
+[[feature]]
+name = "Disks, annuli, pipes, spheres and balls"
+level = "beta"
+evidence = ["I", "A", "S"]
+silent_this_month = true
+pages = ["guide/geometries"]
+why = "A constant source term on the disk, pipe and ball was found in November 2026 to be scaled by a wrong factor; several curvilinear plans are compared with one external code only."
+
+[[feature]]
+name = "Spherical shells up to 64 x 48 x 48"
+level = "beta"
+evidence = ["R", "S"]
+silent_this_month = false
+pages = ["guide/shells"]
+why = "A published benchmark is reproduced at one size; larger configurations are compared with the CPU path."
+
+[[feature]]
+name = "Spherical shells larger than the tested grid"
+level = "experimental"
+evidence = ["X"]
+silent_this_month = false
+pages = ["guide/shells"]
+why = "No test covers these sizes; first use emits ExperimentalWarning."
+
+[[feature]]
+name = "Channels between two surfaces (mapped geometries)"
+level = "beta"
+evidence = ["C", "S"]
+silent_this_month = false
+pages = ["guide/mapped"]
+why = "Convergence and comparison with one external code; few independent oracles."
+
+[[feature]]
+name = "Ready problems"
+level = "beta"
+evidence = ["R"]
+silent_this_month = true
+pages = ["guide/problems"]
+why = "Each problem reproduces a published value, but they run on the eigenvalue solver, in which wrong results without a warning were found in November 2026."
+
+[[feature]]
+name = "Units and conventions"
+level = "beta"
+evidence = ["A", "C"]
+silent_this_month = true
+pages = ["guide/units"]
+why = "In November 2026 the unit balance of eigenvalue problems was found to be one-sided: some formulations in physical units gave wrong eigenvalues without a warning."
+
+[[feature]]
+name = "Time integration with a fixed step"
+level = "beta"
+evidence = ["R", "A"]
+silent_this_month = true
+pages = ["guide/timesteppers"]
+why = "Orders of accuracy and published cases are reproduced on the CPU path for differential unknowns. In November 2026, the Crank-Nicolson family and RKGFY were found not to impose algebraic rows (boundary conditions, incompressibility, pressure) at the new time, without a warning; SBDF and RK443 were not affected on the velocity, but in December 2026 the pressure they returned was found to be first order (RK222, RK443, RKSMR, CNAB2, not stated), an initial state violating the boundary conditions to cost the Crank-Nicolson family its accuracy, and run(until=) to stop far from until when a callback changed dt, without a warning (fixed in 0.5.1: multipliers at the state's time, damped first steps, a dt that misses until is refused)."
+
+[[feature]]
+name = "Adaptive time step (EmbeddedError)"
+level = "beta"
+evidence = ["A", "C"]
+silent_this_month = true
+pages = ["guide/timesteppers"]
+why = "In November 2026 the error estimate was found to include the tau variables, so that it grew as the step shrank, and to be dominated by a large constant in the state, so that the step was too large (fixed in 0.5.1). The polar, sphere and distributed solvers still measure the whole state."
+
+[[feature]]
+name = "Resolution checks (spectral tails, verify)"
+level = "beta"
+evidence = ["A", "H"]
+silent_this_month = true
+pages = ["guide/resolution"]
+why = "In November 2026 tails were found to be measured against the largest coefficient, mean included, and verify() passed a compound-basis mode whose first piece was unresolved. In December 2026 the off-grid check of given functions was found to be hidden by a constant mean and to skip a function small beside another (both fixed in 0.5.1); an unknown below 1e-10 of the largest is still not judged, so a large spectator removes the warning. Some thresholds were chosen by inspection."
+
+[[feature]]
+name = "Snapshots, checkpoints and restarts"
+level = "beta"
+evidence = ["I", "C", "S"]
+silent_this_month = true
+pages = ["guide/io"]
+why = "Restart identity is checked bit for bit on boxes and, since December 2026, on disk, annulus, pipe, sphere, ball and shell for the 13 schemes; in November 2026 an output file was found to keep appending after the initial state was set again, and a restart to accept a checkpoint written under another ncc_cutoff (both fixed in 0.5.1)."
+
+[[feature]]
+name = "Diagnostics, particles and dye"
+level = "beta"
+evidence = ["A"]
+silent_this_month = true
+pages = ["guide/diagnostics", "guide/particles"]
+why = "Closed-form flows for the diagnostics and the tracers, on Cartesian geometries. In December 2026 flow properties were found to return the value of the previous trajectory after initial() and a new run, without a warning (evaluated_at shows it). The values are only as right as the time integration that produces the fields."
+
+[[feature]]
+name = "Benchmark suite and cost estimate"
+level = "beta"
+evidence = ["A", "C"]
+silent_this_month = false
+pages = ["guide/benchmarks"]
+why = "Each case checks an oracle; the cost estimate was fitted on one CPU model and checked on held-out sizes of that model only."
+
+[[feature]]
+name = "One GPU"
+level = "experimental"
+evidence = ["S", "I"]
+silent_this_month = true
+pages = ["guide/gpu"]
+why = "Compared with the CPU path; three wrong results of the low-level CUDA classes were found and fixed in November 2026 (0.5.0)."
+
+[[feature]]
+name = "The Studio"
+level = "experimental"
+evidence = ["X", "H"]
+silent_this_month = true
+pages = ["guide/studio", "guide/studio_limits"]
+why = "Server tests and browser checks; display correctness has few number-level oracles. In November 2026 a reused run identifier was found to join the series of two runs. First use emits ExperimentalWarning."
+
+[[feature]]
+name = "Studio hub, agent channel and MCP server"
+level = "experimental"
+evidence = ["X"]
+silent_this_month = true
+pages = ["guide/studio_agents", "guide/mcp", "guide/agents"]
+why = "Executed by tests only; the MCP tools were found in November 2026 to ignore unknown arguments. The hub emits ExperimentalWarning."
+
+[[feature]]
+name = "Linear boundary-value problems (m.solve)"
+level = "beta"
+evidence = ["A", "I", "C"]
+silent_this_month = true
+pages = ["guide/equations", "guide/boundary_conditions", "guide/compound_intervals"]
+why = "Manufactured solutions and about 90 operator problems equal to Dedalus. In November and December 2026 the resolution statement was found to be defeated by a large mean, and a compound interval to ignore a coefficient jump, without a warning."
+
+[[feature]]
+name = "Nonlinear boundary-value problems (NewtonSolver)"
+level = "beta"
+evidence = ["A", "C"]
+silent_this_month = true
+pages = ["guide/expert", "guide/recipes"]
+why = "Bratu and Lane-Emden closed forms. In November 2026 large independent variables were found to mask unsolved Newton equations (fixed in 0.5.1); in December 2026 a large additive offset still gave converged with a 2 % error."
+
+[[feature]]
+name = "Eigenvalue problems (dense and shift-invert)"
+level = "beta"
+evidence = ["R", "A"]
+silent_this_month = true
+pages = ["guide/dynamics/eigenvalues", "guide/dynamics/onset"]
+why = "Published spectra are reproduced, but in November 2026 several wrong spectra without a warning were found: unbalanced units, drift filtering by parity, coefficients given as functions sampled on the grid only. In December 2026 shift-invert was found to return modes that are not the nearest to the target when the guard shift moved (fixed in 0.5.1); a returned mode is still normalised by its maximum on the grid, so two resolutions differ by about 1/N^2."
+
+[[feature]]
+name = "Critical parameters and parametric studies (critical, parametric)"
+level = "beta"
+evidence = ["A", "R"]
+silent_this_month = true
+pages = ["guide/dynamics/onset", "guide/dynamics/eigenvalues"]
+why = "In November 2026 critical() was found to return verified=True on another mode when the unstable one was under-resolved."
+
+[[feature]]
+name = "Eigenvalues in a region (contour counting)"
+level = "beta"
+evidence = ["A", "I"]
+silent_this_month = true
+pages = ["guide/dynamics/contour"]
+why = "Closed-form counts; two wrong counts without a warning were found in November 2026."
+
+[[feature]]
+name = "Non-modal growth (energy_growth, max_growth, optimal_gain)"
+level = "beta"
+evidence = ["R", "A"]
+silent_this_month = true
+pages = ["guide/dynamics/nonmodal", "guide/dynamics/optimal_perturbations"]
+why = "In November 2026 a short-time growth of the tau generator was found to be reported as physical, and a growth as a decay with a full-rank auxiliary block."
+
+[[feature]]
+name = "Adjoints and sensitivity"
+level = "beta"
+evidence = ["A", "C"]
+silent_this_month = true
+pages = ["guide/dynamics/adjoint", "guide/dynamics/optimal_perturbations"]
+why = "Dot tests and Taylor tests; in November 2026 the sensitivity at a double eigenvalue was found to be arbitrary without a warning."
+
+[[feature]]
+name = "Floquet analysis"
+level = "beta"
+evidence = ["A", "S"]
+silent_this_month = true
+pages = ["guide/dynamics/floquet"]
+why = "Closed forms on small cases; in November 2026 an equivalent formulation was found to delete an unstable multiplier, and a winding count to return 0 with roots inside."
+
+[[feature]]
+name = "Continuation and bifurcations"
+level = "beta"
+evidence = ["A", "C"]
+silent_this_month = true
+pages = ["guide/dynamics/continuation"]
+why = "Normal forms have closed-form oracles; curves are checked by convergence only. In November 2026 bifurcations of cycles were found to be misclassified, and a group velocity of an amplitude equation had the wrong sign."
+
+[[feature]]
+name = "Periodic orbits and travelling waves of ODEs and 1-D or 2-D PDEs"
+level = "beta"
+evidence = ["R", "C"]
+silent_this_month = true
+pages = ["guide/dynamics/invariant_solutions"]
+why = "Published orbits are reproduced; in November 2026 a travelling wave was found to be returned as a periodic orbit, and orbit counts to depend on the phase origin."
+
+[[feature]]
+name = "Orbits of 3-D channel and pipe flow"
+level = "experimental"
+evidence = ["X", "S"]
+silent_this_month = true
+pages = ["guide/dynamics/invariant_solutions"]
+why = "Run in slow or GPU jobs and compared with the code itself. The orbit solvers they share with 1-D and 2-D orbits were found in November 2026 to report as converged a candidate that was not, without a warning. First use emits ExperimentalWarning."
+
+[[feature]]
+name = "Lyapunov exponents and ensembles"
+level = "beta"
+evidence = ["I", "A"]
+silent_this_month = true
+pages = ["guide/dynamics/chaos"]
+why = "The tangent dynamics is checked against an independent implementation; exponents of closed-form systems. In November 2026, the tangent map and the exponents were found wrong without a warning with RKGFY, CNAB2 and CNLF2 (a spurious neutral multiplier); ensembles are executed by tests without an oracle."
+
+[[feature]]
+name = "Poincare sections"
+level = "beta"
+evidence = ["A"]
+silent_this_month = true
+pages = ["guide/dynamics/chaos"]
+why = "In November 2026 two crossings within one step were found to be counted as one."
+
+[[feature]]
+name = "Invariant manifolds and slices"
+level = "beta"
+evidence = ["A", "X"]
+silent_this_month = true
+pages = ["guide/dynamics/manifolds"]
+why = "One test file; the claim for polynomial dynamics was once overstated. An external review in November 2026 found wrong results without a warning: a change of time unit reduces an unstable plane to a line, and a connecting-orbit basis includes a stable direction."
+
+[[feature]]
+name = "Symmetry subspaces"
+level = "beta"
+evidence = ["C", "S"]
+silent_this_month = false
+pages = ["guide/dynamics/symmetry"]
+why = "Checked by invariance of the restricted problem; no separate entry in the verification map."
+
+[[feature]]
+name = "Data-driven analysis (DMD, POD, SPOD)"
+level = "beta"
+evidence = ["A", "I"]
+silent_this_month = true
+pages = ["guide/dynamics/data"]
+why = "Closed-form cases and NumPy oracles; SPOD intervals checked statistically for limited settings. In November 2026, exact DMD was found to accept and ignore non-uniform sample times, and one-sided SPOD to accept a complex weight once another component is rescaled, both without a warning. No wrong result was found in POD."
+
+[[feature]]
+name = "explain() and the Methods paragraph"
+level = "beta"
+evidence = ["X", "H"]
+silent_this_month = false
+pages = ["guide/explain"]
+why = "The text is generated from the settings; its correctness is checked by reading."
+
+[[feature]]
+name = "Numerical uncertainty (cn.uncertainty, time_average)"
+level = "beta"
+evidence = ["A", "I"]
+silent_this_month = true
+pages = ["guide/uncertainty"]
+why = "In November 2026 error estimates were found to be too small for algebraic convergence, and time-average intervals to cover 38 to 64 % with a slow component."
+
+[[feature]]
+name = "Run registry and reproduction"
+level = "beta"
+evidence = ["S", "X"]
+silent_this_month = false
+pages = ["guide/runs", "guide/reproducibility"]
+why = "Reproduction is checked against the run's own record (self-consistency); the history has repeated stale-hit bugs."
+
+[[feature]]
+name = "Installation check (doctor)"
+level = "beta"
+evidence = ["X"]
+silent_this_month = false
+pages = ["guide/doctor"]
+why = "Executed by tests only."
+
+[[feature]]
+name = "Typed errors and error codes"
+level = "beta"
+evidence = ["X"]
+silent_this_month = false
+pages = ["guide/errors", "guide/error_codes"]
+why = "The tests check that a typed error is raised, not that its text is right."
+
+[[feature]]
+name = "Importing Dedalus scripts (from_dedalus)"
+level = "beta"
+evidence = ["I", "S", "X"]
+silent_this_month = true
+pages = ["guide/dedalus"]
+why = "Compared with Dedalus 3.0.5 itself on scripts written for the tests and on the official examples run on a reduced case. In November 2026 several wrong translations without a warning were found (time-loop stop rule, a varying step, an ignored stop rule or helper, a left-handed coordinate system), fixed in 0.5.1."
+
+[[feature]]
+name = "Expert layer: IR, operators, tau terms"
+level = "beta"
+evidence = ["I", "S"]
+silent_this_month = true
+pages = ["guide/expert", "guide/operators", "guide/taus"]
+why = "Operators are checked independently; the IR shares the equation compiler, in which wrong results were found in November 2026."
+
+[[feature]]
+name = "Notebook display"
+level = "beta"
+evidence = ["X"]
+silent_this_month = false
+pages = ["guide/notebook"]
+why = "Executed by tests only."

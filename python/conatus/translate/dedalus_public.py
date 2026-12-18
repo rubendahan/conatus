@@ -38,6 +38,26 @@ class _D3:
         return CartesianCoordinates(name).coords[0]
 
     def CartesianCoordinates(self, *names, right_handed=True):
+        if not isinstance(right_handed, (bool, np.bool_)) or not right_handed:
+            # right_handed=False was dropped; Dedalus then flips the sign of curl
+            # and cross (a Coriolis term 13 % off after 5 steps). Conatus coordinates are right
+            # handed, so a left-handed system is refused rather than silently reoriented.
+            raise _Unsupported(f"CartesianCoordinates(..., right_handed={right_handed!r}): "
+                               "Conatus coordinates are right handed, and a left-handed system "
+                               "changes the sign of curl and cross; reorder the coordinates "
+                               "or the cross products to a right-handed system")
+        if sorted(map(str, names)) == ["x", "y", "z"]:
+            pos = ["xyz".index(str(n)) for n in names]
+            if sum(pos[a] > pos[b] for a in range(3) for b in range(a + 1, 3)) % 2:
+                # r051d2 (DL5 sibling, Dedalus 3.0.5 check): Dedalus orients the frame by the
+                # order of declaration (e_0 x e_1 = e_2), Conatus by the names (e_x x e_y = e_z),
+                # so an odd order of x, y, z flips every cross product and curl (rel 2.0 on
+                # cross(a, c) with complete=True in 0.5.0). Refused like right_handed=False.
+                raise _Unsupported(f"CartesianCoordinates{tuple(names)!r}: Dedalus orients this "
+                                   "frame by the order of declaration, which is left handed "
+                                   "for x, y, z in this order, while Conatus orients x, y, z "
+                                   "by their names; declare them in a cyclic order (x, y, z; "
+                                   "y, z, x or z, x, y)")
         return CartesianCoordinates(*names)
 
     def PolarCoordinates(self, azimuth, radius):

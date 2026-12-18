@@ -419,6 +419,7 @@ def profile(solver, steps: int = 10, *, warmup: int = 2, peaks: DevicePeaks | No
     if restore and saved is not None:
         from collections import deque
         solver.X = saved[0]
+        solver._last_X = solver.X           # restored, a continuation
         solver._MXh, solver._Fh = deque(saved[1]), deque(saved[2])
         if hasattr(solver, "_LXh"):
             solver._LXh = deque(saved[8])

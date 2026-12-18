@@ -71,6 +71,10 @@ checkpoints then use that clock:
 :language: text
 ```
 
+One simulation holds one trajectory. Once an attached output, checkpoint series, tracer set or
+watch has recorded a step, `initial()` is refused: build a new simulation (`m.simulate(...)`) with
+its own outputs for a new start.
+
 ## Recipe: a long adjoint computation
 
 The reverse sweep of an adjoint over a long time can also be split over several jobs, with its own

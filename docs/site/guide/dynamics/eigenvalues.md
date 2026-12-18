@@ -78,6 +78,16 @@ The drift test itself is checked before any solve: `drift` must be finer than `N
 mode, coarser removes resolved ones), `drift_tol` must lie in $(0, 10^{-2}]$
 (`cn.tolerances.DRIFT_TOL_MAX`: above it most modes find a neighbour and nothing is filtered), and a
 drift test that removes every mode raises `ResolutionError` instead of returning an empty result.
+On a wall (Chebyshev or Legendre) axis `drift` must be at least `N + 2`: `N + 1` changes the
+resolution of one parity class only, and is refused. Eigenvalues much smaller than their
+neighbours are compared with a floor taken from the eight nearest eigenvalues; a selected mode
+below that floor is not tested, and the result says so. A mode removed by the drift test that
+grows faster than the returned one is reported in `res.set_aside_note` with a warning.
+
+Without `drift=`, the dense solve also estimates the condition number of the least stable mode;
+when it leaves fewer than six correct digits, `res.accuracy_note` says so with a warning. Data
+given as a function (a base flow, a coefficient) is sampled off the grid as well: a coefficient
+narrower than the grid is reported in `res.unresolved_note`.
 
 `res.order()` ranks the modes from the least stable by the growth convention of the eigenvalue
 (here the phase speed `c`, declared `m.eigenvalue("c", growth="imag")`: the mode $e^{i\alpha(x-ct)}$ grows as
@@ -120,6 +130,9 @@ print(res.growth_rule())                  # how order() ranks the modes, in word
 print(res.growth_note)                    # where that rule comes from (the declared growth=)
 print(res.filter_note)                    # the spurious-mode filter that ran (drift here)
 print(res.drift[:3])                      # drift ratio of each kept mode
+print(res.drift_floored[:3])              # kept only because of the floor near 0 (GL3 rule above)
+print(res.set_aside[:3], res.set_aside_note)  # removed by the drift test; a note if one grows faster
+print(res.unit)                           # eigenvalue unit of the balanced pencil QZ solved
 print(res.vectors.shape, res.left)        # right eigenvectors; left ones with left=True
 print(res.context is not None)            # what res.mode(i) needs to unpack a vector
 
@@ -128,6 +141,7 @@ print(raw.spurious_note)                  # the flag that ran, in words
 print(raw.flagged, raw.spurious.sum())    # indices flagged (kept, ranked last), boolean flag
 print(raw.tails[:3])                      # relative tail energy of each mode
 print(raw.unresolved, raw.unresolved_note)   # passing modes with a large tail; a note if selected
+print(raw.accuracy_note)                  # ill-conditioned least stable mode; empty here
 ```
 
 ## Linearizing a nonlinear model
@@ -154,7 +168,9 @@ base is not a solution: about $T = +z$ instead of $-z$ the residual is 2, in `T(
 plane Poiseuille without its driving force has 1 in the momentum equation. Such a base is
 refused with `OptionError` since 0.3; a base that
 knowingly is not a solution (a frozen or forced profile) is declared with
-`m.linearize(about=..., base_residual="accept")`.
+`m.linearize(about=..., base_residual="accept")`. On a disk, annulus, cylinder, sphere, shell,
+ball or mapped box the steady residual is not computed: `explain()` says so, and the base state is
+not checked there.
 
 Each wavenumber of a periodic direction is its own set of modes, chosen with `k=`. This holds for
 `m.eigenvalues(N, k=...)` on a model with a periodic axis too: without `k=` the call is refused, since
@@ -203,7 +219,10 @@ neither; logged): a bracket in which it does not change sign is refused with the
 ends and the sub-brackets where a scan of the bracket finds a sign change. A neutral curve can
 cross a bracket twice (Orr–Sommerfeld at $\alpha = 1$ between $Re = 5000$ and $40000$: the
 lower branch near 5815 and the upper one near 31956): the refusal names both, and each branch is
-found from its own bracket.
+found from its own bracket. The side of the instability is read from the scan: when the mode
+grows above the neutral value (a Rayleigh or Reynolds number) the lowest crossing is returned and
+`over=` minimises; when it grows below (a viscosity or a diffusivity) the highest crossing is
+returned and `over=` maximises. The log says which.
 
 ## Left eigenvectors and sensitivity
 
@@ -231,6 +250,13 @@ $\mathrm d\sigma/\mathrm dp = -\,y^H (\partial_p L + \sigma\,\partial_p M)\,x \,
 
 Read the residual of the mode you use and its drift between two resolutions. The spectral tail
 of the eigenvector is checked by `verify` (see {doc}`../resolution`).
+
+On a `ParametricEVP`, `pevp.branch_slopes(mode, name)` gives the slope $d\sigma/dp$ of every branch
+through a tracked eigenvalue: one value for a simple eigenvalue, one per branch at a semisimple
+multiple eigenvalue (where a single `sensitivity` would be arbitrary).
+`pevp.check_path(values, sigma, growth)` checks a mode selected on a deformed contour: on the path shifted by half as much
+it must be found again and no admissible mode may be less stable; it returns a note, or raises
+`SpectralError` when the contour crossed a critical point.
 
 **See also:** tutorial {doc}`../../tutorials/01_orr_sommerfeld` (Orszag 1971);
 {doc}`eigenvalues <../../api/_generated/_stubs/conatus.expert.eigenvalues>`, {doc}`EVPResult <../../api/_generated/_stubs/conatus.expert.EVPResult>`,

@@ -52,7 +52,7 @@ files (`kind = "conatus_suite"`) and a summary table, `suite_summary.md`.
 
 A shared node gives noisy times. The suite records the minimum next to the median, and a
 comparison between two versions is made on the same node type, at the same thread count, with each
-case's accuracy check passing in both runs. A speed-up is stated with the two run identifiers.
+case's accuracy check passing in both runs.
 
 ## Threads
 
@@ -65,8 +65,8 @@ the state after a step does not depend on the number of threads, bit for bit
 The number of solve threads allowed is `CONATUS_SOLVE_THREADS` if set, else `OMP_NUM_THREADS` if
 set, else 1, and never more than the CPUs the process may use. A batch of B systems of n unknowns
 uses min(allowed, B, √(B n / 900)) threads, and one thread when that is below 2 (fewer than about
-3600 unknowns). The rule comes from measurement (run ``,
-`benchmarks/suite/tune_threads.py`, one AMD EPYC 9654 node): a batched solve costs about 30 ns per
+3600 unknowns). The rule comes from measurement (one AMD EPYC
+9654 node): a batched solve costs about 30 ns per
 unknown whatever the band width (3 to 12 diagonals each side), and each thread a call starts costs
 about 27 µs, so that t threads take about T₁/t + 27 µs × t. Measured gains at the chosen count:
 1.1 at 4096 unknowns, 2.2 at 16 384, 4 at 65 536; 16 threads were never the fastest on 16 CPUs.
@@ -74,16 +74,16 @@ about 27 µs, so that t threads take about T₁/t + 27 µs × t. Measured gains 
 
 **Thread safety.** The threaded solve calls OpenBLAS's LAPACK (`gbtrs`, `getrs`) from several
 threads at once on separate systems; the factors are only read. The only data a solve writes is
-built on the first transposed solve of each system; since the core builds it for the
+built on the first transposed solve of each system; since 0.4.0 the core builds it for the
 whole batch with the Python lock held, before any thread starts. Before that change, eight Python
 threads making the first transposed solve of one batch at the same time corrupted the heap and
-aborted the process (`free(): invalid pointer`, with the core). With the change, `benchmarks/suite/stress_threads.py` found no differing bit in 30
+aborted the process (`free(): invalid pointer`, with the core before that change). With the change, a stress script found no differing bit in 30
 repetitions at 2, 8, 32 and 128 threads, forward and transposed, real and complex (96 systems of
 2000 unknowns, 12 diagonals each side), with OpenBLAS on 1 and on 16 threads, nor between eight
 Python threads solving one batch at once.
 A ThreadSanitizer build of the core running the same script (2, 8 and 32 threads, eight Python
-threads) reported no race with the current core and 107 with the core all in the lazy
-build of the transposed data. ThreadSanitizer sees only the
+threads) reported no race with the current core and 107 with the core before the change, all in the
+lazy build of the transposed data. ThreadSanitizer sees only the
 compiled core, not OpenBLAS. In the same run, eight Python threads each stepping its own
 convection solver at the same time (256 × 64 with 4 solve threads, 16 × 16 × 24 with 8) gave
 final states equal byte for byte to the same solvers stepped one after the other on one thread.
@@ -122,9 +122,9 @@ each run is in its records), Python 3.12.14, NumPy 2.5.3, SciPy 1.17.1, OpenBLAS
 accuracy check passed in every run listed. Suite times are medians over three repetitions, each in
 a fresh process, with 8 CPUs allocated.
 
-**Version 0.3.0 and the 0.4 code, three rounds on one node.** Run ``:
-0.3.0 (A) and the head of the 0.4 work (B) alternate on one node (AMD EPYC 9654, 16 CPUs
-allocated), A B A B A B, ms per step, one value per round:
+**Version 0.3.0 and the 0.4 code, three rounds on one node.** 0.3.0 (A) and the 0.4 code (B)
+alternate on one node (AMD EPYC 9654, 16 CPUs allocated), A B A B A
+B, ms per step, one value per round:
 
 | Case | A, 1 thread | B, 1 thread | A, 8 threads | B, 8 threads |
 |---|---|---|---|---|
@@ -141,8 +141,7 @@ the slowest B round with the fastest A round, B is 1.02 to 1.11 times faster on 
 1.04 to 1.72 times faster on 8 threads. The largest gains are the 3D and the 256 × 64 convection
 cases.
 
-**Version 0.3.0 and the threaded solves, default sizes.** Run ``
-(0.3.0) and `` (threaded solves), both on the same node, an AMD EPYC
+**Version 0.3.0 and the threaded solves, default sizes.** Both on the same node, an AMD EPYC
 9654.
 
 | Case | 0.3.0, 1 thread | 0.3.0, 8 threads | threaded, 1 thread | threaded, 8 threads |
@@ -158,8 +157,8 @@ the 3D case gains a factor 1.6 because its solve batches are large; the 2D cases
 stay below the threading threshold. The 0.3.0 times at 8 threads are no better than at one thread:
 in 0.3.0, more threads only reach the BLAS calls, which a time step barely uses.
 
-**Larger grids, before and after on one node.** Run ``: 0.3.0 and the
-threaded solves alternate on the same node (AMD EPYC 9654), two rounds each, ms per step:
+**Larger grids, before and after on one node.** 0.3.0 and the threaded solves alternate on the
+same node (AMD EPYC 9654), two rounds each, ms per step:
 
 | Case | 0.3.0, 1 thread | threaded, 1 thread | 0.3.0, 8 threads | threaded, 8 threads |
 |---|---|---|---|---|
@@ -170,14 +169,13 @@ threaded solves alternate on the same node (AMD EPYC 9654), two rounds each, ms 
 Errors are identical in all runs. With 8 threads the threaded solves are at least 1.19 times faster
 on the 256 × 64 convection case (the best 0.3.0 round against the slower threaded round) and 1.22
 times on Taylor–Green; on one thread the two versions are the same within the noise, which reaches
-a factor 1.35 between rounds of the same code. The Poisson solve does not use these batches.
+a factor 1.37 between rounds of the same code. The Poisson solve does not use these batches.
 Separate runs on other nodes of the same CPU model were 1.4 times
 slower for both versions alike, so a speed-up is only read from one node.
 
-**Right-hand side and thread rule, before and after on one node.** Run
-``: the head of (A) and (B: the right-hand side
-changes and the measured thread rule) alternate on one node (AMD EPYC 9654), two rounds each, ms
-per step:
+**Right-hand side and thread rule, before and after on one node.** The threaded solves alone (A)
+and with the right-hand side changes and the measured thread rule (B) alternate on one node (AMD
+EPYC 9654), two rounds each, ms per step:
 
 | Case | A, 1 thread | B, 1 thread | A, 8 threads | B, 8 threads |
 |---|---|---|---|---|
@@ -190,29 +188,34 @@ per step:
 
 The final state of every run is the same, byte for byte (SHA-256 of the state recorded by the
 suite), and every accuracy check passed. Comparing the slower B round with the faster A round, B
-is 1.04 to 1.10 times faster on one thread, and 1.13 to 1.17 times on 8 threads for the 2D
+is 1.03 to 1.10 times faster on one thread, and 1.13 to 1.17 times on 8 threads for the 2D
 convection and the large Taylor-Green cases, where the thread rule now threads batches the fixed
 threshold left serial; the 3D case is unchanged at 8 threads. The 256 × 64 convection case on one
 thread varied between rounds of the same code (54 and 72 ms) and is not read as a gain.
 
-**Where a step goes (0.3.0, one thread).** Run ``,
-`benchmarks/suite/profile_step.py`: at 64 × 32 the right-hand side takes 61 % of a step (grid
+**Where a step goes (0.3.0, one thread).** A profile of the 2D convection case gives this: at 64 × 32 the right-hand side takes 61 % of a step (grid
 transforms and the Python code around them) and the banded solves 27 %; at 256 × 64 the solves
 take 55 %.
 
-**Cost estimate.** Calibration run `v04_cost_c`: on the nine held-out configurations, the predicted
+**Cost estimate.** On the nine configurations that the calibration held out, the predicted
 time per step is within a factor 1.38 of the measured one, and the predicted memory within a
 factor 2.22 (1.37 for the 2D and 3D cases).
 
-**MPI on CPU.** Run `` (AMD EPYC 9654, 32 cores allocated), plane channel 64 × 49 × 64, RK443, one thread per
-rank, slab decomposition: 2.49 s/step on 1 rank, 0.80 on 4, 0.28 on 16 and 0.144 on 32 (17 times
+## MPI on CPU (development code, not in this release)
+
+The distributed solver (`DistributedIVPSolver`: MPI on CPUs, several GPUs) is development code
+and is not in this release; the Coming next page of the site lists it. The figures of this
+section were measured with it on the development tree, and they cannot be reproduced from the
+released package.
+
+One AMD EPYC 9654 node (32 cores allocated), plane channel 64 × 49 ×
+64, RK443, one thread per rank, slab decomposition: 2.49 s/step on 1 rank, 0.80 on 4, 0.28 on 16 and 0.144 on 32 (17 times
 faster than 1 rank). Every rank count gives the single-process solution to 1.8e-15 on a velocity of
 order 0.5. Weak scaling with 16 × 49 × 32 per rank: 0.34 s/step on 1 rank, 0.43 on 4, 0.69 on 8 and
 0.68 on 32, single samples on a shared node.
 
-**MPI on CPU, other combinations.** Run `` (AMD EPYC 9654, 32 cores
-allocated, `benchmarks/suite/mpi_scaling.py`), the same channel at 64 × 49 × 64, 10 steps, one
-thread per rank, s/step; every run is compared with the single-process solver from the same state:
+**Other combinations.** The same channel at 64 × 49 × 64 on the same node type (32 cores
+allocated), 10 steps, one thread per rank, s/step; every run is compared with the single-process solver from the same state:
 
 | Combination | 1 rank | 4 ranks | 16 ranks | 32 ranks | largest difference from one process |
 |---|---|---|---|---|---|
@@ -236,8 +239,7 @@ single-process states differed by at most 8e-12. From the same state, dt = 4e-3,
 also diverged, while the smaller grids and a state of amplitude 10⁻⁶ ran 40 to 60 steps without
 trouble. The benchmark now starts the poloidal-toroidal form from potentials periodic in z, and it
 refuses an initial state whose advective CFL number exceeds 1. From the periodic state at
-dt = 5e-3, 20 steps on 1, 4 and 16 ranks agree with one process to 1.2e-14 (run
-``; 1.35, 0.50 and 0.13 s/step on a node shared with other jobs,
+dt = 5e-3, 20 steps on 1, 4 and 16 ranks agree with one process to 1.2e-14 (1.35, 0.50 and 0.13 s/step on a node shared with other jobs,
 with ranks not bound to cores). At dt = 1e-3 (same node type), s/step:
 
 | Combination | 1 rank | 4 ranks | 16 ranks | 32 ranks | largest difference from one process |
@@ -250,29 +252,28 @@ There φ is of order 0.026, so the difference is 1.5e-10 relative, the same at e
 including one rank: it separates the distributed right-hand side of this form from the
 single-process one, not one rank count from another. 32 ranks run 23 to 28 times faster than one.
 
-The distributed solver takes only three-axis domains with one Chebyshev axis and two Fourier axes
-(RealFourier or ComplexFourier), and only the right-hand side -u·grad(u) plus constant or
-time-dependent forcing terms (primitive form), or the poloidal-toroidal form. It refuses, with a
-typed error, every other domain (one or two axes, all-Fourier boxes, two bounded axes, the
+On the development tree, the distributed solver takes only three-axis domains with one Chebyshev
+axis and two Fourier axes (RealFourier or ComplexFourier), and only the right-hand side
+-u·grad(u) plus constant or time-dependent forcing terms (primitive form), or the
+poloidal-toroidal form. It refuses, with a typed error, every other domain (one or two axes, all-Fourier boxes, two bounded axes, the
 Legendre, Hermite, Laguerre and compound bases, curvilinear domains), any other right-hand side
 (for example the temperature advection of a Boussinesq problem), and symmetry subspaces. The
 grouped transforms take the poloidal-toroidal form on slab grids only.
 
 ## GPU
 
-`benchmarks/suite/run_suite_gpu.py` runs the four initial-value cases above on the CPU and on one
-GPU. The problem, resolution, scheme, time step, oracle and tolerance are the case's own; only the
+A GPU variant of the suite (a development script, not in the public source tree) runs the four
+initial-value cases above on the CPU and on one GPU. The problem, resolution, scheme, time step, oracle and tolerance are the case's own; only the
 backend changes (`backend="cuda"`, optionally `f_backend="fused"`, or each timed block replayed with
 `sim.solver.run_graph(n)`). A GPU time is compared with a CPU time only when both runs pass the
 case's oracle check and their errors agree to 5 % of the error. Time per step is the median 10-step
 block, the GPU synchronised before each block ends; each configuration ran in two interleaved rounds
 and the table gives the median of the rounds.
 
-Run ``: one NVIDIA L40S (driver 580.178.04) and 4 cores of the
-same node (AMD EPYC 9254), both CPU right-hand-side paths at 4 threads, the fastest kept. The
-genoa column is the fastest figure of the same code on an AMD EPYC 9654 node at 8 threads, run
-`` (quiet node, two rounds); blank where that run did not have the case.
-ms per step:
+One NVIDIA L40S (driver 580.178.04) and 4 cores of the same node (AMD EPYC 9254), both CPU right-hand-side paths at 4 threads, the fastest
+kept. The EPYC 9654 column is column "B, 8 threads" of the 0.4 table above (the 0.4 code, whose
+CPU solvers 0.5.0 does not change; quiet node, two rounds); blank
+where that run did not have the case. ms per step:
 
 | Case | Error (CPU; GPU) | CPU, 4 cores of the GPU node | CPU, EPYC 9654, 8 threads | GPU, fastest path | GPU speed-up (GPU node CPU; EPYC 9654) |
 |---|---|---|---|---|---|
@@ -285,16 +286,21 @@ ms per step:
 | `ivp3d_rb` 16 × 16 × 24 | 2.107e-6 (both) | 36.5 | 31.8 | 2.25 (graph) | 16; 14 |
 | `ivp3d_rb` 32³ | 1.777e-6 (both) | 193 | | 5.28 (graph) | 37; |
 
-The errors of the two backends differ by at most 1.1 % of the error (Burgers, at round-off level)
-and by less than 2e-5 of it elsewhere. Without a fused right-hand side or a CUDA graph, a GPU step
+The errors of the two backends differ by at most 1.1 % of the error for Burgers (at round-off
+level), 0.2 % for Taylor–Green, and less than 2e-5 of it for the convection cases. Without a fused right-hand side or a CUDA graph, a GPU step
 costs about 2 ms in 1D and 4 to 11 ms in 2D and 3D whatever the size: on the small cases the GPU is
-then slower than the CPU (Burgers 2.0 ms against 0.40 ms). A whole EPYC 9654 node scanned from 1 to
-96 threads is queued; a scan on a node shared with other jobs
- ran 1.5 to 1.9 times slower than the quiet-node figures above and
+then slower than the CPU (Burgers 2.0 ms against 0.40 ms). A scan from 1 to 96 threads on an
+EPYC 9654 node shared with other jobs ran 1.5 to 1.9 times slower than the quiet-node figures above and
 is not used. In that scan no case gained more than 3 % beyond 8 threads.
 
-**Several GPUs.** Plane channel, RK443, dt = 1e-3, `DistributedIVPSolver` on one node with three
-L40S. Before timing, the job compares the
+## Several GPUs (development code, not in this release)
+
+The distributed solver (`DistributedIVPSolver`: MPI on CPUs, several GPUs) is development code
+and is not in this release; the Coming next page of the site lists it. The figures of this
+section were measured with it on the development tree, and they cannot be reproduced from the
+released package.
+
+Plane channel, RK443, dt = 1e-3, `DistributedIVPSolver` on one node with three L40S. Before timing, the job compares the
 distributed results at 1, 2 and 3 ranks with the single-GPU `IVPSolver` (largest difference
 7.4e-14) and with each other (bitwise equal). Efficiency is given against the plain single-GPU
 solver, then against the distributed solver on one GPU. ms per step:
@@ -312,10 +318,8 @@ Across two nodes, two GPUs reach 67 % (64 × 65 × 64 per GPU) and 69 % (128 × 
 single-GPU solver for the poloidal-toroidal form. The
 exchange between nodes is limited by the node's network path, about 18.7 GB/s.
 
-Eight L40S over four nodes (ranks 1, 3, 2, 2 per node; agreement checks in run
-``: 378 records at 1 to 8 ranks, largest difference from `IVPSolver`
-7.4e-14, bitwise equal across rank counts; timings in run ``). ms
-per step, efficiency at 8 GPUs against `IVPSolver`, then against the distributed solver on one GPU:
+Eight L40S over four nodes, with ranks 1, 3, 2, 2 per node. The agreement checks compare 378 records at 1 to 8 ranks: largest difference from
+`IVPSolver` 7.4e-14, bitwise equal across rank counts. Timings, ms per step, efficiency at 8 GPUs against `IVPSolver`, then against the distributed solver on one GPU:
 
 | Form, size | one GPU, `IVPSolver` | 1 rank | 2 GPUs | 4 GPUs | 8 GPUs | efficiency at 8 GPUs |
 |---|---|---|---|---|---|---|

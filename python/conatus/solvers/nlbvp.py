@@ -79,13 +79,39 @@ NEWTON_TRIVIAL_FRACTION = 1e-8
 class NewtonIteration:
     k: int
     residual: float          # max |F_h(x_k)|
-    rel_residual: float      # max_i |F_h|_i / r_i over max_i max(|A_k x_k|_i, |b_k|_i) / r_i,
-    #                          r_i = max_j |A_k|_ij: each row in its own unit (audit invariance)
+    rel_residual: float      # max over equations e of max_{i in e} |F_h|_i / r_i over
+    #                          max_{i in e} (|A_k| |x_k| + |b_k|)_i / r_i, r_i = max_j |A_k|_ij
+    #                          (GPT review GL9: one scale per equation, not per system)
     step: float | None       # max |x_{k+1} - x_k| (None for the last iterate)
+    #: the equation (block) that sets ``rel_residual``, when known
+    worst: str | None = None
 
     def explain(self) -> str:
         s = "-" if self.step is None else f"{self.step:.3e}"
-        return f"  k={self.k:2d}  |F|={self.residual:.3e}  |F|/scale={self.rel_residual:.3e}  |dx|={s}"
+        w = "" if self.worst is None else f"  worst: {self.worst}"
+        return (f"  k={self.k:2d}  |F|={self.residual:.3e}  |F|/scale={self.rel_residual:.3e}  "
+                f"|dx|={s}{w}")
+
+
+def block_relative_residual(res: Mapping[Any, float], scale: Mapping[Any, float]) -> tuple[float, Any]:
+    """max over blocks b of res[b] / scale[b], and the block that sets it.
+
+    Each block (an equation, a phase condition) is measured against the size of its own terms
+    (GPT review GL9: with one scale for the whole system, an unrelated variable
+    v = 1e12 made u^2 = 2 "converged" at u = 1 after 0 iterations). A block whose terms are all
+    exactly zero is solved exactly (its residual is then 0 too); a non-finite value gives inf."""
+    rel, worst = 0.0, None
+    for key, r in res.items():
+        s = scale.get(key, 0.0)
+        if not (np.isfinite(r) and np.isfinite(s)):
+            q = np.inf
+        elif s > 0:
+            q = r / s
+        else:
+            q = 0.0 if r == 0 else np.inf
+        if worst is None or q > rel:
+            rel, worst = float(q), key
+    return rel, worst
 
 
 @dataclass
@@ -112,12 +138,19 @@ class NLBVPSolution:
         return self.iterations[-1].rel_residual
 
     def observed_orders(self) -> list[float]:
-        """q_k = log(r_{k+1}/r_k) / log(r_k/r_{k-1}) on the residual sequence (2 = quadratic)."""
-        r = [it.rel_residual for it in self.iterations]
+        """q_k = log(R_{k+1}/R_k) / log(R_k/R_{k-1}) on the residual sequence R_k = max |F_h(x_k)|
+        (2 = quadratic). The rate is taken on the residual in one fixed norm: the relative
+        residual divides by a scale of the current iterate (the size of each equation's terms
+        at x_k), which changes between iterates (from x_0 = 0 to the solution) and would bias
+        the ratios (Bratu from u = 0: 1.69 for a quadratic Newton). The relative residual only
+        decides which triples touch round-off."""
+        r = [it.residual for it in self.iterations]
+        rel = [it.rel_residual for it in self.iterations]
         out = []
         for k in range(1, len(r) - 1):
             # skip triples that touch round-off (the last residual is then noise, not the rate)
-            if min(r[k - 1], r[k], r[k + 1]) <= ROUNDOFF_FLOOR or r[k] >= r[k - 1]:
+            if (min(rel[k - 1], rel[k], rel[k + 1]) <= ROUNDOFF_FLOOR or r[k] >= r[k - 1]
+                    or min(r[k - 1], r[k], r[k + 1]) <= 0.0):
                 continue
             out.append(math.log(r[k + 1] / r[k]) / math.log(r[k] / r[k - 1]))
         return out
@@ -297,9 +330,29 @@ class NewtonSolver:
         """A declared complex unknown is complex on any basis, Fourier or not."""
         return any(v.dtype.kind == "c" for v in self.problem.variables)
 
+    def _probe(self) -> Plan:
+        """The Newton step discretized once (layout, shapes, transforms). Newton's iteration is
+        written for the Cartesian plan (fixed-basis layout, grid <-> coefficient helpers of
+        ``Plan``): another geometry is refused here with a typed error (it raised a
+        bare AttributeError on the plan's missing ``layout``)."""
+        probe = discretize(self.newton, params=self.params)
+        if not isinstance(probe, Plan):
+            from ..errors import UnsupportedError
+            geo = getattr(getattr(probe, "domain", None), "coordsys", None)
+            raise UnsupportedError(
+                f"NewtonSolver: nonlinear boundary-value problems on "
+                f"{type(probe).__name__.removesuffix('Plan')} geometry "
+                f"({getattr(geo, 'kind', 'non-Cartesian')} coordinates) are not implemented; "
+                "only unmapped boxes are",
+                why="Newton's iteration packs and unpacks the unknowns through the Cartesian "
+                    "plan's layout",
+                fix="time-step the problem to its steady state (m.simulate, then run until the "
+                    "time derivative vanishes), or solve on a box")
+        return probe
+
     def initial_coeffs(self, guess: Mapping[E.Field, Any]) -> dict[str, np.ndarray]:
         """Coefficient arrays of an initial guess (linear-only unknowns start at 0)."""
-        probe = discretize(self.newton, params=self.params)
+        probe = self._probe()
         dtype = complex if probe.layout.complex or self._complex_unknowns() else float
         coeffs = {}
         for v in self.problem.variables:
@@ -315,7 +368,7 @@ class NewtonSolver:
         missing = [v.name for v in self.nonlinear if v not in guess]
         if missing:
             raise ProblemError(f"initial guess required for {missing} (they enter nonlinearly)")
-        probe = discretize(self.newton, params=self.params)
+        probe = self._probe()
         cplx = probe.layout.complex or self._complex_unknowns()
         dtype = complex if cplx else float
         coeffs = {}
@@ -342,7 +395,9 @@ class NewtonSolver:
             gdata = {f: plan._as_grid(f, d) for f, d in ncc.items()}
             rhs = plan._rhs_coeffs(gdata)
             new = {n: a.copy() for n, a in coeffs.items()}
-            res = scale = raw = 0.0
+            raw = 0.0
+            eq_res: dict[int, float] = {}
+            eq_scale: dict[int, float] = {}
             overflow = False
             targets = []
             for g in plan.groups:
@@ -356,24 +411,31 @@ class NewtonSolver:
                     overflow = True
                     break
                 # each row in units of its own largest coefficient (audit invariance,
-                #): the relative residual of c F(u) = 0 is that of F(u) = 0 whatever
-                # c and whichever equation it multiplies; with one global scale an equation
-                # written times 1e-8 was measured against its O(1) boundary rows and Newton
-                # never reached tol (stalled at 6e-11, reported not converged)
+                #), and each EQUATION against the size of its own terms
+                # (|A| |x| + |b|, row by row, max over the rows of the equation): GPT review GL9
+                #. One scale for the whole system let an unrelated v = 1e12 accept
+                # u = 1 for u^2 = 2 after 0 iterations; |A x| alone would lose the size of
+                # cancelling terms (u - v = 1 with u, v ~ 1e12 could never converge)
                 rn = np.asarray(abs(gm.L).max(axis=1).todense()).ravel() if sp.issparse(gm.L) \
                     else np.abs(gm.L).max(axis=1)
                 rn = np.where(rn > 0, rn, 1.0)
+                r = np.abs(Ax - b) / rn
+                t = (abs(gm.L) @ np.abs(x) + np.abs(b)) / rn
                 raw = max(raw, float(np.max(np.abs(Ax - b))))
-                res = max(res, float(np.max(np.abs(Ax - b) / rn)))
-                scale = max(scale, float(np.max(np.abs(Ax) / rn)), float(np.max(np.abs(b) / rn)))
+                eqs = np.fromiter((row[0] for row in gm.rows), dtype=int, count=len(gm.rows))
+                for e in np.unique(eqs):
+                    m = eqs == e
+                    eq_res[int(e)] = max(eq_res.get(int(e), 0.0), float(np.max(r[m])))
+                    eq_scale[int(e)] = max(eq_scale.get(int(e), 0.0), float(np.max(t[m])))
                 targets.append((g, gm, b, x))
             if overflow:
                 # Ax - b is not a number: max() would skip it and report a residual of zero
                 #. Not converged, and no further step from such data.
                 iterations.append(NewtonIteration(k, np.inf, np.inf, None))
                 break
-            rel = res / max(scale, 1e-300)
-            iterations.append(NewtonIteration(k, raw, rel, None))
+            rel, worst = block_relative_residual(eq_res, eq_scale)
+            iterations.append(NewtonIteration(k, raw, rel, None,
+                                              None if worst is None else self._eq_name(worst)))
             if rel <= self.tolerance:
                 converged = True
                 break
@@ -410,6 +472,11 @@ class NewtonSolver:
                     "require_convergence=False returns the last iterate, flagged not converged")
         return sol
 
+    def _eq_name(self, i: int) -> str:
+        """Equation i of the problem, as written (for the iteration table)."""
+        eqs = self.problem.equations
+        return f"equation [{i}] {str(eqs[i])[:60]}" if 0 <= i < len(eqs) else f"equation [{i}]"
+
     def _size(self, coeffs: Mapping[str, np.ndarray]) -> float:
         """max |coefficient| over the nonlinear unknowns (the state Newton is solving for)."""
         vals = [float(np.max(np.abs(coeffs[v.name]))) for v in self.nonlinear
@@ -441,7 +508,9 @@ class NewtonSolver:
                  f"  terms: {self.linear_terms} linear (kept, cancel on the RHS), "
                  f"{self.nonlinear_terms} nonlinear/constant (exact Fréchet derivative of the IR)",
                  "  update: x <- x + damping (X - x), with F'(U) X = F'(U) U - F(U)",
-                 f"  tolerance (max |F_h| / scale, rows in their own unit) = {self.tolerance:g}, "
+                 "  convergence: for every equation, max |F_h| / max (|A| |x| + |b|) over its rows "
+                 "(rows in their own unit), each equation against its own terms",
+                 f"  tolerance (largest of those ratios) = {self.tolerance:g}, "
                  f"damping = {self.damping:g} (fixed), "
                  f"max_iterations = {self.max_iterations}",
                  "  linear-only unknowns (taus...) start at 0: Newton solves for them exactly",

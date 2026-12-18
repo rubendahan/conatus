@@ -125,6 +125,10 @@ class NCCRecord:
     tail_z: float
     tol: float
 
+    def floor_tails(self) -> list[tuple[float, str]]:
+        """NCC report protocol: the larger of the two sampled tails."""
+        return [(max(float(self.tail_f), float(self.tail_z)), self.name)]
+
     def explain(self) -> str:
         """Sizes, sampled tails and accepted level of the NCC, one line."""
         return (f"NCC {self.name}: {self.fourier} Fourier offsets x {self.cheb} Chebyshev "
@@ -215,6 +219,8 @@ class TerrainPlan:
                 f"ncc given for field(s) not used by the problem: {', '.join(stray)}",
                 fix="remove them from ncc= (or check the field names)", doc=_DOC)
         self._ncc_src = data_snapshot(ncc)
+        # callables: resolution.data_alias_probe samples them off the grid
+        self._ncc_callables = {f: d for f, d in (ncc or {}).items() if callable(d)}
         # constructor options kept to rebuild the plan when solve(data) changes a coefficient
         self._plan_kw = dict(ncc_cutoff=ncc_cutoff, assembly=assembly, ncc_tail_tol=ncc_tail_tol)
         # metric (check at this resolution)
@@ -1193,7 +1199,7 @@ class TerrainPlan:
         return g
 
     # ------------------------------------------------------------------ explain
-    # The call forms documented for a plan exist on every plan type (hunt 5E, R2: the method
+    # The call forms documented for a plan exist on every plan type (the method
     # resolution_report existed on the Cartesian Plan only, so a mapped plan raised AttributeError).
     def resolution_report(self, state, **kw):
         """Refused with UnsupportedError (``conatus.resolution.resolution_report`` says why)."""

@@ -876,6 +876,7 @@ class SphereFusedRHS:
             self.notes.extend(notes)
         self.rpow = list(solver.plan.rhs_rpow)
         self.shapes = list(solver.system.eq_shapes)
+        self.space = S
         self.ev = _FusedEvaluator(S, solver.xp, state)
         self.n_calls = 0
 
@@ -885,7 +886,7 @@ class SphereFusedRHS:
         self.n_calls += 1
         out = [None if e is None else
                embed_coeffs(self.ev.evaluate(e, data, params, k), shape,
-                            f"right-hand side of equation {i}")
+                            f"right-hand side of equation {i}", space=self.space)
                for i, (e, k, shape) in enumerate(zip(self.exprs, self.rpow, self.shapes))]
         self.ev.begin()                                    # release the per-call values
         return out

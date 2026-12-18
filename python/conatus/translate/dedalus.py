@@ -156,6 +156,10 @@ def from_dedalus(script: str | os.PathLike, *, entry: tuple[str, dict] | None = 
                                         "translated: as in Dedalus, squareness is checked per "
                                         "group on the modes each variable has there (a constant "
                                         "field has none outside m = 0), at discretization"))
+    if decl is not None and decl.kind == "LBVP":
+        note = _lbvp_dealias_note(decl.problem)
+        if note:
+            tr.report.append(ReportLine(0, "", "approximated", note))
     if len(tr.problems) > 1:
         tr.report.append(ReportLine(0, "", "approximated",
                                     f"{len(tr.problems)} problems in the script: the last one is "
@@ -170,4 +174,32 @@ def from_dedalus(script: str | os.PathLike, *, entry: tuple[str, dict] | None = 
                               time_param, data, tr.report,
                               {k: v for k, v in scope.items() if not k.startswith("__")},
                               tr.evp_requests, tr.code, source=source,
-                              overrides=dict(overrides) if overrides else None, entry=entry)
+                              overrides=dict(overrides) if overrides else None, entry=entry,
+                              runs=tuple(tr.runs))
+
+
+def _lbvp_dealias_note(problem) -> str | None:
+    """Dedalus evaluates an LBVP right-hand side on the dealias grid and truncates
+    it; Conatus evaluates it on the scale-1 grid (``plan.solve``, ``dealias=False``). The two
+    agree for a right-hand side affine in its data fields, and differ for a product or a
+    function of them (abs(b): up to 6e-2) when a basis has dealias != 1: declared, not hidden."""
+    for i, eq in enumerate(problem.equations):
+        rhs = eq.rhs
+        fields = rhs.free_fields()
+        if not fields:
+            continue
+        try:
+            affine = rhs.degrees(fields) <= frozenset({0, 1})
+        except Exception:  # noqa: BLE001 -- an expression with no degree is not affine
+            affine = False
+        dom = eq.domain
+        padded = [b for b in (dom.bases if dom is not None else ()) if b.dealias != 1]
+        if not affine and padded:
+            return (f"right-hand side of equation {i} is nonlinear in its data "
+                    f"({', '.join(sorted(f.name for f in fields))}) with dealias "
+                    f"{', '.join(f'{b.dealias:g}' for b in padded)}: Dedalus evaluates it on "
+                    "the dealias grid and truncates, Conatus on the scale-1 grid; the results "
+                    "differ by the aliasing of the data (resolve the data, or set dealias=1 "
+                    "for the same digits)")
+    return None
+

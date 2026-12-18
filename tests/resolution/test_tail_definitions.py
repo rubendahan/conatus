@@ -1,7 +1,8 @@
 """The three spectral-tail measures have one definition each (``conatus.ir.tails``), checked against closed forms on geometric coefficients c_n = r^n:
 
 * coefficient tail, last k of N: r^(N-k);
-* envelope tail on M mode numbers, window n = max(2, ceil(0.1 M)): r^(M-n);
+* envelope tail on M mode numbers, window n = max(2, ceil(0.1 M)): r^(M-n) / r, relative to
+  the largest coefficient above mode 0 (E[1] = r: a mean must not hide a tail);
 * energy tail of one wall-normal piece of n coefficients, window k = max(2, ceil(0.1 n)):
   r^(2(n-k)) (1 - r^(2k)) / (1 - r^(2n)).
 
@@ -36,7 +37,7 @@ def test_envelope_tail_of_a_chebyshev_series(N, r):
     n = max(2, math.ceil(0.1 * N))
     est = R.estimate_modes(r ** np.arange(N), b)
     assert est.direction.n_tail == n
-    assert math.isclose(est.direction.tail, r ** (N - n), rel_tol=1e-13, abs_tol=0.0)
+    assert math.isclose(est.direction.tail, r ** (N - n - 1), rel_tol=1e-13, abs_tol=0.0)
 
 
 def test_envelope_tail_of_a_real_fourier_series():
@@ -46,13 +47,13 @@ def test_envelope_tail_of_a_real_fourier_series():
     c = r ** (np.arange(N) // 2)
     M = N // 2
     n = max(2, math.ceil(0.1 * M))
-    assert math.isclose(R.estimate_modes(c, b).direction.tail, r ** (M - n), rel_tol=1e-13,
+    assert math.isclose(R.estimate_modes(c, b).direction.tail, r ** (M - n - 1), rel_tol=1e-13,
                         abs_tol=0.0)
 
 
 def test_run_time_check_prints_the_envelope_tail():
     """The time steppers' run-time check uses the same envelope tail as the resolution report:
-    on c_n = 0.8^n (N = 30, window 3) it reports 0.8^27 = 2.4e-3 > RUN_TAIL_TOL."""
+    on c_n = 0.8^n (N = 30, window 3) it reports 0.8^27 / 0.8 = 3.0e-3 > RUN_TAIL_TOL."""
     N, r = 30, 0.8
     plan, u = _heat_plan(N)
     s = IVPSolver(plan, "SBDF1", 1e-3)
@@ -64,7 +65,7 @@ def test_run_time_check_prints_the_envelope_tail():
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         s._check_tails()
-    expected = r ** (N - 3)
+    expected = r ** (N - 3) / r
     assert f"tail {expected:.1e}" in s._tail_note, s._tail_note
     assert any(f"tail {expected:.1e}" in str(x.message) for x in w)
 
