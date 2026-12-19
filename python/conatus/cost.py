@@ -98,25 +98,25 @@ def features(sim) -> dict:
     """Cost features of a built (not stepped) native simulation or ``IVPSolver``."""
     solver = getattr(sim, "solver", sim)
     sysm = solver.system
-    from .timestep.system import _band_of
+    from .timestep.system import band_of
     solve_work, factor_entries = 0, 0
     for idx, _, _ in sysm._buckets:
         s = sysm.slots[idx[0]]
-        kl, ku = _band_of(s.M, s.L, s.rperm, s.cperm, s.n_border)
+        kl, ku = band_of(s.M, s.L, s.rperm, s.cperm, s.n_border)
         w = len(idx) * s.size * (2 * kl + ku + 1 + 2 * s.n_border)
         solve_work += w
         factor_entries += w
     for idx, *_ in sysm._cbuckets:
         s = sysm.slots[idx[0]]
         cz = s.cz
-        kl, ku = _band_of(cz.M, cz.L, cz.rperm, cz.cperm, cz.n_border)
+        kl, ku = band_of(cz.M, cz.L, cz.rperm, cz.cperm, cz.n_border)
         w = 4 * len(idx) * cz.size * (2 * kl + ku + 1 + 2 * cz.n_border)   # complex arithmetic
         solve_work += w
         factor_entries += w // 2
     for keys, *_ in sysm._zbuckets:
         s = sysm.slots[keys[0][0]]
         v = s.zs[keys[0][1]]
-        kl, ku = _band_of(v.M, v.L, v.rperm, v.cperm, v.n_border)
+        kl, ku = band_of(v.M, v.L, v.rperm, v.cperm, v.n_border)
         w = 4 * len(keys) * v.size * (2 * kl + ku + 1 + 2 * v.n_border)
         solve_work += w
         factor_entries += w // 2

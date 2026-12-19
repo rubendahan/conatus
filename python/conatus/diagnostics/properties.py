@@ -11,7 +11,9 @@ Each property is a grid quantity: the name of an unknown or component (``"T"``, 
 expression of the state as in the equations (``"0.5*u@u"``, ``Simulation.evaluate``) or a
 function ``f(sim)`` returning grid values (or a number). It is evaluated every ``every`` steps of
 :meth:`Simulation.run` (a whole number of steps, never rounded); the reductions read the last
-evaluation and say when it was made (``evaluated_at``). Reductions:
+evaluation and say when it was made (``evaluated_at``). A reduction before the first evaluation of
+the run evaluates the current state, and does so again at the next read once the run has moved on;
+``initial()`` and ``restart()`` discard the evaluations of the previous state. Reductions:
 
 * ``max`` / ``min``: over the grid points (as Dedalus);
 * ``grid_average``: arithmetic mean of the grid values (Dedalus' ``grid_average``; on a Chebyshev
@@ -50,11 +52,15 @@ class FlowProperties:
                                  fix="properties(every=10, Re=lambda s: ..., T='T')", doc=_DOC)
         names = list(sim.compiled.model.geometry.coord_names)
         unknowns = {u.name: u for u in sim.compiled.model.unknowns}
-        from ..io.analysis import _is_name
-        self._is_name = _is_name
+        from ..io.analysis import _evaluates, is_name
+        # a bare name that is not an unknown ("t", a parameter) is an expression (0.5.2, K6)
+        self._is_name = lambda src: is_name(src, unknowns)
         for k, src in props.items():
-            if isinstance(src, str) and not _is_name(src):
+            if isinstance(src, str) and not is_name(src):
                 sim.evaluate(src)                          # an expression: checked now
+            elif (isinstance(src, str) and src not in unknowns and "." not in src
+                  and _evaluates(sim, src)):
+                pass                                       # "t", a parameter: an expression
             elif isinstance(src, str):
                 base, _, comp = src.partition(".")
                 if base not in unknowns:
@@ -74,7 +80,17 @@ class FlowProperties:
         self._names = names
         self.values: dict[str, np.ndarray] = {}
         self.evaluated_at: tuple[int, float] | None = None
+        self._lazy = False         # the last evaluation was made by a read, not by the run
         self._grid = None
+
+    def reset(self) -> None:
+        """Forget the last evaluation: called by ``sim.initial()`` and ``sim.restart()`` (a new
+        state; 0.5.2: after a second ``initial()`` the reductions returned the old
+        trajectory's values, 1.04 for a true 2.95). The next reduction evaluates the current
+        state, or the run does at its next multiple of ``every``."""
+        self.values = {}
+        self.evaluated_at = None
+        self._lazy = False
 
     # ------------------------------------------------------------------ evaluation
     def _value(self, src: Any) -> np.ndarray:
@@ -113,15 +129,23 @@ class FlowProperties:
     def __call__(self, solver: Any) -> None:              # callback of IVPSolver.run
         if solver.iteration % self.every == 0:
             self.evaluate()
+            self._lazy = False
 
     def _get(self, name: str) -> np.ndarray:
         if name not in self.props:
             raise InputTypeError(f"property {name!r} not declared",
                                  fix="declared: " + ", ".join(self.props), doc=_DOC)
-        if self.evaluated_at is None:
-            # never evaluated (no run yet, or fewer than `every` steps): evaluate now, as a
-            # Dedalus property would read the current state; evaluated_at says so
+        it = getattr(self.sim, "iteration", None)
+        at = None if self.evaluated_at is None else self.evaluated_at[0]
+        if at is None or (it is not None and (at > it or (self._lazy and at != it))):
+            # never evaluated (no run yet, fewer than `every` steps, or a new state since:
+            # reset()), evaluated at an iteration the clock has not reached (a state set behind
+            # the evaluation, K2), or evaluated by an earlier read of a state the run has left
+            # (K2: read right after initial(), then 3 steps of every=5): evaluate now, as a
+            # Dedalus property would read the current state; evaluated_at says so. An
+            # evaluation made by the run at a multiple of `every` is kept until the next one.
             self.evaluate()
+            self._lazy = True
         return self.values[name]
 
     # ------------------------------------------------------------------ reductions

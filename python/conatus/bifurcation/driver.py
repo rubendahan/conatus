@@ -112,6 +112,11 @@ class Factors:
     #: multipliers: 10 max(|μ_triv − 1|, n eps)); 0 when the factors are exact to rounding of
     #: their own size (eigenvalues). Sets the location uncertainty of an event (LOCATION_REL).
     floor: float = 0.0
+    #: per factor, the imaginary part below which the factor is real (its rounding band); None:
+    #: 1e-8 of the largest factor (:func:`_crossing_index`). Set for eigenvalue factors, where a
+    #: stiff spectator 1e8 made that level 1 and passed a complex factor with Im = 1 for a real
+    #: one.
+    imag_tol: np.ndarray | None = None
 
     def _split(self):
         z = np.asarray(self.values, dtype=complex).ravel()
@@ -177,7 +182,8 @@ def _crossing_index(fa: Factors | None, fb: Factors | None) -> tuple[int, int] |
     ``fb.values``, or None.
 
     All the factors are matched as complex numbers (:func:`_assign`); real ones are those with
-    |Im f| <= 1e-8 of the largest factor at both ends (a complex factor with |Im f| near 1e-8 |f|,
+    |Im f| <= ``Factors.imag_tol`` (when both ends give it) or else 1e-8 of the largest factor at
+    both ends (a complex factor with |Im f| near 1e-8 |f|,
     a slow mode plus a stiff one, was counted as real at one end only: 0.3.1 review). A matched
     real factor counts when its sign changes or when it enters or leaves the rounding level, and
     not when it is at rounding level at both ends: the sign of an exactly neutral factor is noise
@@ -190,8 +196,12 @@ def _crossing_index(fa: Factors | None, fb: Factors | None) -> tuple[int, int] |
         return None
     j = _assign(za, zb)
     zbj = zb[j]
-    tiny = 1e-8 * max(float(np.abs(za).max()), float(np.abs(zbj).max()))
-    real = (np.abs(za.imag) <= tiny) & (np.abs(zbj.imag) <= tiny)
+    ta, tb = fa.imag_tol, fb.imag_tol
+    if ta is not None and tb is not None and np.size(ta) == za.size and np.size(tb) == zb.size:
+        real = (np.abs(za.imag) <= np.asarray(ta)) & (np.abs(zbj.imag) <= np.asarray(tb)[j])
+    else:
+        tiny = 1e-8 * max(float(np.abs(za).max()), float(np.abs(zbj).max()))
+        real = (np.abs(za.imag) <= tiny) & (np.abs(zbj.imag) <= tiny)
     ra, rb = za.real, zbj.real
     ina, inb = np.abs(ra) <= fa.zero, np.abs(rb) <= fb.zero
     flip = np.flatnonzero(real & ~(ina & inb) & ((np.sign(ra) != np.sign(rb)) | (ina != inb)))

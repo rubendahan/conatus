@@ -20,6 +20,7 @@ from ..ir.bases import (Basis, Chebyshev, ComplexFourier, CompoundChebyshev, Her
                         RealFourier, Ultraspherical)
 from ..ir.coords import Coordinate
 from ..ir.domain import Domain
+from ..errors import ResolutionError
 
 __all__ = ["FourierDir", "GroupItem", "Layout", "ObjLayout"]
 
@@ -70,7 +71,6 @@ class FourierDir:
     def __init__(self, basis: Basis) -> None:
         if basis.size % 2:
             # typed refusal with the fix (a bare ValueError)
-            from ..errors import ResolutionError
             raise ResolutionError(f"{basis!r}: Fourier sizes must be even",
                                   why="a Fourier series of N modes holds the wavenumbers up to "
                                       "the Nyquist mode N/2, which needs N even",

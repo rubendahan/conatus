@@ -1,4 +1,4 @@
-# t02a_rayleigh_benard_cpu: PASS (exit 0) in 14.8 s | 2026-12-18 | script sha256 90eb240188d497ff
+# t02a_rayleigh_benard_cpu: PASS (exit 0) in 14.7 s | 2026-12-18 | script sha256 90eb240188d497ff
 Model 'Rayleigh-Benard 2D': Box(x=periodic((0, 2)), z=walls(-0.5, 0.5)) (Cartesian box)
 Unknowns: u (velocity), p (pressure), T (scalar); parameters: Ra = 2500, Pr = 1
 Equations as written:
@@ -32,7 +32,7 @@ IVPSolver(scheme=RK443, dt=0.0005, constant step, backend=cpu)
   algebraic rows: 451 rows without time derivative (boundary conditions, constraints, gauges) imposed exactly at the time of each solve
   unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers)
   finite-state check: every 100 steps (default), at the end of each run call and before each checkpoint/output write (NaN/inf -> NumericalError naming step, time and unknown; check_finite=False turns it off)
-  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far)
+  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far); the tail is an indicator, not an error bound (near a wall layer the error can be 10 to 100 times the tail without a warning)
 (compiler decisions, tau by tau and term by term, and the solver layout: sim.explain(full=True))
 CFL time step at safety 0.5: 2.18e+01  (a stability indicator, not an error)
 IVP: measured growth rate sigma = 5.5425080072 over t in [0.30, 0.80]
@@ -42,7 +42,7 @@ The IVP 'Rayleigh-Benard 2D' for (u, p, T) was solved with Conatus. The domain i
 
 Citations: olver2013, burns2020, ascher1997
 Facts used: kind=IVP, groups=8, N_x=16, N_z=24, zbasis=Chebyshev, taus=4, dealias={'x': 1.5, 'z': 1.5}, scheme=RK443, dt=0.0005, backend=cpu, native=True, dealias_default=True
-resume_or_start('<path>/rb_chain_bzd00v1t/chk'): continued from checkpoint_000000600.h5 (iteration 600, t = 0.3); outputs without mode= continue their file (mode='resume')
-AnalysisFile <path>/rb_chain_bzd00v1t/rb.h5 (HDF5, conatus.analysis/1): every 100 steps (= 0.05 time units), 17 write(s) so far [mode 'resume' chosen by resume_or_start (restart)]
+resume_or_start('<path>/rb_chain_hr0yca93/chk'): continued from checkpoint_000000600.h5 (iteration 600, t = 0.3); outputs without mode= continue their file (mode='resume')
+AnalysisFile <path>/rb_chain_hr0yca93/rb.h5 (HDF5, conatus.analysis/1): every 100 steps (= 0.05 time units), 17 write(s) so far [mode 'resume' chosen by resume_or_start (restart)]
 17 rows, t = 0.00 ... 0.80, kinetic energy at the end 1.028e-06
 OK: the IVP grows at the EVP rate; the EVP matches the psi-theta formulation; the two-job chain is the uninterrupted run bit for bit

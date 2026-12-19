@@ -19,7 +19,7 @@ import pytest
 import conatus as cn
 import conatus.runs as R
 from conatus.errors import OptionError
-from conatus.runs._util import from_jsonable, jsonable
+from conatus._canonical import from_jsonable, jsonable
 from conatus.runs.integrations import _same
 from conatus.runs.keys import ivp_parts
 

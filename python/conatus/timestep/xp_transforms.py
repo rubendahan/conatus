@@ -18,7 +18,7 @@ import numpy as np
 from ..ir.bases import Basis, Chebyshev, ComplexFourier, RealFourier
 from ..errors import OptionError
 
-__all__ = ["forward", "backward", "FourierFourierChebyshev"]
+__all__ = ["forward", "backward", "FourierFourierChebyshev", "twiddle", "FFC_SRC"]
 
 _cache: dict = {}
 
@@ -53,7 +53,9 @@ def cpu_fft(workers: int | None = None):
     return _ThreadedFFT(workers) if workers > 1 else np.fft
 
 
-def _twiddle(xp, M: int, N: int, sign: float):
+def twiddle(xp, M: int, N: int, sign: float):
+    """Makhoul twiddle factors exp(sign i pi n / 2M) (-1)^n, n < N, on the array module ``xp``
+    (cached per module and size)."""
     key = (id(xp), M, N, sign)
     w = _cache.get(key)
     if w is None:
@@ -123,7 +125,7 @@ def forward(xp: Any, f, b: Basis, axis: int = 0):
         # c_n = (-1)^n (2/M) sum_j f_j cos(n theta_j), halved at n = 0; f real: rfft of length
         # 2M gives the M + 1 >= N needed modes at half the cost of a complex FFT
         F = xp.fft.rfft(f, n=2 * M, axis=axis)[_ix(nd, axis, slice(0, N))]
-        c = (_ashape(_twiddle(xp, M, N, -1.0), nd, axis) * F).real * (2.0 / M)
+        c = (_ashape(twiddle(xp, M, N, -1.0), nd, axis) * F).real * (2.0 / M)
         c[_ix(nd, axis, 0)] *= 0.5
     elif isinstance(b, RealFourier):
         if xp.iscomplexobj(f):
@@ -166,7 +168,7 @@ def backward(xp: Any, c, b: Basis, axis: int = 0):
         # f_j = Re sum_n (-1)^n c_n e^{i n theta_j} = Re[(2M) ifft_{2M}(c_n (-1)^n e^{i pi n/(2M)})]_j
         # Re[ifft_{2M}(a)] = irfft_{2M}(b) with b_0 = a_0, b_n = a_n / 2 (n >= 1; N <= M so the
         # Nyquist bin is empty): a real inverse FFT, half the cost of the complex one
-        a = _ashape(_twiddle(xp, M, N, 1.0) * _half(xp, N), nd, axis) * c
+        a = _ashape(twiddle(xp, M, N, 1.0) * _half(xp, N), nd, axis) * c
         f = xp.fft.irfft(a, n=2 * M, axis=axis)[_ix(nd, axis, slice(0, M))] * (2 * M)
     elif isinstance(b, RealFourier):
         if xp.iscomplexobj(c):
@@ -221,8 +223,8 @@ class FourierFourierChebyshev:
         self.N = tuple(b.size for b in bases)
         self.M = tuple(b.grid_size for b in bases)
         cy = cheb_axis
-        self.tw_b = _twiddle(xp, self.M[cy], self.N[cy], 1.0) * _half(xp, self.N[cy])
-        self.tw_f = _twiddle(xp, self.M[cy], self.N[cy], -1.0)
+        self.tw_b = twiddle(xp, self.M[cy], self.N[cy], 1.0) * _half(xp, self.N[cy])
+        self.tw_f = twiddle(xp, self.M[cy], self.N[cy], -1.0)
         # coefficient layout (n, N0, N1, N2) -> Chebyshev last, Fourier axes in order
         self.perm_c = (0, 1 + fa[0], 1 + fa[1], 1 + cy)
         self.inv_c = tuple(int(i) for i in np.argsort(self.perm_c))
@@ -310,7 +312,7 @@ class FourierFourierChebyshev:
         return xp.ascontiguousarray(xp.transpose(cc, self.inv_c))
 
 
-_FFC_SRC = r"""
+FFC_SRC = r"""
 #include <cupy/complex.cuh>
 typedef complex<double> cd;
 // Coefficient layout: (n, N0, N1, N2) C order, strides s0, s1, s2 per element of the axes
@@ -472,7 +474,7 @@ class _FFCKernels:
         global _ffc_mod
         cp = T.xp
         if _ffc_mod is None:
-            _ffc_mod = cp.RawModule(code=_FFC_SRC, options=("-std=c++17",))
+            _ffc_mod = cp.RawModule(code=FFC_SRC, options=("-std=c++17",))
         self.k = {n: _ffc_mod.get_function(n) for n in
                   ("ffc_bw_cheb", "ffc_fw_cheb", "ffc_bw_pack_t", "ffc_bw_herm", "ffc_fw_unpack_t")}
         self.T = T

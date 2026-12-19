@@ -278,7 +278,7 @@ def _critical_eig(system, x0, par, ref, k=None, wave=None):
     conjugate pair, the one whose eigenvector is a wave e^{+ikx} by ``wave(v)``), else the mode
     whose eigenvector overlaps most with ``ref`` = (λ_c, v_c)."""
     J = system.J(x0, system._full(par))
-    spec = pencil_spectrum(J, system.M, vectors=True)
+    spec = pencil_spectrum(J, system.M, vectors=True, row_groups=getattr(system, "row_groups", None))
     ev, V = spec.values, spec.right
     if ev.size == 0:
         raise ConvergenceError("ginzburg_landau: no finite eigenvalue at the critical wavenumber"

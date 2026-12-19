@@ -429,8 +429,8 @@ class PseudoArclength:
             return None
         ev = np.asarray(self.eigen(x, p))
         if not np.all(np.isfinite(ev)):
-            from ..errors import CorrectnessWarning, _warn_user
-            _warn_user(f"continuation stability at p = {p:.6g}: the eigenvalue callback returned "
+            from ..errors import CorrectnessWarning, warn_user
+            warn_user(f"continuation stability at p = {p:.6g}: the eigenvalue callback returned "
                        f"{np.count_nonzero(~np.isfinite(ev))} non-finite value(s); the unstable "
                        "count of this point is unknown (unstable = None)", CorrectnessWarning)
             return None

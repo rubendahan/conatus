@@ -116,6 +116,19 @@ NCC_ROUNDING = 1e3
 #: never truncated. Same 1e3 x eps convention as NCC_ROUNDING and ``solvers.evp.INF_TOL``; not a
 #: solver tolerance: an imaginary part of 1e-7 is not round-off, whatever the requested accuracy.
 IMAG_ROUNDOFF = 1e3 * 2.220446049250313e-16
+#: Rounding of a constant offset, in units of eps x the offset: the mean of a field written about a
+#: large constant C carries rounding of about this size into every other coefficient (and into a
+#: time step). Measured: after a grid round trip of C + a Chebyshev series (N = 30, C = 1e9 to
+#: 1e13) the largest change of any coefficient was 0.24 to 0.59 eps C, the last 10 % of them 0.03
+#: to 0.10 eps C. 100 (the first value of the start check) made a real tail of 3e-3 "not judged"
+#: from an offset 4.5e10 times the variation. Used by the spectral tails (``conatus.ir.tails``)
+#: and the start check of initial data; the step-error control uses the same value.
+OFFSET_ROUNDING = 4.0
+#: Rounding floor of initial data in eps x their largest value: data whose variation, or
+#: whose jump between the two ends of a period, is at most this are a constant to rounding for the
+#: start check (a ripple of a few ulps is not refused as non-periodic); an unresolved front of
+#: variation 2 under an offset 1e13 (about 900 eps) is still judged.
+DATA_ROUNDING = 64.0
 #: Spurious-mode flag of eigenvalue results (conatus.solvers.spurious):
 #: a mode whose relative energy in the last SPURIOUS_TAIL_FRACTION of its wall-normal coefficients
 #: exceeds SPURIOUS_TAIL_TOL is flagged spurious (kept, listed, ranked last; never selected as the
@@ -200,6 +213,13 @@ DECLARED: dict[str, Declared] = dict([
        "an NCC tail below NCC_ROUNDING x eps x data scale (x N^2 2/L per derivative, only if the "
        "differentiated data are themselves exact to NCC_ROUNDING x eps) is rounding (e.g. U'' of "
        "a linear U), reported as such, not judged"),
+    _d("conatus.tolerances.OFFSET_ROUNDING", OFFSET_ROUNDING, "detection",
+       "rounding of a constant offset C, in eps x C: a spectral tail is reported as measured with "
+       "this rounding stated beside it, judged under-resolved only above it, and not judged where "
+       "it hides the threshold (a variation at or below it cannot be told from a constant)"),
+    _d("conatus.tolerances.DATA_ROUNDING", DATA_ROUNDING, "detection",
+       "start check: a variation of the initial data, or a jump between the two ends of a period, "
+       "at most this x eps x the largest value is a constant to rounding (not judged, not refused)"),
     _d("conatus.tolerances.IMAG_ROUNDOFF", IMAG_ROUNDOFF, "refusal",
        "a complex array standing for a real quantity (starting state of a real continuation, grid "
        "property of FlowProperties) is refused when max|Im| exceeds it x max(1, max|a|) (below: "
@@ -268,6 +288,10 @@ DECLARED: dict[str, Declared] = dict([
     _d("conatus.solvers.evp.INF_TOL", 1e3 * 2.220446049250313e-16, "detection",
        "infinite eigenvalues: |beta| <= INF_TOL |alpha| (scaled) with M singular, or beta = 0; "
        "counted and logged. With M of full numerical rank every pair is finite"),
+    _d("conatus.solvers.evp.UNIT_FLOOR_MIN_ROWS", 3, "detection",
+       "a row group sets the eigenvalue unit by its median (UNIT_FLOOR) only with at least this many "
+       "rows whose M is above rounding (n eps of the group's largest M row); fewer: every row "
+       "counts, as in a bare pencil (a noise row of M must not set the median of a small group)"),
     _d("conatus.solvers.evp.DRIFT_FLOOR", 1e-3, "detection",
        "floor of the drift ratio as a fraction of the median nonzero |sigma| of the finer spectrum: the "
        "drift test is relative, and a mode below this fraction of the spectrum's scale is near "
@@ -444,6 +468,10 @@ DECLARED: dict[str, Declared] = dict([
     _d("conatus.timestep.integrator.RUN_TAIL_FLOOR", 1e-12, "detection",
        "an unknown whose largest coefficient is below this fraction of the largest of the state "
        "is round-off-sized and not judged by the run-time resolution check"),
+    _d("conatus.solvers.nlbvp.NEWTON_DRIFT_SLACK", 0.1, "detection",
+       "a Newton step at least 1 - this x damping times the previous one does not shrink; two "
+       "such steps past tol with a residual that stopped decreasing are a drift along a "
+       "near-free mode (NewtonSolver, PeriodicNewtonSolver)"),
     _d("conatus.solvers.nlbvp.NEWTON_TRIVIAL_FRACTION", 1e-8, "detection",
        "a converged NewtonSolver solution whose nonlinear unknowns end below this fraction of "
        "the guess is flagged trivial=True (the trivial state u = 0), noted in explain()"),

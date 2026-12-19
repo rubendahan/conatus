@@ -36,7 +36,7 @@ from .expr import (Expr, Field, Parameter, absolute, as_expr, comp, conj, cos, c
                    unit_vector)
 
 __all__ = ["GRAMMAR", "OPERATORS", "Namespace", "parse_equation", "parse_expr", "to_string",
-           "roundtrip"]
+           "roundtrip", "LiftBasis"]
 
 GRAMMAR = r"""
 equation  := expr "=" expr
@@ -47,7 +47,8 @@ power     := postfix ("**" unary)?                     # right-associative; expo
 postfix   := atom (call | "[" INTEGER "]")*            # u[0] = component 0
 call      := "(" [arg ("," arg)*] ")"
 arg       := NAME "=" expr | expr | STRING            # keyword, positional, 'left'/'right'
-atom      := NUMBER | NAME | "(" expr ")"
+atom      := NUMBER | NAME | "(" expr ")" | "(" expr ("," expr)+ [","] ")"
+                                                       # a tuple: only the coordinates of integ
 NUMBER    := digits ["." digits] [("e"|"E") ["+"|"-"] digits] ["j"]   (also ".5", "1.")
 NAME      := [A-Za-z_][A-Za-z0-9_]*
 STRING    := "'" chars "'" | '"' chars '"'
@@ -422,6 +423,16 @@ class _Parser:
             return _Pos(_NameRef(t.text), t.pos, t.text)
         if t.kind == "op" and t.text == "(":
             e = self.expr()
+            if self.tok.kind == "op" and self.tok.text == ",":
+                # a parenthesised list of coordinates, integ(b, (phi, z)) as in Dedalus and in
+                # Python: same meaning as integ(b, phi, z) (it was a syntax error)
+                items = [e]
+                while self._accept(","):
+                    if self.tok.kind == "op" and self.tok.text == ")":
+                        break                               # trailing comma: (phi,)
+                    items.append(self.expr())
+                self._expect(")", "to close the parenthesised list")
+                return _Pos(_Tuple(tuple(items)), t.pos)
             self._expect(")", "to close the parenthesis")
             return _Pos(e.value, t.pos, e.text)
         if t.kind == "string":
@@ -523,6 +534,15 @@ class _Parser:
             raise self._err(f"{name}() has no keyword argument '{k}'", t.pos,
                             fix=("keywords accepted: " + ", ".join(sorted(allowed_kw)))
                             if allowed_kw else f"pass the arguments of {name} by position")
+        if name == "integ":
+            # integ(b, (phi, z)) = integ(b, phi, z): a tuple of coordinates is spliced in place
+            flat = []
+            for j, (k, a, t) in enumerate(pos_args):
+                if j > 0 and isinstance(a.value, _Tuple):
+                    flat += [(k, x, t) for x in a.value.items]
+                else:
+                    flat.append((k, a, t))
+            pos_args = flat
         star = kinds.endswith("*")
         base = kinds.rstrip("*")
         nmin = 1 if star else len(base)
@@ -538,7 +558,7 @@ class _Parser:
         kwv = {k: self._read("i", a, name) for k, a in kw.items()}
         if name == "integ" and len(vals) > 1:
             vals = [vals[0], tuple(vals[1:])]
-        if name == "lift" and isinstance(vals[1], _LiftBasis):
+        if name == "lift" and isinstance(vals[1], LiftBasis):
             lb = vals[1]
             vals[1] = lb.basis
             if lb.lam and "lam" in kwv and kwv["lam"] != lb.lam:
@@ -616,12 +636,16 @@ class _Parser:
 
     def _read(self, kind: str, a: _Pos, opname: str) -> Any:
         v = a.value
+        if isinstance(v, _Tuple):
+            raise self._err(f"{opname}: a parenthesised list is not an argument of {opname}", a.pos,
+                            fix="only integ takes a tuple of coordinates, integ(u, (x, y)); "
+                                "otherwise give one coordinate")
         if kind == "e":
             return self._value(a)
         if kind in ("c", "b"):
             if isinstance(v, _NameRef):
                 user = self.ns.values.get(v.name, _MISSING)
-                if kind == "b" and isinstance(user, (Basis, _LiftBasis)):
+                if kind == "b" and isinstance(user, (Basis, LiftBasis)):
                     return user
                 if isinstance(user, Coordinate):
                     c = user
@@ -630,7 +654,7 @@ class _Parser:
                 if kind == "c":
                     return c
                 return self._basis_on(c, a.pos)
-            if kind == "b" and isinstance(v, (Basis, _LiftBasis)):
+            if kind == "b" and isinstance(v, (Basis, LiftBasis)):
                 return v
             if isinstance(v, Coordinate):
                 return v if kind == "c" else self._basis_on(v, a.pos)
@@ -671,6 +695,10 @@ class _Parser:
         """Resolve a name (and leave numbers/expressions as they are)."""
         v = a.value
         if not isinstance(v, _NameRef):
+            if isinstance(v, _Tuple):
+                raise self._err("a parenthesised list (a, b) is not a quantity", a.pos,
+                                why="a tuple is only read as the coordinates of an integral",
+                                fix="integ(u, (x, y)) or integ(u, x, y); elsewhere remove the comma")
             if isinstance(v, _Str):
                 raise self._err("a string is only allowed as a trace position ('left'/'right')",
                                 a.pos)
@@ -680,7 +708,7 @@ class _Parser:
             val = self.ns.values[name]
             if isinstance(val, (Expr,)) or _is_number(val):
                 return _num(val)
-            if isinstance(val, (Coordinate, CoordinateSystem, Basis, _LiftBasis)):
+            if isinstance(val, (Coordinate, CoordinateSystem, Basis, LiftBasis)):
                 raise self._err(f"'{name}' is a {type(val).__name__}, not a quantity", a.pos,
                                 fix="coordinates/bases are arguments of integ, lift, diff, "
                                     "interp; a coordinate as a function is a Field (NCC)")
@@ -797,7 +825,13 @@ class _Str:
 
 
 @dataclass(frozen=True)
-class _LiftBasis:
+class _Tuple:
+    """``(a, b, ...)`` in an equation: read only as the coordinates of integ."""
+    items: tuple
+
+
+@dataclass(frozen=True)
+class LiftBasis:
     """A basis with a derivative level: Dedalus ``basis.derivative_basis(lam)`` (C^(lam))."""
     basis: Basis
     lam: int
@@ -835,7 +869,7 @@ def _signature(name: str) -> str:
     return {"dt": "dt(u)", "grad": "grad(u)", "div": "div(u)", "lap": "lap(u)",
             "curl": "curl(u)", "dot": "dot(a, b)", "cross": "cross(a, b)",
             "outer": "outer(a, b)", "comp": "comp(u, index)", "diff": "diff(u, x)",
-            "integ": "integ(u) or integ(u, x, ...)", "interp": "interp(u, z, position)",
+            "integ": "integ(u), integ(u, x, ...) or integ(u, (x, ...))", "interp": "interp(u, z, position)",
             "lift": "lift(tau, z, -k) or lift(tau, z, -k, lam=q)"}.get(name, f"{name}(u)")
 
 
@@ -915,11 +949,6 @@ def roundtrip(obj: Any, namespace: Any = None) -> tuple[bool, str]:
     if isinstance(obj, Equation):
         return (back.lhs == obj.lhs and back.rhs == obj.rhs), s
     return back == as_expr(obj), s
-
-
-def _lift_basis(basis: Basis, lam: int) -> _LiftBasis:
-    """Derivative basis marker used by the Dedalus translator (``derivative_basis(lam)``)."""
-    return _LiftBasis(basis, int(lam))
 
 
 def _names_used(text: str) -> Iterable[str]:

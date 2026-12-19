@@ -225,9 +225,9 @@ def former_names(module: str, names: dict[str, tuple[str, Any]]):
     ``_renames`` since 0.1.1 (V5)."""
     def __getattr__(name: str) -> Any:
         if name in names:
-            from .errors import _warn_user
+            from .errors import warn_user
             path, obj = names[name]
-            _warn_user(f"{module}.{name} is not a public name of this module since "
+            warn_user(f"{module}.{name} is not a public name of this module since "
                        f"{SURFACE_NARROWED_IN}: use {path}, the same object", DeprecationWarning)
             return obj
         raise AttributeError(f"module {module!r} has no attribute {name!r}")

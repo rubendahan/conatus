@@ -135,7 +135,7 @@ class _CachedFlowMap(FlowMap):
     """FlowMap whose trajectory is cached for the last X0 (GMRES calls jvp many times at one X0)."""
 
     def trajectory(self, X0):
-        from ..io._identity import value_key
+        from .._arrays import value_key
         key = value_key(X0)
         if getattr(self, "_traj_key", None) != key:
             self._traj = super().trajectory(X0)
@@ -762,7 +762,7 @@ class _Orbit:
         """∂Φ_T(X)/∂T of the discrete map Φ_T = (one step of size T/n)^n, by a central
         difference of two discrete maps, step PERIOD_FD_REL x T (error O(h²) plus rounding
         eps/h); cached for the last (X, T): one Newton iterate needs it once, GMRES many times."""
-        from ..io._identity import value_key
+        from .._arrays import value_key
         key = (value_key(X), float(T))
         if getattr(self, "_dT_key", None) != key:
             h = PERIOD_FD_REL * abs(float(T))

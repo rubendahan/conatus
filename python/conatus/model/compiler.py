@@ -6,8 +6,10 @@ rules cannot decide is refused with the explicit override. Rules:
 * **Split** (IVP): a term linear in the unknowns (constant, parameter or declared ``given``
   coefficients) goes to the implicit side, a nonlinear term or a source to the explicit side;
   ``dt(...)`` must be linear. ``implicit(...)`` / ``explicit(...)`` in the text override (a
-  nonlinear term cannot be implicit). EVP: every term linear; LBVP: sources to the right side;
-  NLBVP: kept as written (Newton linearizes everything).
+  nonlinear term cannot be implicit). A linear term whose coefficient holds the time t stays
+  explicit unless the user wrote it as such on the left (then refused: L is factored once).
+  EVP: every term linear; LBVP: sources to the right side; NLBVP: kept as written (Newton
+  linearizes everything).
 * **Taus**: each condition constrains one unknown ``f``; its tau goes to the equation where ``f``
   has its highest order along the wall coordinate (unique, else refused unless ``into=``); taus
   are lifted into the modes N-1, N-2, ... of that equation in declaration order; vector
@@ -31,10 +33,12 @@ from typing import Any
 
 import numpy as np
 
-from ..errors import BoundaryConditionError, EquationError, NonlinearLHSError
+from ..errors import (BoundaryConditionError, DefaultChoiceWarning, EquationError, NonlinearLHSError,
+                      warn_user, did_you_mean)
 from ..ir import (EVP, IVP, LBVP, NLBVP, Add, Constant, Domain, Field, Mul, Parameter, TimeDerivative,
-                  VectorField, add, as_expr, neg)
+                  VectorField, add, as_expr, integ, mul, neg)
 from ..ir import Conj
+from ..ir.expr_algebra import split_coeff
 from ..ir.bases import Hermite, Laguerre
 from ..ir.parse import Namespace, parse_equation, parse_expr
 from . import sincos as _sincos
@@ -55,6 +59,166 @@ _EQ_DOC = "docs/site/guide/equations.md"           # the time t in equations (_c
 
 def _terms(e):
     return list(e.args) if isinstance(e, Add) else ([] if e.is_zero() else [e])
+
+
+# W1 (0.5.2 d12): the problem kind and the IMEX split read the degrees of a
+# whole term, so a linear operator applied to (unknown + known data), lap(u - g), dz(dz(u) - 1),
+# integ(psi - cc), had degrees {0, 1}: an LBVP was called an NLBVP and an IVP stepped the whole
+# term explicitly (and refused the wall conditions of u). Such terms are distributed before any
+# classification, so that lap(u - g) is exactly lap(u) - lap(g). Only nodes linear in each of
+# their arguments are distributed, over an argument that is a sum of mixed degrees, and a product
+# (mul, dot, cross, outer) only when its other factors hold no unknown: (U + u)*dx(u) keeps its
+# form (its split was already right: nonlinear, explicit). dt() is not distributed.
+_UNARY_LINEAR = frozenset({"Differentiate", "Gradient", "Divergence", "Laplacian", "Curl",
+                           "Integrate", "Interpolate", "Component", "Conj"})
+_MULTILINEAR = frozenset({"Mul", "Dot", "Cross", "Outer"})
+# bases whose integral of a constant is the constant times bounds[1] - bounds[0]
+_PLAIN_BASES = frozenset({"RealFourier", "ComplexFourier", "Chebyshev", "Legendre", "Ultraspherical",
+                          "Jacobi", "CompoundChebyshev"})
+
+
+class _NoSplit(Exception):
+    """A summand that cannot be taken out of its operator exactly: the node is kept whole."""
+
+
+def _integ_part(node, t):
+    """The integral of one summand ``t`` of ``node``'s operand over ``node.coords``: a summand
+    constant along some of them (a parameter, data of fewer coordinates) is multiplied by their
+    lengths, on a Cartesian domain of plain bases only (else _NoSplit)."""
+    dom = node.args[0].domain
+    have = [c for c in node.coords if t.domain is not None and t.domain.has(c)]
+    miss = [c for c in node.coords if c not in have]
+    if miss:
+        if type(dom.coordsys).__name__ != "CartesianCoordinates":
+            raise _NoSplit
+        length = 1.0
+        for c in miss:
+            b = dom.basis(c)
+            if b is None or type(b).__name__ not in _PLAIN_BASES:
+                raise _NoSplit
+            length *= float(b.length)
+        if not np.isfinite(length):
+            raise _NoSplit
+        t = mul(length, t)
+    return integ(t, have) if have else t
+
+
+def _distribute(e, V):
+    """``e`` with every linear operator applied to a sum of mixed degrees in the unknowns ``V``
+    distributed over that sum (W1; module comment above ``_UNARY_LINEAR``)."""
+    if not e.args:
+        return e
+    new = [_distribute(a, V) for a in e.args]
+    if not all(n is a for n, a in zip(new, e.args, strict=True)):
+        e = e.rebuild(new)
+    name = type(e).__name__
+    if name not in _UNARY_LINEAR and name not in _MULTILINEAR:
+        return e
+    for i, a in enumerate(e.args):
+        if not isinstance(a, Add) or len(a.degrees(V)) < 2:
+            continue
+        if name in _MULTILINEAR and any(b.depends_on(V) for j, b in enumerate(e.args) if j != i):
+            continue
+        try:
+            if name == "Integrate":
+                parts = [_integ_part(e, t) for t in a.args]
+            else:
+                parts = [e.rebuild(list(e.args[:i]) + [t] + list(e.args[i + 1:])) for t in a.args]
+        except _NoSplit:
+            return e
+        return add(*(_distribute(p, V) for p in parts))
+    return e
+
+
+# r052a2: provenance of each term of a side after W1, decided where the term is created. IR nodes
+# are immutable and compared by structure, so the origin is kept in a table keyed by the term's
+# canonical part (the key under which ``add`` merges like terms, ``split_coeff``): a term that
+# results from merging a user's term with a distributed one carries both origins.
+_USER_LHS, _USER_RHS = "user_lhs", "user_rhs"
+_DIST_LHS, _DIST_RHS = "distributed_from_lhs", "distributed_from_rhs"
+
+
+def _distribute_side(side, V, own: str, dist: str):
+    """(``side`` distributed as ``_distribute`` does, {canonical term: frozenset of origins}): a
+    term the user wrote and W1 left as is gets ``own``, every term W1 produced gets ``dist``."""
+    terms = _terms(side)
+    if not terms:
+        return side, {}
+    parts, origins = [], {}
+    for term in terms:
+        d = _distribute(term, V)
+        tag = own if d is term else dist
+        for p in _terms(d):
+            key = split_coeff(p)[1]
+            origins[key] = origins.get(key, frozenset()) | {tag}
+        parts.append(d)
+    if all(d is t for d, t in zip(parts, terms, strict=True)):
+        return side, origins
+    return add(*parts), origins
+
+
+def _origins_of(t, origins: dict) -> frozenset:
+    """The origins of one term of a split side (empty if unknown)."""
+    return origins.get(split_coeff(t)[1], frozenset())
+
+
+def _distribute_eq(eq, V):
+    """The equation ``eq`` with both sides distributed (``_distribute``)."""
+    lhs, rhs = _distribute(eq.lhs, V), _distribute(eq.rhs, V)
+    if lhs is eq.lhs and rhs is eq.rhs:
+        return eq
+    return type(eq)(lhs, rhs)
+
+
+# W2 (0.5.2 d05/d11): the written gauge of a closed geometry is recognised
+# by taus._place_taus as the literal row integ(q) = rhs. A row that is a nonzero number times the
+# full integral of one scalar unknown (2*integ(psi) = 0, 0 = integ(psi), integ(psi)/(4*pi**2) = c,
+# integ(2*psi) = 0, integ(integ(psi, x), y) = 0) is divided by that number here, before the taus.
+def _gauge_form(lhs, V):
+    """(c, q) when ``lhs`` is c * integ(q) over every coordinate of the scalar unknown q, with c
+    a nonzero number (products of numbers and nested integrals unfolded); else None."""
+    c, coords, x = 1.0 + 0j, set(), lhs
+    while True:
+        if isinstance(x, Mul):
+            nums = [a for a in x.args if isinstance(a, Constant)]
+            rest = [a for a in x.args if not isinstance(a, Constant)]
+            if len(rest) != 1:
+                return None
+            for a in nums:
+                c *= a.value
+            x = rest[0]
+        elif type(x).__name__ == "Integrate":
+            coords |= set(x.coords)
+            x = x.args[0]
+        else:
+            break
+    if (not isinstance(x, Field) or x not in V or x.rank != 0 or x.domain is None
+            or not coords or coords != set(x.domain.coords) or c == 0):
+        return None
+    return (c.real if c.imag == 0 else c), x
+
+
+def _canonical_gauge(lhs, rhs, V, label):
+    """(lhs, rhs) of one split equation, a written gauge brought to integ(q) = rhs / c
+    (``_gauge_form``); every other equation unchanged."""
+    form = _gauge_form(lhs, V)
+    if form is None or as_expr(rhs).depends_on(V):
+        return lhs, rhs
+    c, q = form
+    if any(type(n).__name__ == "Integrate" for n in as_expr(rhs).walk()):
+        # integ(psi) - integ(cc*one) = 0 ended in a bare AttributeError (7D d05): the integral of
+        # data on the right of a gauge row has no evaluation in the native layer
+        raise EquationError(
+            f"equation '{label}': the integral of given data on the right of the gauge "
+            f"integ({q.name}) = ...",
+            where=f"{lhs} = {rhs}",
+            why="a gauge row is one number; the native layer does not evaluate the integral of a "
+                "given field into it",
+            fix=f"write its value as a number or a parameter expression, e.g. integ({q.name}) = "
+                "cc*4*pi**2 for the mean cc on a 2*pi x 2*pi torus", doc=_DOC)
+    if c == 1 and lhs == integ(q):
+        return lhs, rhs
+    return integ(q), (mul(1 / c, rhs) if not as_expr(rhs).is_zero() else rhs)
 
 
 @dataclass
@@ -259,10 +423,13 @@ class _Markers:
     def __init__(self) -> None:
         self.marks: dict[str, list] = {"explicit": [], "implicit": []}
         self.used: set = set()
+        self.V: frozenset = frozenset()          # the unknowns, set by compile_model
 
     def make(self, kind: str) -> Callable:
         def mark(e):
-            e = as_expr(e)
+            # distributed as the equation is (W1), so that explicit(lap(u - g)) still
+            # names the terms lap(u) and -lap(g) it becomes
+            e = _distribute(as_expr(e), self.V)
             self.marks[kind].append(e)
             return e
         mark.__name__ = kind
@@ -430,102 +597,30 @@ def compile_model(model, N, dealias=None, *, check_conditions: bool = True,
             else default_dealias_map(geo, degree, getattr(model, "_unknown_degree", None)))
     cs, bases, D = geo.build(res, deal)
     names = geo.coord_names
-
-    # unknowns, given fields, parameters ----------------------------------------------------
-    fields: dict[str, Field] = {}
-    unknowns: list[Field] = []
-    for h in model.unknowns:
-        f = VectorField(h.name, D) if h.rank == 1 else Field(h.name, D)
-        fields[h.name] = f
-        unknowns.append(f)
+    fields, unknowns, ncc = _declare_fields(model, geo, res, deal, cs, bases, D)
     V = frozenset(unknowns)
-    ncc: dict = {}
-    sincos = geo.sincos_coord
-    probe = Compiled(model, res, deal, "?", None, {}, {}, {}, None, cs, bases, D, [])
-    for g in model.givens:
-        if callable(g.value):
-            args = _coord_args(g.value, names, f"given {g.name}")
-            dom = Domain(cs, [bases[c] for c in names if c in args])
-            data = _on_all_grids(g.value, args, names)
-        else:
-            dom, data = Domain(cs, []), (lambda v: (lambda *grids: np.asarray(v)))(g.value)
-        sym = None
-        if sincos is not None:       # a coefficient on a sine/cosine axis has a checked parity
-            R = _sincos.reflection(geo, cs)
-            sym = {R: _sincos.data_parity(probe, data, g.rank, f"given {g.name}", R=R)}
-        f = (VectorField(g.name, dom, symmetry=sym) if g.rank == 1
-             else Field(g.name, dom, symmetry=sym))
-        fields[g.name] = f
-        ncc[f] = data
     overrides = dict(params or {})
     params = {k: Parameter(k, overrides.get(k, v),
                            dtype=complex if isinstance(overrides.get(k, v), complex) else np.float64)
               for k, v in model.params.items()}
     eig = Parameter(model.eig, dtype=complex) if model.eig else None
     markers = _Markers()
-    values: dict[str, Any] = {}
-    values.update(params)
-    if eig is not None:
-        values[eig.name] = eig
-    values.update(fields)
-    # the time "t": a name of the native layer unless the model uses it for something else
-    # (coordinate, unknown, given field, parameter); used only in right-hand-side data
-    tpar = None
-    if "t" not in values and "t" not in names:
-        tpar = values["t"] = Parameter("t", 0.0)
-    values["explicit"], values["implicit"] = markers.make("explicit"), markers.make("implicit")
-    for name, args, body, _ in model.macros:
-        values[name] = _macro(name, args, _text(body), values)
-    values.update(getattr(model, "functions", {}))       # m.function(...): pointwise builders
+    markers.V = V
+    values, tpar = _native_values(model, names, params, eig, fields, markers)
     ns = Namespace.of(values, layer="native")
-
-    # equations and the split ----------------------------------------------------------------
     labels = [lab for lab, _ in model.eqs]
-    raw, plain = [], []
-    for lab, text in model.eqs:
-        n_marks = sum(len(v) for v in markers.marks.values())
-        eq = parse_equation(_text(text), ns)
-        # the parser adds like terms, so a marked term and an
-        # unmarked one of the same form become one term (explicit(2*dx(c)) + 3*dx(c) is 5*dx(c));
-        # the cores of the equation parsed with the markers set to zero find such a merge
-        if sum(len(v) for v in markers.marks.values()) > n_marks:
-            saved = values["explicit"], values["implicit"]
-            values["explicit"] = values["implicit"] = lambda e: as_expr(0)
-            try:
-                eq0 = parse_equation(_text(text), Namespace.of(values, layer="native"))
-            finally:
-                values["explicit"], values["implicit"] = saved
-            plain.append(tuple(({str(t) for t in _terms(side)}, {_core(t) for t in _terms(side)})
-                               for side in (eq0.lhs, eq0.rhs)))
-        else:
-            plain.append(None)
-        if any(type(n).__name__ == "Lift" for side in (eq.lhs, eq.rhs) for n in side.walk()):
-            raise BoundaryConditionError(
-                f"equation '{lab}' contains lift(): the native layer places the tau terms itself",
-                where=text, why="a hand-written lift would add a second tau for the same condition",
-                fix="remove the lift() terms and declare the conditions with at(...); for a "
-                    "hand-made tau formulation use the IR (expert layer): conatus.expert.IVP/EVP",
-                doc=_DOC)
-        raw.append(eq)
-    has_dt = any(isinstance(n, TimeDerivative) for eq in raw for s in (eq.lhs, eq.rhs)
-                 for n in s.walk())
-    nonlinear = any(t.degrees(V) != frozenset({1}) and t.degrees(V) != frozenset({0})
-                    for eq in raw for s in (eq.lhs, eq.rhs) for t in _terms(s))
-    if eig is not None:
-        kind = "EVP"
-        if has_dt:
-            raise EquationError("an eigenvalue problem cannot contain dt()",
-                                why=f"the eigenvalue {eig.name} stands for the time derivative",
-                                fix=f"write {eig.name}*u where the evolution equation has dt(u), "
-                                    "or declare the IVP and use Model.linearize(...)", doc=_DOC)
-    elif has_dt:
-        kind = "IVP"
-    else:
-        kind = "NLBVP" if nonlinear else "LBVP"
+    raw, plain, origins = _parse_equations(model, values, ns, markers)
+    kind = _problem_kind(raw, V, eig)
+    # the quantities that change during a run (r052a2): only the time t of the native layer.
+    # A given field is data of the coordinates (_coord_args refuses an argument t), a parameter
+    # is frozen for a run (timestep.run_checks.check_params_unchanged refuses a change).
+    varying = frozenset({tpar}) if tpar is not None else frozenset()
     split: list = []
     eqs: list[tuple[Any, Any]] = []
     for i, (eq, lab) in enumerate(zip(raw, labels, strict=True)):
-        lhs, rhs, rows = _split(eq, V, kind, markers, lab, fields, plain[i])
+        lhs, rhs, rows = _split(eq, V, kind, markers, lab, fields, plain[i],
+                                origins=origins[i], varying=varying)
+        lhs, rhs = _canonical_gauge(lhs, rhs, V, lab)
         eqs.append((lhs, rhs))
         split.append(rows)
     unused = markers.unused()
@@ -548,8 +643,124 @@ def compile_model(model, N, dealias=None, *, check_conditions: bool = True,
     if kind == "IVP":                # backward diffusion / negative viscosity
         from .wellposed import check_ill_posed
         comp.illposed = check_ill_posed(comp, eqs, labels, _terms)
+    comp.problem = _build_problem(comp, model, kind, eig, eqs, unknowns, V, ns)
+    _check_time(comp, tpar)
+    _warn_constant_t(comp)
+    _drop_trace_only_givens(comp)
+    return comp
+
+
+def _declare_fields(model, geo, res, deal, cs, bases, D):
+    """(fields by name, unknowns, given-field data): the IR fields of the unknowns and of the
+    given fields, a given on a sine/cosine axis with its checked parity."""
+    names = geo.coord_names
+    fields: dict[str, Field] = {}
+    unknowns: list[Field] = []
+    for h in model.unknowns:
+        f = VectorField(h.name, D) if h.rank == 1 else Field(h.name, D)
+        fields[h.name] = f
+        unknowns.append(f)
+    ncc: dict = {}
+    sincos = geo.sincos_coord
+    probe = Compiled(model, res, deal, "?", None, {}, {}, {}, None, cs, bases, D, [])
+    for g in model.givens:
+        if callable(g.value):
+            args = _coord_args(g.value, names, f"given {g.name}")
+            dom = Domain(cs, [bases[c] for c in names if c in args])
+            data = _on_all_grids(g.value, args, names)
+        else:
+            dom, data = Domain(cs, []), (lambda v: (lambda *grids: np.asarray(v)))(g.value)
+        sym = None
+        if sincos is not None:       # a coefficient on a sine/cosine axis has a checked parity
+            R = _sincos.reflection(geo, cs)
+            sym = {R: _sincos.data_parity(probe, data, g.rank, f"given {g.name}", R=R)}
+        f = (VectorField(g.name, dom, symmetry=sym) if g.rank == 1
+             else Field(g.name, dom, symmetry=sym))
+        fields[g.name] = f
+        ncc[f] = data
+    return fields, unknowns, ncc
+
+
+def _native_values(model, names, params, eig, fields, markers):
+    """(names the equation text may use, the time parameter or None): parameters, the
+    eigenvalue, fields, the time "t", the explicit/implicit markers, macros and functions."""
+    values: dict[str, Any] = {}
+    values.update(params)
+    if eig is not None:
+        values[eig.name] = eig
+    values.update(fields)
+    # the time "t": a name of the native layer unless the model uses it for something else
+    # (coordinate, unknown, given field, parameter); used only in right-hand-side data
+    tpar = None
+    if "t" not in values and "t" not in names:
+        tpar = values["t"] = Parameter("t", 0.0)
+    values["explicit"], values["implicit"] = markers.make("explicit"), markers.make("implicit")
+    for name, args, body, _ in model.macros:
+        values[name] = _macro(name, args, _text(body), values)
+    values.update(getattr(model, "functions", {}))       # m.function(...): pointwise builders
+    return values, tpar
+
+
+def _parse_equations(model, values, ns, markers):
+    """(parsed equations, per equation the terms parsed without markers or None, per equation
+    the provenance tables (lhs, rhs) of ``_distribute_side``): a lift() written by hand is
+    refused."""
+    raw, plain, origins = [], [], []
+    for lab, text in model.eqs:
+        n_marks = sum(len(v) for v in markers.marks.values())
+        eq = parse_equation(_text(text), ns)
+        # the parser adds like terms, so a marked term and an
+        # unmarked one of the same form become one term (explicit(2*dx(c)) + 3*dx(c) is 5*dx(c));
+        # the cores of the equation parsed with the markers set to zero find such a merge
+        if sum(len(v) for v in markers.marks.values()) > n_marks:
+            saved = values["explicit"], values["implicit"]
+            values["explicit"] = values["implicit"] = lambda e: as_expr(0)
+            try:
+                eq0 = parse_equation(_text(text), Namespace.of(values, layer="native"))
+            finally:
+                values["explicit"], values["implicit"] = saved
+            eq0 = _distribute_eq(eq0, markers.V)
+            plain.append(tuple(({str(t) for t in _terms(side)}, {_core(t) for t in _terms(side)})
+                               for side in (eq0.lhs, eq0.rhs)))
+        else:
+            plain.append(None)
+        if any(type(n).__name__ == "Lift" for side in (eq.lhs, eq.rhs) for n in side.walk()):
+            raise BoundaryConditionError(
+                f"equation '{lab}' contains lift(): the native layer places the tau terms itself",
+                where=text, why="a hand-written lift would add a second tau for the same condition",
+                fix="remove the lift() terms and declare the conditions with at(...); for a "
+                    "hand-made tau formulation use the IR (expert layer): conatus.expert.IVP/EVP",
+                doc=_DOC)
+        lhs, o_lhs = _distribute_side(eq.lhs, markers.V, _USER_LHS, _DIST_LHS)
+        rhs, o_rhs = _distribute_side(eq.rhs, markers.V, _USER_RHS, _DIST_RHS)
+        origins.append((o_lhs, o_rhs))
+        raw.append(eq if (lhs is eq.lhs and rhs is eq.rhs) else type(eq)(lhs, rhs))
+    return raw, plain, origins
+
+
+def _problem_kind(raw, V, eig) -> str:
+    """EVP with an eigenvalue (dt() refused), IVP with dt(), else NLBVP or LBVP."""
+    has_dt = any(isinstance(n, TimeDerivative) for eq in raw for s in (eq.lhs, eq.rhs)
+                 for n in s.walk())
+    nonlinear = any(t.degrees(V) != frozenset({1}) and t.degrees(V) != frozenset({0})
+                    for eq in raw for s in (eq.lhs, eq.rhs) for t in _terms(s))
+    if eig is not None:
+        if has_dt:
+            raise EquationError("an eigenvalue problem cannot contain dt()",
+                                why=f"the eigenvalue {eig.name} stands for the time derivative",
+                                fix=f"write {eig.name}*u where the evolution equation has dt(u), "
+                                    "or declare the IVP and use Model.linearize(...)", doc=_DOC)
+        return "EVP"
+    if has_dt:
+        return "IVP"
+    return "NLBVP" if nonlinear else "LBVP"
+
+
+def _build_problem(comp, model, kind, eig, eqs, unknowns, V, ns):
+    """The IR problem: conditions placed (parities on a sine/cosine axis, else taus), then the
+    problem of the given kind with its equations."""
     sym = None
-    if sincos is not None:           # sine/cosine axis: parities, no tau (model/sincos.py)
+    if model.geometry.sincos_coord is not None:   # sine/cosine axis: parities, no tau
         variables, equations, sym = _sincos.place_parity(comp, eqs, unknowns, V, ns)
     else:
         variables, equations = _place_taus(comp, eqs, unknowns, V, ns)
@@ -564,16 +775,18 @@ def compile_model(model, N, dealias=None, *, check_conditions: bool = True,
         pb = NLBVP(variables, name=name, symmetry=sym)
     for lhs, rhs in equations:
         pb.add_equation((lhs, rhs))
-    comp.problem = pb
-    _check_time(comp, tpar)
-    _warn_constant_t(comp)
+    return pb
+
+
+def _drop_trace_only_givens(comp: Compiled) -> None:
+    """A given used only through its wall trace (A22) needs no data: dropped from comp.ncc."""
     traced = comp.__dict__.get("_traced", set())
-    if traced:                      # a given used only through its wall trace (A22): no data
+    if traced:
+        pb = comp.problem
         used = {f for eq in pb.equations for side in (eq.lhs, as_expr(eq.rhs))
                 for f in side.free_fields()}
         for f in traced - used:
             comp.ncc.pop(f, None)
-    return comp
 
 
 def _warn_constant_t(comp: Compiled) -> None:
@@ -595,8 +808,7 @@ def _warn_constant_t(comp: Compiled) -> None:
                    for f in as_expr(side).free_fields())
     if what is None or not used:
         return
-    from ..errors import DefaultChoiceWarning, _warn_user
-    _warn_user(f"model {model.name!r}: 't' in the equations or boundary values is {what}, a "
+    warn_user(f"model {model.name!r}: 't' in the equations or boundary values is {what}, a "
                "constant, not the time: a forcing such as sin(t) keeps its value for the whole "
                "run. The time of a model is 't' only when the model does not declare the name "
                "itself; rename the declaration (e.g. t0) to use the time, or keep it if a "
@@ -615,7 +827,6 @@ def _check_time(comp: Compiled, tpar) -> None:
     if not used:
         return
     # a field named like the time (T, t_): the t may be a typo
-    from ..errors import did_you_mean
     dym = did_you_mean("t", [n for n in comp.fields if not n.startswith("tau_")])
     if comp.kind != "IVP":
         raise EquationError(
@@ -641,10 +852,13 @@ def _why_linear(t, fields: dict, V) -> str:
     return "linear, constant coefficients"
 
 
-def _split(eq, V, kind: str, markers: _Markers, label: str, fields: dict, plain=None):
+def _split(eq, V, kind: str, markers: _Markers, label: str, fields: dict, plain=None, *,
+           origins=None, varying=frozenset()):
     """(implicit LHS, explicit RHS, records) of one equation (module docstring rules).
     ``plain``: for an equation with markers, per side (lhs, rhs), the terms and the cores of the
-    terms of the equation parsed with its marked expressions set to zero."""
+    terms of the equation parsed with its marked expressions set to zero. ``origins``: the
+    provenance tables (lhs, rhs) of ``_distribute_side``; ``varying``: the parameters that
+    change during a run (the time t of an IVP)."""
     if kind == "NLBVP":
         rows = [(str(t), "L", "NLBVP: every term kept as written") for t in _terms(eq.lhs)]
         rows += [(str(t), "R", "NLBVP: every term kept as written") for t in _terms(eq.rhs)]
@@ -678,6 +892,24 @@ def _split(eq, V, kind: str, markers: _Markers, label: str, fields: dict, plain=
             if deg == frozenset({1}) and antilinear:
                 right.append(t if sign < 0 else neg(t))
                 rows.append((str(right[-1]), "R", "antilinear (conjugate of an unknown), explicit"
+                             + ("; moved from the left side" if sign > 0 else "")))
+                continue
+            # r052a2: a linear term whose coefficient changes during the run (the time t) is never
+            # moved to the implicit side, whose matrix is factored once: it stays explicit where
+            # it was written (the right side), or where W1 took it out of a left-hand term that
+            # was not linear as written (R*(cos(t)*dx(u) + 1)). A left-hand term written so by
+            # the user (or marked implicit) stays on the left and _check_time refuses it; so does
+            # a left-hand term of unknown origin, or one merged from a user's term and a
+            # distributed one (its provenance holds user_lhs).
+            tvar = sorted(p.name for p in t.free_parameters() & varying) if varying else []
+            tags = _origins_of(t, origins[si]) if origins is not None else frozenset()
+            lhs_own = sign > 0 and (not tags or _USER_LHS in tags)
+            if (deg == frozenset({1}) and tvar and kind == "IVP" and not has_dt
+                    and mark != "implicit" and not lhs_own):
+                right.append(t if sign < 0 else neg(t))
+                rows.append((str(right[-1]), "R", "linear, coefficient varies in time ("
+                             + ", ".join(tvar) + "), explicit"
+                             + (", marked explicit" if mark == "explicit" else "")
                              + ("; moved from the left side" if sign > 0 else "")))
                 continue
             if deg == frozenset({1}):

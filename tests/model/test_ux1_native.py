@@ -146,7 +146,12 @@ def test_os_mode_on_the_grid_is_normalised():
     v, y = md["v"], md.coordinate("y")
     assert v.shape == y.shape == (48,)
     j = int(np.argmax(abs(v)))
-    assert abs(v[j] - 1) < 1e-14                  # declared normalisation: max |v| = 1, real
+    # declared normalisation: max |v| = 1 on the expansion (between the grid points 7C-1),
+    # so the grid values stay at or below 1, real and positive at the maximum
+    assert 0.99 < abs(v[j]) <= 1 + 1e-14
+    vf = np.asarray(md.at("v", y=np.linspace(-1, 1, 4001))).ravel()
+    k = int(np.argmax(abs(vf)))
+    assert abs(vf[k] - 1) < 1e-6                   # the fine sampling reaches the maximum
     assert abs(y[j]) < 0.1                        # the least stable OS mode peaks at the centre
     assert "normalisation" in md.explain()
     with pytest.raises(InputTypeError, match="not an unknown"):
@@ -162,7 +167,7 @@ def test_linearized_mode_uses_the_unknown_names():
     r = lin.eigenvalues(N={"x": 8, "z": 16}, k=np.pi / 2)
     md = r.mode(int(r.values.real.argmax()))
     assert md.names == ["u", "p", "T"] and md["u"].shape == (2, 8, 16)
-    assert abs(abs(md["u"]).max() - 1) < 1e-14
+    assert 0.9 < abs(md["u"]).max() <= 1 + 1e-14     # grid values at or below the maximum (7C-1)
 
 
 # --- C4: critical() -------------------------------------------------------------------------

@@ -23,6 +23,8 @@ from .dedalus_objects import (STATUSES, ReportLine, _field_data_target, _FieldDa
 if TYPE_CHECKING:
     from .dedalus_interpreter import _Interpreter
 
+__all__ = ["dedalus_clock", "DedalusTranslation"]
+
 
 # --------------------------------------------------------------------------- Dedalus's clock
 # Dedalus 3.0.5 (core/solvers.py, InitialValueSolver): ``proceed`` is False as soon as

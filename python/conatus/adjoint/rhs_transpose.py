@@ -60,7 +60,7 @@ import scipy.sparse as sp
 from ..ir import expr as E
 from ..ir.bases import Chebyshev, ComplexFourier, RealFourier
 from ..reference import transforms as T
-from ..timestep.fused import _formkey, expand_general, expand_polynomial
+from ..timestep.fused import formkey, expand_general, expand_polynomial
 from ..timestep.spectral import SpectralError, integration_weights
 from ..errors import OptionError
 
@@ -372,8 +372,8 @@ class LinearizedRHS:
         # (sel, flat) index maps of gather_rhs / scatter, on the array module of the state
         asx = self.xp.asarray
         if self.gpu:                      # int32 maps on the device when they fit
-            from ..timestep.device import _index_map
-            asx = lambda a: _index_map(self.xp, a)  # noqa: E731
+            from ..timestep.device import index_map
+            asx = lambda a: index_map(self.xp, a)  # noqa: E731
         self._rows = {key: (asx(sel), asx(host.rows_flat[sel])) for key, sel in host._row_sel.items()}
         self._cols = [(asx(sel), asx(host.cols_flat[sel])) for sel in host._col_sel]
 
@@ -556,7 +556,7 @@ class LinearizedRHS:
             for terms in (Gk or {}).values():
                 for _, _, fs, _g in terms:
                     for f in fs:
-                        fk = _formkey(f)
+                        fk = formkey(f)
                         if fk not in grids:
                             grids[fk] = self.ev.to_grid(self._form_coeffs(data, f, False), 0)
         if cache is not None:
@@ -573,11 +573,11 @@ class LinearizedRHS:
             prodC: dict = {}
             for c, (dc, ig), fs, g in terms:
                 c = c if g == 0 else c * tv[g]
-                key = tuple(_formkey(f) for f in fs)
+                key = tuple(formkey(f) for f in fs)
                 if key not in prodC:
                     g = None
                     for j, f in enumerate(fs):
-                        fk = _formkey(f)
+                        fk = formkey(f)
                         if fk not in lin:
                             v = self._form_coeffs(dV, f, True)
                             lin[fk] = None if v is None else ev.to_grid(v, 0)
@@ -586,7 +586,7 @@ class LinearizedRHS:
                         term = lin[fk]
                         for i, h in enumerate(fs):
                             if i != j:
-                                term = term * grids[_formkey(h)]
+                                term = term * grids[formkey(h)]
                         g = term if g is None else g + term
                     prodC[key] = None if g is None else ev.to_coeffs(g, 0)
                 r = prodC[key]
@@ -623,7 +623,7 @@ class LinearizedRHS:
                     if flag:
                         w = xp.asarray(integration_weights(self.bases[ax]))
                         r = r * w.reshape((1,) * ax + (-1,) + (1,) * (r.ndim - ax - 1))
-                key = tuple(_formkey(f) for f in fs)
+                key = tuple(formkey(f) for f in fs)
                 acc[key] = (fs, c * r if key not in acc else acc[key][1] + c * r)
             for fs, R in acc.values():
                 Gt = R
@@ -633,7 +633,7 @@ class LinearizedRHS:
                     g = Gt
                     for i, h in enumerate(fs):
                         if i != j:
-                            g = g * grids[_formkey(h)]
+                            g = g * grids[formkey(h)]
                     for i, b in enumerate(self.bases):         # Gᵀ: grid -> coefficients
                         g = grid_T(g, b, i, xp)
                     for cf, a in f:

@@ -56,13 +56,12 @@ from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL
 from . import ultraspherical as us
 from .ultraspherical import _round_up
 from .compiler import _comps, eigen_split
-from .param_keys import check_param_keys
-from .plan import GroupMatrices, _same_data, data_snapshot, rebind_for_data
+from .param_keys import check_param_keys, check_param_values
+from .plan import GroupMatrices, _same_data, solution_statement, data_snapshot, rebind_for_data
+from .terrain_expr import _DOC, DATA, Ent, _scalar, _TerrainExpressionCompiler, _zero
 
 __all__ = ["TerrainPlan", "TerrainSolution", "has_terrain"]
 
-DATA = "data"                  # pseudo-key of a known coefficient column (data, state)
-_DOC = "docs/site/guide/mapped.md"
 # Size limits of the direct coupled solve (declared in conatus.tolerances.DECLARED, refusal with
 # the measured size): the sparse LU of a system that couples every Fourier mode fills in far
 # beyond nnz(L). Measured on one CPU core (SuperLU): 2D Stokes 128 x 32 (12 701 unknowns,
@@ -78,40 +77,6 @@ def has_terrain(problem: Problem) -> bool:
         if v.domain is not None and any(is_terrain(b) for b in v.domain.bases):
             return True
     return False
-
-
-@dataclass
-class Ent:
-    """One tensor component of a compiled expression: lam (None: constant along xi), f (False:
-    constant in the horizontal directions, only the mean mode), and its blocks: sparse matrices
-    acting on the unknowns' coefficients, or a vector under DATA (known values)."""
-
-    lam: int | None
-    f: bool
-    blocks: dict
-
-    @property
-    def empty(self) -> bool:
-        """True for the zero operator (no block)."""
-        return not self.blocks
-
-    @property
-    def is_data(self) -> bool:
-        """True when the component holds only known values (no operator on the unknowns)."""
-        return bool(self.blocks) and set(self.blocks) == {DATA}
-
-    @property
-    def is_scalar(self) -> bool:
-        """True for a known constant: data independent of every coordinate."""
-        return self.is_data and self.lam is None and not self.f
-
-
-def _zero() -> Ent:
-    return Ent(None, False, {})
-
-
-def _scalar(v: complex) -> Ent:
-    return Ent(None, False, {DATA: np.array([v], dtype=complex)})
 
 
 @dataclass
@@ -136,12 +101,44 @@ class NCCRecord:
                 f"(Chebyshev), accepted up to ncc_tail_tol = {self.tol:g}")
 
 
-class TerrainPlan:
+class TerrainPlan(_TerrainExpressionCompiler):
     """Discretized problem on a terrain-following mapped domain (one coupled sparse system)."""
 
     def __init__(self, problem: Problem, ncc: Mapping[E.Field, Any] | None = None,
                  params: Mapping[str, Any] | None = None, ncc_cutoff: float | None = None,
                  assembly: str = "direct", ncc_tail_tol: float = NCC_TAIL_TOL) -> None:
+        self._check_options(assembly, ncc_cutoff)
+        self.problem = problem
+        self.ncc_tail_tol = us.check_tail_tol(ncc_tail_tol)
+        self.variables = tuple(problem.variables)
+        self.V = frozenset(self.variables)
+        self._read_domain()
+        self._number_fourier_modes()
+        self._read_parameters(params)
+        self.eigenvalue = problem.eigenvalue if isinstance(problem, EVP) else None
+        self._read_ncc(ncc)
+        # constructor options kept to rebuild the plan when solve(data) changes a coefficient
+        self._plan_kw = dict(ncc_cutoff=ncc_cutoff, assembly=assembly, ncc_tail_tol=ncc_tail_tol)
+        self._expand_metric()
+        self._conv_cache: dict = {}
+        self._ccache: dict = {}
+        self._dcache: dict = {}
+        self._ncc_ops: dict = {}
+        self.ncc_reports: dict[str, NCCRecord] = {}
+        # relative Nyquist amplitude of each given field sampled on the N grid (the kept modes
+        # |k| <= N/2 - 1 drop it: energy there is aliasing that the tail of the kept modes misses)
+        self._nyquist: dict[E.Field, float] = {}
+        self._state: dict | None = None
+        self.taus = {n.args[0] for eq in problem.equations for n in eq.lhs.walk()
+                     if isinstance(n, E.Lift) and isinstance(n.args[0], E.Field)}
+        self.groups = [("coupled",)]
+        self._gm: GroupMatrices | None = None
+        self._layout()
+
+    # ------------------------------------------------------------------ construction
+    @staticmethod
+    def _check_options(assembly: str, ncc_cutoff: float | None) -> None:
+        """Refuse the options of the flat plans that have no meaning on a mapped domain."""
         if assembly != "direct":
             raise OptionError(f"assembly={assembly!r} on a mapped domain",
                               why="the Fourier modes are coupled by the metric: there is one "
@@ -152,14 +149,14 @@ class TerrainPlan:
                               why="a truncation of the 2D (Fourier x Chebyshev) coefficients is "
                                   "not implemented; nothing is truncated",
                               fix="drop ncc_cutoff= (or declare ncc_tail_tol=)", doc=_DOC)
-        self.problem = problem
-        self.ncc_tail_tol = us.check_tail_tol(ncc_tail_tol)
-        self.variables = tuple(problem.variables)
-        self.V = frozenset(self.variables)
+
+    def _read_domain(self) -> None:
+        """The union domain of the problem: one TerrainChebyshev basis along the vertical and
+        even-sized RealFourier bases along the periodic coordinates of the terrain map."""
         dom = None
         for v in self.variables:
             dom = Domain.union(dom, v.domain)
-        for eq in problem.equations:
+        for eq in self.problem.equations:
             dom = Domain.union(dom, eq.domain)
         self.domain = dom
         cs = dom.coordsys
@@ -186,6 +183,9 @@ class TerrainPlan:
         if tuple(c.name for c, _ in self.fdirs) != self.terrain.names:
             raise DiscretizationError("the periodic coordinates of the domain and of the terrain "
                                       "map differ")
+
+    def _number_fourier_modes(self) -> None:
+        """Sizes of the kept complex Fourier modes |k_d| <= N_d/2 - 1 and their flat order."""
         self.Nz = self.zb.size
         self.Ks = [b.size // 2 - 1 for _, b in self.fdirs]
         self.nks = [2 * k + 1 for k in self.Ks]
@@ -195,7 +195,9 @@ class TerrainPlan:
         grids = np.meshgrid(*[np.arange(-k, k + 1) for k in self.Ks], indexing="ij")
         self.kvec = [2 * np.pi * g.ravel() / L for g, L in zip(grids, self.Ls, strict=True)]
         self.k0 = int(np.ravel_multi_index(tuple(self.Ks), tuple(self.nks)))
-        # parameters
+
+    def _read_parameters(self, params: Mapping[str, Any] | None) -> None:
+        """Values declared on the Parameters, overridden by ``params=``."""
         self.params: dict[str, Any] = {}
         for p in self._parameters():
             if p.value is not None:
@@ -206,11 +208,13 @@ class TerrainPlan:
             # the flat, polar and spherical plans
             check_param_keys(params, {p.name for p in self._parameters()},
                              where="discretize (mapped domain)")
-            from .param_keys import check_param_values
             check_param_values(params, where="discretize (mapped domain)")
             self.params.update(params)
-        self.eigenvalue = problem.eigenvalue if isinstance(problem, EVP) else None
-        # data of the given fields; data for a field the problem does not use is refused (same rule)
+
+    def _read_ncc(self, ncc: Mapping[E.Field, Any] | None) -> None:
+        """Data of the given fields; data for a field the problem does not use is refused (same
+        rule as the flat plans)."""
+        problem = self.problem
         used = frozenset(f for eq in problem.equations for side in (eq.lhs, E.as_expr(eq.rhs))
                          for f in side.free_fields())
         stray = sorted(f.name for f in (ncc or {}) if f not in used)
@@ -221,28 +225,15 @@ class TerrainPlan:
         self._ncc_src = data_snapshot(ncc)
         # callables: resolution.data_alias_probe samples them off the grid
         self._ncc_callables = {f: d for f, d in (ncc or {}).items() if callable(d)}
-        # constructor options kept to rebuild the plan when solve(data) changes a coefficient
-        self._plan_kw = dict(ncc_cutoff=ncc_cutoff, assembly=assembly, ncc_tail_tol=ncc_tail_tol)
-        # metric (check at this resolution)
+
+    def _expand_metric(self) -> None:
+        """Fourier coefficients of the metric functions, checked against ncc_tail_tol at this
+        resolution (an under-resolved map is refused)."""
         try:
             self.metric, self.metric_reports = self.terrain.metric_coeffs(
                 tuple(b.size for _, b in self.fdirs), self.ncc_tail_tol)
         except ValueError as err:
             raise DiscretizationError(str(err), where="terrain map", doc=_DOC) from None
-        self._conv_cache: dict = {}
-        self._ccache: dict = {}
-        self._dcache: dict = {}
-        self._ncc_ops: dict = {}
-        self.ncc_reports: dict[str, NCCRecord] = {}
-        # relative Nyquist amplitude of each given field sampled on the N grid (the kept modes
-        # |k| <= N/2 - 1 drop it: energy there is aliasing that the tail of the kept modes misses)
-        self._nyquist: dict[E.Field, float] = {}
-        self._state: dict | None = None
-        self.taus = {n.args[0] for eq in problem.equations for n in eq.lhs.walk()
-                     if isinstance(n, E.Lift) and isinstance(n.args[0], E.Field)}
-        self.groups = [("coupled",)]
-        self._gm: GroupMatrices | None = None
-        self._layout()
 
     # ------------------------------------------------------------------ layout
     def _parameters(self):
@@ -767,217 +758,6 @@ class TerrainPlan:
         A = self._ncc_operator(d, e.lam, e.f, name)
         return self._left(e, A, e.lam, True)
 
-    # ------------------------------------------------------------------ compiler
-    def _sub(self, x: E.Expr, mode: str) -> dict:
-        if mode == "V":
-            return self._value(x)
-        if not (x.free_fields() & self.V):
-            self._check_ncc_aliasing(x)   # a coefficient (NCC) operand of an implicit term
-            return self._data(x)
-        return self._c(x, mode)
-
-    def _data(self, x: E.Expr) -> dict:
-        """Value of an expression without unknowns (cached for the current parameter values: one
-        entry per expression, recomputed when a value it uses changes, e.g. the time t)."""
-        pk = tuple(sorted((p.name, self.params.get(p.name)) for p in x.free_parameters()
-                          if p != self.eigenvalue))
-        hit = self._dcache.get(("data", x))
-        if hit is None or hit[0] != pk:
-            hit = (pk, self._c(x, "V"))
-            self._dcache[("data", x)] = hit
-        return hit[1]
-
-    def _value(self, x: E.Expr) -> dict:
-        unk = x.free_fields() & self.V
-        if not unk:
-            return self._data(x)
-        if x.degrees(self.V) == frozenset({1}) and not any(
-                isinstance(n, E.TimeDerivative) for n in x.walk()):
-            ents = self._c(x, "L")
-            out = {}
-            for c, e in ents.items():
-                acc = None
-                for k, blk in e.blocks.items():
-                    v = blk @ self._state[k]
-                    acc = v if acc is None else acc + v
-                out[c] = Ent(e.lam, e.f, {DATA: acc} if acc is not None else {})
-            return out
-        return self._c(x, "V")
-
-    def _c(self, x: E.Expr, mode: str) -> dict:
-        if mode != "V":
-            key = (x, mode)
-            if key in self._ccache:
-                return self._ccache[key]
-            out = self._c_raw(x, mode)
-            self._ccache[key] = out
-            return out
-        return self._c_raw(x, mode)
-
-    def _c_raw(self, x: E.Expr, mode: str) -> dict:
-        if mode in ("L", "M") and not (x.free_fields() & self.V):
-            if isinstance(x, E.TimeDerivative):
-                return {}
-            raise DiscretizationError(f"term '{x}' does not depend on the unknowns: it belongs to "
-                                      "the right-hand side")
-        if isinstance(x, E.Field):
-            if x in self.V:
-                if mode == "M":
-                    return {}
-                if mode == "V":
-                    return {c: Ent(*self.var_space[(x, c)], {DATA: self._state[(x, c)]})
-                            for c in _comps(x.tensorsig)}
-                out = {}
-                for c in _comps(x.tensorsig):
-                    lam, f = self.var_space[(x, c)]
-                    out[c] = Ent(lam, f, {(x, c): sp.identity(self.rows(lam, f), format="csr")})
-                return out
-            return self._given(x)
-        if isinstance(x, E.Parameter):
-            return {(): _scalar(self._param(x))}
-        if isinstance(x, E.Constant):
-            v = np.asarray(x.value)
-            if x.rank == 0:
-                return {(): _scalar(complex(v))} if v != 0 else {}
-            return {c: _scalar(complex(v[c])) for c in _comps(x.tensorsig) if v[c] != 0}
-        if isinstance(x, E.UnitVector):
-            return {(x.index,): _scalar(1.0)}
-        if isinstance(x, E.Add):
-            parts = [self._sub(t, mode) for t in x.args]
-            comps = {c for p in parts for c in p}
-            return {c: self.add([p[c] for p in parts if c in p]) for c in comps}
-        if isinstance(x, E.Mul):
-            return self._mul(x, mode)
-        if isinstance(x, E.Dot):
-            a, b = (self._sub(t, mode) for t in x.args)
-            out: dict = {}
-            for ca, ea in a.items():
-                for cb, eb in b.items():
-                    if ca[-1] != cb[0]:
-                        continue
-                    c = ca[:-1] + cb[1:]
-                    out.setdefault(c, []).append(self._prod(ea, eb, mode, f"{x}{list(ca)}{list(cb)}"))
-            return {c: self.add(v) for c, v in out.items()}
-        if isinstance(x, E.Component):
-            a = self._sub(x.args[0], mode)
-            return {c[1:]: e for c, e in a.items() if c[0] == x.index}
-        if isinstance(x, E.Differentiate):
-            a = self._sub(x.args[0], mode)
-            return {c: self.pdiff(e, x.coord) for c, e in a.items()}
-        if isinstance(x, E.Gradient):
-            a = self._sub(x.args[0], mode)
-            return {(i,) + c: self.pdiff(e, q) for c, e in a.items()
-                    for i, q in enumerate(self.coords)}
-        if isinstance(x, E.Divergence):
-            a = self._sub(x.args[0], mode)
-            out = {}
-            for c, e in a.items():
-                out.setdefault(c[1:], []).append(self.pdiff(e, self.coords[c[0]]))
-            return {c: self.add(v) for c, v in out.items()}
-        if isinstance(x, E.Laplacian):
-            a = self._sub(x.args[0], mode)
-            return {c: self.add([self.pdiff(self.pdiff(e, q), q) for q in self.coords])
-                    for c, e in a.items()}
-        if isinstance(x, E.TimeDerivative):
-            if mode == "M":
-                return self._c(x.args[0], "L")
-            if mode == "L":
-                return {}
-            raise DiscretizationError(f"'{x}': a time derivative on the right-hand side")
-        if isinstance(x, E.Lift):
-            if x.basis.coord != self.zc:
-                raise DiscretizationError("lift along a periodic direction")
-            a = self._sub(x.args[0], mode)
-            return {c: self.lift(e, x.n, x.lam) for c, e in a.items()}
-        if isinstance(x, E.Interpolate):
-            if x.coord != self.zc or x.position not in (-1.0, 1.0) or x.side is not None:
-                raise UnsupportedError(
-                    f"trace '{x}' on a mapped domain",
-                    why="xi = const is not a horizontal plane: only the traces at the two "
-                        "surfaces (xi = -1: bottom, xi = +1: top) are defined",
-                    fix="conditions at 'bottom'/'top'/'walls' only", doc=_DOC)
-            a = self._sub(x.args[0], mode)
-            return {c: self.interp_side(e, x.position) for c, e in a.items()}
-        if isinstance(x, E.Integrate):
-            a = self._sub(x.args[0], mode)
-            fset = {c for c, _ in self.fdirs}
-            got = set(x.coords)
-            if got & fset and got & fset != fset:
-                raise UnsupportedError(f"'{x}': integral along some periodic directions only",
-                                       fix="integrate over all horizontal directions", doc=_DOC)
-            out = {}
-            for c, e in a.items():
-                if self.zc in got:
-                    e = self.integ_z(e)
-                elif got & fset and e.lam is not None:
-                    raise UnsupportedError(
-                        f"'{x}': horizontal integral at fixed {self.zc.name} on a mapped domain",
-                        why="the planes z = const are not coordinate surfaces; the integral is "
-                            "not represented in the terrain-following coordinate",
-                        fix=f"integrate over the whole domain (integ(f)) or along {self.zc.name}",
-                        doc=_DOC)
-                if got & fset:
-                    e = self.integ_f(e)
-                out[c] = e
-            return out
-        if mode == "V":
-            if isinstance(x, E.Power):
-                a = self._value(x.args[0])
-                p = x.exponent
-                return {(): self._pointwise([a.get((), _zero())], lambda u: u ** p)}
-            if isinstance(x, E.UnaryFunction):
-                a = self._value(x.args[0])
-                fn = x.numpy_func
-                return {(): self._pointwise([a.get((), _zero())], fn)}
-        raise UnsupportedError(f"'{type(x).__name__}' ({x}) on a mapped domain"
-                               + (" in an implicit term" if mode != "V" else ""),
-                               why="not implemented by the terrain-following discretizer",
-                               fix="write it with grad/div/lap/diff and products, or move a "
-                                   "nonlinear term to the right-hand side", doc=_DOC)
-
-    def _prod(self, a: Ent, b: Ent, mode: str, what: str) -> Ent:
-        if a.empty or b.empty:
-            return _zero()
-        if a.is_scalar:
-            return self.scale(b, a.blocks[DATA][0])
-        if b.is_scalar:
-            return self.scale(a, b.blocks[DATA][0])
-        if a.is_data and b.is_data:
-            return self._pointwise([a, b], lambda u, v: u * v)
-        if a.is_data:
-            return self.ncc_mul(b, a, what)
-        if b.is_data:
-            return self.ncc_mul(a, b, what)
-        raise DiscretizationError(f"'{what}': product of two unknowns in an implicit term "
-                                  "(nonlinear): move it to the right-hand side")
-
-    def _mul(self, x: E.Mul, mode: str) -> dict:
-        if mode == "V":
-            acc = {(): _scalar(1.0)}
-            for f in x.args:
-                v = self._value(f)
-                new = {}
-                for ca, ea in acc.items():
-                    for cb, eb in v.items():
-                        new[ca + cb] = self._prod(ea, eb, "V", str(x))
-                acc = new
-            return acc
-        lin = [f for f in x.args if f.free_fields() & self.V]
-        if len(lin) != 1:
-            raise DiscretizationError(f"'{x}': product of two unknowns in an implicit term "
-                                      "(nonlinear): move it to the right-hand side")
-        data = [f for f in x.args if f is not lin[0]]
-        if data:
-            self._check_ncc_aliasing(E.mul(*data))
-        d = self._data(E.mul(*data)) if data else {(): _scalar(1.0)}
-        e = self._c(lin[0], mode)
-        out = {}
-        name = str(E.mul(*data)) if data else "1"
-        for cd, ed in d.items():
-            for cl, el in e.items():
-                out[cd + cl] = self._prod(ed, el, mode, name + (str(list(cd)) if cd else ""))
-        return out
-
     # ------------------------------------------------------------------ assembly
     def _eq_space(self, i: int, ents: list[Ent]) -> tuple[int | None, bool]:
         eq = self.problem.equations[i]
@@ -1089,6 +869,11 @@ class TerrainPlan:
         return []
 
     # ------------------------------------------------------------------ right-hand sides
+    def set_state(self, state: dict) -> None:
+        """The coefficient vectors, by variable, that :meth:`rhs_vector` evaluates the right-hand
+        side on (the caller owns the arrays: they are read, not copied)."""
+        self._state = state
+
     def rhs_vector(self, which: Callable[[int], bool] | None = None) -> np.ndarray:
         """Right-hand side of every equation in the row space (data and, in a simulation, the
         current state for the unknowns it contains)."""
@@ -1208,7 +993,6 @@ class TerrainPlan:
 
     def rank_report(self, *args, **kw):
         """Not implemented for a mapped plan: refused with UnsupportedError."""
-        from ..errors import UnsupportedError
         raise UnsupportedError(f"plan.rank_report(): not implemented for a {type(self).__name__}",
                                why="the mapped plan has one coupled system; plan.check() reports its rank",
                                fix="plan.explain() states the blocks of this plan")
@@ -1246,14 +1030,13 @@ class TerrainSolution:
     def __init__(self, coeffs: dict, residuals: list, plan: TerrainPlan) -> None:
         self.coeffs, self.residuals, self.plan = coeffs, residuals, plan
         self.reduced = False
-        from .plan import _solution_statement
-        self._tails = _solution_statement(plan, coeffs)
+        self._tails = solution_statement(plan, coeffs)
 
     @property
     def max_residual(self) -> float:
-        # np.max keeps a NaN group residual; Python's max hid one after a finite group
-        # (max(1e-16, nan) is 1e-16: audit "assurances")
         """Largest relative residual (NaN if any group residual is NaN; 0 when none)."""
+        # np.max keeps a NaN group residual; Python's max hides one after a finite group
+        # (max(1e-16, nan) is 1e-16)
         return float(np.max([r for _, r in self.residuals])) if self.residuals else 0.0
 
     def grid(self, name: str) -> np.ndarray:

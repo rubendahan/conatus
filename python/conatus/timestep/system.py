@@ -47,11 +47,12 @@ from scipy.sparse.csgraph import structural_rank
 from ..discretize.compiler import _comps
 from ..discretize.plan import Plan, RankError
 from ..runtime import BorderedBandedBatch
+from .border_order import _banded_order, _BorderPinner, _compound_pinning, _piece_quotas
 from .shared_factors import SharedFactor
 from ..errors import DtypeError, OptionError, SymmetryError
 from .._repr import compact_repr
 
-__all__ = ["GlobalSystem", "GroupSlot", "ORDERINGS"]
+__all__ = ["GlobalSystem", "GroupSlot", "ORDERINGS", "band_of"]
 
 ORDERINGS = ("interleaved", "variable-major")
 
@@ -159,68 +160,6 @@ def _components(gm) -> list[tuple[np.ndarray, np.ndarray]]:
         out.append((ri, ci))
     out.sort(key=lambda rc: rc[1][0])
     return out
-
-
-def _piece_quotas(plan, n, patc, col_n, col_kind, rm, kinds):
-    """Compound Chebyshev axis: (piece of a z-index, tau columns per piece, zero counters, piece
-    offsets); (None, {}, {}, None) for any other plan (polar and spherical systems share the
-    ordering code and have no compound axis). A tau column belongs to the piece of the bulk rows
-    it is lifted into (median z-index of its rows)."""
-    fam = getattr(getattr(plan, "layout", None), "zfam", None)
-    offs = getattr(fam, "offsets", None)
-    if offs is None:
-        return None, {}, {}, None
-    offs = np.asarray(offs)
-
-    def piece(nn: int) -> int:
-        return int(np.searchsorted(offs, nn, side="right") - 1)
-
-    quota: dict[int, int] = {}
-    for j in range(n):
-        if col_kind[j] == "field" and col_n[j] is not None:
-            continue
-        rows = [r for r in patc.indices[patc.indptr[j]:patc.indptr[j + 1]]
-                if kinds[r] == "bulk" and rm[r][2] is not None]
-        if rows:
-            p = piece(int(np.median([rm[r][2] for r in rows])))
-            quota[p] = quota.get(p, 0) + 1
-    return piece, quota, {p: 0 for p in range(len(offs))}, offs
-
-
-def _compound_pinning(pat, border, pinned, kinds, col_n, col_kind, piece, offs, label):
-    """Pinned columns on a compound interval such that the banded part stays square on every
-    piece and every decoupled block within it (cos/sin halves of a real Fourier group, ...).
-
-    The greedy per-piece quota above is kept when it works (structural rank of the banded part);
-    with two or more interfaces it can hand a piece's last interface row to the wrong piece or
-    the wrong cos/sin half (Fourier x 3 pieces, "banded part is singular").
-    Then the columns are those that the border rows take in a perfect matching of the whole
-    pattern of minimal weight (weight 1 + mode within its piece for a field column of a border
-    row, 10^6 for any other column of a border row, 1 for a bulk row): a perfect matching exists
-    (structural rank checked by the caller's system), and the bulk rows are then matched inside
-    the remaining columns, so the banded part is structurally nonsingular."""
-    from scipy.sparse.csgraph import min_weight_full_bipartite_matching
-    n = pat.shape[0]
-    is_border = np.zeros(n, bool)
-    is_border[border] = True
-    rest = np.setdiff1d(np.arange(n), pinned)
-    bulk = np.nonzero(~is_border)[0]
-    if structural_rank(sp.csr_matrix(pat[bulk][:, rest])) == len(bulk):
-        return pinned
-    P = sp.csr_matrix(pat, dtype=float, copy=True)
-    P.data[:] = 1.0
-    for i in border:
-        lo, hi = P.indptr[i], P.indptr[i + 1]
-        for t in range(lo, hi):
-            j = P.indices[t]
-            P.data[t] = (1.0 + col_n[j] - offs[piece(col_n[j])]
-                         if col_kind[j] == "field" and col_n[j] is not None else 1e6)
-    try:
-        _rows, cols = min_weight_full_bipartite_matching(P)
-    except ValueError as err:
-        raise RankError(f"[{label}] compound interval: no ordering keeps the banded part square "
-                        f"({err})") from None
-    return [int(cols[i]) for i in border]
 
 
 #: (system, groups, reduced) of a parallel build, set in each forked worker by the pool
@@ -424,112 +363,26 @@ class GlobalSystem:
         patc = pat.tocsc()
         col_n = [c[2] for c in cm]
         col_kind = [c[2] for c in gm.cols]
-        pinned: list[int] = []
-        taken = np.zeros(n, bool)
-        piece, quota, used, offs = _piece_quotas(self.plan, n, patc, col_n, col_kind, rm, kinds)
-        if piece is not None:
-            # rows confined to one piece (wall conditions) first, interface rows after: each then
-            # takes a column in the piece with the most pinned columns still owed (see below)
-            def npieces(i):
-                cols = pat.indices[pat.indptr[i]:pat.indptr[i + 1]]
-                return len({piece(col_n[j]) for j in cols if col_n[j] is not None})
-            border = sorted(border, key=lambda i: (npieces(i), i))
-
-        def key(j):
-            """Lowest z-mode first; on a compound interval, first the piece owing the most
-            pinned columns, then the lowest mode of that piece."""
-            if piece is None:
-                return (col_n[j] if col_n[j] is not None else 10 ** 9, j)
-            if col_n[j] is None:
-                return (1, 0, 10 ** 9, j)
-            p = piece(col_n[j])
-            return (0, -(quota.get(p, 0) - used[p]), col_n[j] - offs[p], j)
-
-        def pin(rows):
-            """Greedy: each border row takes its lowest free z-mode column."""
-            for i in rows:
-                nz = pat.indices[pat.indptr[i]:pat.indptr[i + 1]]
-                cand = [j for j in nz if not taken[j] and col_kind[j] == "field" and col_n[j] is not None]
-                if piece is not None:
-                    # compound interval: the pinned columns of each piece must match its tau columns,
-                    # or the banded part splits into non-square diagonal blocks (singular)
-                    inq = [j for j in cand if used[piece(col_n[j])] < quota.get(piece(col_n[j]), 0)]
-                    cand = inq or cand
-                if not cand:
-                    cand = [j for j in nz if not taken[j]]
-                if not cand:
-                    raise RankError(f"[{gm.label}] boundary/constraint row {i} has no free column")
-                j = min(cand, key=key)
-                if piece is not None and col_n[j] is not None:
-                    used[piece(col_n[j])] += 1
-                pinned.append(j)
-                taken[j] = True
-
-        def gaps() -> bool:
-            """Some unknown has pinned z-modes that are not its lowest ones (0, 1, ..., k-1)."""
-            per: dict = {}
-            for j in pinned:
-                if col_kind[j] == "field" and col_n[j] is not None:
-                    per.setdefault((cm[j][0], cm[j][1]), []).append(col_n[j])
-            return any(sorted(v) != list(range(len(v))) for v in per.values())
-
-        def bulk_singular() -> bool:
-            rest = [j for j in range(n) if not taken[j]]
-            bulk = [i for i in range(n) if kinds[i] == "bulk"]
-            return structural_rank(sp.csr_matrix(pat[bulk][:, rest])) < len(bulk)
-
-        pin(border)
+        pinner = _BorderPinner(gm.label, pat, cm, kinds, col_n, col_kind,
+                               _piece_quotas(self.plan, n, patc, col_n, col_kind, rm, kinds))
+        border = pinner.initial_order(border)
+        pinner.pin(border)
         # retry: only on the Cartesian groups of this class (the polar/spherical solvers and the
         # column-border layouts call this ordering too; they keep it exactly, and the structural
         # check is not paid on their many groups)
-        if retry and piece is None and gaps() and bulk_singular():
-            # an integral constraint int(u) = c has zero coefficients on the odd
-            # Chebyshev modes; taken after a Dirichlet row (which took T_0) it pinned T_2 and left
-            # the odd modes one column short in the banded part (structurally singular: "banded
-            # part is singular" from the C++ solver). Retry with the most constrained rows first
-            # (fewest candidate columns). Only reached when some pinned modes are not the lowest
-            # ones AND the banded part is singular: Dirichlet / Neumann / Robin rows never get
-            # here, so their ordering and their numbers are unchanged.
-            def ncand(i):
-                nz = pat.indices[pat.indptr[i]:pat.indptr[i + 1]]
-                return sum(1 for j in nz if col_kind[j] == "field" and col_n[j] is not None)
-            pinned.clear()
-            taken[:] = False
-            border = sorted(border, key=lambda i: (ncand(i), i))
-            pin(border)
-            if bulk_singular():                         # not fixed by the retry: say why
-                raise RankError(
-                    f"[{gm.label}] the boundary/constraint rows cannot be paired with z-modes so "
-                    "that the remaining (banded) system is invertible",
-                    fix="check the conditions with plan.rank_report(group); an integral or "
-                        "nonlocal constraint must leave a condition on each mode the operator "
-                        "annihilates")
-        if piece is not None:
-            pinned = _compound_pinning(pat, border, pinned, kinds, col_n, col_kind, piece, offs,
-                                       gm.label)
+        if retry and pinner.piece is None and pinner.gaps() and pinner.bulk_singular():
+            border = pinner.retry_most_constrained_first(border)
+        pinned, taken = pinner.pinned, pinner.taken
+        if pinner.piece is not None:
+            pinned = _compound_pinning(pat, border, pinned, kinds, col_n, col_kind, pinner.piece,
+                                       pinner.offs, gm.label)
             taken[:] = False
             taken[pinned] = True
         if self.ordering == "variable-major":      # plan order, border rows + pinned columns first
             bulk = [i for i in range(n) if kinds[i] == "bulk"]
             rest = [j for j in range(n) if not taken[j]]
             return np.array(border + bulk, int), np.array(pinned + rest, int), len(border)
-        row_key = np.array([rm[i][2] if rm[i][2] is not None else -1 for i in range(n)], float)
-        bulk = [i for i in range(n) if kinds[i] == "bulk"]
-        bulk.sort(key=lambda i: (row_key[i], i))
-        is_bulk = np.zeros(n, bool)
-        is_bulk[bulk] = True
-        ckey = np.empty(n)
-        for j in range(n):
-            if col_n[j] is not None and col_kind[j] == "field":
-                ckey[j] = col_n[j]
-            else:
-                rows = patc.indices[patc.indptr[j]:patc.indptr[j + 1]]
-                rows = rows[is_bulk[rows]]
-                # a lifted tau spreads over a few rows (T_{N+n} converted to C^(lam)): centring it
-                # on their median key halves the band compared to either end
-                ckey[j] = float(np.median(row_key[rows])) if rows.size else np.inf
-        rest = [j for j in range(n) if not taken[j]]
-        rest.sort(key=lambda j: (ckey[j], j))
+        bulk, rest = _banded_order(n, kinds, rm, col_n, col_kind, patc, taken)
         return np.array(border + bulk, int), np.array(pinned + rest, int), len(border)
 
     # ------------------------------------------------------------------ checks
@@ -857,17 +710,17 @@ class GlobalSystem:
         out = []
         for idx, _, _ in self._buckets:
             s = self.slots[idx[0]]
-            kl, ku = _band_of(s.M, s.L, s.rperm, s.cperm, s.n_border)
+            kl, ku = band_of(s.M, s.L, s.rperm, s.cperm, s.n_border)
             out.append((s.label, s.size, s.n_border, kl, ku))
         for idx, *_ in self._cbuckets:
             s = self.slots[idx[0]]
             cz = s.cz
-            kl, ku = _band_of(cz.M, cz.L, cz.rperm, cz.cperm, cz.n_border)
+            kl, ku = band_of(cz.M, cz.L, cz.rperm, cz.cperm, cz.n_border)
             out.append((s.label + " (complex)", cz.size, cz.n_border, kl, ku))
         for keys, *_ in self._zbuckets:
             s = self.slots[keys[0][0]]
             v = s.zs[keys[0][1]]
-            kl, ku = _band_of(v.M, v.L, v.rperm, v.cperm, v.n_border)
+            kl, ku = band_of(v.M, v.L, v.rperm, v.cperm, v.n_border)
             sgn = "".join("+" if t > 0 else "-" for t in v.s)
             out.append((f"{s.label} (complex, s={sgn})", v.size, v.n_border, kl, ku))
         return out
@@ -979,7 +832,7 @@ class GlobalSystem:
         return "\n".join(lines)
 
 
-def _band_of(M, L, rperm, cperm, n_border: int) -> tuple[int, int]:
+def band_of(M, L, rperm, cperm, n_border: int) -> tuple[int, int]:
     """(kl, ku) of the bulk rows (all but the first ``n_border`` rows, the border) of the
     permuted pattern of |M| + |L|: the measure of ``measure_band`` in
     core/include/conatus/banded.hpp, structural (no factorization; System.bands)."""

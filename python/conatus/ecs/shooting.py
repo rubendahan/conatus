@@ -74,7 +74,7 @@ class _StageCachedFlowMap(FlowMap):
     nsteps × (stages + 1) states."""
 
     def _record(self, X0):
-        from ..io._identity import value_key
+        from .._arrays import value_key
         key = (value_key(X0), self.solver.dt)
         if getattr(self, "_key", None) != key:
             self._subs, X = [], self.xp.asarray(X0, dtype=self.dtype)
@@ -405,7 +405,7 @@ class ShootingRPO:
 
         def columns(z):
             """∂R/∂T (central difference of discrete maps) and ∂R/∂a (exact), once per z."""
-            from ..io._identity import value_key
+            from .._arrays import value_key
             key = value_key(z)
             if cache.get("key") != key:
                 X, T, a = unpack(z)

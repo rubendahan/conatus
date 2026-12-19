@@ -48,7 +48,7 @@ from ..ir.bases import Chebyshev, ComplexFourier, RealFourier
 from . import xp_transforms as XT
 from .spectral import SpectralError, integration_weights
 from .fused_expand import (  # noqa: F401 (re-export: moved to fused_expand.py)
-    Factor, Mono, _add_into, _akey, _comps, _cross_monos, _fkey, _form, _formkey, _mul_monos, _peel,
+    Factor, Mono, _add_into, _akey, _comps, _cross_monos, _fkey, _form, formkey, _mul_monos, _peel,
     expand_general, expand_polynomial,
 )
 
@@ -426,7 +426,7 @@ class FusedRHS:
                         continue
                     ids = []
                     for f in fs:
-                        key = _formkey(f)
+                        key = formkey(f)
                         if key not in forms:
                             forms[key] = f
                             for _, a in f:
@@ -810,8 +810,8 @@ class FusedRHS:
             self._kernel = xp.RawKernel(self._src, "fused_rhs", options=("-std=c++17",))
             self._kernel.compile()
             for b in self.bases:          # twiddles of the xp transforms, cached before capture
-                XT._twiddle(xp, b.grid_size, b.size, 1.0)
-                XT._twiddle(xp, b.grid_size, b.size, -1.0)
+                XT.twiddle(xp, b.grid_size, b.size, 1.0)
+                XT.twiddle(xp, b.grid_size, b.size, -1.0)
 
     def _deriv_memo(self, data, shape):
         """Factor coefficients (full layout), derivatives peeled one at a time and shared."""

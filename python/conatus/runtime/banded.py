@@ -11,7 +11,7 @@ from collections.abc import Sequence
 import numpy as np
 import scipy.sparse as sp
 
-from . import _core
+from ._loader import _core
 from ..errors import DtypeError, InputTypeError, NumericalError, OptionError
 
 __all__ = ["BorderedBanded", "BorderedBandedBatch", "csr_args", "solve_operand", "solve_threads", "threads_for"]

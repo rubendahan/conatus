@@ -23,6 +23,7 @@ from scipy.special import eval_gegenbauer
 
 from ..ir.tails import VARIATION_FLOOR, coefficient_tail
 from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL
+from ..errors import DiscretizationError, OptionError, scalar_of
 
 __all__ = [
     "check_lam", "conversion", "conversion_chain", "differentiation", "multiplication_by_t",
@@ -154,18 +155,15 @@ class NCCResolutionWarning(UserWarning):
 def check_tail_tol(tail_tol: float) -> float:
     """Validate a declared ``ncc_tail_tol`` (a finite number > 0; None was removed in v0.1)."""
     if tail_tol is None:
-        from ..errors import OptionError
         raise OptionError(
             "ncc_tail_tol=None is no longer accepted (v0.1)",
             why="None used to mean 'use an under-resolved coefficient as is, with a warning'; an "
                 "under-resolved non-constant coefficient is now refused, never used silently",
             fix=f"drop ncc_tail_tol (default {NCC_TAIL_TOL:g}), raise the resolution, or declare "
                 "the accepted error: ncc_cutoff=1e-8 (truncation) or ncc_tail_tol=1e-8")
-    from ..errors import _scalar_of
-    tail_tol = _scalar_of(tail_tol)                 # a 0-d array is one number
+    tail_tol = scalar_of(tail_tol)                 # a 0-d array is one number
     if isinstance(tail_tol, (bool, np.bool_)) or not isinstance(tail_tol, numbers.Real) \
             or not (math.isfinite(float(tail_tol)) and tail_tol > 0):      # text: a bare TypeError before
-        from ..errors import OptionError
         raise OptionError(f"ncc_tail_tol={tail_tol!r} must be a finite number > 0",
                           fix=f"drop ncc_tail_tol (default {NCC_TAIL_TOL:g}) or e.g. ncc_tail_tol=1e-8")
     return float(tail_tol)
@@ -178,11 +176,9 @@ def check_cutoff(cutoff: Any) -> float | None:
     switched off the under-resolution refusal; a negative cutoff was printed as declared)."""
     if cutoff is None:
         return None
-    from ..errors import _scalar_of
-    cutoff = _scalar_of(cutoff)                     # a 0-d array is one number
+    cutoff = scalar_of(cutoff)                     # a 0-d array is one number
     if isinstance(cutoff, (bool, np.bool_)) or not isinstance(cutoff, numbers.Real) \
             or not (math.isfinite(float(cutoff)) and 0 <= cutoff < 1):
-        from ..errors import OptionError
         raise OptionError(f"ncc_cutoff={cutoff!r} must be None or a finite number in [0, 1)",
                           why="the cutoff is relative to the largest coefficient: coefficients "
                               "below cutoff x max|a| are dropped (NaN or >= 1 would drop all but "
@@ -305,7 +301,6 @@ def has_derivative(f) -> bool:
 def _unresolved(a: np.ndarray, name: str, given_tail: float, accepted: float, tol: float,
                 axis: str | None):
     """The DiscretizationError of an under-resolved NCC: what to write instead."""
-    from ..errors import DiscretizationError
     n_given = a.size
     along = f" along {axis}" if axis else ""
     n_new = suggested_size(a, tol, given_tail)

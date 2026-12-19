@@ -27,7 +27,7 @@ from __future__ import annotations
 import numbers
 from collections.abc import Mapping
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import scipy.linalg as sla
@@ -49,6 +49,13 @@ __all__ = ["continue_equilibria", "newton_equilibrium", "generalized_eigenvalues
 INF_EIG = 1e10
 
 
+# a root of the QZ at unit size within this relative distance of a root already found is the same
+# root (pencil_spectrum, values recomputed for pairs deflated to beta = 0): the two QZ
+# agree to far better on a root both resolve, and distinct roots of a pencil this close would be
+# one root to the accuracy of either
+AMBIGUOUS_MATCH_REL = 1e-6
+
+
 @dataclass
 class PencilSpectrum:
     """Finite spectrum of J v = λ M v with what was left out of it.
@@ -59,9 +66,15 @@ class PencilSpectrum:
     calls infinite: a finite root that large cannot be told from an infinite one in double
     precision. ``ambiguous_kept`` holds the moduli of the kept pairs the same test cannot settle.
     ``undetermined`` counts the pairs with α and β both at rounding level (a singular pencil),
-    which define no eigenvalue and are not in ``values``. ``ambiguous`` is the number of roots whose
-    finite or infinite status is unresolved, so an unstable count from ``values`` is exact only
-    when it is 0. ``note`` states the rule that was applied."""
+    which define no eigenvalue and are not in ``values``. ``ambiguous_values`` holds the values of
+    the removed ambiguous pairs whose modulus is finite, refined by Newton in their own unit: they
+    are not in ``values`` (not counted as eigenvalues), but a bifurcation test function, whose sign
+    must not jump when a fast root crosses the 1/(n eps) limit of the slowest rate, uses them
+    (``_event_eigenvalues``), each with its own rounding level. ``values_ambiguous`` marks the
+    entries of ``values`` that are kept ambiguous pairs. ``ambiguous`` is the number of roots whose
+    finite or infinite status is unresolved; :meth:`count_range` gives a count over the spectrum
+    as the range those roots allow (exact when its two ends agree). With M nonsingular on the
+    balanced pencil no root is removed. ``note`` states the rule that was applied."""
 
     values: np.ndarray
     right: np.ndarray | None
@@ -71,22 +84,65 @@ class PencilSpectrum:
     ambiguous_kept: np.ndarray
     undetermined: int
     note: str
+    ambiguous_values: np.ndarray = field(default_factory=lambda: np.zeros(0, complex))
+    values_ambiguous: np.ndarray = field(default_factory=lambda: np.zeros(0, bool))
 
     @property
     def ambiguous(self) -> int:
         """Number of roots whose finite or infinite status is unresolved."""
         return int(self.ambiguous_removed.size + self.ambiguous_kept.size + self.undetermined)
 
+    @property
+    def unknown(self) -> int:
+        """Roots whose value is not known at all: removed pairs whose value could not be
+        recomputed, and the undetermined pairs of a singular pencil."""
+        return int(max(self.ambiguous_removed.size - self.ambiguous_values.size, 0)
+                   + self.undetermined)
 
-def pencil_spectrum(J: np.ndarray, M, *, vectors: bool = False) -> PencilSpectrum:
+    def count_range(self, tol: float) -> tuple[int, int]:
+        """(lo, hi): the number of roots with Re λ > tol as the range the unsettled roots allow.
+        ``lo`` counts the settled entries of ``values``; ``hi`` adds the kept ambiguous entries
+        above tol, the removed ambiguous roots above tol and above their own rounding level
+        (``ambiguous_values``), and every root of unknown value. ``lo == hi``: the count is exact
+        (a plain count beside an ambiguous unstable root said 0 for an exact 1)."""
+        v = np.asarray(self.values)
+        am = np.asarray(self.values_ambiguous, bool)
+        if am.size != v.size:
+            am = np.zeros(v.size, bool)
+        lo = int(np.sum((v.real > tol) & ~am))
+        hi = lo + int(np.sum((v.real > tol) & am))
+        a = np.asarray(self.ambiguous_values, complex)
+        own = 10 * max(v.size + a.size, 1) * np.finfo(float).eps * np.abs(a)
+        hi += int(np.sum(a.real > np.maximum(tol, own))) + self.unknown
+        return lo, hi
+
+
+def pencil_spectrum(J: np.ndarray, M, *, vectors: bool = False, row_groups=None) -> PencilSpectrum:
     """Finite eigenvalues of J v = λ M v, classified as dense QZ classifies them.
 
     Each row of the pencil is divided by its largest entry in J or M. A nonsingular M (numerical
-    rank n of those rows, singular values above n eps) has no infinite eigenvalue, however large
-    its finite roots are: J = diag(1, -1), M = diag(1e-12, 1) keeps 1e12. A singular M has at
+    rank n of those rows, singular values above n eps) has no infinite eigenvalue:
+    J = diag(1, -1), M = diag(1e-12, 1) keeps 1e12. A singular M has at
     least n - rank(M) infinite ones, removed by the rule of ``solvers.evp._finite_eigenvalues``.
-    A row of M at rounding level beside its row of J counts as a zero row (J = -I,
-    M = diag(1, 1e-17)): its root is removed and reported in ``ambiguous_removed``."""
+    The split is that of ``solve_dense`` (one rule for every dense solve): the rank of M on
+    the fully balanced pencil in the unit of the slowest row, so it does not depend on the scale
+    of any equation or on the time unit. A row of M at rounding level beside its row of J counts
+    as a zero row (J = -I, M = diag(1, 1e-17)), and a root more than 1/(n eps) times the slowest
+    rate cannot be told from an infinite one: such roots are removed and reported in
+    ``ambiguous_removed`` with their moduli (``ambiguous`` counts them, so an unstable count read
+    from ``values`` is exact only when it is 0).
+
+    ``row_groups`` (one integer per row: the equation, and component, each row belongs to; a
+    ``DynamicalSystem`` built from a model holds them as ``system.row_groups``): within a group, a
+    row whose rate is below UNIT_FLOOR times the group's median does not set the unit, as in
+    ``solve_dense`` for a model's pencil. The median is over the rows whose M is
+    above rounding, and a group with fewer than UNIT_FLOOR_MIN_ROWS such rows follows the bare
+    rule: a noise row of M in a small group cannot set the unit. Lot r052h4: at the Swift-Hohenberg
+    bifurcation the rate of the critical mode is the rounding residue 1e-16 of (1 - k^2)^2 at
+    k = 1; as the unit it left M numerically singular and removed the seven exact roots
+    -(1 - k^2)^2 of the other modes as ambiguous. A bare pencil (``row_groups`` None) keeps the
+    rule above: its rows share no rate, and J = diag(-1, 1e-16), M = I is the same pencil, up to
+    the scale of each equation, as J = -I, M = diag(1, 1e-16)."""
     # M as given (audit inputs: a complex M was cast to float, its imaginary part
     # dropped with a ComplexWarning); square matrices of one shape, finite (bare SciPy errors)
     Jd = np.asarray(J.toarray() if hasattr(J, "toarray") else J)
@@ -101,83 +157,139 @@ def pencil_spectrum(J: np.ndarray, M, *, vectors: bool = False) -> PencilSpectru
         from ..errors import InputTypeError
         raise InputTypeError("generalized_eigenvalues: non-finite entries in J or M",
                              fix="check the state and parameters the Jacobian was built at")
-    from ..solvers.evp import _finite_eigenvalues
-    # J and M each at unit size first (QZ balances them separately): the rows then mix them in a
-    # proportion that scaling J or M does not change, and λ scales exactly as nJ / nM
+    from ..solvers.evp import _finite_eigenvalues, _refine_pairs, _row_residuals, balance_pencil
+    # J and M each at unit size first (QZ balances them separately): QZ runs on the balanced pencil
+    # of solve_dense, so that the stability eigenvalues of an equilibrium with a
+    # mass matrix in SI units keep their digits (s u = kappa u'' at kappa = 1e-12 gave -1.05 for -1)
     nJ, nM = float(np.abs(Jd).max(initial=0.0)), float(np.abs(Md).max(initial=0.0))
     nJ, nM = nJ if nJ > 0 else 1.0, nM if nM > 0 else 1.0
     J1, M1 = Jd / nJ, Md / nM
-    from ..solvers.evp import balance_pencil
-    # the balanced pencil of solve_dense: rows, the eigenvalue unit, the lift columns
-    # and the units of the unknowns, so that the stability eigenvalues of an equilibrium with a
-    # mass matrix in SI units keep their digits (s u = kappa u'' at kappa = 1e-12 gave -1.05 for -1)
-    Le, Me, mu, dc, r = balance_pencil(-J1, M1)
+    groups = None if row_groups is None else (np.asarray(row_groups), None)
+    Le, Me, mu, dc, r = balance_pencil(-J1, M1, groups=groups)
     Je = -Le
     if vectors:
         ab, vl, vr = sla.eig(Je, Me, left=True, right=True, homogeneous_eigvals=True)
-        # y^H (J - λ M) = 0  <=>  (D^-1 y)^H D (J - λ M) = 0, with D = 1/r; x = C^-1 y
+    else:
+        (ab, vr), vl = sla.eig(Je, Me, left=False, right=True, homogeneous_eigvals=True), None
+    if vectors:
+        # y^H (J - λ M) = 0  <=>  (D^-1 y)^H D (J - λ M) = 0, with D = 1/r
         vl = vl / r
         vl = vl / np.maximum(np.linalg.norm(vl, axis=0), np.finfo(float).tiny)
-        vr = vr / dc[:, None]
-        vr = vr / np.maximum(np.linalg.norm(vr, axis=0), np.finfo(float).tiny)
-    else:
-        ab = sla.eigvals(Je, Me, homogeneous_eigvals=True)
-        vl = vr = None
+    vr = vr / dc[:, None]                                  # x = C^-1 y
     alpha, beta = ab[0], ab[1]
-    # the split on J and M at unit size with the rows equilibrated (the rule of 0.5.0, the
-    # contract of this docstring), not in the unit of the slowest row as solve_dense judges it: a
-    # Jacobian has a rate that goes through zero at every fold, and as the unit the vanishing rate
-    # pushed every other eigenvalue beyond 1/(n eps) of it (zero-Hopf point, spectator -c K at
-    # K = 1e8: removed as infinite near x = 0, the zh event did not converge, F928).
-    # The moduli it reports are in the unit of the caller (0.3.1 review)
-    rs = np.maximum(np.abs(J1).max(axis=1, initial=0.0), np.abs(M1).max(axis=1, initial=0.0))
-    rs = np.where(rs > 0, rs, 1.0)[:, None]
-    Jr, Mr = J1 / rs, M1 / rs
-    finite, note, removed, kept = _finite_eigenvalues(alpha * mu, beta, Jr, Mr, Md, unit=nJ / nM)
+    # the finite/infinite split of solve_dense (the r051s2 exception withdrawn by lot
+    #): the numerical rank of M on the fully balanced pencil, in the unit of the slowest
+    # row. It is invariant under the scaling of each equation and the time unit (D7): the 0.5.0
+    # split on J and M at unit size depended on the largest entry of J anywhere (review
+    # r051s2_adv, C2: the noise root 1e17 of the test_f7 pencil was kept, and removed when an
+    # unrelated equation was scaled by 1e-12). A root beyond 1/(n eps) of the slowest rate (a
+    # spectator 1e8 faster than a rate passing through zero) is removed and reported in
+    # ambiguous_removed with its modulus and value, never dropped silently. The rank of M on that
+    # pencil decides: M nonsingular there removes nothing (pairs QZ deflated to
+    # beta = 0 are recomputed and kept); M numerically singular leaves roots ambiguous, and every
+    # count over the spectrum is then a range (count_range). M = I beside J = diag(-2e-9, 1e8)
+    # is numerically singular on that pencil (its fast row of M at 2e-17 of its row of J): the
+    # root 1e8 is ambiguous there, as in the equivalent pencil J = diag(-1, 1), M = diag(1, 2e-17)
+    # (review r052h_adv, 4b; equation-scale invariance, F603, F733)
+    Lf, Mf, muf, dcf, _rf = balance_pencil(-Jd, Md, free=1.0, groups=groups)
+    lam_unit = mu * nJ / nM                                # alpha/beta x lam_unit = λ
+    split: dict = {}
+    finite, note, removed, kept = _finite_eigenvalues(alpha * lam_unit / muf, beta, Lf, Mf, Md,
+                                                      unit=muf, info=split)
+    nonsingular = bool(split.get("nonsingular", False))
     n = alpha.size
     level = n * np.finfo(float).eps
     both = (np.abs(alpha) <= level * max(np.abs(Je).max(initial=0.0), np.finfo(float).tiny)) & \
         (np.abs(beta) <= level * max(np.abs(Me).max(initial=0.0), np.finfo(float).tiny))
     with np.errstate(divide="ignore", invalid="ignore"):
-        w = alpha / beta * (mu * nJ / nM)
+        w = alpha / beta * lam_unit
     keep = finite & ~both & np.isfinite(w)
-    if mu != 1.0 or np.any(dc != 1.0):
-        # QZ in the unit of the slowest row resolves the slow modes, but when the
-        # fast rows are more than about 1/eps faster, LAPACK deflates their beta to exactly 0:
-        # four fast modes (one unstable, +1.26e8) were dropped as infinite with M = I and nothing
-        # said (review r051s2_adv, B; an offset of 1e-12 deleted the eigenvalue 1e8, C1). QZ on
-        # J and M at unit size (0.5.0) resolves the fast ones: the roots that it finds finite
-        # beyond the count of the first QZ are taken from it, the largest in modulus
-        if vectors:
-            abu, vlu, vru = sla.eig(Jr, Mr, left=True, right=True, homogeneous_eigvals=True)
-            vlu = vlu / rs
-            vlu = vlu / np.maximum(np.linalg.norm(vlu, axis=0), np.finfo(float).tiny)
-            vru = vru / np.maximum(np.linalg.norm(vru, axis=0), np.finfo(float).tiny)
-        else:
-            abu = sla.eigvals(Jr, Mr, homogeneous_eigvals=True)
-        fin_u, note_u, removed_u, kept_u = _finite_eigenvalues(abu[0], abu[1], Jr, Mr, Md,
-                                                               unit=nJ / nM)
-        both_u = (np.abs(abu[0]) <= level * max(np.abs(Jr).max(initial=0.0), np.finfo(float).tiny)) \
-            & (np.abs(abu[1]) <= level * max(np.abs(Mr).max(initial=0.0), np.finfo(float).tiny))
+    # the kept pairs the split could not settle (ambiguous_kept holds their moduli): marked, so
+    # that a count over values can be given as a range
+    amb_kept = np.zeros(n, bool)
+    if kept.size and not nonsingular:
         with np.errstate(divide="ignore", invalid="ignore"):
-            wu = abu[0] / abu[1] * (nJ / nM)
-        keep_u = fin_u & ~both_u & np.isfinite(wu)
-        # only pairs the first QZ set to beta = 0 exactly are replaced: a noise row of M keeps the
-        # answer of the rule (test_f7)
-        extra = min(int(keep_u.sum()) - int(keep.sum()), int(np.sum((beta == 0) & ~both)))
-        if extra > 0:
-            iu = np.flatnonzero(keep_u)
-            iu = iu[np.argsort(-np.abs(wu[iu]), kind="stable")][:extra]
-            w = np.concatenate([w, wu[iu]])
-            keep = np.concatenate([keep, np.ones(extra, bool)])
-            both = np.concatenate([both, np.zeros(extra, bool)])
-            if vectors:
-                vr = np.concatenate([vr, vru[:, iu]], axis=1)
-                vl = np.concatenate([vl, vlu[:, iu]], axis=1)
-            removed, kept = removed_u, kept_u
-            note = (note_u + f"; {extra} root(s) of modulus {np.abs(wu[iu]).min():.3e} .. "
-                    f"{np.abs(wu[iu]).max():.3e} from QZ on J, M at unit size (QZ in the unit of "
-                    "the slowest row set their beta to 0), the others from the QZ in that unit")
+            mods = np.abs(w)
+        for k_ in kept:
+            cand_ = np.flatnonzero(keep & ~amb_kept & np.isclose(mods, k_, rtol=AMBIGUOUS_MATCH_REL, atol=0))
+            if cand_.size:
+                amb_kept[cand_[0]] = True
+    # the finite roots far from the unit of the QZ keep their digits by Newton in their own unit
+    # (as solve_dense): a fast mode beside a slow one
+    ik = np.flatnonzero(keep)
+    if ik.size:
+        Vk = vr[:, ik]
+        res = _row_residuals(Lf, Mf, w[ik] / muf, Vk * dcf[:, None])
+        wk, Vk, _res, rnote = _refine_pairs(-Jd, Md, Lf, Mf, muf, dcf, w[ik], Vk, res)
+        w = w.astype(complex)
+        w[ik] = wk
+        vr = vr.astype(complex)
+        vr[:, ik] = Vk
+        if rnote:
+            note += "; " + rnote
+    # the removed ambiguous pairs of finite modulus: the smallest moduli among the pairs removed
+    # (as _finite_eigenvalues picks them), refined in their own unit: a
+    # spectator 1e8 faster than a vanishing rate is removed from the eigenvalues, but the test
+    # functions of bifurcation and codim-2 curves keep it, so that its crossing of the 1/(n eps)
+    # limit near a zero-Hopf point does not change their sign (F928 gl5_foldhopf)
+    amb_values = np.zeros(0, complex)
+    n_amb = int(np.count_nonzero(np.isfinite(removed)))
+    cand = np.flatnonzero(~finite & ~both & np.isfinite(w))
+    if n_amb and cand.size:
+        ia = cand[np.argsort(np.abs(w[cand]), kind="stable")[:n_amb]]
+        Va = vr[:, ia].astype(complex)
+        res = _row_residuals(Lf, Mf, w[ia] / muf, Va * dcf[:, None])
+        amb_values, _Va, _res, _note = _refine_pairs(-Jd, Md, Lf, Mf, muf, dcf,
+                                                     w[ia].astype(complex), Va, res)
+        amb_values = np.asarray(amb_values, complex)
+    # pairs QZ deflated to beta = 0 exactly (modulus unknown, inf in ambiguous_removed): their
+    # values are recomputed, not reclassified, by a QZ on J and M at unit size, where the fast
+    # rows are not scaled out (r051s3 B: K/x = 1e20 gives beta = 0 in the slowest unit); the
+    # roots of that QZ that are not already among the finite ones, largest first, refined as above
+    n_inf = int(removed.size - n_amb)
+    resolved = 0
+    if n_inf:
+        if vectors:
+            ab2, vl2, vr2 = sla.eig(J1, M1, left=True, right=True, homogeneous_eigvals=True)
+        else:
+            ab2, vr2 = sla.eig(J1, M1, right=True, homogeneous_eigvals=True)
+            vl2 = None
+        a2, b2 = ab2[0], ab2[1]
+        ok = np.abs(b2) > n * np.finfo(float).eps * np.abs(a2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            w2 = np.where(ok, a2 / np.where(ok, b2, 1.0), np.inf) * (nJ / nM)
+        known = np.concatenate([w[keep], amb_values])
+        new = [i for i in np.argsort(-np.abs(w2), kind="stable") if np.isfinite(w2[i])
+               and not np.any(np.abs(known - w2[i]) <= AMBIGUOUS_MATCH_REL * abs(w2[i]))][:n_inf]
+        if new:
+            new = np.asarray(new)
+            V2 = vr2[:, new].astype(complex)
+            res = _row_residuals(Lf, Mf, w2[new] / muf, V2 * dcf[:, None])
+            w2n, V2, _res, _note = _refine_pairs(-Jd, Md, Lf, Mf, muf, dcf,
+                                                 w2[new].astype(complex), V2, res)
+            if nonsingular:
+                # M nonsingular on the balanced pencil: these pairs are finite (QZ in the slowest
+                # unit deflated their beta to 0); eigenvalues, recomputed at unit size (lot
+                # r051s3, r052h2)
+                k2 = len(new)
+                w = np.concatenate([w.astype(complex), np.asarray(w2n, complex)])
+                vr = np.concatenate([vr.astype(complex), np.asarray(V2, complex)], axis=1)
+                if vectors:
+                    vl2n = vl2[:, new] / np.maximum(np.linalg.norm(vl2[:, new], axis=0),
+                                                    np.finfo(float).tiny)
+                    vl = np.concatenate([vl.astype(complex), vl2n.astype(complex)], axis=1)
+                keep = np.concatenate([keep, np.ones(k2, bool)])
+                amb_kept = np.concatenate([amb_kept, np.zeros(k2, bool)])
+                resolved = k2
+                note += (f"; {k2} root(s) with beta = 0 recomputed by QZ on J and M at unit size "
+                         f"(modulus {np.abs(w2n).min():.3e} .. {np.abs(w2n).max():.3e}) and kept: "
+                         "M is nonsingular")
+            else:
+                amb_values = np.concatenate([amb_values, np.asarray(w2n, complex)])
+    if resolved:
+        fin_mod = removed[np.isfinite(removed)]
+        removed = np.concatenate([fin_mod, np.full(n_inf - resolved, np.inf)])
+    vr = vr / np.maximum(np.linalg.norm(vr, axis=0), np.finfo(float).tiny)
     idx = np.flatnonzero(keep)
     idx = idx[np.argsort(-w[idx].real, kind="stable")]
     undetermined = int(both.sum())
@@ -185,16 +297,74 @@ def pencil_spectrum(J: np.ndarray, M, *, vectors: bool = False) -> PencilSpectru
         note += (f"; {undetermined} pair(s) with alpha and beta both at rounding level define no "
                  "eigenvalue (singular pencil) and are left out")
     return PencilSpectrum(w[idx], vr[:, idx] if vectors else None, vl[:, idx] if vectors else None,
-                          int(n - idx.size - undetermined), removed, kept, undetermined, note)
+                          int(max(n - idx.size - undetermined, 0)), removed, kept, undetermined,
+                          note, amb_values, amb_kept[idx])
 
 
-def generalized_eigenvalues(J: np.ndarray, M, *, vectors: bool = False, left: bool = False):
+def _event_eigenvalues(spec: PencilSpectrum) -> np.ndarray:
+    """The eigenvalues a bifurcation test function uses: ``values`` and the removed ambiguous
+    roots (``ambiguous_values``), sorted by decreasing real part. Both sides of a fast root that
+    crosses the 1/(n eps) limit of a vanishing slowest rate then give one sign."""
+    return _event_spectrum(spec.values, spec.ambiguous_values)[0]
+
+
+def _event_spectrum(values, ambiguous) -> tuple[np.ndarray, np.ndarray, float]:
+    """(eigenvalues, rounding level of each, rounding level of the settled ones): ``values`` and
+    the removed ambiguous roots sorted by decreasing real part. The settled band is that of 0.5.1,
+    10 n eps max|λ| over ``values`` alone; an ambiguous root has its own band, 10 n eps |λ| (lot
+    r052h2; review r052h_adv, 4a: with the ambiguous spectator -1e16 in max|λ| the band was 66.6
+    and the Hopf factor 2p = +-0.04 never left it, so no Hopf point was found)."""
+    v = np.asarray(values)
+    a = np.asarray(ambiguous, complex)
+    settled = _rounding(v)
+    own = 10 * max(v.size + a.size, 1) * np.finfo(float).eps * np.abs(a)
+    ev = np.concatenate([v.astype(complex), a])
+    band = np.concatenate([np.full(v.size, settled), own])
+    order = np.argsort(-ev.real, kind="stable")
+    return ev[order], band[order], settled
+
+
+def _band_factors(f: np.ndarray, fb: np.ndarray, settled: float) -> Factors:
+    """Factors with the settled rounding band; a factor that involves an ambiguous root and lies
+    within its own band (fb above the settled band) is set to 0, i.e. at rounding level. A factor
+    is real when |Im f| is within its rounding band (``Factors.imag_tol`` = fb), the level the
+    imaginary part of a real factor can carry. The former test, |Im f| <= 1e-8 of the largest
+    factor, was 1 beside a stiff spectator 1e8: the complex factor λ_Hopf + λ_slow
+    (Im 1) was taken for real and its real part, through 0 at p = 1e-5, located as the Hopf
+    point; the Hopf pair ±0.12i of a fold-Hopf test taken for real gave a zero-Hopf event at the
+    Bogdanov-Takens point."""
+    f = np.asarray(f, complex)
+    fb = np.asarray(fb, float)
+    return Factors(np.where((fb > settled) & (np.abs(f) <= fb), 0.0, f), settled, imag_tol=fb.copy())
+
+
+def _pair_factors(ev: np.ndarray, band: np.ndarray, settled: float) -> Factors:
+    """Factors λ_i + λ_j (i < j) with the bands of :func:`_band_factors`."""
+    iu = np.triu_indices(ev.size, 1)
+    return _band_factors((ev[:, None] + ev[None, :])[iu],
+                         np.maximum(band[:, None], band[None, :])[iu], settled)
+
+
+def generalized_eigenvalues(J: np.ndarray, M, *, vectors: bool = False, left: bool = False,
+                            row_groups=None):
     """Finite eigenvalues of J v = λ M v, sorted by decreasing real part. The split between finite
     and infinite roots is that of :func:`pencil_spectrum`, which also reports the roots it could
     not settle: use it when a count of unstable roots is read from the result. Scaling J, M or
     both does not change the result: the eigenvalues 1e12 of (1e12 I, I) and of (I, 1e-12 I) are
-    treated alike."""
-    s = pencil_spectrum(J, M, vectors=vectors)
+    treated alike. Roots left out as ambiguous (finite or infinite cannot be told: M numerically
+    singular) or undetermined are not silent: a CorrectnessWarning names them with their values
+    where known (review r052h_adv, 4b; ``pencil_spectrum`` returns them). ``row_groups``: as in
+    :func:`pencil_spectrum` (``system.row_groups``)."""
+    s = pencil_spectrum(J, M, vectors=vectors, row_groups=row_groups)
+    if s.ambiguous_removed.size or s.undetermined:
+        from ..errors import CorrectnessWarning, _warn_user
+        known = ", ".join(f"{complex(v):.6g}" for v in s.ambiguous_values)
+        _warn_user(f"generalized_eigenvalues: {s.ambiguous_removed.size + s.undetermined} root(s) "
+                   "of (J, M) left out of the result: finite or infinite cannot be told in double "
+                   "precision (M is numerically singular with the rows equilibrated)"
+                   + (f"; their values if finite: {known}" if known else "")
+                   + "; a count of unstable roots read from this array leaves them out "
+                   "(pencil_spectrum(J, M).count_range(tol) gives the range)", CorrectnessWarning)
     return (s.values, s.right, s.left) if vectors else s.values
 
 
@@ -224,14 +394,32 @@ def _rounding(ev: np.ndarray) -> float:
     return 10 * max(ev.size, 1) * np.finfo(float).eps * float(np.abs(ev).max(initial=0.0))
 
 
-def _hopf_test(ev: np.ndarray, n_eigs: int) -> Factors | float:
+def _event_eigenvalues_of(data: dict) -> np.ndarray:
+    """``_event_eigenvalues`` from the data of a curve point (``eigenvalues`` and
+    ``eigenvalues_ambiguous``)."""
+    return _event_spectrum_of(data)[0]
+
+
+def _event_spectrum_of(data: dict) -> tuple[np.ndarray, np.ndarray, float]:
+    """:func:`_event_spectrum` from the data of a curve point."""
+    return _event_spectrum(data["eigenvalues"],
+                           data.get("eigenvalues_ambiguous", np.zeros(0, complex)))
+
+
+def _hopf_test(ev: np.ndarray, n_eigs: int, band: np.ndarray | None = None,
+               settled: float | None = None) -> Factors | float:
     """The factors λ_i + λ_j (i < j) of the bialternate product. Its sign is that of the product of
     the factors above rounding level; the product itself shrinks with every stable eigenvalue
-    added (below crossing_tol at an ordinary point from dimension 8, zero by underflow at 24)."""
-    ev = ev[:n_eigs]
+    added (below crossing_tol at an ordinary point from dimension 8, zero by underflow at 24).
+    ``band``/``settled``: rounding levels of :func:`_event_spectrum` (default: one band,
+    10 n eps max|λ|)."""
+    if band is None:
+        settled = _rounding(ev)
+        band = np.full(ev.size, settled)
+    ev, band = ev[:n_eigs], band[:n_eigs]
     if ev.size < 2:
         return 1.0
-    return Factors((ev[:, None] + ev[None, :])[np.triu_indices(ev.size, 1)], _rounding(ev))
+    return _pair_factors(ev, band, float(settled))
 
 
 def continue_equilibria(system: DynamicalSystem, x0: np.ndarray, parameter: str,
@@ -265,6 +453,7 @@ def continue_equilibria(system: DynamicalSystem, x0: np.ndarray, parameter: str,
     base = system._full(par)
     n = system.n
     M = system.M
+    groups = getattr(system, "row_groups", None)
 
     def pars(z):
         q = dict(base)
@@ -283,18 +472,24 @@ def continue_equilibria(system: DynamicalSystem, x0: np.ndarray, parameter: str,
     def data(z):
         q = pars(z)
         J = system.J(z[:-1], q)
-        spec = pencil_spectrum(J, M)
+        spec = pencil_spectrum(J, M, row_groups=groups)
         ev = spec.values
-        out = {"eigenvalues": ev, "unstable": int(np.sum(ev.real > marginal_tol)),
-               "crossing_count": int(np.sum(ev.real > _rounding(ev))),
-               "ambiguous": spec.ambiguous, "parameters": q}
+        # counts as ranges when unsettled roots could change them: a plain number
+        # only when the range is one number, else None with the range beside it
+        lo, hi = spec.count_range(marginal_tol)
+        clo, chi = spec.count_range(_rounding(ev))
+        out = {"eigenvalues": ev, "unstable": lo if lo == hi else None, "unstable_range": (lo, hi),
+               "crossing_count": clo if clo == chi else None, "crossing_range": (clo, chi),
+               "ambiguous": spec.ambiguous, "eigenvalues_ambiguous": spec.ambiguous_values,
+               "parameters": q}
         if spec.ambiguous and not ref.get("warned"):
             ref["warned"] = True
             from ..errors import CorrectnessWarning, _warn_user
             _warn_user(f"continue_equilibria: {spec.ambiguous} root(s) of (J, M) cannot be told "
                        "finite or infinite in double precision (M is numerically singular at "
-                       "rounding level), so the unstable count is a count of the settled roots "
-                       f"only (data['ambiguous'] on each point): {spec.note}", CorrectnessWarning)
+                       "rounding level); where they could change the unstable count, "
+                       "data['unstable'] is None and data['unstable_range'] gives the range "
+                       f"(data['ambiguous'] on each point): {spec.note}", CorrectnessWarning)
         return out
 
     ne = n if n_eigs is None else int(n_eigs)
@@ -316,19 +511,20 @@ def continue_equilibria(system: DynamicalSystem, x0: np.ndarray, parameter: str,
         return Factors(lam, 10 * A.shape[0] * np.finfo(float).eps * max(1.0, float(np.abs(lam).max())))
 
     def t_hopf(pt: CurvePoint) -> float:
-        return _hopf_test(pt.data["eigenvalues"], ne)
+        ev, band, settled = _event_spectrum_of(pt.data)
+        return _hopf_test(ev, ne, band, settled)
 
     all_tests = {"fold": t_fold, "branch point": t_bp, "hopf": t_hopf}
 
     def classify(name, ev):
         if name != "hopf":
             return name, None
-        lam = ev.point.data["eigenvalues"]
+        lam, lam_band, _settled = _event_spectrum_of(ev.point.data)
         # the pair whose sum is closest to 0, leaving out pairs of two eigenvalues at rounding
         # level (exactly neutral modes: their sum 0 is no crossing, and it called a Hopf point
         # with two neutral spectators a neutral saddle)
         s = np.abs(lam[:, None] + lam[None, :]) + np.diag(np.full(lam.size, np.inf))
-        neutral = np.abs(lam) <= _rounding(lam)
+        neutral = np.abs(lam) <= lam_band
         s[np.ix_(neutral, neutral)] = np.inf
         if not np.isfinite(s).any():
             return None, "every eigenvalue is at rounding level"

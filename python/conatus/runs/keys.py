@@ -32,7 +32,7 @@ from typing import Any
 
 import numpy as np
 
-from ._util import jsonable, sha256_of, typed_sha256
+from .._canonical import exact_hash, jsonable, sha256_of, typed_sha256  # noqa: F401 (exact_hash: former home)
 
 _CORE_SHA: dict[tuple, str] = {}
 
@@ -127,31 +127,6 @@ def ivp_parts(solver: Any, nsteps: int) -> dict:
 def usable(parts: dict | None) -> bool:
     """True if ``parts`` can make a cache key: present and without an undeclared dependency."""
     return parts is not None and not parts.get("undeclared")
-
-
-def exact_hash(v: Any, _active: set[int] | None = None) -> bool:
-    """True if ``v`` is hashed by its content (numbers, strings, arrays, and containers of them).
-    An object hashed by its ``repr`` could collide with a different object: never a cache key.
-    A container that contains itself is not (it has no finite content; it used to recurse until
-    RecursionError, identity review)."""
-    # exact types: a subclass (an IntEnum, a namedtuple, np.matrix) behaves differently from the
-    # value its content encodes
-    t = type(v)
-    if v is None or t in (bool, int, float, complex, str, bytes, np.ndarray) \
-            or isinstance(v, (np.number, np.bool_)):
-        return not (t is np.ndarray and v.dtype.hasobject)
-    if t not in (dict, list, tuple):
-        return False
-    _active = set() if _active is None else _active
-    if id(v) in _active:
-        return False
-    _active.add(id(v))
-    try:
-        if isinstance(v, dict):
-            return all(type(k) is str and exact_hash(x, _active) for k, x in v.items())
-        return all(exact_hash(x, _active) for x in v)
-    finally:
-        _active.discard(id(v))
 
 
 def function_parts(target: str, source_sha: str | None, args: dict,

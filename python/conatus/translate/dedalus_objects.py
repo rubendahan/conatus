@@ -18,10 +18,12 @@ from ..ir import (Coordinate, CoordinateSystem, Field,
                   Parameter, div)
 from ..ir import expr as E
 from ..ir.bases import Basis
-from ..ir.parse import _LiftBasis, to_string
+from ..ir.parse import LiftBasis, to_string
 
 if TYPE_CHECKING:
     from .dedalus_interpreter import _Interpreter
+
+__all__ = ["STATUSES", "ReportLine"]
 
 
 STATUSES = ("translated", "approximated", "unsupported", "skipped")
@@ -116,8 +118,8 @@ class _Bundle:
     def radial_basis(self) -> _Bundle:
         return _Bundle([self.radial], "radial", self.radial)
 
-    def derivative_basis(self, lam: int = 1) -> _LiftBasis:
-        return _LiftBasis(self.radial, int(lam))
+    def derivative_basis(self, lam: int = 1) -> LiftBasis:
+        return LiftBasis(self.radial, int(lam))
 
 
 @dataclass
@@ -315,7 +317,7 @@ def _code_of(v: Any, name: str) -> str:
         return repr(v)
     if isinstance(v, _Bundle):
         return "(" + ", ".join(repr(b) for b in v.bases) + ")  # " + v.kind
-    if isinstance(v, _LiftBasis):
+    if isinstance(v, LiftBasis):
         return f"None  # lift basis: C^({v.lam}) of {v.basis!r} (lift(..., lam={v.lam}))"
     if isinstance(v, Field):
         dom = ", ".join(repr(b) for b in v.domain.bases)

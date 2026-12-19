@@ -19,6 +19,7 @@ __all__ = [
     "Basis",
     "RealFourier",
     "ComplexFourier",
+    "FourierBasis",
     "Jacobi",
     "Chebyshev",
     "ChebyshevT", "ChebyshevU", "ChebyshevV",
@@ -185,7 +186,8 @@ def _frac(x: float) -> str:
     return str(f) if abs(float(f) - x) < 1e-14 else repr(x)
 
 
-class _Fourier(Basis):
+class FourierBasis(Basis):
+    """Common base of RealFourier and ComplexFourier (periodic, uniform grid)."""
     periodic = True
 
     def __init__(self, coord: Coordinate, size: int, bounds: tuple[float, float],
@@ -193,10 +195,11 @@ class _Fourier(Basis):
         super().__init__(coord, size, bounds, dealias, grid)
 
     def wavenumbers(self) -> str:
+        """The wavenumbers of the basis, as the formula shown by explain()."""
         return f"k = 2*pi*n/{self.length:g}"
 
 
-class RealFourier(_Fourier):
+class RealFourier(FourierBasis):
     """Real Fourier series (cos/sin pairs) for real-valued data."""
 
     family = "Fourier (real: cos/sin)"
@@ -207,7 +210,7 @@ class RealFourier(_Fourier):
                 f"coefficients), {self.wavenumbers()}")
 
 
-class ComplexFourier(_Fourier):
+class ComplexFourier(FourierBasis):
     """Complex Fourier series exp(i k x)."""
 
     family = "Fourier (complex)"

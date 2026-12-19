@@ -14,6 +14,8 @@ import numpy as np
 from .compiler import DiscretizationError
 from .sphere_ops import regularity_Q
 
+__all__ = ["SphereGroup", "ball_map"]
+
 _SQ2 = np.sqrt(2.0)
 
 

@@ -58,7 +58,12 @@ def test_os_region_result_reads_like_an_evp_result(os_model):
     full = res.explain(full=True)
     assert "Beyn contour integral" in full and "Hankel" in full
     mode = res.mode(i)                                   # eigenfunction on the grid, as dense
-    assert abs(abs(mode["v"]).max() - 1) < 1e-12
+    # the declared normalisation (since 0.5.2): max |v| = 1 is the maximum of the expansion
+    # between the grid points, so the grid values are at or below 1 (0.99913 at N = 48) and a
+    # fine sampling of the expansion reaches 1 (spacing 5e-4: |v| within 1e-6 of its maximum)
+    assert abs(mode["v"]).max() <= 1 + 1e-12
+    fine = np.abs(np.asarray(mode.at("v", y=np.linspace(-1, 1, 4001)))).max()
+    assert 1 - 1e-6 < fine <= 1 + 1e-12
 
 
 def test_os_region_with_drift_keeps_the_count(os_model):

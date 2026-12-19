@@ -14,10 +14,15 @@ import numpy as np
 import scipy.sparse.linalg as spla
 
 from ..discretize.compiler import _comps
-from ..errors import (DtypeError, InputTypeError, OptionError, RankError, ResolutionError,
-                      UnsupportedError)
+from ..errors import DtypeError, InputTypeError, OptionError, RankError, ResolutionError, UnsupportedError
 from ..ir import expr as E
-from ..discretize.terrain_plan import _DOC, TerrainPlan
+from ..discretize.terrain_plan import TerrainPlan
+from .model import ncc_options
+from .compiler import _coord_args, _on_all_grids
+
+_DOC = "docs/site/guide/mapped.md"
+
+__all__ = ["TerrainSimulation"]
 
 
 class TerrainSimulation:
@@ -35,7 +40,6 @@ class TerrainSimulation:
 
     # checkpoints (critic review of the invariance audit: these were AttributeErrors)
     def _no_checkpoint(self, what: str):
-        from ..errors import UnsupportedError
         raise UnsupportedError(f"{what} on a mapped domain: the mapped-box stepper has no "
                                "checkpoint format yet",
                                why="its state and multistep history are not written by "
@@ -119,7 +123,6 @@ class TerrainSimulation:
 
     def __init__(self, comp: Any, *, scheme: str, dt: float, backend: str = "cpu",
                  **kw: Any) -> None:
-        from .model import ncc_options
         if backend != "cpu":
             raise UnsupportedError(f"backend={backend!r} on a mapped domain",
                                    why="the coupled sparse solve of the mapped discretization runs "
@@ -165,7 +168,9 @@ class TerrainSimulation:
         gm = P.matrices()
         self.L, self.M = gm.L.tocsr(), gm.M.tocsr()
         self.X = np.zeros(P.ncol, dtype=complex)
-        self._t, self._it = 0.0, 0
+        # the clock is t0 + it dt (as IVPSolver), never summed: t += dt drifted to
+        # 99.9999999999986 after 1000 steps of 0.1 (0.5.2); dt is fixed here
+        self._t0, self._t, self._it = 0.0, 0.0, 0
         self._tname = comp.time.name if getattr(comp, "time", None) is not None else None
         if self._tname is not None and any(
                 self._tname in {p.name for p in eq.lhs.free_parameters()}
@@ -228,7 +233,6 @@ class TerrainSimulation:
     def initial(self, **values: Any) -> TerrainSimulation:
         """Initial state by unknown name: callables of the coordinate names (physical z) or
         numbers; unknowns not given start at zero."""
-        from .compiler import _coord_args, _on_all_grids
         P = self.plan
         names = tuple(c.name for c in P.coords)
         grids = P.physical_grid(False)
@@ -279,14 +283,14 @@ class TerrainSimulation:
         P = self.plan
         if self._tname is not None:
             P.params[self._tname] = t
-        P._state = {k: X[o:o + P.rows(*P.var_space[k])] for k, o in P.var_off.items()}
+        P.set_state({k: X[o:o + P.rows(*P.var_space[k])] for k, o in P.var_off.items()})
         return P.rhs_vector()
 
     def _g(self, t: float) -> np.ndarray:
         P = self.plan
         if self._tname is not None:
             P.params[self._tname] = t
-        P._state = {k: np.zeros(P.rows(*P.var_space[k]), dtype=complex) for k in P.var_off}
+        P.set_state({k: np.zeros(P.rows(*P.var_space[k]), dtype=complex) for k in P.var_off})
         return P.rhs_vector(lambda i: i in self.static)
 
     def _solve(self, a: float, b: float, rhs: np.ndarray) -> np.ndarray:
@@ -336,8 +340,8 @@ class TerrainSimulation:
                 Xs.append(self._solve(1.0, dt * hii, rhs))
             Xn = Xs[-1]
         self.X = Xn
-        self._t = t + dt
         self._it += 1
+        self._t = self._t0 + self._it * dt
 
     def run(self, until: float | None = None, *, steps: int | None = None,
             callback: Callable | None = None, every: int | None = None) -> TerrainSimulation:
@@ -354,6 +358,10 @@ class TerrainSimulation:
         if steps is not None:
             steps = check_steps(steps, "run()", "steps")
         if steps is None:
+            # a finite real number, not a bool: nan, inf and "300" raised bare ValueError,
+            # OverflowError and TypeError, True ran to t = 1 (0.5.2)
+            from ..errors import check_real
+            until = check_real(until, "until", "TerrainSimulation.run()")
             n = (until - self._t) / self._dt
             steps = int(round(n))
             if steps < 0:                      # (the fix said run(steps=-2))
@@ -382,8 +390,7 @@ class TerrainSimulation:
             check_state_finite(self, "TerrainSimulation.run (end of the call)")
         if until is not None:   # every run(until=) ends at until (dt has no setter here)
             from ..timestep.run_checks import check_landed
-            check_landed(until, self._t, t_start, self._dt, f"TerrainSimulation.run(until={until})",
-                         summed_steps=steps)
+            check_landed(until, self._t, t_start, self._dt, f"TerrainSimulation.run(until={until})")
         return self
 
     def _order_text(self) -> str:

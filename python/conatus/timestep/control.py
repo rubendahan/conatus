@@ -20,7 +20,11 @@ from typing import Any
 import numpy as np
 
 from ..reference import transforms as T
-from ..errors import ConvergenceError, OptionError
+from ..errors import ConvergenceError, CorrectnessWarning, OptionError
+# offset_rounding: OFFSET_ROUNDING (conatus.tolerances) eps x |mean|, the rounding of an offset, the
+# floor of both parts of an unknown's step error and its "constant to rounding" band (the helper of
+# the spectral tails, so that both say the same)
+from ..ir.tails import offset_rounding
 from .integrator import IVPSolver, require_family, rk_tableau, sbdf_coefficients
 
 _DOC = "docs/site/guide/timesteppers.md"
@@ -42,10 +46,23 @@ ROUNDING_LEVEL = 1e-13
 # measured on its own scale, and a ConvergenceError set by such an unknown names it and asks for
 # its scale, EmbeddedError(..., scales={name: U}) (item 7)
 SEED_LEVEL = 1e-8
-# Floor of the variation an unknown is measured against, relative to its largest coefficient:
-# the error of a near-constant unknown (variation at its rounding) is still relative to a scale
-# 1e8 above its rounding (review r051 R8)
-VARIATION_FLOOR = 1e-8
+# The non-uniform part of a step/companion difference below SPLIT_ROUNDING eps x its own largest
+# grid value is the rounding of its transform, not a variation (a difference uniform on the grid)
+SPLIT_ROUNDING = 64.0
+# The uniform part of an unknown's error is judged against max(|midrange|, its max - min):
+# a field of zero midrange (a convection velocity) has a mean error of the order of its
+# variation. False judges it on |midrange| alone (measured kept for the report)
+_MEAN_WITH_VARIATION = True
+# A rejected step whose estimate did not fall with dt, while the limiting difference is within
+# STALL_BAND * eps * b of the unknown's size (an offset's rounding amplified by a boundary solve:
+# 1e4 eps measured for a Chebyshev start-up under 300), is at the floor too: taken at
+# the dt of its smallest estimate, warned
+STALL_BAND = 1e6
+# ... detected when dt fell by STALL_RATIO or more and the estimate did not fall by STALL_RATIO (a
+# temporal error falls by STALL_RATIO^2 or more: companion of order >= 1). Lot r052j3 measured a
+# looser test (order below 1.5, the band on the largest unknown's size): an oscillator seeded at
+# 1e-12 then took 96 RK222 steps with an error 4e-4, and RB2D under 300 K blew up; not kept
+STALL_RATIO = 2.0
 
 __all__ = ["CFL", "EmbeddedError", "TauWatch"]
 
@@ -67,8 +84,8 @@ class CFL:
 
     def __init__(self, solver: IVPSolver, velocity: str, safety: float) -> None:
         # safety a finite real number (audit inputs: float("0.5") parsed text)
-        from ..errors import _scalar_of
-        safety = _scalar_of(safety)              # np.array(0.5): one number
+        from ..errors import scalar_of
+        safety = scalar_of(safety)              # np.array(0.5): one number
         if isinstance(safety, (bool, np.bool_)) or not isinstance(safety, numbers.Real):
             raise OptionError(f"CFL: safety={safety!r} must be a finite positive number",
                               fix="safety=0.5", doc=_DOC)
@@ -144,7 +161,13 @@ class CFL:
 
 
 class EmbeddedError:
-    """Temporal error of one step, from a lower-order companion on the same data."""
+    """Temporal error of one step, from a lower-order companion on the same data.
+
+    ``tol`` is relative to each unknown's current variation (the uniform part of its error to its
+    current mean, see :meth:`_relative`), a background that varies in space included: a conduction profile of 1 K
+    under a 1 mK fluctuation is measured on 1 K. ``scales={name: U}`` floors an unknown's scale at
+    U (a unit larger than its variation); it never lowers it, so a fluctuation under a background
+    is held to ``tol`` by solving for the perturbation. A constant offset is never a scale."""
 
     def __init__(self, solver: IVPSolver, adapt: bool = False, tol: float | None = None,
                  safety: float | None = None, dt_min: float = 0.0, dt_max: float = np.inf,
@@ -232,6 +255,19 @@ class EmbeddedError:
         self._own: dict | None = None
         self.skipped: set[str] = set()
         self._woke: set[int] = set()
+        # unknowns not judged at the last estimate (no scale yet: zero data and no history, no
+        # declared scale: D7, never their size), unknowns whose rounding is above tol x their
+        # scale (accuracy reached), and the scales the step being estimated would commit
+        self.unjudged: set[str] = set()
+        self.floored: dict[str, float] = {}
+        # largest variation of each unknown since the start or the last set_state: the size on
+        # which a tol out of reach is decided and said (never the judging scale, which is current)
+        self._peak: dict[str, float] = {}
+        self._start: dict | None = None    # sizes of the unknowns at the start of the step
+        self._seen = None                  # (t, iteration) of the last step: a new start resets
+        self._raw_small = False
+        self._raw_small_top = False
+        self._tol_floor = 0.0          # the accuracy reached when tol is below the floor
 
     def step(self) -> float:
         """Advance one step with the main scheme; return ||X - X_low|| / ||X|| (max norm).
@@ -240,6 +276,10 @@ class EmbeddedError:
         iteration) restored and the step retried with a smaller dt; the accepted estimate is
         returned and the next dt proposed from it. ``ConvergenceError`` if ``tol`` cannot be met
         at ``dt_min`` or after ``MAX_REJECTIONS`` retries."""
+        if self._restarted():
+            self._tol_floor = 0.0                     # a new initial state: tol as given
+            self._peak = {}
+        self._seen = self.solver.iteration
         if not self.adapt:
             return self._attempt()
         sv = self.solver
@@ -252,15 +292,23 @@ class EmbeddedError:
         # retried step, at its own dt (before r051c2 a retried first step skipped it)
         pend0 = bool(sv.__dict__.get("_start_pending", False))
         damp0 = int(sv.__dict__.get("_start_damp", 0))
-        first = None
-        for _ in range(MAX_REJECTIONS + 1):
+        first, tried, forced = None, [], None
+        tol = max(self.tol, self._tol_floor)          # tol, or the accuracy reached (floor)
+        for _ in range(MAX_REJECTIONS + 2):
+            if forced is not None:
+                sv.set_dt(forced)
             err = self._attempt()
             if first is None:
                 first = (err, sv.dt)
             # a non-finite estimate (the step blew up) is a rejection with the smallest factor
-            fac = (self.safety * (self.tol / max(err, 1e-300)) ** (1.0 / (self.p_low + 1))
+            fac = (self.safety * (tol / max(err, 1e-300)) ** (1.0 / (self.p_low + 1))
                    if np.isfinite(err) else 0.0)
-            if err <= self.tol:
+            if err <= tol or (forced is not None and np.isfinite(err)):
+                if err > tol:                         # at the rounding floor: dt kept
+                    fac = 1.0
+                    self._reach(err)
+                elif err <= self.tol:                 # tol met again: the floor is over
+                    self._tol_floor = 0.0
                 new = min(max(sv.dt * min(DT_FACTOR_MAX, max(DT_FACTOR_MIN, fac)), self.dt_min),
                           self.dt_max)
                 if new != sv.dt:
@@ -276,6 +324,24 @@ class EmbeddedError:
                 sv._start_pending, sv._start_damp = True, 0
             else:                                     # a damped start step is retried damped
                 sv._start_damp = damp0
+            # the estimate did not fall with dt while the difference is at the rounding of the
+            # unknown's size (it can grow like 1/dt: a solve's rounding): no dt meets tol, so the
+            # step is taken at the dt of the smallest estimate, accepted at that floor and
+            # reported (review r052j_adv R3: ConvergenceError at t = 0 where 0.5.1 met tol)
+            # (a temporal error falls at least 4x when dt halves: order >= 1 companion)
+            # (a coupled unknown's rounding, rho = 1000 + 1e-6 driving wv from 0: only on the
+            # stronger proof, dt fell by STALL_RATIO^2 and the estimate not by STALL_RATIO; a looser
+            # test made RB2D under 300 K blow up)
+            if np.isfinite(err) and (
+                    (self._raw_small and any(dj >= STALL_RATIO * sv.dt and ej <= STALL_RATIO * err
+                                             for ej, dj in tried))
+                    or (self._raw_small_top and any(dj >= STALL_RATIO ** 2 * sv.dt
+                                                    and ej <= STALL_RATIO * err
+                                                    for ej, dj in tried))):
+                forced = min(tried + [(err, sv.dt)])[1]
+                continue
+            if np.isfinite(err):
+                tried.append((err, sv.dt))
             if sv.dt <= self.dt_min:
                 sv.set_dt(sv.dt)                   # clock origin back at t0
                 raise ConvergenceError(
@@ -304,6 +370,7 @@ class EmbeddedError:
         sv = self.solver
         if self._own is None:
             self._own = self._own_scales(sv.X)
+        self._start = self._sizes(sv.X) if self._physical() is not None else None
         if sv.order:
             sv.step()
             if len(sv._MXh) < sv.order:          # still in startup: no estimate yet
@@ -359,22 +426,39 @@ class EmbeddedError:
         return self._phys
 
     def _relative(self, X: Any, X_low: Any) -> float:
-        """The largest, over the physical unknowns, of max |X_k - X_low,k| (coefficients) over
-        the variation of unknown k on its grid (max - min per component, the largest component).
+        """The largest, over the physical unknowns, of the step/companion difference of an
+        unknown over its current size, the difference split on the grid into its uniform part
+        (the midrange, per component) and the rest (half its max - min, per component).
 
-        Per unknown: one global denominator, the largest unknown with its mean,
-        let a temperature in K or a pressure in Pa hide the velocity's error (estimate 1e-8,
-        true error 1.8e-4). The measure is unchanged by a constant added to an unknown, by a
-        rescaling of any one unknown or of time. An unknown given nonzero is always measured
-        (its own scale, r051c2: a rule relative to the largest unknown dropped a
-        velocity of 0.27 next to a spectator of 3e12). An unknown exactly zero in the first
-        estimated state (the velocity of a conduction state) is left out, named in a warning
-        and in explain(), while it stays below ``ROUNDING_LEVEL`` times the largest unknown
-        (round-off fed by the others), and measured from the step it grows above. An unknown with no variation is measured against its
-        largest value. The tau variables are left out (their round-off grows like
-        1/dt and drove the step to 1e-22), and so are the multipliers (see :meth:`_physical`)."""
+        Each part is judged against the current size of that part of the unknown, the larger at
+        the start and at the end of the step (the end from the candidate step, as up to 0.5.1),
+        never against a past maximum: the rest against the unknown's variation (max - min), the
+        uniform part against its midrange or, when larger, its variation (a field of zero mean, a
+        velocity in a convection cell, has a mean error of the order of its variation). Both
+        scales are floored at the rounding of the offset, ``OFFSET_ROUNDING`` eps x |midrange|;
+        a variation at or below that rounding is a constant (the rest is not judged: a field
+        relaxed to a uniform nonzero state, no step collapse, no warning). Where tol is out of
+        reach, the rounding above tol x the variation, the rest is judged against rounding / tol
+        (the rounding counts as tol, never more); when the rounding is above tol x the largest
+        variation since the start (or the last set_state), the accuracy reached, rounding / that
+        variation, is said once (``CorrectnessWarning``, ``floored``, explain()). So 300 K
+        with a 1e-6 K fluctuation that varies in space is measured on 1e-6 K (a signal uniform
+        in space riding on the offset, 300 + 1e-6 sin t, belongs to the uniform part and is
+        judged on 300), a decaying fluctuation on its current amplitude, a seed on
+        itself, an unknown zero at the start on its size at the end; a mean that drifts never
+        sets the scale of the fluctuation. Unchanged by a constant added to an unknown, by a
+        rescaling of any one unknown or of time. ``tol`` is relative to the variation, a
+        background that varies in space (a conduction profile) included; ``scales={name: U}``
+        floors the scales of an unknown at U, never lowers them. A part zero at both ends of
+        the step is not judged (``unjudged``). A difference that does not fall when dt does, at
+        the rounding of the unknown's size, is accepted at that floor by
+        :meth:`step` and reported. An unknown exactly zero in the first estimated state is left
+        out while below ``ROUNDING_LEVEL`` of the largest unknown (named). Tau variables and
+        multipliers are left out (see :meth:`_physical`)."""
         idx = self._physical()
         sv = self.solver
+        self._raw_small = self._raw_small_top = False
+        start, self._start = self._start, None     # sizes at the start of the step (once)
         if self._own is None:              # _relative called directly: the step's own state
             self._own = self._own_scales(X)
         if self.scales:
@@ -387,40 +471,176 @@ class EmbeddedError:
                                       + ", ".join(sorted(known)), doc=_DOC)
         if idx is None:
             num, den = float(np.max(np.abs(X - X_low))), float(np.max(np.abs(X)))
-            return num / max(den, 1e-300)
+            return self._collective(num / max(den, 1e-300))
         sc = sv.system.scatter
         d, x = sc(X - X_low), sc(X)
+        eps = float(np.finfo(sv.system.dtype).eps)
         host = (lambda a: a) if sv.xp is np else sv.xp.asnumpy
         big = [float(np.max(np.abs(x[k]))) if x[k].size else 0.0 for k in idx]
         top = max(big) if big else 0.0
         out = 0.0
         names = [v.name for v in sv.system.variables]
-        for k, b in zip(idx, big, strict=True):
+        limit_raw, limit_b = 0.0, 0.0
+        self.unjudged = set()
+        for k, bc in zip(idx, big, strict=True):
             if not d[k].size:
                 continue
+            name = names[k]
             if self._own.get(k, 1.0) == 0.0 and k not in self._woke:
-                if b <= ROUNDING_LEVEL * top:          # zero at the start, round-off since
-                    self._skip(names[k], b, top)
+                if bc <= ROUNDING_LEVEL * top:         # zero at the start, round-off since
+                    self._skip(name, bc, top)
                     continue
                 self._woke.add(k)                      # it grew: measured from now on
-            if b == 0.0:
+            gx = self._stats(name, host(x[k]))
+            gd = self._stats(name, host(d[k]))
+            if gx is None or gd is None:               # no grid view: coefficient sizes
+                num = float(np.max(np.abs(host(d[k]))))
+                r = num / max(bc, self.scales.get(name, 0.0), 1e-300)
+                if r > out:
+                    out, self._limit = r, (name, self._own.get(k, 1.0) / max(top, 1e-300))
                 continue
-            num = float(np.max(np.abs(host(d[k]))))
-            if num == 0.0:
-                continue
-            var = self._variation(names[k])
-            # an unknown nearly constant on the grid (variation at the rounding of its size) is
-            # measured against VARIATION_FLOOR x its size, not its rounding (review r051 R8:
-            # rejections until ConvergenceError)
-            # (the variation when it is above VARIATION_FLOOR x the size, else the size itself:
-            # flooring the variation at 1e-8 x size made dt(u) = 1 from u = 0, a constant in x,
-            # measured against 1e-8 of its size, so its round-off rejected the first adaptive
-            # step, integrator bisect G4, audit021 n16 / F705)
-            den = max(var if var > VARIATION_FLOOR * b else b, self.scales.get(names[k], 0.0))
-            r = num / den
-            if r > out:
-                out, self._limit = r, (names[k], self._own.get(k, 1.0) / max(top, 1e-300))
+            var, mid, b = gx
+            var0, mean0 = (start or {}).get(name, (0.0, 0.0))
+            fl_size = max(var, var0)                   # current variation, start and end
+            mean_size = max(float(np.max(np.abs(mid))) if mid.size else 0.0, mean0)
+            dvar, dmid, dtop = gd
+            e_mean = float(np.max(np.abs(dmid))) if dmid.size else 0.0
+            # a non-uniform part at the rounding of the difference itself is none
+            e_fl = 0.5 * dvar if dvar > SPLIT_ROUNDING * eps * dtop else 0.0
+            declared = self.scales.get(name, 0.0)
+            # rounding of the offset (the tails' helper, in the state's precision)
+            rnd = offset_rounding(mean_size) * (eps / float(np.finfo(float).eps))
+            if fl_size <= rnd and not declared:
+                # a variation at the mean's rounding at both ends cannot be told from a constant
+                # (a field relaxed to a uniform nonzero state): the rest is not judged, no step
+                # collapse, no warning (the start check and the tails use the same band)
+                e_fl = 0.0
+            own_fl = max(fl_size, declared)
+            peak = max(self._peak.get(name, 0.0), fl_size)
+            self._peak[name] = peak
+            fl_floor = rnd
+            if self.tol is not None and own_fl > 0.0 and rnd > self.tol * own_fl:
+                # the rest's rounding is above tol x its current variation: it counts as tol,
+                # never more (scale floored at rnd / tol: no step collapse, no ConvergenceError;
+                # main's rule). Out of reach for the run, a = rnd / the largest
+                # variation since the start, above tol: said once with that a, when the floor
+                # lets an error above tol x the variation through while the variation is not
+                # growing. A dip (a zero crossing, a relaxation to a uniform state) is no such
+                # case: silent (re-review r052j3 B1; the band at the rounding itself is a
+                # constant, as for the tails)
+                fl_floor = rnd / self.tol
+                a_run = rnd / max(peak, declared)
+                if a_run > self.tol and self.tol * own_fl < e_fl <= rnd and var0 >= var > 0.0:
+                    self._floor(name, a_run)
+            for e, size, floor in ((e_fl, fl_size, fl_floor),
+                                   (e_mean, max(mean_size, fl_size) if _MEAN_WITH_VARIATION
+                                    else mean_size, rnd)):
+                if e == 0.0:
+                    continue
+                s_ = max(size, floor, declared)
+                if s_ == 0.0:                          # zero at both ends: no size (D7)
+                    self.unjudged.add(name)
+                    continue
+                r = e / s_
+                if r > out:
+                    out, limit_raw, limit_b = r, e, b
+                    self._limit = (name, self._own.get(k, 1.0) / max(top, 1e-300))
+        # the limiting difference is within STALL_BAND eps of its unknown's size: a step retried
+        # smaller that does not lower it is at the rounding floor (see step); within STALL_BAND
+        # eps of the largest unknown, it may be that unknown's rounding carried by a coupling,
+        # which step accepts only on a stronger proof (dt / 4, the estimate not halved)
+        self._raw_small = limit_raw <= STALL_BAND * eps * limit_b
+        self._raw_small_top = limit_raw <= STALL_BAND * eps * max(limit_b, top)
+        return self._collective(out)
+
+    def _collective(self, out: float) -> float:
+        """The estimate and the stall flag of a distributed solver, the same on every rank (one
+        allreduce of two numbers): the largest ratio, and a stall only if every rank sees one."""
+        comm = getattr(getattr(self.solver, "decomp", None), "comm", None)
+        if comm is None or getattr(comm, "size", 1) <= 1:
+            return out
+        from mpi4py import MPI
+        r = comm.allreduce(float(out) if np.isfinite(out) else np.inf, op=MPI.MAX)
+        self._raw_small = bool(comm.allreduce(1 if self._raw_small else 0, op=MPI.MIN))
+        self._raw_small_top = bool(comm.allreduce(1 if self._raw_small_top else 0, op=MPI.MIN))
+        return float(r)
+
+    def _sizes(self, X: Any) -> dict:
+        """{name: (max - min, largest |midrange|)} of the measured unknowns in state ``X`` (the
+        sizes at the start of a step)."""
+        sv = self.solver
+        idx = self._physical() or []
+        x = sv.system.scatter(X)
+        host = (lambda a: a) if sv.xp is np else sv.xp.asnumpy
+        names = [v.name for v in sv.system.variables]
+        out = {}
+        for k in idx:
+            g = self._stats(names[k], host(x[k])) if x[k].size else None
+            if g is not None:
+                out[names[k]] = (g[0], float(np.max(np.abs(g[1]))) if g[1].size else 0.0)
         return out
+
+    def _stats(self, name: str, c: Any):
+        """(largest max - min over the components, midrange per component, largest |value|) of
+        unknown ``name`` on its grid from its coefficients ``c`` (host); None without a grid
+        view. A distributed solver reduces the extremes over its ranks (one allreduce)."""
+        sv = self.solver
+        try:
+            g = np.asarray(sv.plan.to_grid(name, c))
+        except Exception:  # noqa: BLE001 -- solvers without a grid view
+            return None
+        dim = getattr(getattr(getattr(sv, "plan", None), "domain", None), "dim", g.ndim)
+        comps = g.reshape(-1, *g.shape[g.ndim - dim:]) if g.ndim > dim else g[None]
+        comps = comps.reshape(comps.shape[0], -1)          # one row per component
+        if not comps.size:
+            return 0.0, np.zeros(0), 0.0
+        re, im = comps.real, np.imag(comps)
+        ext = np.concatenate([re.max(axis=1), -re.min(axis=1), im.max(axis=1), -im.min(axis=1)])
+        comm = getattr(getattr(sv, "decomp", None), "comm", None)
+        if comm is not None and getattr(comm, "size", 1) > 1:
+            from mpi4py import MPI
+            buf = np.empty_like(ext)
+            comm.Allreduce(np.ascontiguousarray(ext, dtype=float), buf, op=MPI.MAX)
+            ext = buf
+        rmax, rmin, imax, imin = np.split(ext, 4)
+        rmin, imin = -rmin, -imin
+        var = float(np.max((rmax - rmin) + (imax - imin)))
+        mid = 0.5 * (rmax + rmin) + 0.5j * (imax + imin)
+        size = float(np.max(np.maximum(np.abs(rmax), np.abs(rmin))
+                            + np.maximum(np.abs(imax), np.abs(imin))))
+        return var, mid, size
+
+    def _restarted(self) -> bool:
+        """A new initial state since the last step: set_state (the start rule is pending) or an
+        iteration count that went back (a distributed set_state, a restart)."""
+        sv = self.solver
+        return bool(sv.__dict__.get("_start_pending", False)) or (
+            self._seen is not None and sv.iteration < self._seen)
+
+    def _reach(self, err: float) -> None:
+        """A step accepted above tol at the rounding floor: later steps are judged against the
+        accuracy reached (never 0) until tol is met again, which the warning and explain()
+        report."""
+        self._tol_floor = max(self._tol_floor, 1.5 * err)
+        if self._limit is not None:            # relative to the unknown's own scale
+            self._floor(self._limit[0], err)
+
+    def _floor(self, name: str, level: float) -> None:
+        """Record (and warn once, a CorrectnessWarning: the answer is not to tol) an unknown held
+        only to the rounding of an offset, ``level`` of its variation."""
+        first = name not in self.floored
+        self.floored[name] = max(level, self.floored.get(name, 0.0))
+        if not first:
+            return
+        import warnings
+        warnings.warn(f"EmbeddedError: tol = {self.tol:g} cannot be met for unknown '{name}': its "
+                      "variation is held only to the rounding of its offset (a few eps of it, "
+                      "more after a boundary solve, or fed by a coupled unknown's offset), about "
+                      f"{level:.1e} of its largest variation, the accuracy reached (explain() "
+                      "lists it); "
+                      "subtract the offset from the unknown, raise tol, declare the unknown's scale "
+                      "(scales=), or accept that accuracy",
+                      CorrectnessWarning, stacklevel=4)
 
     def _seed_hint(self) -> str:
         """The why/fix sentence of a ConvergenceError whose limiting unknown was given at a seed
@@ -452,18 +672,6 @@ class EmbeddedError:
                       "it is measured again as soon as it grows above that level (explain() "
                       "lists it)", RuntimeWarning, stacklevel=4)
 
-    def _variation(self, name: str) -> float:
-        """max - min of unknown ``name`` on its grid (largest over the components; real and
-        imaginary parts added); 0 when the grid is not available."""
-        sv = self.solver
-        try:
-            g = np.asarray(sv.grid(name))
-        except Exception:  # noqa: BLE001 -- solvers without a grid view: measured on max |x|
-            return 0.0
-        dim = getattr(getattr(getattr(sv, "plan", None), "domain", None), "dim", g.ndim)
-        comps = g.reshape(-1, *g.shape[g.ndim - dim:]) if g.ndim > dim else g[None]
-        return max(float(np.ptp(c.real)) + float(np.ptp(np.imag(c))) for c in comps)
-
     def _repr_html_(self) -> str:       # Jupyter display (conatus.notebook)
         from ..notebook import explain_html
         return explain_html(self)
@@ -475,13 +683,24 @@ class EmbeddedError:
                 f"[{DT_FACTOR_MIN:g}, {DT_FACTOR_MAX:g}]; a step above tol is rejected and "
                 f"retried with a smaller dt, {self.rejected} rejected so far)"
                 if self.adapt else "report only, dt unchanged")
-        over = ("each unknown against its own variation on the grid (largest ratio; tau "
+        over = ("each unknown against its current size, the larger at the start and the end of "
+                "the step: the non-uniform part of the difference against the unknown's max - min, "
+                "the uniform part against its midrange (or its max - min when larger), both "
+                "floored at the rounding of the offset; tol is relative to the "
+                "variation, a non-constant background included; declare scales= to raise a "
+                "scale (largest ratio; tau "
                 "variables and multipliers excluded; an unknown given nonzero is always "
                 "measured, whatever its size next to the others; an unknown exactly zero in the "
                 "first estimated state is left out while below "
                 f"{ROUNDING_LEVEL:g} of the largest one (round-off), named here"
                 + (": left out so far: " + ", ".join(sorted(self.skipped)) if self.skipped
                    else ": none so far")
+                + ("; not judged at the last estimate (zero at both ends of the step, no "
+                   "declared scale): " + ", ".join(sorted(self.unjudged))
+                   if self.unjudged else "")
+                + ("; accuracy reached, at the rounding of the size (offset): "
+                   + ", ".join(f"{n} ({v:.1e} of its scale)"
+                               for n, v in sorted(self.floored.items())) if self.floored else "")
                 + ("; declared scales (floor of the denominator): "
                    + ", ".join(f"{n}={v:g}" for n, v in sorted(self.scales.items()))
                    if self.scales else "") + ")"

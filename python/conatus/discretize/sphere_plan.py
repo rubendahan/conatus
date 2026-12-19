@@ -58,7 +58,7 @@ from . import ultraspherical as us
 from .compiler import DiscretizationError
 from .curvilinear_symmetry import (CurvilinearReduction, plan_embed, plan_matrices, plan_project,
                                    reduced_lbvp_solve)
-from .plan import GroupMatrices, LBVPSolution, Plan, data_snapshot, rebind_for_data
+from .plan import GroupMatrices, LBVPSolution, Plan, data_snapshot, rebind_for_data, rounding_response
 from .sphere_eval import SphereEvaluator, SphereSpace, _const_radial, comps, embed_coeffs, rhs_rpow
 from .polar_radial import jacobi_values
 from .sphere_ops import log_jacobi_norm, regularity_Q, spin_of
@@ -597,6 +597,18 @@ class SpherePlan:
                     S.coeff_shape(eq.domain, eq.lhs.rank), f"right-hand side of equation {i}", space=S)
                 for i, (eq, k) in enumerate(zip(self.problem.equations, self.rhs_rpow))]
 
+    def _rhs_cancel(self, coeffs: Mapping[E.Field, Any], rhs: list) -> list:
+        """Per equation: largest additive term of the right-hand side over its value (``plan.rhs_cancellation``); the solution tails read it."""
+        from .plan import rhs_cancellation
+        data = dict(self._ncc_coeffs)
+        data.update(coeffs)
+        S = self.space
+        eqs = self.problem.equations
+        return rhs_cancellation(rhs, self.problem, lambda i, t: float(np.abs(embed_coeffs(
+            self.evaluator.evaluate(t, data, self.params, self.rhs_rpow[i]),
+            S.coeff_shape(eqs[i].domain, eqs[i].lhs.rank), f"right-hand side of equation {i}",
+            space=S)).max(initial=0.0)))
+
     def group_rhs(self, group: SphereGroup, rhs: list) -> np.ndarray:
         """Right-hand side vector of ``group`` from the per-equation coefficient arrays ``rhs``."""
         b = np.zeros(self._assemble(group).L.shape[0], dtype=complex)
@@ -619,8 +631,24 @@ class SpherePlan:
         rhs = self.rhs_coeffs(coeffs)
         out = {v.name: np.zeros(self.space.coeff_shape(v.domain, v.rank), dtype=complex)
                for v in self.variables}
+
+        def noise():
+            return rounding_response(self._solve_rhs, self.rhs_coeffs, coeffs, out, rhs)
         if reduced:
-            return LBVPSolution(out, reduced_lbvp_solve(self, rhs, out), self, True)
+            return LBVPSolution(out, reduced_lbvp_solve(self, rhs, out), self, True,
+                                cancel=lambda: self._rhs_cancel(coeffs, rhs), noise=noise)
+        residuals = self._solve_rhs(rhs, out)
+        return LBVPSolution(out, residuals, self, False, cancel=lambda: self._rhs_cancel(coeffs, rhs),
+                            noise=noise)
+
+    def _solve_rhs(self, rhs: list, out: dict | None = None):
+        """The group solves of ``solve`` for the right-hand sides ``rhs``, into ``out`` (the
+        residual of every group returned); without ``out``, into fresh arrays, returned (the
+        rounding-response solve of the tail check)."""
+        fresh = out is None
+        if fresh:
+            out = {v.name: np.zeros(self.space.coeff_shape(v.domain, v.rank), dtype=complex)
+                   for v in self.variables}
         residuals = []
         for g in self.groups:
             gm = self._assemble(g)
@@ -631,7 +659,7 @@ class SpherePlan:
             x = spla.splu(A).solve(b)
             residuals.append((gm.label, float(np.linalg.norm(A @ x - b) / max(np.linalg.norm(b), 1e-300))))
             self.scatter_group(g, x, out)
-        return LBVPSolution(out, residuals, self, False)
+        return out if fresh else residuals
 
     def scatter_group(self, group: SphereGroup, x: np.ndarray, out: dict) -> None:
         """Write the group solution ``x`` into the per-variable coefficient arrays of ``out``."""

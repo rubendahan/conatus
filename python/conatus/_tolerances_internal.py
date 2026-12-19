@@ -105,7 +105,7 @@ _ENTRIES = (
         "conatus.discretize.curvilinear_symmetry:_ball_reg_sign",
         "conatus.discretize.curvilinear_symmetry:check_rows_in_subspace",
         "conatus.discretize.plan:Plan._ncc_coeffs",
-        "conatus.discretize.plan:Plan.solve",
+        "conatus.discretize.plan:Plan._solve_rhs",
         "conatus.discretize.polar_plan:PolarPlan._axisymmetric",
         "conatus.discretize.polar_plan:PolarPlan.boundary_tensor",
         "conatus.discretize.sphere_blocks:ball_map",
@@ -228,7 +228,6 @@ _ENTRIES = (
              "quantity, the convention of NCC_ROUNDING and IMAG_ROUNDOFF: an imaginary part "
              "below it is rounding; a Newton or tracking update below it has converged",
              ("conatus.solvers.nlbvp:_real_part", "conatus.solvers.parametric:ParametricEVP.track",
-              "conatus.solvers.periodic:PeriodicNewtonSolver.solve",
               "conatus.solvers.periodic:_negligible_imag")),
     Internal("DECAY_SLOPE", 1e-3, "detection",
              "a spectral envelope whose fitted log10 slope is not below -1e-3 per mode is not "

@@ -37,8 +37,9 @@ import numpy as np
 
 from ..continuation.core import ContinuationSettings
 from ..errors import ConvergenceError, OptionError, UnsupportedError
-from .driver import ArclengthDriver, Curve, Factors, state_units, term_scale
-from .equilibria import _rounding, generalized_eigenvalues
+from .driver import ArclengthDriver, Curve, state_units, term_scale
+from .equilibria import (_band_factors, _event_spectrum_of, _pair_factors, _rounding,
+                         generalized_eigenvalues, pencil_spectrum)
 from .normal_form import normal_form
 from .system import DynamicalSystem
 
@@ -101,7 +102,8 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
         raise UnsupportedError("continue_codim2(kind='hopf') needs M = I (J² + κI formulation)")
     Md = np.asarray(M.toarray() if hasattr(M, "toarray") else M, float)
     J0 = system.J(x0, base)
-    lam, vr, vl = generalized_eigenvalues(J0, Md, vectors=True)
+    groups = getattr(system, "row_groups", None)
+    lam, vr, vl = generalized_eigenvalues(J0, Md, vectors=True, row_groups=groups)
     state: dict = {}
 
     def pars(z):
@@ -145,20 +147,26 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
         def data(z):
             x, q = z[:n], pars(z)
             J, v, g, w = bordered(z)
-            ev = generalized_eigenvalues(J, Md)
+            spec = pencil_spectrum(J, Md, row_groups=groups)
+            ev = spec.values
+            clo, chi = spec.count_range(_rounding(ev))     # a range when unsettled (r052h2)
             vn, wn = v / np.linalg.norm(v), w / np.linalg.norm(w)
-            return {"eigenvalues": ev, "v": vn, "w": wn,
-                    "crossing_count": int(np.sum(ev.real > _rounding(ev))),
+            return {"eigenvalues": ev, "eigenvalues_ambiguous": spec.ambiguous_values,
+                    "v": vn, "w": wn, "crossing_count": clo if clo == chi else None,
+                    "crossing_range": (clo, chi),
                     "cusp": float(wn @ np.real(system.B(x, vn, vn, q))),
                     "bt": float(wn @ Md @ vn), "parameters": q}
 
         def t_zh(pt):
-            ev = pt.data["eigenvalues"]
-            ev = np.delete(ev, np.argmin(np.abs(ev)))
+            # the removed ambiguous roots too (a spectator beyond 1/(n eps) of the vanishing
+            # rate 2 c x near the point): the sign must not jump with the split
+            # (each with its own rounding band)
+            ev, band, settled = _event_spectrum_of(pt.data)
+            i0 = np.argmin(np.abs(ev))
+            ev, band = np.delete(ev, i0), np.delete(band, i0)
             if ev.size < 2:
                 return 1.0
-            s = ev[:, None] + ev[None, :]
-            return Factors(s[np.triu_indices(ev.size, 1)], _rounding(ev))
+            return _pair_factors(ev, band, settled)
 
         all_tests = {"cusp": lambda pt: pt.data["cusp"], "bt": lambda pt: pt.data["bt"], "zh": t_zh}
         z0 = np.concatenate([x0, [base[p1], base[p2]]])
@@ -267,9 +275,12 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
         def data(z):
             x, kap, q = z[:n], z[n], pars(z)
             J = system.J(x, q)
-            ev = generalized_eigenvalues(J, Md)
-            d = {"eigenvalues": ev, "parameters": q, "kappa": kap,
-                 "crossing_count": int(np.sum(ev.real > _rounding(ev)))}
+            spec = pencil_spectrum(J, Md, row_groups=groups)
+            ev = spec.values
+            clo, chi = spec.count_range(_rounding(ev))     # a range when unsettled (r052h2)
+            d = {"eigenvalues": ev, "eigenvalues_ambiguous": spec.ambiguous_values,
+                 "parameters": q, "kappa": kap,
+                 "crossing_count": clo if clo == chi else None, "crossing_range": (clo, chi)}
             if kap > 0:
                 try:
                     nf = normal_form(system, x, kind="hopf", par=q, omega=np.sqrt(kap), kernel_tol=L1_KERNEL_TOL)
@@ -300,21 +311,21 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
         def t_zh(pt):
             # det J as the product of its eigenvalues (the sign of det J; the size of the
             # determinant carries every other direction of the system)
-            ev = pt.data["eigenvalues"]
+            # with the removed ambiguous roots (C2), each with its own band (r052h2)
+            ev, band, settled = _event_spectrum_of(pt.data)
             if ev.size < n:
                 small = float(np.abs(ev).min(initial=np.inf))
                 return pt.data["det_sign"] * small / (1.0 + small)
-            return Factors(ev, _rounding(ev))
+            return _band_factors(ev, band, settled)
 
         def t_hh(pt):
-            ev = pt.data["eigenvalues"]
+            ev, band, settled = _event_spectrum_of(pt.data)
             w = np.sqrt(max(pt.z[n], 0.0))
             drop = [int(np.argmin(np.abs(ev - 1j * w))), int(np.argmin(np.abs(ev + 1j * w)))]
-            ev = np.delete(ev, drop)
+            ev, band = np.delete(ev, drop), np.delete(band, drop)
             if ev.size < 2:
                 return 1.0
-            s = ev[:, None] + ev[None, :]
-            return Factors(s[np.triu_indices(ev.size, 1)], _rounding(ev))
+            return _pair_factors(ev, band, settled)
 
         all_tests = {"bt": lambda pt: float(pt.z[n]), "gh": lambda pt: pt.data["l1"],
                      "zh": t_zh, "hh": t_hh}
@@ -339,15 +350,16 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
                               f"curve (|κ| <= BT_KAPPA_TOL x |κ| = {kref:.1e} at the point before "
                               "the event): the Bogdanov–Takens point")
         if name in ("zh", "hh") and kind == "fold" or name == "hh":
-            lam_ = ev.point.data["eigenvalues"]
+            lam_, band_, _settled = _event_spectrum_of(ev.point.data)
             if kind == "fold":
-                lam_ = np.delete(lam_, np.argmin(np.abs(lam_)))
+                drop_ = [int(np.argmin(np.abs(lam_)))]
             else:
                 w = np.sqrt(max(ev.point.z[n], 0.0))
-                lam_ = np.delete(lam_, [int(np.argmin(np.abs(lam_ - 1j * w))),
-                                        int(np.argmin(np.abs(lam_ + 1j * w)))])
+                drop_ = [int(np.argmin(np.abs(lam_ - 1j * w))),
+                         int(np.argmin(np.abs(lam_ + 1j * w)))]
+            lam_, band_ = np.delete(lam_, drop_), np.delete(band_, drop_)
             s = np.abs(lam_[:, None] + lam_[None, :]) + np.diag(np.full(lam_.size, np.inf))
-            neutral = np.abs(lam_) <= _rounding(lam_)     # exactly neutral pairs: no crossing
+            neutral = np.abs(lam_) <= band_               # exactly neutral pairs: no crossing
             s[np.ix_(neutral, neutral)] = np.inf
             if not np.isfinite(s).any():
                 return None, "every remaining eigenvalue is at rounding level"

@@ -27,6 +27,13 @@ Definitions (all declared; the thresholds are module constants printed in every 
   ``TAIL_MARGINAL``, ``under-resolved`` above; ``zero`` for an identically zero field;
   ``too few modes`` (tail NaN, not judged, not resolved) when the tail window would cover every
   mode number, the mean included.
+  Under a large mean the tail is reported as measured and the rounding of that mean,
+  ``conatus.tolerances.OFFSET_ROUNDING`` eps x the mode-0 coefficient over the variation, is
+  stated beside it (``rounding``): ``under-resolved`` or ``marginal`` only when the tail minus that
+  rounding is above the level, ``resolved`` only when the tail itself is at the target, and
+  ``mean rounding`` (not judged, not resolved) otherwise or when the variation is not above the
+  rounding (``conatus.ir.tails.judge_tails``). Before 0.5.2 an offset 1e12 times the variation
+  gave tail 0, "resolved", whatever the field.
 * **modes for a target** (the "how many modes?" assistant): smallest ``M'`` whose predicted tail,
   ``exp(a - sigma (M' - n_tail(M'))) / E[1]`` from the fitted line ``log E = a - sigma m``, is
   <= target; converted to a basis size (``N = M'`` for polynomials, ``N = 2 M'`` for Fourier).
@@ -51,7 +58,8 @@ from typing import Any
 import numpy as np
 
 from .errors import InputTypeError, OptionError, UnsupportedError
-from .ir.tails import TAIL_FRACTION, TAIL_MIN_MODES, envelope_tail, mode_envelope  # noqa: F401
+from .ir.tails import (ROUNDING_SHOWN, TAIL_FRACTION, TAIL_MIN_MODES, envelope_tail,  # noqa: F401
+                       judge_envelope, mode_envelope)
 from .ir.tails import basis_family as _family
 from .ir.tails import mode_numbers as _mode_numbers
 from .ir.tails import tail_window as _n_tail
@@ -164,6 +172,9 @@ class DirectionResolution:
     marginal: float
     _fit: tuple[float, float] | None = field(default=None, repr=False)   # (a, sigma)
     _family: str = field(default="poly", repr=False)
+    #: rounding of a large mean over the variation (``conatus.ir.tails.envelope_floor``; inf when
+    #: the variation is not above it), stated beside the tail
+    rounding: float = 0.0
 
     @property
     def scale(self) -> float:
@@ -195,6 +206,12 @@ class DirectionResolution:
         if self.verdict == "non-finite":
             return (f"{self.variable}/{self.coord}: non-finite coefficients (NaN or inf): the state "
                     "is not a number, its resolution cannot be judged")
+        if self.verdict == "mean rounding":
+            r = ("its variation is not above the rounding of its mean" if math.isinf(self.rounding)
+                 else f"the rounding of its mean, {self.rounding:.1e} of its variation, spans the "
+                 f"{target:.0e} target")
+            return (f"{self.variable}/{self.coord}: not judged (tail {self.tail:.1e} as measured): "
+                    f"{r}; write the field about its mean (a perturbation) to judge it")
         if self.verdict == "too few modes":
             return (f"{self.variable}/{self.coord}: {self.n_modes} mode number(s), no tail window "
                     f"apart from the mean: not judged; increase {name} to judge the resolution")
@@ -215,9 +232,18 @@ class DirectionResolution:
         return {"variable": self.variable, "coord": self.coord, "basis": self.basis, "N": self.N,
                 "n_modes": self.n_modes, "dealias": self.dealias, "grid_size": self.grid_size,
                 "scale": self.scale, "tail": self.tail, "n_tail": self.n_tail, "decay_rate": self.decay_rate,
-                "fit_points": self.fit_points, "verdict": self.verdict,
+                "fit_points": self.fit_points, "verdict": self.verdict, "rounding": self.rounding,
                 "N_for_target": self.modes_for(), "target": self.target,
                 "envelope": [float(x) for x in self.envelope]}
+
+
+def _rounding_beside(e: DirectionResolution) -> str:
+    """The rounding of a large mean beside a verdict, when it matters (``ROUNDING_SHOWN``)."""
+    r = getattr(e, "rounding", 0.0)
+    if not r > 0 or not (math.isinf(r) or not r < ROUNDING_SHOWN * e.tail):
+        return ""
+    return (" (variation not above the rounding of its mean)" if math.isinf(r)
+            else f" (rounding of its mean {r:.1e})")
 
 
 def _analyse(variable: str, c: np.ndarray, axis: int, basis, target: float,
@@ -232,6 +258,8 @@ def _analyse(variable: str, c: np.ndarray, axis: int, basis, target: float,
         # would be 1 whatever the data (earlier versions: a constant on N = 4 Fourier
         # modes was "under-resolved, tail 1.0"; same rule as the run-time check of lot B)
         tail = envelope_tail(E, emax) if M - nt >= 1 else float("nan")
+        j = judge_envelope(E, target) if M - nt >= 1 else None
+        rounding = j.rounding if j is not None else 0.0
         # the fit and its floor follow the variation (modes above 0), not the mean (SW4)
         ref = float(E[1]) if M >= 2 and E[1] > 0 else emax
         idx = np.nonzero(E > FIT_FLOOR * ref)[0]
@@ -241,15 +269,20 @@ def _analyse(variable: str, c: np.ndarray, axis: int, basis, target: float,
         if npts >= MIN_FIT_POINTS:
             slope, a = np.polyfit(idx.astype(float), np.log(E[idx]), 1)
             sigma, fit = float(-slope), (float(a), float(-slope))
-        verdict = ("too few modes" if M - nt < 1 else "resolved" if tail <= target
-                   else "marginal" if tail <= marginal else "under-resolved")
+        # the measured tail is kept; the rounding of a large mean decides only whether it can be
+        # judged and is stated beside it: "under-resolved" or "marginal" only above it, "resolved"
+        # only when the measured tail itself is at the target, else "mean rounding" (not judged)
+        net = tail - rounding
+        verdict = ("too few modes" if M - nt < 1 else "mean rounding" if not j.judged
+                   else "resolved" if tail <= target
+                   else "under-resolved" if net > marginal else "marginal")
     elif emax == 0:
-        tail, verdict = 0.0, "zero"
+        tail, verdict, rounding = 0.0, "zero", 0.0
     else:
-        tail, verdict = float("nan"), "non-finite"
+        tail, verdict, rounding = float("nan"), "non-finite", 0.0
     return DirectionResolution(variable, basis.coord.name, type(basis).__name__, basis.size, M,
                                float(basis.dealias), int(basis.grid_size), E, tail, nt, sigma,
-                               npts, verdict, target, marginal, fit, _family(basis))
+                               npts, verdict, target, marginal, fit, _family(basis), rounding)
 
 
 # ---------------------------------------------------------------- "how many modes?"
@@ -357,7 +390,8 @@ class ResolutionReport:
         for e in self.entries:
             rate = "-" if e.decay_rate is None else f"{e.decay_rate:.3g}"
             lines.append(f"  {e.variable:10s} {e.coord:4s} {e.basis:14s} {e.N:5d} "
-                         f"{e.dealias:7.3g} {e.scale:9.1e} {e.tail:9.1e} {rate:>10s}  {e.verdict}")
+                         f"{e.dealias:7.3g} {e.scale:9.1e} {e.tail:9.1e} {rate:>10s}  {e.verdict}"
+                         + _rounding_beside(e))
         for v, why in self.skipped:
             lines.append(f"  skipped {v}: {why}")
         lines.append("  dealias: the tail is measured on the N kept coefficients; aliasing of the "
@@ -397,7 +431,7 @@ class ResolutionReport:
             f"<tr><td>{esc(e.variable)}</td><td>{esc(e.coord)}</td><td>{esc(e.basis)}</td>"
             f"<td>{e.N}</td><td>{e.dealias:g}</td><td>{e.scale:.1e}</td><td>{e.tail:.1e}</td>"
             f"<td>{'-' if e.decay_rate is None else f'{e.decay_rate:.3g}'}</td>"
-            f"<td>{esc(e.verdict)}</td></tr>" for e in self.entries)
+            f"<td>{esc(e.verdict + _rounding_beside(e))}</td></tr>" for e in self.entries)
         recs = "".join(f"<li>{esc(r)}</li>" for r in self.recommend()) or "<li>none</li>"
         cfl = ("" if self.cfl is None else
                f"<p>Advective CFL: {self.cfl['cfl']:.3g} (a stability limit; it does not estimate the time "
@@ -558,6 +592,9 @@ class SolutionTails:
     aliased: list[str] = field(default_factory=list)    # given fields the grid cannot see
     unprobed: list[str] = field(default_factory=list)   # callables the probe left alone, and why
     small_data: list[str] = field(default_factory=list)  # data too small beside the other data
+    rounding: list[str] = field(default_factory=list)   # tails at the rounding of a cancelling right-hand side
+    offset: list[str] = field(default_factory=list)     # directions whose mean rounds above the level
+    constant: list[str] = field(default_factory=list)   # variation not above the mean's rounding
 
     def statement(self) -> str:
         """The explain() line(s) of the check."""
@@ -570,11 +607,22 @@ class SolutionTails:
                          f"spectral tail above SOLVE_TAIL_TOL = {SOLVE_TAIL_TOL:g}): the solution "
                          "is not converged although its residual may be small; raise N "
                          "(resolution_report(sol.plan, sol) estimates how many modes)")
-        elif self.worst is not None:
-            lines.append(f"resolution check: largest spectral tail {self.worst[1]:.1e} "
+        if self.offset:
+            lines.append("resolution check: NOT JUDGED, the rounding of a large mean spans "
+                         f"SOLVE_TAIL_TOL = {SOLVE_TAIL_TOL:g} of the variation, or the variation "
+                         "is not above it: " + "; ".join(self.offset) + " (the tail as measured, "
+                         "which that rounding can raise or lower; write the unknown or the data "
+                         "about its mean to have it judged)")
+        if self.constant:
+            lines.append("resolution check: not judged, a variation not above the rounding of its "
+                         "mean (a constant to rounding): "
+                         + "; ".join(self.constant))
+        if not self.bad and self.worst is not None:
+            lines.append(f"resolution check: largest {'judged ' if self.offset else ''}spectral tail "
+                         f"{self.worst[1]:.1e} "
                          f"({self.worst[0]}), below SOLVE_TAIL_TOL = {SOLVE_TAIL_TOL:g}; a tail "
                          "is a necessary sign of convergence, not a proof")
-        elif self.skipped:
+        elif not self.bad and not self.offset and self.skipped:
             lines.append(f"resolution check: not run ({self.skipped})")
         if self.unprobed:
             lines.append("resolution check: not sampled off the grid: " + "; ".join(self.unprobed))
@@ -593,6 +641,11 @@ class SolutionTails:
         if self.small:
             lines.append(f"resolution check: not judged, below {SOLVE_TAIL_FLOOR:g} of the largest "
                          "unknown: " + ", ".join(self.small))
+        if self.rounding:
+            lines.append("resolution check: tail not judged, at the rounding of a right-hand side whose "
+                         "terms cancel (the field is no larger than its measured response to a "
+                         "rounding-size perturbation of the data, e.g. the last correction of a Newton "
+                         "iteration): " + "; ".join(self.rounding))
         if self.small_data:
             lines.append(f"resolution check: tail not judged, below {SOLVE_TAIL_FLOOR:g} of the largest "
                          "data: " + ", ".join(self.small_data) + " (its callables are still sampled "
@@ -602,13 +655,20 @@ class SolutionTails:
     def warn(self) -> None:
         """UnderResolvedWarning when a direction is under-resolved; nothing else changes."""
         if self.bad:
-            from .errors import UnderResolvedWarning, _warn_user
-            _warn_user("the boundary-value solution is under-resolved: " + "; ".join(self.bad)
+            from .errors import UnderResolvedWarning, warn_user
+            warn_user("the boundary-value solution is under-resolved: " + "; ".join(self.bad)
                        + f" (relative spectral tail above SOLVE_TAIL_TOL = {SOLVE_TAIL_TOL:g}; the "
                        "solve's small residual measures the discrete system only). Its values are "
                        "not converged: raise N along these directions "
                        "(resolution_report(sol.plan, sol) estimates how many modes). Nothing was "
                        "changed.", UnderResolvedWarning)
+        if self.offset:
+            from .errors import UnderResolvedWarning, warn_user
+            warn_user("the resolution of the boundary-value solution cannot be judged: "
+                      + "; ".join(self.offset) + f": the rounding of the mean spans SOLVE_TAIL_TOL "
+                      f"= {SOLVE_TAIL_TOL:g}, or the variation is not above it, so the tail cannot "
+                      "be told from that rounding. Write the unknown about its mean to have it "
+                      "judged. Nothing was changed.", UnderResolvedWarning)
         warn_aliased(self.aliased)
 
 
@@ -620,25 +680,8 @@ def _solution_axes(plan, v, c: np.ndarray, unread: list[str]
     rank = int(getattr(v, "rank", 0) or 0)
     axes = []
     if getattr(plan, "is_polar", False) or getattr(plan, "is_sphere", False):
-        s = plan.space
-        mm = np.abs(np.asarray(s.ms, dtype=int))
-        if c.shape[rank] == mm.size:
-            axes.append(("phi", rank, mm, int(mm.max()) + 1 if mm.size else 0, c.shape[rank]))
-        rest = c.shape[rank + 1:]
-        if getattr(plan, "is_sphere", False):
-            names = ("theta", "r")
-        else:
-            names = ("r", "z") if getattr(s, "cyl", False) else ("r",)  # layout: m, radial[, k_z]
-        for i, (name, size) in enumerate(zip(names, rest, strict=False)):
-            if name == "z":              # Fourier in z: |n|, the Nyquist entry excluded
-                m = np.abs(np.asarray(s.zfreq)).copy()
-                if m.size != size:
-                    continue
-                m[size // 2] = -1
-                axes.append((name, rank + 1 + i, m, int(m.max()) + 1, size))
-            else:
-                axes.append((name, rank + 1 + i, np.arange(size), size, size))
-        return axes
+        from .discretize.curvilinear_tails import array_axes
+        return array_axes(plan, rank, c.shape)
     coords = plan.domain.coordsys.coords
     dom = v.domain
     for i, co in enumerate(coords):
@@ -657,15 +700,50 @@ def _solution_axes(plan, v, c: np.ndarray, unread: list[str]
     return axes
 
 
-def _axis_tails(plan, v, a: np.ndarray, unread: list[str], short: list[str], label: str
-                ) -> list[tuple[str, int, float]]:
-    """(coordinate, size, tail) of the coefficient array ``a`` of ``v`` along each direction that
-    has enough modes to judge; a direction with too few goes to ``short``."""
-    from .ir.tails import envelope_tail, mode_envelope, tail_window
+def _axis_tails(plan, v, a: np.ndarray, unread: list[str], short: list[str], label: str,
+                offset: list[str] | None = None, constant: list[str] | None = None
+                ) -> list[tuple[str, int, float, str]]:
+    """(coordinate, size, tail, note) of the coefficient array ``a`` of ``v`` along each direction
+    that has enough modes to judge; a direction with too few goes to ``short``. The tail is the
+    measured one; ``note`` states the rounding of a large mean beside it when it matters
+    (``conatus.ir.tails.judge_tails``). A direction whose tail cannot be told from that rounding
+    goes to ``offset`` (not judged)."""
+    from .ir.tails import judge_envelope, mode_envelope, tail_window
+    constant = offset if constant is None else constant
+
+    def note(j) -> str:
+        t = j.text()
+        return t[t.index(","):] if "," in t else ""
     abs_a = np.abs(a)
     out = []
+    rows = None
+    if getattr(plan, "is_polar", False) or getattr(plan, "is_sphere", False):
+        from .discretize.curvilinear_tails import radial_rows
+        rows = radial_rows(plan, int(getattr(v, "rank", 0) or 0), a.shape)
     for cname, axis, mnum, M, size in _solution_axes(plan, v, a, unread):
         if size <= 2 or M < 1:
+            continue
+        if rows is not None and cname == "r":
+            # disk / ball: the radial rows hold N - |m|//2 / N - l//2 coefficients, the rest is
+            # padding; each row is measured over its own length (one window over the
+            # full array never saw the last coefficients of the high-m / high-l rows, and a disk
+            # state 57 % off its converged value had the worst tail 2e-15, 0.5.0 and 0.5.1)
+            from .discretize.curvilinear_tails import ragged_tail, short_rows_text
+            H = np.moveaxis(abs_a, (rows.axis, axis), (0, 1)).reshape(
+                abs_a.shape[rows.axis], size, -1).max(axis=2)
+            j, few = ragged_tail(
+                H, rows, lambda n: n >= SOLVE_TAIL_MIN_MODES and n - tail_window(n) >= 1,
+                SOLVE_TAIL_TOL)
+            if few:
+                short.append(f"{label} along {cname} for {short_rows_text(rows, few)}")
+            if j is None:
+                continue
+            if not j.judged:
+                if offset is not None:
+                    (constant if j.constant else offset).append(
+                        f"{label} along {cname} (N = {size}): {j.text()}")
+                continue
+            out.append((cname, size, j.tail, note(j)))
             continue
         host = np.moveaxis(abs_a, axis, 0).reshape(size, -1).max(axis=1)
         E = mode_envelope(host, mnum, M)
@@ -675,11 +753,49 @@ def _axis_tails(plan, v, a: np.ndarray, unread: list[str], short: list[str], lab
         if M < SOLVE_TAIL_MIN_MODES or M - tail_window(M) < 1:
             short.append(f"{label} along {cname} (N = {size})")
             continue
-        out.append((cname, size, envelope_tail(E, emax)))
+        j = judge_envelope(E, SOLVE_TAIL_TOL)
+        if not j.judged:
+            # the threshold lies within the rounding of the mean, or the variation is not above
+            # it: neither "resolved" nor "under-resolved" can be said
+            if offset is not None:
+                (constant if j.constant else offset).append(
+                    f"{label} along {cname} (N = {size}): {j.text()}")
+            continue
+        out.append((cname, size, j.tail, note(j)))
     return out
 
 
-def _rhs_tails(out: SolutionTails, plan, rhs: Any) -> None:
+#: a right-hand side is examined for rounding only when its terms exceed its value by at least
+#: 1e-9 / eps: below that, its rounding response is more than ~1e3 times smaller than
+#: the solution even through a spectral derivative (N^2 ~ 1e6 at N = 1024), so it excuses nothing
+#: and the extra solve is not made
+_RHS_CANCEL_GATE = 1e-9
+#: a solution (or a right-hand side) is noise when it is at most this factor above its measured
+#: response to a rounding-size perturbation of the data (``plan.rounding_response``).
+#: excused any tail below 1e3 eps x eta (eta = terms / value): 1e3 times the rounding, so
+#: with eta ~ 1e12 a real under-resolved source 50 times above it was listed as rounding (review
+#: r052i_adv 3). Measured (run in records): the noise of the case and of the Lane-Emden
+#: correction is 0.3 to 3 times its response; a real solution behind the same cancellation is
+#: 1e2 to 1e3 times above it.
+_RHS_NOISE_FACTOR = 10.0
+
+
+def _rounding_excuse(etas: Any, noise: Any, memo: dict) -> tuple[list | None, dict | None, list | None]:
+    """(etas, rounding response of each unknown, of each right-hand side) for the tail check:
+    the response is measured only when some right-hand side cancels (eps eta at or above the cancellation threshold), once."""
+    if "noise" not in memo:
+        memo["noise"] = (None, None)
+        given = [e for e in (etas or []) if e is not None and np.isfinite(e)]
+        if noise is not None and given and max(given) * float(np.finfo(float).eps) >= _RHS_CANCEL_GATE:
+            try:
+                memo["noise"] = tuple(noise())
+            except Exception:  # noqa: BLE001 -- a refinement only: without it, judged as before
+                memo["noise"] = (None, None)
+    dvar, drhs = memo["noise"]
+    return etas, dvar, drhs
+
+
+def _rhs_tails(out: SolutionTails, plan, rhs: Any, cancel: Any = None, excuse: Any = None) -> None:
     """The right-hand sides as the grid sees them (``SOLVE_DATA_TAIL_TOL``). Integrating data smooths
     it, so a step in the data can leave a tail below ``SOLVE_TAIL_TOL`` on the solution and values 3 %
     off. Data of round-off size beside the others (below ``SOLVE_TAIL_FLOOR`` of the largest) is
@@ -699,8 +815,18 @@ def _rhs_tails(out: SolutionTails, plan, rhs: Any) -> None:
                 out.small_data.append(f"data of equation {i}")
             continue
         label = f"data of equation {i}"
+        size_ = size
         v = SimpleNamespace(name=label, rank=int(eq.rhs.rank), domain=eq.domain)
-        for cname, size, tail in _axis_tails(plan, v, a, [], [], label):
+        for cname, size, tail, _note in _axis_tails(plan, v, a, [], [], label, out.offset,
+                                                      out.constant):
+            etas, _, drhs = excuse() if excuse is not None and tail > SOLVE_DATA_TAIL_TOL else (None, None, None)
+            eta = etas[i] if etas and i < len(etas) else None
+            dr = drhs[i] if drhs and i < len(drhs) else None
+            if eta is not None and dr and np.isfinite(dr) and size_ <= _RHS_NOISE_FACTOR * dr:
+                out.rounding.append(f"{label} along {cname}: tail {tail:.1e}, its terms "
+                                    f"{eta:.1e} x its value, its size {size_:.1e} within "
+                                    f"{_RHS_NOISE_FACTOR:g} x its rounding response {dr:.1e}")
+                continue
             if out.data_worst is None or tail > out.data_worst:
                 out.data_worst = tail
             if tail > SOLVE_DATA_TAIL_TOL:
@@ -812,7 +938,7 @@ def data_alias_probe(plan: Any, unprobed: list[str] | None = None) -> list[tuple
 def _probe_callables(plan: Any, unprobed: list[str]) -> list[tuple[str, str, int, float]]:
     """The body of :func:`data_alias_probe`, inside its restored random states."""
     import time
-    from .ir.bases import Jacobi, _Fourier
+    from .ir.bases import Jacobi, FourierBasis
     from .reference import transforms as T
     from .discretize.plan import Plan
     bad = []
@@ -840,7 +966,7 @@ def _probe_callables(plan: Any, unprobed: list[str]) -> list[tuple[str, str, int
         repeatable = None
         for i, c in enumerate(coords):
             b = native[i][0]
-            if not isinstance(b, (Jacobi, _Fourier)) or not 4 <= b.size <= SOLVE_DATA_PROBE_MAX:
+            if not isinstance(b, (Jacobi, FourierBasis)) or not 4 <= b.size <= SOLVE_DATA_PROBE_MAX:
                 continue
             nodes = np.asarray(native[i][1]).ravel()
             pts = _probe_points(b, min(2 * nodes.size + 7, SOLVE_DATA_PROBE_POINTS))
@@ -869,7 +995,7 @@ def _probe_callables(plan: Any, unprobed: list[str]) -> list[tuple[str, str, int
                 if v.shape[1] != p.shape[1] or not (np.all(np.isfinite(v)) and np.all(np.isfinite(p))):
                     worst = 0.0
                     break
-                if isinstance(b, _Fourier):
+                if isinstance(b, FourierBasis):
                     q = _interpolate_fourier(v, float(nodes[0]), float(b.bounds[1] - b.bounds[0]), pts)
                 else:
                     q = _interpolate_polynomial(v, nodes, pts)
@@ -890,7 +1016,7 @@ def _probe_curved(plan: Any, S: Any, callables: dict, unprobed: list[str]) -> li
     holds (modes |k| < N/2 of those samples) is compared with the callable off the grid. The
     radial and polar (theta) directions are not sampled: named in ``unprobed``."""
     import time
-    from .ir.bases import _Fourier
+    from .ir.bases import FourierBasis
     coords = plan.domain.coordsys.coords
     nd = len(coords)
     grids = [np.asarray(g, dtype=float).ravel() for g in S.grids("data")]
@@ -915,11 +1041,11 @@ def _probe_curved(plan: Any, S: Any, callables: dict, unprobed: list[str]) -> li
             continue
         present = [f.domain.has(c) for c in coords]
         skipped = [c.name for c, h in zip(coords, present, strict=True)
-                   if h and not isinstance(f.domain.basis(c), _Fourier)]
+                   if h and not isinstance(f.domain.basis(c), FourierBasis)]
         repeatable, reason = None, None
         for i, c in enumerate(coords):
             b = f.domain.basis(c) if present[i] else None
-            if not isinstance(b, _Fourier) or not 4 <= b.size <= SOLVE_DATA_PROBE_MAX:
+            if not isinstance(b, FourierBasis) or not 4 <= b.size <= SOLVE_DATA_PROBE_MAX:
                 continue
             nodes = grids[i]
             pts = _probe_points(b, min(2 * nodes.size + 7, SOLVE_DATA_PROBE_POINTS))
@@ -1011,12 +1137,12 @@ def _aliased_text(found: list[tuple[str, str, int, float]]) -> list[str]:
 def warn_aliased(aliased: list[str]) -> None:
     """UnderResolvedWarning naming the given fields the grid does not represent."""
     if aliased:
-        from .errors import UnderResolvedWarning, _warn_user
-        _warn_user("input data is not resolved by this grid: " + "; ".join(aliased)
-                   + f" (misfit between the callable off the grid and the interpolant of "
-                   f"its grid values, relative to the data's variation about its mean, above SOLVE_DATA_PROBE_TOL = {SOLVE_DATA_PROBE_TOL:g}). The "
-                   "computed fields see the aliased data; raise N. Nothing was changed.",
-                   UnderResolvedWarning)
+        from .errors import UnderResolvedWarning, warn_user
+        warn_user("input data is not resolved by this grid: " + "; ".join(aliased)
+                  + f" (misfit between the callable off the grid and the interpolant of "
+                  f"its grid values, relative to the data's variation about its mean, above SOLVE_DATA_PROBE_TOL = {SOLVE_DATA_PROBE_TOL:g}). The "
+                  "computed fields see the aliased data; raise N. Nothing was changed.",
+                  UnderResolvedWarning)
 
 
 def check_given_data(plan: Any) -> None:
@@ -1024,10 +1150,28 @@ def check_given_data(plan: Any) -> None:
     warn_aliased(_aliased_text(data_alias_probe(plan)))
 
 
-def solution_tails(plan, coeffs: Mapping[str, np.ndarray], rhs: Any = None) -> SolutionTails:
+def solution_tails(plan, coeffs: Mapping[str, np.ndarray], rhs: Any = None,
+                   cancel: Any = None, noise: Any = None) -> SolutionTails:
     """Relative spectral tail of each unknown of a solved boundary-value problem along each
     direction, and of the data ``rhs`` when given (coefficients per equation, ``SOLVE_TAIL_TOL``).
-    Read-only, and cheap beside the solve."""
+    Read-only, and cheap beside the solve.
+
+    ``cancel`` (d01b-1): a callable giving, per equation, the ratio of the largest
+    additive term of its right-hand side to the right-hand side itself (None for a zero one). A
+    right-hand side whose terms cancel to 1/eta of their size carries rounding noise of relative
+    size eps eta, and so does the solution it drives: the last correction of a Newton iteration
+    written as an LBVP (lap(d) + ... = -(lap(F) + F^n), Lane-Emden) has a flat noise spectrum
+    whose tail, read against its own maximum (1.8e-15), was warned as UNDER-RESOLVED although the
+    solution F was converged to 1e-13. Called only when a tail would be flagged.
+
+    ``noise`` (review r052i_adv 3): a callable giving the measured rounding response
+    (``plan.rounding_response``: the change of each unknown and of each right-hand side when the
+    data are perturbed at rounding). excused any tail below 1e3 eps eta: 1e3 times the
+    rounding, which listed a real unresolved source behind eta ~ 1e12 as rounding (0.5.1 warned).
+    Now a flagged tail is listed as rounding only when the unknown itself (the data of equation
+    i itself) is no larger than ``_RHS_NOISE_FACTOR`` times its response: the whole solution is
+    noise, not only its tail. A solution with content above its noise is judged as before,
+    even where part of its tail is noise. Without ``noise`` nothing is excused."""
     out = SolutionTails()
     out.aliased = _aliased_text(data_alias_probe(plan, out.unprobed))
     taus = set(getattr(plan, "taus", ()) or ())
@@ -1054,6 +1198,7 @@ def solution_tails(plan, coeffs: Mapping[str, np.ndarray], rhs: Any = None) -> S
     if not top > 0:
         out.skipped = "the solution is identically zero" if not out.nonfinite else ""
         return out
+    judged = []
     for v in variables:
         a = arrays.get(v.name)
         if a is None or not a.size or v.name in out.nonfinite:
@@ -1062,11 +1207,41 @@ def solution_tails(plan, coeffs: Mapping[str, np.ndarray], rhs: Any = None) -> S
             if float(np.abs(a).max()) > 0:
                 out.small.append(v.name)
             continue
-        for cname, size, tail in _axis_tails(plan, v, a, out.unread, out.short, v.name):
+        judged.append((v.name, _axis_tails(plan, v, a, out.unread, out.short, v.name, out.offset,
+                                              out.constant)))
+    memo: dict = {}
+
+    def get_etas():
+        """Per-equation cancellation ratios, computed once and only when a tail is flagged."""
+        if "etas" not in memo:
+            memo["etas"] = None
+            if cancel is not None:
+                try:
+                    memo["etas"] = list(cancel())
+                except Exception:  # noqa: BLE001 -- a refinement only: without it, judged as before
+                    memo["etas"] = None
+        return memo["etas"]
+
+    def excuse():
+        return _rounding_excuse(get_etas(), noise, memo)
+
+    flagged = any(t > SOLVE_TAIL_TOL for _, tails in judged for _, _, t, _n in tails)
+    etas, dvar, _ = excuse() if flagged else (None, None, None)
+    eta_max = max((e for e in (etas or []) if e is not None and np.isfinite(e)), default=None)
+    for name, tails in judged:
+        vmax = float(np.abs(arrays[name]).max())
+        dv = dvar.get(name) if dvar else None
+        for cname, size, tail, nt in tails:
+            if tail > SOLVE_TAIL_TOL and eta_max is not None and dv and np.isfinite(dv) \
+                    and vmax <= _RHS_NOISE_FACTOR * dv:
+                out.rounding.append(f"{name} along {cname}: tail {tail:.1e} (N = {size}), right-hand "
+                                    f"side terms {eta_max:.1e} x its value, {name} itself {vmax:.1e} within "
+                                    f"{_RHS_NOISE_FACTOR:g} x its rounding response {dv:.1e}")
+                continue
             if out.worst is None or tail > out.worst[1]:
-                out.worst = (f"{v.name} along {cname}, N = {size}", tail)
+                out.worst = (f"{name} along {cname}, N = {size}", tail)
             if tail > SOLVE_TAIL_TOL:
-                out.bad.append(f"{v.name} along {cname}: tail {tail:.1e} (N = {size})")
+                out.bad.append(f"{name} along {cname}: tail {tail:.1e}{nt} (N = {size})")
     if rhs is not None:
-        _rhs_tails(out, plan, rhs)
+        _rhs_tails(out, plan, rhs, cancel, excuse if cancel is not None else None)
     return out

@@ -1,4 +1,4 @@
-# t14_from_dedalus: PASS (exit 0) in 2.5 s | 2026-12-18 | script sha256 5a740420eb488748
+# t14_from_dedalus: PASS (exit 0) in 4.8 s | 2026-12-18 | script sha256 5a740420eb488748
 native model: t = 0.020, max|u| = 4.225e-02
 Dedalus -> Conatus: rb_cell_dedalus.py
   39 translated, 0 approximated, 0 unsupported, 0 skipped (output only)
@@ -60,5 +60,5 @@ nz = 32: native vs translated, relative difference th 3.8e-15, u 2.8e-15
 PASS
 
 [stderr]
-<conatus>/python/conatus/timestep/integrator.py:935: InitialDataWarning: Start: the initial state violates the algebraic rows (boundary conditions, constraints) by 2.18e-13 (relative 2.2e-10); it is kept as given, not projected, and every step imposes the rows at its new time, so the state satisfies them from the first step on; the scheme's implicit part annihilates the wall layer of such data (R(infinity) = 0). The first steps then carry the layer of the mismatch; give initial data that satisfy the boundary conditions and constraints to avoid it.
+<conatus>/python/conatus/timestep/integrator.py:939: InitialDataWarning: Start: the initial state violates the algebraic rows (boundary conditions, constraints) by 2.18e-13 (relative 2.2e-10); it is kept as given, not projected, and every step imposes the rows at its new time, so the state satisfies them from the first step on; the scheme's implicit part annihilates the wall layer of such data (R(infinity) = 0). The first steps then carry the layer of the mismatch; give initial data that satisfy the boundary conditions and constraints to avoid it.
   self.step()

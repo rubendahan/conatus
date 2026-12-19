@@ -47,14 +47,52 @@ from . import _describe as dsc
 from ._h5 import DOC, json_attr, open_h5, positive, provenance, read_json_attr, refuse_indirect_storage
 from ._identity import checkpoint_identity
 
+__all__ = ["FORMAT", "MODES", "AnalysisFile"]
+
 FORMAT = "conatus.analysis/1"
 MODES = ("w", "a", "resume")
 
 
-def _is_name(src: str) -> bool:
-    """An unknown or a component ("T", "u.x"), as opposed to an expression ("dz(T)")."""
+def is_name(src: str, unknowns: Any = None) -> bool:
+    """An unknown or a component ("T", "u.x"), as opposed to an expression ("dz(T)"). With
+    ``unknowns`` (names), a bare name that is not one of them ("t", a parameter) is an
+    expression (0.5.2)."""
     import re
-    return re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)?", src) is not None
+    if re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)?", src) is None:
+        return False
+    return unknowns is None or src.partition(".")[0] in unknowns
+
+
+def _evaluates(source: Any, src: str) -> bool:
+    """``source.evaluate(src)`` succeeds (a native simulation): the bare name ``src`` is an
+    expression of the state, written as one. False for an expert solver or a name the
+    simulation does not know (then refused as "not an unknown", with the list of unknowns)."""
+    from ..errors import ConatusError
+    if not hasattr(source, "evaluate"):
+        return False
+    try:
+        source.evaluate(src)
+    except ConatusError:
+        return False
+    return True
+
+
+def _start_row_text(solver: Any) -> str:
+    """What the row of t0 holds for the unknowns without a time derivative: the algebraic unknowns the start rule computed, and the multipliers as given."""
+    try:
+        from ..timestep.algebraic import info
+        d = info(solver)
+    except Exception:  # noqa: BLE001 -- an expert solver without the classification
+        return ""
+    out = ""
+    note = getattr(solver, "_start_note", "") or ""
+    if d.get("det_vars") and "computed at t0" in note:
+        out += ("; the algebraic unknowns " + ", ".join(d["det_vars"]) + " in it were computed at "
+                "t0 by the start rule (Dedalus writes them as given)")
+    if d.get("mult_vars"):
+        out += ("; the multipliers " + ", ".join(d["mult_vars"]) + " in it are as given (the "
+                "steps compute them; first value at the first step's row)")
+    return out
 
 
 class AnalysisFile:
@@ -120,7 +158,7 @@ class AnalysisFile:
                        "'KE': f}" if isinstance(name, Mapping) or callable(name)
                        else "a non-empty name without '/'")
                 raise InputTypeError(f"output(): task name {name!r}", fix=fix, doc=DOC)
-            if isinstance(src, str) and not _is_name(src):
+            if isinstance(src, str) and not is_name(src):
                 # an expression of the state ("dz(T)", "0.5*u@u"): native simulations only,
                 # parsed and evaluated once now so that a typo fails here, not at the first write
                 if not hasattr(self.source, "evaluate"):
@@ -131,6 +169,12 @@ class AnalysisFile:
                 self.source.evaluate(src)
             elif isinstance(src, str):
                 base, _, comp = src.partition(".")
+                if base not in unknowns and not comp and _evaluates(self.source, src):
+                    # a bare name that is not an unknown but an expression of the state: the time
+                    # "t", a parameter, a coordinate (0.5.2: output({"tt": "t"}) was
+                    # refused as "not an unknown" while sim.evaluate("t") worked)
+                    out[name] = src
+                    continue
                 if base not in unknowns:
                     raise InputTypeError(f"output(): {base!r} is not an unknown",
                                          fix="unknowns: " + ", ".join(unknowns)
@@ -174,19 +218,22 @@ class AnalysisFile:
         self._label(tg.file, tg[k], k, a.shape)
         return tg[k]
 
+    def _unknown_names(self) -> set[str]:
+        return {v.name for v in self.solver.system.variables}
+
     def _value(self, src: Any) -> np.ndarray:
         if callable(src):
             return _host(src(self.source))
-        if not _is_name(src):
+        if not is_name(src, self._unknown_names()):
             return _host(self.source.evaluate(src))
         base, _, comp = src.partition(".")
         g = _host(self.source.grid(base))
         return g[self._coord_names().index(comp)] if comp else g
 
-    @staticmethod
-    def _describe(src: Any) -> str:
+    def _describe(self, src: Any) -> str:
         if isinstance(src, str):
-            return f"grid values of {src}" if _is_name(src) else f"grid values of the expression {src}"
+            return (f"grid values of {src}" if is_name(src, self._unknown_names())
+                    else f"grid values of the expression {src}")
         return f"function {getattr(src, '__qualname__', type(src).__name__)}"
 
     # ------------------------------------------------------------------ file
@@ -395,7 +442,7 @@ class AnalysisFile:
         string (its rank, evaluated once at declaration), None for a function (never guessed)."""
         if callable(src):
             return None
-        if _is_name(src):
+        if is_name(src, self._unknown_names()):
             base, _, comp = src.partition(".")
             ranks = {v.name: v.rank for v in self.solver.system.variables}
             return 0 if comp else ranks.get(base, 0)
@@ -436,7 +483,8 @@ class AnalysisFile:
                 return
         self.write()
         self.initial_note = (f"the state at the start (iteration {it}, t = {self.solver.t:g}) "
-                             "written as a row (initial=True, the default of sim.output)")
+                             "written as a row (initial=True, the default of sim.output)"
+                             + _start_row_text(self.solver))
 
     def __call__(self, solver: Any) -> None:            # callback of IVPSolver.run
         if solver.iteration % self.every == 0:

@@ -14,7 +14,9 @@ from typing import Any
 
 import numpy as np
 
-from ..errors import InputTypeError, OptionError, ResolutionError
+from ..errors import InputTypeError, OptionError, ResolutionError, check_count
+from ..ir.bases import ComplexFourier, RealFourier
+from .sincos import physical_slice
 
 __all__ = ["simulation_lyapunov"]
 
@@ -45,7 +47,6 @@ def _zero_mean_projection(sim: Any, names: Sequence[str]) -> Callable:
     """Projection of tangent vectors (B, k, n) onto zero mean for the listed unknowns: their
     coefficient of wavenumber zero along every axis (all axes periodic) is set to 0."""
     comp = sim.compiled
-    from ..ir.bases import ComplexFourier, RealFourier
     bad = [c for c, b in comp.bases.items() if not isinstance(b, (RealFourier, ComplexFourier))]
     if bad:
         raise OptionError(f"lyapunov(zero_mean={tuple(names)!r}) on a non-periodic axis "
@@ -157,7 +158,6 @@ def simulation_lyapunov(sim: Any, n_vectors: int, *, transient: float, align: fl
                           fix="fold the zero mean into your project function, or drop one",
                           doc=_DOC)
     dt = sim.dt
-    from ..errors import check_count
     reortho_every = check_count(reortho_every, "reortho_every", "lyapunov")
     # the seed of the random tangent vectors: an integer >= 0 (review of the inputs audit:
     # seed=0.5 was a bare TypeError of NumPy's SeedSequence)
@@ -210,7 +210,6 @@ def _attach_fields(sim: Any, res: Any) -> None:
         c = host.scatter(np.asarray(vec))[names.index(name)]
         g = np.asarray(plan.to_grid(name, c))
         if sim.compiled.symmetry is not None:
-            from .sincos import physical_slice
             ax, sl = physical_slice(sim.compiled)
             rank = sim.compiled.fields[name].rank
             g = np.take(g, np.arange(g.shape[rank + ax])[sl], axis=rank + ax)

@@ -66,11 +66,19 @@ def tail_layout(plan: Any, group: Any, reduced: bool, *,
                 require_tau: bool = True) -> tuple[list, str] | tuple[None, str]:
     """([(unknown, index array (rows, nz), pieces)], note) of the vectors of ``group`` of
     ``plan``, or (None, why) when the test does not apply (no tau unless ``require_tau`` is
-    false, no non-periodic axis, a plan without the Cartesian layout). Indices are into the
+    false, no non-periodic axis, a plan without the Cartesian layout). Polar and spherical plans
+    get the layout of :func:`conatus.discretize.curvilinear_tails.eigen_layout` (radial and
+    degree-l lines, mean-free). Indices are into the
     vector the solver returns (reduced or full), -1 where a coefficient is outside the symmetry
     subspace. Each row is one (component, Fourier index) line along the non-periodic axis;
     ``pieces`` are the (start, stop) of the pieces of a compound basis along that line."""
     from .evp_modes import _tau_names, _unpack
+    from ..discretize.curvilinear_tails import eigen_layout, is_curvilinear
+    if is_curvilinear(plan):
+        # polar and spherical plans: radial lines, and degree-l lines in a
+        # spherical group holding several degrees; mean-free energy ratio. Judged with or
+        # without taus: it is the resolution check of these plans, not only the tau-mode flag
+        return eigen_layout(plan, group, reduced)
     if not hasattr(plan, "var_layouts") or not hasattr(getattr(plan, "layout", None),
                                                          "fourier_indices"):
         return None, ("spectral-tail test not available for this plan "
@@ -121,12 +129,18 @@ def flag(res: Any, layout: list | None, note: str, scale: np.ndarray | None = No
         res.spurious_note = note
         return
     res.tails = spectral_tails(layout, res.vectors, scale)
+    res._tail_axes = _axes(layout)
     res.spurious = res.tails > SPURIOUS_TAIL_TOL
     res.spurious_note = (
         f"spectral-tail test (default, spurious='tail'): {int(res.spurious.sum())} of "
         f"{res.values.size} modes flagged as spurious tau or unresolved modes (relative energy in the last "
-        f"{SPURIOUS_TAIL_FRACTION:g} of the wall-normal coefficients above SPURIOUS_TAIL_TOL = "
+        f"{SPURIOUS_TAIL_FRACTION:g} of the {_axes(layout)} coefficients above SPURIOUS_TAIL_TOL = "
         f"{SPURIOUS_TAIL_TOL:g}); they are kept and ranked last by order()")
+
+
+def _axes(layout: Any) -> str:
+    """What the tail lines of ``layout`` run along, for the sentences (Cartesian: wall-normal)."""
+    return getattr(layout, "axes", "wall-normal")
 
 
 def unit_scale(L: Any, M: Any, groups: Any, n: int) -> np.ndarray | None:
@@ -150,12 +164,12 @@ def expected_accuracy(tail: float) -> float:
     return float(np.sqrt(max(tail, 0.0)))
 
 
-def unresolved_sentence(what: str, tail: float) -> str:
+def unresolved_sentence(what: str, tail: float, axes: str = "wall-normal") -> str:
     """The one sentence of an under-resolved selected mode (the expected accuracy)."""
     from ..tolerances import SPURIOUS_TAIL_FRACTION, UNRESOLVED_TAIL_TOL
     return (f"selected mode under-resolved: {what} has a spectral tail {tail:.1e} > "
             f"UNRESOLVED_TAIL_TOL = {UNRESOLVED_TAIL_TOL:g} (relative energy in the last "
-            f"{SPURIOUS_TAIL_FRACTION:g} of its wall-normal coefficients), so its value is not "
+            f"{SPURIOUS_TAIL_FRACTION:g} of its {axes} coefficients), so its value is not "
             f"converged in N: expect a relative eigenvalue accuracy of about sqrt(tail) = "
             f"{expected_accuracy(tail):.0e} (an order of magnitude, not a bound); to measure it, use "
             "drift=N2, drift_tol=1e-6 (only modes found again at N2 are kept) or a larger N")
@@ -311,8 +325,8 @@ def check_conditioning(res: Any, L: Any, M: Any, groups: Any = None) -> None:
 def check_selected(res: Any) -> None:
     """Resolution of the mode ``res.order()[0]`` of a result without a drift test: above ``UNRESOLVED_TAIL_TOL`` the sentence goes to
     ``res.unresolved_note`` (repr, explain()) and one :class:`~conatus.errors.ResolutionWarning`
-    is raised. With a drift test the drift is the evidence; without a tail test (no tau, polar
-    plans) there is nothing to measure (said by ``spurious_note``)."""
+    is raised. With a drift test the drift is the evidence; without a tail test (a Cartesian
+    plan without tau) there is nothing to measure (said by ``spurious_note``)."""
     from ..tolerances import UNRESOLVED_TAIL_TOL
     res.unresolved_note = ""
     check_set_aside(res)
@@ -341,6 +355,7 @@ def check_selected(res: Any) -> None:
     t = float(res.tails[i])
     if t > UNRESOLVED_TAIL_TOL:
         res.unresolved_note = unresolved_sentence(
-            f"{res.eigenvalue} = {res.values[i]:.10g} (order()[0], index {i})", t)
+            f"{res.eigenvalue} = {res.values[i]:.10g} (order()[0], index {i})", t,
+            getattr(res, "_tail_axes", "wall-normal"))
         from ..errors import ResolutionWarning, _warn_user
         _warn_user(res.unresolved_note, ResolutionWarning)

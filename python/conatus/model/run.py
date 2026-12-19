@@ -324,7 +324,16 @@ class Simulation:
         self._chain = None
         self._t_given = t0
         self.solver.set_state(data, t=0.0 if t0 is None else t0)
+        self._reset_properties()
         return self
+
+    def _reset_properties(self) -> None:
+        """A new state (initial, restart): the attached properties forget the last evaluation
+        of the previous one (0.5.2: their reductions returned it without a word)."""
+        from ..diagnostics.properties import FlowProperties
+        for o in self.outputs:
+            if isinstance(o, FlowProperties):
+                o.reset()
 
     def _attach(self, out: Any) -> None:
         """Attach an output to the runs of this simulation, noting the step it was attached at."""
@@ -343,7 +352,8 @@ class Simulation:
         already holds the trajectory that the new state would end (a notebook re-run
         of ``initial()`` appended a second trajectory to the file of the first, times
         0, .1, .2, .3, .1, .2, .3 and no t = 0 row; ``to_xarray`` gave a non-unique time index).
-        Properties keep only their last evaluation and are not concerned."""
+        Properties keep only their last evaluation and are not concerned: initial() resets them
+        (0.5.2, K2)."""
         from ..diagnostics.properties import FlowProperties
         it = int(self.solver.iteration)
         used = []
@@ -492,6 +502,8 @@ class Simulation:
                 begin = getattr(o, "begin_run", None)
                 if begin is not None:
                     begin()
+            if any(getattr(o, "initial_pending", False) for o in self.outputs):
+                self._start_before_output()
             for o in self.outputs:                 # the row of the start (output(initial=True))
                 if getattr(o, "initial_pending", False):
                     o.write_initial()
@@ -529,6 +541,24 @@ class Simulation:
             from ..timestep.run_checks import check_landed
             check_landed(until, self.t, t_start, self.dt, f"run(until={until})")
         return self if out is None else out
+
+    def _start_before_output(self) -> None:
+        """The start rule (timestep/algebraic.py, rule 2) before the row of t0 is written, so that
+        the row holds the algebraic unknowns it computes (``psi`` of ``lap(psi) + w = 0`` when
+        only ``w`` is given), as ``explain()`` states; the first step then finds it done. Before
+        (0.5.1) the row held them as given (0). Multipliers (pressure) are computed
+        by the steps only: their row at t0 is the value given. Dedalus writes the state as given
+        at t0 for both."""
+        sv = self.solver
+        if not hasattr(sv, "_note_rebound"):      # an expert solver without the start rule
+            return
+        from ..timestep import algebraic
+        sv._note_rebound()                         # a state bound by the caller is a new start
+        if not sv.__dict__.get("_start_pending"):
+            return
+        algebraic.start(sv)
+        if sv.__dict__.get("_last_X") is not None:
+            sv._last_X = sv.X                      # the start's own state: not a rebinding
 
     def _run_arguments(self, until: float | None = None, *, steps: int | None = None,
                        callback: Callable | None = None, every: int | None = None,
@@ -794,6 +824,7 @@ class Simulation:
                               why="cn.io.latest(directory) found no complete checkpoint file",
                               fix="start with sim.initial(...) on the first job", doc="docs/site/guide/io.md")
         self.solver.load_checkpoint(path, allow=allow)
+        self._reset_properties()
         self._restarted = f"{path} (iteration {self.solver.iteration}, t = {self.solver.t:g})"
         self._chain = None
         return self

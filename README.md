@@ -16,19 +16,19 @@ Conatus is experimental research software for fluid instability and dynamical sy
 ![Platform](https://img.shields.io/badge/Linux-x86--64-FCC624?logo=linux&logoColor=black)
 ![CUDA](https://img.shields.io/badge/CUDA%2012-experimental-76B900?logo=nvidia&logoColor=white)
 ![License](https://img.shields.io/badge/license-BSD--3-success)
-![Version](https://img.shields.io/badge/version-0.5.1-blue)
+![Version](https://img.shields.io/badge/version-0.5.2-blue)
 
 </div>
 
 ## 📦 Install
 
 ```bash
-pip install conatus==0.5.1   # CPU wheel for Linux x86-64, compiled core included
+pip install conatus==0.5.2   # CPU wheel for Linux x86-64, compiled core included
 python -m conatus doctor         # what this machine can run, and what is missing
 ```
 
 CUDA support (one NVIDIA GPU, CUDA 12 wheel attached to the
-[v0.5.1 release](https://github.com/rubendahan/conatus/releases/tag/v0.5.1)) is experimental.
+[v0.5.2 release](https://github.com/rubendahan/conatus/releases/tag/v0.5.2)) is experimental.
 Building from source and the GPU wheel are described on the
 [install page](https://rubendahan.github.io/conatus/install/).
 
@@ -113,7 +113,7 @@ API reference and the numerical methods.
   [changelog](https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md).
 - **CPU speed.** The CPU path uses NumPy transforms with compiled banded solves. It suits eigenvalue
   problems, small grids and setting a run up. Large grids can be slow on it.
-- **One process.** 0.5.1 runs a simulation on one CPU process or one GPU. No multi-GPU or MPI yet.
+- **One process.** 0.5.2 runs a simulation on one CPU process or one GPU. No multi-GPU or MPI yet.
 - **Known limitations and wrong results fixed:**
   [the list](https://rubendahan.github.io/conatus/docs/limitations.html). The level of each feature
   (stable, beta, experimental) and the evidence behind it:

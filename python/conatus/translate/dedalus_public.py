@@ -10,18 +10,19 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ..ir import (AnnulusBasis, CartesianCoordinates, Chebyshev,
-                  ComplexFourier, Coordinate, CoordinateSystem, DiskBasis, Jacobi, Legendre, PolarCoordinates, RealFourier,
-                  Ultraspherical, curl, div, dt,
-                  grad, integ, interp, lap)
+from ..ir import (AnnulusBasis, CartesianCoordinates, Chebyshev, ComplexFourier, Coordinate, CoordinateSystem,
+                  DiskBasis, Jacobi, Legendre, PolarCoordinates, RealFourier, Ultraspherical, curl, div, dt,
+                  grad, integ, interp, lap, lift)
 from ..ir import expr as E
 from ..ir.bases import Basis
-from ..ir.parse import _LiftBasis
+from ..ir.parse import LiftBasis
 from .dedalus_objects import (_DEDALUS_ONLY_SCHEMES, _SCHEMES, _Bundle, _Dist, _Scheme, _trace,
                               _Skip, _Unsupported)
 
 if TYPE_CHECKING:
     from .dedalus_interpreter import _Interpreter
+
+__all__: list[str] = []
 
 
 # --------------------------------------------------------------------------- dedalus.public
@@ -248,8 +249,7 @@ class _D3:
     interp = Interpolate
 
     def Lift(self, A, basis, n):
-        from ..ir import lift
-        if isinstance(basis, _LiftBasis):
+        if isinstance(basis, LiftBasis):
             return lift(A, basis.basis, self._int(n, "Lift index"), lam=basis.lam)
         if isinstance(basis, _Bundle):
             return lift(A, basis.radial, self._int(n, "Lift index"))
@@ -270,7 +270,7 @@ class _D3:
     CrossProduct = cross
 
     def trace(self, A):
-        return _trace(A, self.tr._notes)
+        return _trace(A, self.tr.notes)
 
     Trace = trace
 

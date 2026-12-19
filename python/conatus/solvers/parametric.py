@@ -1112,6 +1112,11 @@ class CriticalPoint:
     # and the direction of the returned crossing (H7)
     crossings: list = dc_field(default_factory=list)
     direction: str = ""
+    # estimated |error| of ``value`` from the rounding of the growth over its slope (at least the
+    # requested tolerance when the slope is resolved), and the warning sentence when it is coarser
+    # than requested ("" otherwise; review r051s2_adv, D-ii: multiple roots)
+    accuracy: float = float("nan")
+    accuracy_note: str = ""
 
     def __repr__(self) -> str:
         # one line (earlier versions: the dataclass repr printed every eigenvector)
@@ -1120,11 +1125,13 @@ class CriticalPoint:
                 f"{self.growth:.1e}, residual {self.mode.residual:.1e}, verified={self.verified}"
                 + (", CRITICAL MODE UNDER-RESOLVED" if self.unresolved_note else "")
                 + (", MINIMUM AT THE EDGE OF over" if self.edge_note else "")
+                + (f", ACCURACY ONLY {self.accuracy:.1e}" if self.accuracy_note else "")
                 + "; .explain() for the log)")
 
     def explain(self) -> str:
         o = ", ".join(f"{k}={v:.10g}" for k, v in self.over.items())
-        warn = [f"WARNING: {n}" for n in (self.edge_note, self.unresolved_note) if n]
+        warn = [f"WARNING: {n}" for n in (self.edge_note, self.unresolved_note,
+                                           self.accuracy_note) if n]
         return (f"CriticalPoint {self.parameter}_c = {self.value:.10g}" + (f" at {o}" if o else "")
                 + f" ({self.evaluations} neutral-curve evaluations)\n  "
                 + "\n  ".join(warn + self.log + [self.mode.explain()]))
@@ -1453,9 +1460,119 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         from ..tolerances import UNRESOLVED_TAIL_TOL
         log.append(f"spectral tail of the critical mode {mode.tail:.1e} (under-resolved above "
                    f"UNRESOLVED_TAIL_TOL = {UNRESOLVED_TAIL_TOL:g}; the residual does not show it)")
-    return CriticalPoint(parameter, float(pc), ov_best, mode, count[0], [s for s in log if s],
-                         float(growth(mode.sigma)), verified, mode.unresolved_note,
-                         edge_note if oname is not None else "", growth, crossings, direction)
+    # achieved accuracy (review r051s2_adv, D-ii: a triple root (r - 1)^3 returned r_c = 1.0000072
+    # for xtol = 1e-9 with nothing said): the rounding of the growth over its slope at the root
+    acc, acc_note = _achieved_accuracy(lambda q: growth_at(q, mode, _fixed_values(values, oname, ov_best)),
+                                       float(pc), growth(mode.sigma), dgdp, xtol * abs(pc) + atol,
+                                       lo, hi, parameter)
+    if acc_note:
+        log.append(acc_note)
+        from ..errors import CorrectnessWarning, _warn_user
+        _warn_user(acc_note, CorrectnessWarning)
+    cp = CriticalPoint(parameter, float(pc), ov_best, mode, count[0], [s for s in log if s],
+                       float(growth(mode.sigma)), verified, mode.unresolved_note,
+                       edge_note if oname is not None else "", growth, crossings, direction)
+    cp.accuracy, cp.accuracy_note = acc, acc_note
+    return cp
+
+
+def _fixed_values(values: Mapping[str, float], oname: str | None, ov_best: dict) -> dict:
+    """The fixed values of the other parameters at the returned critical point."""
+    return {**dict(values), **({oname: ov_best[oname]} if oname is not None else {})}
+
+
+#: Points p + j h (j = +-1, +-2, h = the requested tolerance) where the growth is evaluated to
+#: measure its rounding at the critical point (:func:`_achieved_accuracy`).
+ACCURACY_PROBES = (-2, -1, 1, 2)
+#: At the edge d of the interval where the sign of the growth is not settled, a simple root has
+#: |growth| <= |slope| (d + e), e <= d the error of the computed root, so at most 2 |slope| d; a
+#: multiple root has |growth| far above |slope| d (the slope at the computed root vanishes with
+#: the error: 6 for the triple root of the tests). Above this ratio the root is called multiple.
+MULTIPLE_ROOT_RATIO = 3.0
+
+
+def _achieved_accuracy(g_at: Callable[[float], float], p: float, g0: float, slope: float,
+                       requested: float, lo: float, hi: float, parameter: str) -> tuple[float, str]:
+    """(estimated |error| of the critical value, warning sentence or ""). The growth is evaluated
+    at p + j h (j in ACCURACY_PROBES, h = the requested tolerance, inside the bracket); its
+    scatter about a straight line is the rounding level of the growth there (the eigenvalue
+    solver and the coefficients of the problem alike: (r - 1)^3 written expanded cancels to
+    about 1e-15). The error of the root is that rounding over the exact slope dgrowth/dp (from
+    the sensitivity), at least the requested tolerance. A simple root has a slope far above the
+    rounding and nothing is said; at a multiple root the slope vanishes (error ~ rounding^(1/m)),
+    the first-order estimate is replaced by the half-width of the interval about p where the sign
+    of the growth is not settled (|growth| <= 3 x rounding), found by doubling, and the achieved
+    accuracy is stated with a CorrectnessWarning. The accuracy returned is never below the
+    requested tolerance (the bracket search stops there) nor below the first-order estimate. The
+    warning calls the root multiple only when the growth at the edge of the unsettled interval
+    exceeds MULTIPLE_ROOT_RATIO times the slope times its half-width (the growth is not linear
+    there); otherwise the root is simple and the request was below the rounding of the growth over
+    its slope (review r052h_adv, 3a/3b). A point where the growth
+    cannot be evaluated (tracking fails) is skipped."""
+    h = requested if requested > 0 else np.finfo(float).eps * max(abs(p), np.finfo(float).tiny)
+    js, gs = [0.0], [float(g0)]
+    for j in ACCURACY_PROBES:
+        q = p + j * h
+        if not lo <= q <= hi:
+            continue
+        try:
+            gq = float(g_at(q))
+        except (ConvergenceError, SpectralError, sl.LinAlgError, np.linalg.LinAlgError, ValueError):
+            continue
+        if np.isfinite(gq):
+            js.append(float(j))
+            gs.append(gq)
+    js_a, gs_a = np.array(js), np.array(gs)
+    floor = 4 * np.finfo(float).eps * float(np.abs(gs_a).max(initial=0.0))
+    if js_a.size >= 3:
+        coef = np.polyfit(js_a, gs_a, 1)
+        noise = float(np.abs(gs_a - np.polyval(coef, js_a)).max())
+    else:
+        noise = float(np.abs(gs_a).max(initial=0.0))
+    noise = max(noise, floor, abs(float(g0)))
+    acc = noise / abs(slope) if slope != 0 and np.isfinite(slope) else np.inf
+    if acc <= requested:
+        return float(max(acc, requested)), ""
+    first = acc
+    # the first-order estimate is low at a multiple root (by m at multiplicity m): the interval
+    # where the sign of the growth is not settled is found by doubling d until |growth| > 3 x
+    # rounding with opposite signs at p - d and p + d (or the bracket is reached)
+
+    def settled(q: float) -> float | None:
+        if not lo <= q <= hi:
+            return np.nan                       # outside the bracket: bounded by it
+        try:
+            v = float(g_at(q))
+        except (ConvergenceError, SpectralError, sl.LinAlgError, np.linalg.LinAlgError, ValueError):
+            return None
+        return v if abs(v) > 3 * noise else None
+    d = acc if np.isfinite(acc) else requested
+    edge = np.nan
+    for _k in range(60):
+        gm, gp = settled(p - d), settled(p + d)
+        if gm is not None and gp is not None and (np.isnan(gm) or np.isnan(gp) or gm * gp < 0):
+            acc = max(acc, d) if np.isfinite(acc) else d
+            edge = float(np.nanmax([abs(gm), abs(gp)])) / d if not (np.isnan(gm) and np.isnan(gp)) \
+                else np.nan
+            break
+        d *= 2.0
+    what = (f"about {acc:.1e} ({acc / max(abs(p), np.finfo(float).tiny):.1e} relative)"
+            if np.isfinite(acc) else "not established (the growth has no slope there)")
+    simple = (np.isfinite(first) and np.isfinite(edge) and slope != 0
+              and edge <= MULTIPLE_ROOT_RATIO * abs(slope))
+    if simple:
+        why = (f"the root is simple (slope {slope:.2e} per unit of {parameter}) and the request is "
+               f"below the rounding of the growth there, {noise:.1e} (scatter of the growth at "
+               f"{len(js)} points {h:.1e} apart), over that slope; a looser xtol gives the same "
+               "value")
+    else:
+        why = (f"the growth is flat at the crossing (slope {slope:.2e} per unit of {parameter}, "
+               f"a multiple root) while its rounding there is {noise:.1e} (scatter of the growth "
+               f"at {len(js)} points {h:.1e} apart); more digits need the growth computed with "
+               "less rounding (e.g. coefficients written without cancellation)")
+    return float(acc), (
+        f"critical(): the achieved accuracy of {parameter}_c = {p:.10g} is {what}, coarser than the "
+        f"requested {requested:.1e} (xtol |p| + atol): {why}")
 
 
 def _minimize_over(neutral: Callable, oname: str, parameter: str, olo: float, ohi: float,

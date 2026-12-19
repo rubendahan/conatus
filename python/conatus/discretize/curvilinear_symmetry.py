@@ -44,8 +44,9 @@ import numpy as np
 import scipy.sparse as sp
 
 from ..errors import OptionError, UnsupportedError
-from ..ir.symmetry import AzimuthalMFold, Reflection, ShiftReflect, SymmetryError
+from ..ir.symmetry import AzimuthalMFold, ParityLookup, Reflection, ShiftReflect, SymmetryError, parity_of
 from .compiler import DiscretizationError
+from .plan import GroupMatrices
 
 __all__ = ["CurvilinearReduction", "object_action", "EQUIVARIANCE_TOL"]
 
@@ -384,7 +385,6 @@ class CurvilinearReduction:
 
     def reduce(self, gm_full, gi: int):
         """Reduced GroupMatrices of group gi (rows: kept representatives; columns: P_r A E)."""
-        from .plan import GroupMatrices
         kr, kc = self.kept_rows(gi), self.kept_cols(gi)
         E = self.E(gi)
         L = (gm_full.L[kr] @ E).tocsr()
@@ -471,7 +471,6 @@ class CurvilinearReduction:
 def plan_matrices(plan, group, reduced: bool | None):
     """``plan.matrices(group, reduced)``: full group matrices, or the symmetry subspace's (default
     when the problem declares one). A group with no kept coefficient is not assembled (0 x 0)."""
-    from .plan import GroupMatrices
     g = plan.groups[0] if group is None else group
     if reduced is None:
         reduced = plan.problem.symmetry is not None
@@ -665,7 +664,6 @@ class FoldSpec:
     sector needs Mphi divisible by m0, otherwise the azimuth is not folded (declared in ``explain``)."""
 
     def __init__(self, problem, Mphi: int, theta: bool, zcoord=None) -> None:
-        from ..ir.symmetry import ParityLookup, parity_of
         sym = problem.symmetry
         self.lookup = ParityLookup(sym)
         self._parity_of = parity_of

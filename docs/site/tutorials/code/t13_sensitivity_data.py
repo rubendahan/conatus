@@ -38,7 +38,8 @@ pair = bfs.pair
 print(pair.explain())
 st = structural_sensitivity(pair)
 x_star, s_star = st.maximum(points=1201)
-print(f"wavemaker maximum S = {s_star:.12f} at x = {x_star:.2e}")
+where = "|x| < 1e-6" if abs(x_star) < 1e-6 else f"x = {x_star:.2e}"   # flat maximum: rounding sets x
+print(f"wavemaker maximum S = {s_star:.12f} at {where}")
 dmu2 = bfs.predict(Y ** 2 / 2)                            # delta mu = x^2/2, i.e. d/d mu_2
 print(f"d lambda/d mu_2 = {dmu2:.12f} (density)  {bfs.discrete_shift(Y ** 2 / 2):.12f} (pencil)")
 # [/sensitivity]

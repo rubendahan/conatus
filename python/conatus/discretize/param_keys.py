@@ -11,6 +11,7 @@ import difflib
 from collections.abc import Iterable, Mapping
 
 from .compiler import DiscretizationError
+from ..errors import InputTypeError, OptionError
 
 __all__ = ["problem_parameter_names", "check_param_keys", "check_param_values", "PlanParams",
            "check_assembled_params"]
@@ -49,7 +50,6 @@ def check_param_values(params: Mapping[str, object], *, where: str) -> None:
     import math
     import numbers
 
-    from ..errors import InputTypeError
     for k, v in params.items():
         ok = isinstance(v, numbers.Number) and not isinstance(v, bool) and type(v).__name__ != "bool_"
         if ok:
@@ -108,7 +108,6 @@ def check_assembled_params(plan) -> None:
         return
     snap = box["values"]
     if now != snap:
-        from ..errors import OptionError
         diff = ", ".join(f"{k}: {snap.get(k)!r} -> {now.get(k)!r}"
                          for k in sorted(set(snap) | set(now)) if snap.get(k) != now.get(k))
         raise OptionError(f"plan.params changed after group matrices were assembled ({diff})",

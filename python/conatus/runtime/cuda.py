@@ -13,7 +13,7 @@ import scipy.sparse as sp
 
 from ..ir.bases import Basis, Chebyshev, ComplexFourier, RealFourier
 from ..reference.transforms import grid_size
-from . import _core
+from ._loader import _core
 from .banded import _factor_dtype, csr_args, solve_operand
 
 __all__ = ["available", "device_name", "synchronize", "to_device", "forward", "backward",

@@ -29,8 +29,11 @@ from typing import Any
 import numpy as np
 
 from ..ir import Add, Constant, Field, Mul, Parameter
-from ..ir.expr_algebra import Power
+from ..ir.expr_algebra import Power, neg
 from ..ir.expr_calculus import Curl, Differentiate, Divergence, Gradient, Laplacian, TimeDerivative
+from ..errors import IllPosedWarning
+
+__all__ = ["vanishing_terms", "check_ill_posed"]
 
 
 def _num(e: Any) -> complex | None:
@@ -194,8 +197,6 @@ def check_ill_posed(comp: Any, eqs: list, labels: list, terms: Any) -> list[str]
     """Warn (IllPosedWarning) and return the explain() lines for every evolution equation whose
     implicit principal symbol grows without bound with the wavenumber (module docstring).
     ``eqs``: (implicit lhs, explicit rhs) per equation, ``terms``: the term splitter."""
-    from ..errors import IllPosedWarning
-    from ..ir.expr_algebra import neg
     out = []
     coords = list(comp.coordsys.coords)
     for (lhs, _rhs), label in zip(eqs, labels, strict=True):

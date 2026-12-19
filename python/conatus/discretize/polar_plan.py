@@ -44,7 +44,7 @@ from .compiler import DiscretizationError
 from .curvilinear_common import const_value
 from .curvilinear_symmetry import (CurvilinearReduction, plan_embed, plan_matrices, plan_project,
                                    reduced_lbvp_solve)
-from .plan import GroupMatrices, LBVPSolution, Plan, data_snapshot, rebind_for_data
+from .plan import GroupMatrices, LBVPSolution, Plan, data_snapshot, rebind_for_data, rounding_response
 from .polar_eval import PH, PolarEvaluator, PolarSpace, _comps, spin_k
 
 __all__ = ["PolarPlan", "PolarGroup"]
@@ -910,7 +910,47 @@ class PolarPlan:
         return plan_project(self, x_full, group)
 
     rank_report = Plan.rank_report
-    check = Plan.check
+
+    def check(self, reduced: bool | None = None) -> list:
+        """Rank report of every group (``Plan.check``); a refused top group of a disk says how
+        many radial coefficients the truncation left it and the shapes that keep enough."""
+        from ..errors import RankError
+        from .plan import _rank_diagnosis
+        reps = []
+        for g in self.groups:
+            r = self.rank_report(g, reduced)
+            if not r.ok:
+                why, fix, where = _rank_diagnosis(r, self.problem)
+                hint = self.truncation_hint(g.m)
+                raise RankError("system refused before factorization:\n" + r.explain(), where=where,
+                                why=hint or why, fix=self._truncation_fix(g.m) if hint else fix)
+            reps.append(r)
+        return reps
+
+    def truncation_hint(self, m: int) -> str:
+        """Why a refused group at the top of a disk is singular (-1, D0.1): the disk
+        truncation N - |m|//2 leaves one or two radial coefficients per component there, too few for
+        a velocity, its pressure and the wall rows (no-slip Stokes at (Nphi, N) = (256, 64): m = 126
+        and 127 hold one each and are structurally singular; Dedalus 3.0.5 fails on the same shape,
+        'Factor is exactly singular'). Empty for any other group or geometry."""
+        S = self.space
+        if getattr(S.ops, "kind", None) != "disk" or S.cyl:
+            return ""
+        size = S.ops.size(int(m))
+        top = max(abs(int(g.m)) for g in self.groups)
+        if size >= 3 or abs(int(m)) < top - 3:
+            return ""
+        return (f"the disk truncation N - |m|//2 leaves {size} radial coefficient(s) per component "
+                f"in the group m = {m} (N = {S.N}, groups up to m = {top}): too few for the "
+                "boundary rows and constraints of this problem")
+
+    def _truncation_fix(self, m: int) -> str:
+        S = self.space
+        size = S.ops.size(int(m))
+        top = max(abs(int(g.m)) for g in self.groups)
+        return (f"keep at least {size + 1} radial coefficients in every group: Nphi <= "
+                f"{4 * (S.N - size)} (here Nphi = {S.bphi.size}) or N >= {top // 2 + size + 1} "
+                f"(here N = {S.N})")
 
     # ---------------------------------------------------------------- right-hand sides
     def rhs_coeffs(self, coeffs: Mapping[E.Field, np.ndarray]) -> list[np.ndarray | None]:
@@ -923,6 +963,16 @@ class PolarPlan:
                 self.evaluator.evaluate(eq.rhs, data, self.params), eq.domain, eq.lhs.rank,
                 f"right-hand side of equation {k}"))
         return out
+
+    def _rhs_cancel(self, coeffs: Mapping[E.Field, np.ndarray], rhs: list) -> list:
+        """Per equation: largest additive term of the right-hand side over its value (``plan.rhs_cancellation``); the solution tails read it."""
+        from .plan import rhs_cancellation
+        data = dict(self._ncc_coeffs)
+        data.update(coeffs)
+        eqs = self.problem.equations
+        return rhs_cancellation(rhs, self.problem, lambda i, t: float(np.abs(self.space.embed(
+            self.evaluator.evaluate(t, data, self.params), eqs[i].domain, eqs[i].lhs.rank,
+            f"right-hand side of equation {i}")).max(initial=0.0)))
 
     def group_rhs(self, group: PolarGroup, rhs: list) -> np.ndarray:
         """Group right-hand side: each row block converted to its level and multiplied by r^p."""
@@ -957,8 +1007,24 @@ class PolarPlan:
         rhs = self.rhs_coeffs(coeffs)
         out = {v.name: np.zeros(self.space.coeff_shape(v.domain, v.rank), dtype=complex)
                for v in self.variables}
+
+        def noise():
+            return rounding_response(self._solve_rhs, self.rhs_coeffs, coeffs, out, rhs)
         if reduced:
-            return LBVPSolution(out, reduced_lbvp_solve(self, rhs, out), self, True)
+            return LBVPSolution(out, reduced_lbvp_solve(self, rhs, out), self, True,
+                                cancel=lambda: self._rhs_cancel(coeffs, rhs), noise=noise)
+        residuals = self._solve_rhs(rhs, out)
+        return LBVPSolution(out, residuals, self, False, cancel=lambda: self._rhs_cancel(coeffs, rhs),
+                            noise=noise)
+
+    def _solve_rhs(self, rhs: list, out: dict | None = None):
+        """The group solves of ``solve`` for the right-hand sides ``rhs``, into ``out`` (the
+        residual of every group returned); without ``out``, into fresh arrays, returned (the
+        rounding-response solve of the tail check)."""
+        fresh = out is None
+        if fresh:
+            out = {v.name: np.zeros(self.space.coeff_shape(v.domain, v.rank), dtype=complex)
+                   for v in self.variables}
         residuals = []
         for g in self.groups:
             gm = self._assemble(g)
@@ -969,7 +1035,7 @@ class PolarPlan:
             x = spla.splu(A).solve(b)
             residuals.append((gm.label, float(np.linalg.norm(A @ x - b) / max(np.linalg.norm(b), 1e-300))))
             self.scatter_group(g, x, out)
-        return LBVPSolution(out, residuals, self, False)
+        return out if fresh else residuals
 
     def scatter_group(self, group: PolarGroup, x: np.ndarray, out: dict) -> None:
         """Write the group solution ``x`` into the full coefficient arrays ``out`` (by variable name)."""

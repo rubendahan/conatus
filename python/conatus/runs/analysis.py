@@ -137,8 +137,8 @@ def _git_diff_stat(a: str | None, b: str | None) -> str | None:
     # option, e.g. --output=<file>), and only in a checkout of Conatus (provenance._git)
     if not all(re.fullmatch(r"[0-9a-fA-F]{4,64}", c) for c in (a, b)):
         return None
-    from ..provenance import REPO_ROOT, _in_git_checkout
-    if not _in_git_checkout():
+    from ..provenance import REPO_ROOT, in_git_checkout
+    if not in_git_checkout():
         return None
     try:
         out = subprocess.run(["git", "-C", str(REPO_ROOT), "diff", "--stat", a, b, "--", "python", "core"],

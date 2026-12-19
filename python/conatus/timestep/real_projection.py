@@ -237,8 +237,8 @@ def m0_projection(host, project_m0) -> M0RealProjection | None:
     if pr.active:
         return pr
     if pr.failed:
-        from ..errors import _warn_user       # the user's line, whatever the solver depth
-        _warn_user(f"m = 0 real projection requested (project_m0=True, the default) but off: "
+        from ..errors import warn_user       # the user's line, whatever the solver depth
+        warn_user(f"m = 0 real projection requested (project_m0=True, the default) but off: "
                    f"{pr.reason}. The step runs unprojected (non-real m = 0 rounding may grow "
                    f"relative to a decaying field); project_m0=False silences this.",
                    M0ProjectionWarning)

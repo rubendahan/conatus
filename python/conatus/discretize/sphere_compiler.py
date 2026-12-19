@@ -22,6 +22,8 @@ from .sphere_blocks import _SQ2, SphereGroup, _Ent, _relabel, _sum_blocks
 if TYPE_CHECKING:
     from .sphere_plan import SpherePlan
 
+__all__: list[str] = []
+
 
 # ----------------------------------------------------------------------------------------------
 # compiler (one group)

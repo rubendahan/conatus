@@ -11,7 +11,8 @@ from typing import Any
 import numpy as np
 
 from ..discretize._xp import array_module
-from ..discretize.sphere_eval import _R2, _flip, comps
+from ..discretize.sphere_eval import INV_SQRT2, comps
+from ..discretize.spin import flip as _flip
 from ..discretize.sphere_ops import spin_of
 from ..discretize.spin import canon as _canon
 
@@ -52,7 +53,7 @@ def _left_real(B, y, xp):
     return z.view(np.complex128)
 
 
-def _right_real(y, M, xp):
+def right_real(y, M, xp):
     """y @ M for complex y (..., Q) and a real matrix M (Q, P): one real GEMM on (2 K, Q) rows
     (real and imaginary parts as separate rows)."""
     sh = y.shape
@@ -121,7 +122,7 @@ def ang_chunks(ms: np.ndarray, s: int, L: int, nchunk: int) -> list:
     return out
 
 
-def _ang_real(which: str, A, y, chunks: list, xp):
+def ang_real(which: str, A, y, chunks: list, xp):
     """Angular transform with the real (nm, P, Q) stack A on complex y (nm, Q, R), as
     ``_left_real`` but chunk by chunk over m on the existing degrees (``ang_chunks``):
     'bwd' (synthesis, Q = L+1): out[m] = A[m][:, l0:] @ y[m][l0:]; 'fwd' (projection, P = L+1):
@@ -241,7 +242,7 @@ class _FastSpace:
         ch = self._cache.get(key)
         if ch is None:
             ch = self._cache[key] = ang_chunks(np.asarray(ms), s, self._S.L, self.nchunk)
-        return _ang_real(which, self._S._ang_stack(which, ms, s, Mt, xp), y, ch, xp)
+        return ang_real(which, self._S._ang_stack(which, ms, s, Mt, xp), y, ch, xp)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._S, name)
@@ -264,7 +265,7 @@ class _FastSpace:
         if not (S.shell and S.has(dom)[2]):
             return [S.coeff_to_mixed(c, dom, rank, True, w) for w in whats]
         Mr = S.sizes(True)[2]
-        z = _right_real(xp.asarray(c, dtype=complex), self._rad(whats, Mr, xp), xp)
+        z = right_real(xp.asarray(c, dtype=complex), self._rad(whats, Mr, xp), xp)
         return [z[..., i * Mr:(i + 1) * Mr] for i in range(len(whats))]
 
     def coeff_to_mixed(self, c, dom, rank: int, dealias, what: str = "val", fold=None):
@@ -282,7 +283,7 @@ class _FastSpace:
         key = ("fwd", Mr, xp is np)
         if key not in self._cache:
             self._cache[key] = xp.asarray(np.ascontiguousarray(S._shell_mat("fwd", "val", Mr)))
-        return _right_real(xp.asarray(x, dtype=complex), self._cache[key], xp)
+        return right_real(xp.asarray(x, dtype=complex), self._cache[key], xp)
 
     # -------------------------------------------------------------- angular + azimuthal
     def mixed_to_grid(self, x, dom, rank: int, dealias, physical: bool = True, fold=None):
@@ -301,7 +302,7 @@ class _FastSpace:
             if ht:
                 spec[c] = self._ang("bwd", ms, spin_of(c), Mt, y, xp)
             else:                          # no theta: the single entry is the l = 0 coefficient
-                spec[c] = y * _R2 if spin_of(c) == 0 else 0 * y
+                spec[c] = y * INV_SQRT2 if spin_of(c) == 0 else 0 * y
         out = xp.empty(S.grid_shape(dom, rank, True), dtype=complex)
         done: set = set()
         for c in comps(rank, S.nc):
@@ -362,7 +363,7 @@ class _FastSpace:
             if ht:
                 y = self._ang("fwd", ms, s, Mt, az[c], xp)
             else:
-                y = az[c] / _R2 if s == 0 else 0 * az[c]
+                y = az[c] / INV_SQRT2 if s == 0 else 0 * az[c]
             if c:
                 out[c] = y
             else:
@@ -392,7 +393,7 @@ class _FastSpace:
                 if ht:
                     y = self._ang("bwd", ms, spin_of(cc), Mt, y, xp)
                 else:
-                    y = y * _R2 if spin_of(cc) == 0 else 0 * y
+                    y = y * INV_SQRT2 if spin_of(cc) == 0 else 0 * y
                 spec.append(xp.moveaxis(y, 0, -1))                  # (Mt|1, Mr|1, nm)
             V = spec[0]
             if hp and xp is not np:          # GPU: assembly in one kernel from (nm, Mt|1, Mr|1)
@@ -467,7 +468,7 @@ class _FastSpace:
             if ht:
                 y = self._ang("fwd", ms, s, Mt, az[c], xp)
             else:
-                y = az[c] / _R2 if s == 0 else 0 * az[c]
+                y = az[c] / INV_SQRT2 if s == 0 else 0 * az[c]
             if c:
                 out[c] = y
             else:

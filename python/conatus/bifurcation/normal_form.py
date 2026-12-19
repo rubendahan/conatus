@@ -237,7 +237,8 @@ def normal_form(system: DynamicalSystem, x0: np.ndarray, *, kind: str,
                                f"{res_row:.2e} > kernel_tol·max(1, ‖x0‖) = {eq_tol:.2e})",
                                fix="converge x0 first (newton_equilibrium, or the located "
                                    "continue_equilibria event)")
-    lam, vr, vl = generalized_eigenvalues(J, M, vectors=True)
+    lam, vr, vl = generalized_eigenvalues(J, M, vectors=True,
+                                          row_groups=getattr(system, "row_groups", None))
     if kind == "zero":
         i = int(np.argmin(np.abs(lam)))
         if abs(lam[i]) > kernel_tol * nJ:

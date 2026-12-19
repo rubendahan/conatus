@@ -577,6 +577,8 @@ def continue_orbits(problem: PeriodicOrbitProblem, z0: np.ndarray, settings: Con
     if fix_start:
         z0 = _correct_fixed_p(pb, z0, settings)
     guard = _CollapseGuard(pb, z0, settings.ds_max)
+    # arclength norm units, a running maximum over the accepted points (r052k4)
+    units = list(_orbit_units(pb, z0, settings.ds_max))
     notes = [f"periodic orbits of {pb.sys.origin} in {pb.parameter}: orthogonal collocation, "
              f"ntst = {pb.mesh.ntst}, ncol = {pb.mesh.ncol} (Gauss points), integral phase condition",
              "mesh: " + ("uniform, fixed" if remesh_every is None else
@@ -585,7 +587,10 @@ def continue_orbits(problem: PeriodicOrbitProblem, z0: np.ndarray, settings: Con
                          "hyperplane; each point keeps the mesh it was computed on in "
                          "data['mesh'] (read it with problem.on_mesh(point.data['mesh'])), and the "
                          "problem ends on the mesh of the last point"),
-             "arclength norm: nodes weighted 1/npts (discrete L2 in τ), T and p weight 1",
+             "arclength norm: node j of variable i weighted (p_unit / u_i)^2 / npts (discrete L2 "
+             "in τ, each variable in its own units u_i = its largest |u| over the nodes, against "
+             "p_unit = max(|p|, ds_max)), each the largest met on the curve so far (from the start "
+             "point, raised at every accepted point, never lowered); T and p weight 1",
              # a limitation, stated
              f"resolution of the curve: steps up to ds_max = {settings.ds_max:g}; events are found "
              "from sign changes between consecutive points, so two events of one test inside a "
@@ -619,7 +624,7 @@ def continue_orbits(problem: PeriodicOrbitProblem, z0: np.ndarray, settings: Con
     cv = None
     while True:
         seg = settings if remesh_every is None else _with_points(settings, min(remesh_every, remaining))
-        cv = _run_segment(pb, z0, seg, t_dir, tests, bounds, period_max, guard)
+        cv = _run_segment(pb, z0, seg, t_dir, tests, bounds, period_max, guard, units)
         off = len(all_points) - (1 if all_points else 0)
         pts = cv.points if not all_points else cv.points[1:]
         for p_ in pts:
@@ -637,7 +642,7 @@ def continue_orbits(problem: PeriodicOrbitProblem, z0: np.ndarray, settings: Con
         old_mesh = pb.mesh
         z_new, t_new = pb.remesh(last.z, pb.equidistributed_mesh(pb.split(last.z)[0]), last.tangent)
         drv = ArclengthDriver(pb.residual, pb.jacobian, settings,
-                              weights=np.concatenate([np.full(pb.nu, 1.0 / pb.mesh.npts), [1.0, 1.0]]),
+                              weights=_orbit_weights(pb, units),
                               scale=_orbit_scale(pb, z_new, settings.ds_max), polish=ORBIT_POLISH)
         pb.set_reference(pb.split(z_new)[0])
         try:
@@ -753,7 +758,48 @@ def _orbit_scale(pb, z0: np.ndarray, ds_max: float = 0.0):
     return term_scale(pb.jacobian, state_units(z0, pb.nu, groups, n_par=1, par_floor=ds_max))
 
 
-def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max, guard) -> Curve:
+def _orbit_units(pb, z0: np.ndarray, ds_max: float) -> tuple[np.ndarray, float]:
+    """Units of the arclength norm of an orbit curve at the point z0 (-P5
+    leftover): per variable its largest |u| over the nodes (driver.state_units: a zero component
+    takes the state's size, never an absolute 1, D7), and p_unit = max(|p|, ds_max). The curve
+    keeps their running maximum (``_grow_units``)."""
+    groups = np.tile(np.arange(pb.n), pb.mesh.npts)
+    u = state_units(z0, pb.nu, groups, n_par=1, par_floor=ds_max)
+    return u[:pb.nu].reshape(pb.mesh.npts, pb.n).max(axis=0), float(u[-1])
+
+
+def _grow_units(pb, units: list, z: np.ndarray, ds_max: float) -> bool:
+    """Raise the arclength units to the running maximum with the point z (review
+    r052i_adv 4); True when one of them grew. Units fixed at the start point made a branch started
+    near a Hopf point (amplitude r0) move its amplitude by about r0 per step, so it needed ~1/r0
+    points to reach a fold of cycles (r0 = 1e-4: none in 300 points; 0.5.1: 31). Units that only
+    grow follow the branch away from the Hopf point and never shrink back towards it (the
+    spurious fold of cycles of per-point units came from units shrinking with the
+    amplitude)."""
+    per_var, p_unit = _orbit_units(pb, z, ds_max)
+    new_var, new_p = np.maximum(units[0], per_var), max(units[1], p_unit)
+    grew = bool(np.any(new_var > units[0])) or new_p > units[1]
+    units[0], units[1] = new_var, new_p
+    return grew
+
+
+def _orbit_weights(pb, units: tuple[np.ndarray, float]) -> np.ndarray:
+    """Diagonal arclength weights: node j of variable i weighs (p_unit / u_i)^2 / npts, T and p
+    weigh 1. The state is measured in its own units against the parameter's: in raw units a
+    state of unit 1e-8 was invisible beside p, so at a fold of cycles (dp/ds -> 0) the step could
+    not turn and the curve stopped there. Units scaled with the state make the curve in scaled
+    variables, and so every step and event, the same at every state unit. Units read at each
+    accepted point were tried first: the norm then followed the amplitude down towards a Hopf
+    point and an extra, unconverged fold of cycles appeared near it; units fixed at the start
+    point then could not follow a branch growing away from a Hopf point; the units are
+    now the running maximum over the accepted points (r052k4)."""
+    # (that first version: F902 reported an lpc at p = -0.0148)
+    per_var, p_unit = units
+    w_state = np.tile((p_unit / per_var) ** 2, pb.mesh.npts) / pb.mesh.npts
+    return np.concatenate([w_state, [1.0, 1.0]])
+
+
+def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max, guard, units) -> Curve:
     nu = pb.nu
 
     def H(z):
@@ -891,6 +937,8 @@ def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max, guard) -> Curve:
     def on_accept(pt):
         pb.set_reference(pb.split(pt.z)[0])
         guard.seen(pb, pt.z)
+        if _grow_units(pb, units, pt.z, cfg.ds_max):
+            w[:] = _orbit_weights(pb, units)      # the driver reads its weights at each use
 
     def accept(pt):
         return guard.check(pb, pt.z, pt.data)
@@ -901,8 +949,10 @@ def _run_segment(pb, z0, cfg, t_dir, tests, bounds, period_max, guard) -> Curve:
             return f"T = {T:.6g} > period_max = {period_max:g}"
         return None
 
-    # norm: discrete L2 in τ on the nodes (weight 1/npts), 1 on T and p (declared in the notes)
-    w = np.concatenate([np.full(nu, 1.0 / pb.mesh.npts), [1.0, 1.0]])
+    # norm: discrete L2 in τ on the nodes, each variable in its own units (running maximum over
+    # the accepted points) against the parameter's (declared in the notes; lot
+    #), 1 on T and p
+    w = _orbit_weights(pb, units)
     drv = ArclengthDriver(H, Hz, cfg, tests={k: all_t[k] for k in tests}, data=data,
                           classify=classify, on_accept=on_accept, accept=accept, weights=w,
                           scale=_orbit_scale(pb, z0, cfg.ds_max),

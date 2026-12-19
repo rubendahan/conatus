@@ -20,7 +20,7 @@ m-chunks on the existing degrees, batched FFTs on the contiguous phi axis):
   the spectrum assembly of a spin pair (m = 0 symmetrised (V + conj W) / 2, the modes -m from the
   partner by conjugation) and of a real component (irfft of the half spectrum) -> their adjoints,
   so the m = 0 projection of the planned F is part of the transposed chain;
-* the product tree: reverse mode over its SSA program (``_ProductPlan``): passive nodes (state,
+* the product tree: reverse mode over its SSA program (``ProductPlan``): passive nodes (state,
   base flow, time factors a_g(t), r^k) evaluated forward, cotangents accumulated backward
   (mul by a passive K -> conj(K), conj -> conj, Re and real nodes -> real part); on the GPU this is
   one generated elementwise kernel per product tree (inputs: passive loads and output
@@ -39,7 +39,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..discretize.sphere_eval import _flip, comps, embed_coeffs_T
+from ..discretize.sphere_eval import comps, embed_coeffs_T
+from ..discretize.spin import flip as _flip
 from ..discretize.sphere_ops import spin_of
 from ..discretize.spin import canon as _canon
 from ..discretize.spin import real_component as _real_comp
@@ -65,7 +66,7 @@ _RKERNELS: dict = {}
 
 
 class _ReversePlan:
-    """Transpose of a ``_ProductPlan`` that is linear in its active leaves (indices ``active``):
+    """Transpose of a ``ProductPlan`` that is linear in its active leaves (indices ``active``):
     output-part cotangents -> active-load cotangents, for the real pairing."""
 
     def __init__(self, plan, active: set) -> None:
@@ -282,23 +283,23 @@ class _PlannedStagesT:
     def rad_T(self, ybars: list, whats: tuple, xp):
         """Adjoint of ``coeff_to_mixed_many(c, whats)``: one GEMM by the transposed
         concatenation [B_w1 | B_w2 | ...]^T of the radial syntheses."""
-        from ..timestep.sphere_fused import _right_real
+        from ..timestep.sphere_transforms import right_real
         key = ("radT", whats, xp is np)
         M = self._cache.get(key)
         if M is None:
             M = self._cache[key] = xp.ascontiguousarray(self.F._rad(whats, self.Mr, xp).T)
         y = ybars[0] if len(ybars) == 1 else xp.concatenate(ybars, axis=-1)
-        return _right_real(xp.asarray(y, dtype=complex), M, xp)
+        return right_real(xp.asarray(y, dtype=complex), M, xp)
 
     def m2c_T(self, cbar, xp):
         """Adjoint of the radial projection ``mixed_to_coeff`` (z = x @ F -> x̄ = z̄ @ F^T)."""
-        from ..timestep.sphere_fused import _right_real
+        from ..timestep.sphere_transforms import right_real
         key = ("fwdT", xp is np)
         M = self._cache.get(key)
         if M is None:
             M = self._cache[key] = xp.ascontiguousarray(
                 xp.asarray(self.S._shell_mat("fwd", "val", self.Mr)).T)
-        return _right_real(xp.asarray(cbar, dtype=complex), M, xp)
+        return right_real(xp.asarray(cbar, dtype=complex), M, xp)
 
     def parts_to_mixed_T(self, xbar, rank: int, xp) -> dict:
         """Adjoint of ``parts_to_mixed`` (canonical parts (Mt, Mr, Mp) -> mixed (nc,)*rank +
@@ -365,15 +366,15 @@ class _PlannedStagesT:
         return out
 
     def grad_T(self, gbar, rank: int, xp, kernel: bool):
-        """Adjoint of the spin-basis gradient of ``_FusedEvaluator._grad`` (mixed space): cotangent
+        """Adjoint of the spin-basis gradient of ``FusedEvaluator._grad`` (mixed space): cotangent
         (nc,) + (nc,)*rank + (nm, L+1, Mr) -> (Ā, D̄), the cotangents of the 'over_r' and 'dr'
         radial syntheses of the operand."""
-        from ..timestep.sphere_fused import _grad_terms
+        from ..timestep.sphere_fused import grad_terms
         S = self.S
         nc, ms = S.nc, S.ms
         shape = gbar.shape[1:]
         L1 = shape[rank + 1]
-        terms = _grad_terms(rank, nc)
+        terms = grad_terms(rank, nc)
         cs = comps(rank, nc)
         if kernel:
             return self._grad_T_kernel(gbar, rank, xp, terms, cs, L1)
@@ -397,7 +398,7 @@ class _PlannedStagesT:
         return Ab, Db
 
     def _grad_T_kernel(self, gbar, rank, xp, terms, cs, L1):
-        from ..timestep.sphere_fused import _cn
+        from ..timestep.sphere_fused import kernel_suffix
         S = self.S
         ms = S.ms
         key = ("gradT", rank, S.nc)
@@ -408,19 +409,19 @@ class _PlannedStagesT:
                 for sign, kind, c in ts:
                     tgt = ("D" if kind == "D" else "A", c)
                     inv.setdefault(tgt, []).append((sign, kind, oc))
-            ins = [f"complex128 g{_cn(oc)}" for oc in terms]
-            ins += [f"float64 Gm{_cn(c)}, float64 Gp{_cn(c)}" for c in cs]
-            outs = [f"complex128 A{_cn(c)}" for c in cs] + [f"complex128 D{_cn(c)}" for c in cs]
+            ins = [f"complex128 g{kernel_suffix(oc)}" for oc in terms]
+            ins += [f"float64 Gm{kernel_suffix(c)}, float64 Gp{kernel_suffix(c)}" for c in cs]
+            outs = [f"complex128 A{kernel_suffix(c)}" for c in cs] + [f"complex128 D{kernel_suffix(c)}" for c in cs]
             body = []
             for which in ("A", "D"):
                 for c in cs:
                     e = None
                     for sign, kind, oc in inv.get((which, c), []):
-                        t = {"Gm": f"Gm{_cn(c)} * g{_cn(oc)}", "Gp": f"Gp{_cn(c)} * g{_cn(oc)}",
-                             "D": f"g{_cn(oc)}", "A": f"g{_cn(oc)}"}[kind]
+                        t = {"Gm": f"Gm{kernel_suffix(c)} * g{kernel_suffix(oc)}", "Gp": f"Gp{kernel_suffix(c)} * g{kernel_suffix(oc)}",
+                             "D": f"g{kernel_suffix(oc)}", "A": f"g{kernel_suffix(oc)}"}[kind]
                         e = (t if sign > 0 else f"-({t})") if e is None else \
                             f"({e}) {'+' if sign > 0 else '-'} {t}"
-                    body.append(f"{which}{_cn(c)} = {e if e is not None else 'complex<double>(0.0, 0.0)'};")
+                    body.append(f"{which}{kernel_suffix(c)} = {e if e is not None else 'complex<double>(0.0, 0.0)'};")
             k = _RKERNELS[key] = xp.ElementwiseKernel(", ".join(ins), ", ".join(outs), "\n".join(body),
                                                       f"cn_sphere_gradT_r{rank}_c{S.nc}")
         shape = gbar.shape[1:]
@@ -446,7 +447,7 @@ class PlannedSphereTranspose:
     left to the caller's explicit walk (``fallback``: equation index -> reason)."""
 
     def __init__(self, lin) -> None:
-        from ..timestep.sphere_fused import _PRODUCT, _ProductPlan
+        from ..timestep.sphere_fused import PRODUCT, ProductPlan
         self.lin = lin
         fev, lin2 = lin._fused
         self.fev = fev
@@ -469,12 +470,12 @@ class PlannedSphereTranspose:
             try:
                 if stage_refusal is not None:
                     raise PlanRefused(stage_refusal)
-                if not isinstance(le, _PRODUCT):
+                if not isinstance(le, PRODUCT):
                     raise PlanRefused(f"top node {type(le).__name__} is not a product tree")
                 dom = lin.ev.rpow_domain(le.domain) if k else le.domain
                 if not all(S.has(dom)):
                     raise PlanRefused("output not on the full (phi, theta, r) domain")
-                plan = _ProductPlan(le, S.nc, S.G, bool(k))
+                plan = ProductPlan(le, S.nc, S.G, bool(k))
                 active = set()
                 for li, leaf in enumerate(plan.leaves):
                     if not (set(leaf.free_fields()) & lin._dset):

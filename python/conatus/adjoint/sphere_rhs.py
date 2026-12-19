@@ -46,7 +46,8 @@ from __future__ import annotations
 import numpy as np
 
 from ..discretize._xp import array_module
-from ..discretize.sphere_eval import _R2, _C, _G, _X, _flip, comps, embed_coeffs, embed_coeffs_T
+from ..discretize.sphere_eval import INV_SQRT2, CoeffValue, GridValue, MixedValue, comps, embed_coeffs, embed_coeffs_T
+from ..discretize.spin import flip as _flip
 from ..discretize.sphere_ops import cross_table, spin_of
 from ..ir import expr as E
 from ..timestep.spectral import SpectralError
@@ -93,11 +94,11 @@ class SphereTransposes:
     def _ang_apply(self, which: str, H, y, ms, s: int, xp):
         """H y for a transposed real angular stack H: 'bwd' = synthesis-like (nm, Mt, L+1) with
         zero columns l < max(|m|, |s|), 'fwd' = projection-like (nm, L+1, Mt) with zero rows."""
-        from ..timestep.sphere_fused import _ang_real, ang_chunks
+        from ..timestep.sphere_transforms import ang_chunks, ang_real
         key = ("chunks", tuple(int(m) for m in ms), s)
         if key not in self._cache:
             self._cache[key] = ang_chunks(np.asarray(ms), s, self.S.L, self.nchunk)
-        return _ang_real(which, H, y, self._cache[key], xp)
+        return ang_real(which, H, y, self._cache[key], xp)
 
     def _H(self, key, build):
         """Conjugate transpose of a forward matrix (built once, kept in the module of use)."""
@@ -119,8 +120,8 @@ class SphereTransposes:
         Mr = S.sizes(True)[2]
         BH = self._H(("bwd", what, Mr, xp is np),
                      lambda: xp.ascontiguousarray(xp.asarray(S._shell_mat("bwd", what, Mr)).T))
-        from ..timestep.sphere_fused import _right_real
-        out[...] = _right_real(xp.asarray(y, dtype=complex), BH, xp)    # real matrix: B^H = B^T
+        from ..timestep.sphere_transforms import right_real
+        out[...] = right_real(xp.asarray(y, dtype=complex), BH, xp)    # real matrix: B^H = B^T
         return out
 
     def mixed_to_coeff_T(self, z, dom, rank: int):
@@ -133,8 +134,8 @@ class SphereTransposes:
         Mr = S.sizes(True)[2]
         FH = self._H(("fwd", Mr, xp is np),
                      lambda: xp.ascontiguousarray(xp.asarray(S._shell_mat("fwd", "val", Mr)).T))
-        from ..timestep.sphere_fused import _right_real
-        return _right_real(xp.asarray(z, dtype=complex), FH, xp)        # real matrix: F^H = F^T
+        from ..timestep.sphere_transforms import right_real
+        return right_real(xp.asarray(z, dtype=complex), FH, xp)        # real matrix: F^H = F^T
 
     # -------------------------------------------------------- angular + azimuthal
     def _ang_H(self, which: str, ms, s: int, Mt: int, xp):
@@ -184,7 +185,7 @@ class SphereTransposes:
             if ht:                       # B^H: projection-like (zero rows l < max(|m|, |s|))
                 out[c] = self._ang_apply("fwd", self._ang_H("bwd", ms, s, Mt, xp), y, ms, s, xp)
             else:
-                out[c] = y * _R2 if s == 0 else 0 * y
+                out[c] = y * INV_SQRT2 if s == 0 else 0 * y
         return out
 
     def _mixed_to_grid_T_real(self, gbar, rank: int, ms, Mt: int, xp):
@@ -244,7 +245,7 @@ class SphereTransposes:
             if ht:                       # F^H: synthesis-like (zero columns l < max(|m|, |s|))
                 y = self._ang_apply("bwd", self._ang_H("fwd", ms, s, Mt, xp), y, ms, s, xp)
             else:
-                y = y / _R2 if s == 0 else 0 * y
+                y = y / INV_SQRT2 if s == 0 else 0 * y
             if hp:
                 Sb = xp.zeros((Mp,) + y.shape[1:], dtype=complex)
                 Sb[S.ms % Mp] = y
@@ -340,19 +341,19 @@ class SphereLinearizedRHS:
         # equals the reference linearization to rounding. The adjoint stays the explicit one.
         self._fused = None
         if getattr(s, "_sfused", None) is not None:
-            from ..timestep.sphere_fused import _check_real, _FusedEvaluator, distribute_derivatives
+            from ..timestep.sphere_fused import FusedEvaluator, check_real, distribute_derivatives
             state = frozenset(self.variables) | frozenset(self._dset)
             lin2 = []
             for i, le in enumerate(self.lin):
                 if le is None:
                     lin2.append(None)
                     continue
-                _check_real(le, f"linearized right-hand side of equation {i}")
+                check_real(le, f"linearized right-hand side of equation {i}")
                 lin2.append(distribute_derivatives(le, state)[0])
-            self._fused = (_FusedEvaluator(s.plan.space, s.xp, state), lin2)
+            self._fused = (FusedEvaluator(s.plan.space, s.xp, state), lin2)
             # passive values of the adjoint walk (grid values of u, grad u, U, ...): the same
             # planned evaluator (fresh memo per value; constants cached)
-            self._fused_passive = _FusedEvaluator(s.plan.space, s.xp, frozenset(self.variables))
+            self._fused_passive = FusedEvaluator(s.plan.space, s.xp, frozenset(self.variables))
             # The planned F reads its inputs through real-field transforms, i.e. it evaluates
             # F(P X) with P the projection of the m = 0 coefficients onto real fields (Re of the
             # grid values, timestep/real_projection.py); its tangent is F'(P X) P V. The explicit
@@ -423,11 +424,11 @@ class SphereLinearizedRHS:
         m = self._meta.get(id(x))
         if m is None:
             v = self.ev._ev(x, data, params)
-            if isinstance(v, _C):
+            if isinstance(v, CoeffValue):
                 m = _Meta("C", v.dom, v.rank, v.a.shape, self.S.grid_shape(v.dom, v.rank, True))
-            elif isinstance(v, _X):
+            elif isinstance(v, MixedValue):
                 m = _Meta("X", v.dom, v.rank, v.x.shape, self.S.grid_shape(v.dom, v.rank, True))
-            elif isinstance(v, _G):
+            elif isinstance(v, GridValue):
                 m = _Meta("G", v.dom, v.rank, v.g.shape, v.g.shape)
             else:
                 raise SpectralError(f"spherical adjoint: node '{x}' depends on the state but "
@@ -445,7 +446,7 @@ class SphereLinearizedRHS:
             # the start and the end of each transpose() call (one state, one time)
             ev = self.ev if self._fused is None else self._fused_passive
             v = ev._ev(x, ctx["data"], ctx["params"])
-            hit = v if not isinstance(v, (_C, _X, _G)) else ev._grid(v).g
+            hit = v if not isinstance(v, (CoeffValue, MixedValue, GridValue)) else ev._grid(v).g
             ctx["vals"][key] = hit
         return hit
 

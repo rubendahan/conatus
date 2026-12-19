@@ -12,12 +12,15 @@ from typing import Any
 from collections.abc import Iterable, Sequence
 
 
-from ..errors import CoordinateError, OptionError
+from ..errors import CoordinateError, OptionError, TensorError
 from .bases import Basis
 from .coords import Coordinate, CoordinateSystem
 from .domain import Domain
 from .expr_algebra import add, comp, neg, pair
 from .expr_base import Constant, Expr, Field, Parameter, TensorSig, Zero, _num_str, as_expr
+
+__all__ = ["Differentiate", "diff", "Gradient", "grad", "Divergence", "div", "Laplacian", "lap", "Curl",
+           "curl", "TimeDerivative", "dt", "Integrate", "integ", "Interpolate", "interp", "Lift", "lift"]
 
 
 # --------------------------------------------------------------------------- differential operators
@@ -175,7 +178,6 @@ def div(x: Any) -> Expr:
     """Divergence: contracts the derivative with the first index of ``x`` (rank >= 1)."""
     x = as_expr(x)
     if x.rank == 0:
-        from ..errors import TensorError
         raise TensorError("div of a scalar is undefined",
                           fix="grad(f) for the gradient of a scalar, div(u) of a vector", doc="docs/site/guide/operators.md")
     _cartesian(x.tensorsig[0], "div")
@@ -270,7 +272,6 @@ def curl(x: Any, coordsys: CoordinateSystem | None = None) -> Expr:
     elif coordsys.dim == 3 and x.rank == 1:
         sig = (coordsys,)
     else:
-        from ..errors import TensorError
         raise TensorError(f"curl undefined for rank {x.rank} in dim {coordsys.dim}",
                           fix="curl of a vector (2D: scalar vorticity; 3D: a vector), or of a "
                               "scalar streamfunction in 2D", doc="docs/site/guide/operators.md")

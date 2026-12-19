@@ -21,12 +21,12 @@ lifts).
 from __future__ import annotations
 
 from .expr_base import (  # noqa: F401  (re-exported: public face)
-    TensorSig, NONPOLY, _sig_key, _sig_str, _num_key, _num_str, _combine_degrees, Expr, Field,
+    TensorSig, NONPOLY, _sig_key, sig_str, _num_key, _num_str, _combine_degrees, Expr, Field,
     VectorField, TensorField, UnitVector, unit_vector, Parameter, Constant, Zero, as_expr,
     _union_domains, _result_dtype, TransposeResult)
 
 from .expr_algebra import (  # noqa: F401  (re-exported: public face)
-    Add, _split_coeff, add, Mul, mul, neg, _check_cs, Dot, dot, Cross, cross, Outer, outer, pair,
+    Add, split_coeff, add, Mul, mul, neg, _check_cs, Dot, dot, Cross, cross, Outer, outer, pair,
     Component, comp, Power, power, Conj, conj, _d_exp, _d_log, _d_sin, _d_cos, _d_tanh, _d_sqrt,
     _d_abs, _FUNCS, UnaryFunction, _unary, exp, log, sin, cos, tanh, sqrt, absolute, sign,
     has_nonpolynomial, pointwise, is_user_function)

@@ -35,8 +35,8 @@ from scipy.special import eval_jacobi, gammaln, roots_jacobi
 
 from ..ir.bases import Basis, Chebyshev, Jacobi, Legendre, Ultraspherical
 from . import ultraspherical as us
-from ..errors import ResolutionError
-from .families import _frozen
+from ..errors import OptionError, ResolutionError
+from .families import _apply_rows, _frozen
 
 __all__ = ["JacobiFamily", "is_jacobi_trial"]
 
@@ -173,7 +173,6 @@ class JacobiFamily:
         if isinstance(basis, Ultraspherical):
             lam = float(basis.lam)
             if lam <= 0:
-                from ..errors import OptionError
                 raise OptionError(f"{basis!r}: Ultraspherical trial basis needs lambda > 0",
                                   fix="lambda = 0 is Chebyshev T: use Chebyshev", doc="docs/site/guide/bases.md")
             n = np.arange(self.N, dtype=float)
@@ -213,7 +212,6 @@ class JacobiFamily:
 
     def forward(self, f: np.ndarray, axis: int = 0, dealias: bool = True) -> np.ndarray:
         """Coefficients of the grid values ``f`` along ``axis`` (Gauss-Jacobi quadrature)."""
-        from .families import _apply_rows
         M = self.grid_size(dealias)
         if np.shape(f)[axis] != M:
             raise ValueError(f"expected {M} grid points along axis {axis}, got {np.shape(f)[axis]}")
@@ -222,7 +220,6 @@ class JacobiFamily:
     def backward(self, c: np.ndarray, axis: int = 0, dealias: bool = True) -> np.ndarray:
         """Grid values of the coefficients ``c`` along ``axis`` (dealiased Gauss-Jacobi grid
         when ``dealias``)."""
-        from .families import _apply_rows
         if np.shape(c)[axis] != self.N:
             raise ValueError(f"expected {self.N} coefficients along axis {axis}, got {np.shape(c)[axis]}")
         return _apply_rows(self.matrices(dealias)[0], c, axis)
@@ -298,7 +295,6 @@ class JacobiFamily:
     # ---- non-constant coefficients ------------------------------------------------------------
     def ncc_forward(self, g: np.ndarray, axis: int) -> np.ndarray:
         """P^(a,b) coefficients (unscaled) of a coefficient sampled on the N-point grid."""
-        from .families import _apply_rows
         F = _mats(self.N, self.N, self.a, self.b, tuple(np.ones(self.N)))[1]
         return _apply_rows(F, g, axis)
 

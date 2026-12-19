@@ -30,6 +30,9 @@ import numpy as np
 
 from ..errors import InputTypeError, OptionError, UnsupportedError
 from ..io.analysis import AnalysisFile
+from .geometry import Box, HalfLine, Walls
+from .model import Unknown
+from .sincos import physical_length
 
 __all__ = ["declare_dye", "check_dye_parameters", "DyeFile"]
 
@@ -38,8 +41,6 @@ _DOC = "docs/site/guide/particles.md"
 
 def declare_dye(model: Any, name: str, *, velocity: str, kappa: Any) -> Any:
     """``m.dye``: the unknown, its equation and its wall conditions (see the module docstring)."""
-    from .geometry import Box, HalfLine, Walls
-    from .model import Unknown
     geo = model.geometry
     if not isinstance(geo, Box):
         raise UnsupportedError(
@@ -137,7 +138,6 @@ class DyeFile(AnalysisFile):
         self.declared = getattr(sim.compiled.model, "_dyes", {}).get(name)
         geo = sim.compiled.model.geometry
         # physical volume (half the doubled period on a sine/cosine axis)
-        from .sincos import physical_length
         self.volume = float(np.prod([physical_length(sim.compiled, c) for c in geo.coord_names]))
         c = name
         V = self.volume
@@ -181,7 +181,7 @@ class DyeFile(AnalysisFile):
             for k, v in getattr(self, "tasks", {}).items():
                 if v is src and k in self._dye_sources:
                     return self._dye_sources[k]
-        return AnalysisFile._describe(src)
+        return super()._describe(src)
 
     def explain(self) -> str:
         """The file (as an analysis file), the dye's equation, walls and diffusivity."""

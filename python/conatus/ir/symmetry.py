@@ -518,115 +518,165 @@ def _jacobi_symmetric(b: Basis) -> bool:
 
 def parity_of(e: Expr, R: _Z2Generator, lookup: ParityLookup | None = None) -> Parity | None:
     """Tensor parity of ``e`` under ``R``; None means 'identically zero' (compatible with both)."""
-    from . import expr as E
+    return _ParityPropagation(R, lookup or ParityLookup(None)).rec(e)
 
-    lookup = lookup or ParityLookup(None)
-    cache: dict = {}
 
-    def rec(x: Expr) -> Parity | None:
-        if x in cache:
-            return cache[x]
-        r = _rule(x)
-        cache[x] = r
+class _ParityPropagation:
+    """The parity rules of ``parity_of``, one method per kind of node, applied bottom-up with a
+    cache per call (a shared sub-expression is visited once)."""
+
+    def __init__(self, R: _Z2Generator, lookup: ParityLookup) -> None:
+        from . import expr as E      # expr imports this module: bound at call time
+        self.E, self.R, self.lookup = E, R, lookup
+        self.cache: dict = {}
+        # node kind -> rule, tried in this order with isinstance (a subclass is caught by the
+        # first rule that names one of its bases)
+        self.rules = (
+            (E.Field, self._field),
+            (E.Constant, self._constant),
+            (E.Parameter, self._parameter),
+            (E.UnitVector, self._unit_vector),
+            (E.Add, self._add),
+            ((E.Mul, E.Dot, E.Outer), self._product),
+            (E.Power, self._power),
+            (E.UnaryFunction, self._function),
+            ((E.Conj, E.TimeDerivative, E.Gradient, E.Divergence, E.Laplacian), self._same),
+            (E.Curl, self._curl),
+            (E.Cross, self._cross),
+            (E.Component, self._component),
+            (E.Differentiate, self._differentiate),
+            (E.Integrate, self._integrate),
+            (E.Interpolate, self._interpolate),
+            (E.Lift, self._lift),
+        )
+
+    def rec(self, x: Expr) -> Parity | None:
+        """Parity of ``x`` (cached); the rule is called from here so that each level of the
+        expression costs two stack frames (deep expressions reach the same recursion limit)."""
+        if x in self.cache:
+            return self.cache[x]
+        for kind, rule in self.rules:
+            if isinstance(x, kind):
+                r = rule(x)
+                break
+        else:
+            raise NotImplementedError(f"parity rule for {type(x).__name__}")
+        self.cache[x] = r
         return r
 
-    def _rule(x: Expr) -> Parity | None:
-        if isinstance(x, E.Field):
-            if x.domain.has(R.coord):
-                R.centre(x.domain.basis(R.coord))  # validates the reflection on this domain
-            return lookup(x, R)
-        if isinstance(x, E.Constant):
-            return None if x.is_zero() else EVEN
-        if isinstance(x, E.Parameter):
-            return EVEN
-        if isinstance(x, E.UnitVector):
-            return ODD if R.flips(x.coordsys.coords[x.index]) else EVEN
-        if isinstance(x, E.Add):
-            ps = [(t, rec(t)) for t in x.args]
-            known = [(t, p) for t, p in ps if p is not None]
-            if not known:
-                return None
-            t0, p0 = known[0]
-            for t, p in known[1:]:
-                if p != p0:
-                    raise SymmetryBreakingError(
-                        f"term '{t}' is {p} under {R!r} but '{t0}' is {p0}: "
-                        "the sum breaks the declared symmetry")
-            return p0
-        if isinstance(x, (E.Mul, E.Dot, E.Outer)):
-            out = EVEN
-            for a in x.args:
-                p = rec(a)
-                if p is None:
-                    return None
-                out = out * p
-            return out
-        if isinstance(x, E.Power):
-            p = rec(x.args[0])
-            if p is None or p == EVEN:
-                return p
-            ex = x.exponent
-            if float(ex).is_integer():
-                return EVEN if int(ex) % 2 == 0 else ODD
-            raise SymmetryBreakingError(f"'{x}': non-integer power of an odd quantity")
-        if isinstance(x, E.UnaryFunction):
-            p = rec(x.args[0])
-            if p is None:                       # f(0): zero, a constant, or undefined
-                f0 = x.value_at_zero
-                if f0 is None:
-                    raise SymmetryBreakingError(f"'{x}': {x.func}(0) is undefined")
-                return None if f0 == 0 else EVEN
-            if p == EVEN:
-                return EVEN
-            if x.parity_kind == "odd":
-                return ODD
-            if x.parity_kind == "even":
-                return EVEN
-            raise SymmetryBreakingError(
-                f"'{x}': {x.func}() of an odd quantity has no parity under {R!r}")
-        if isinstance(x, (E.Conj, E.TimeDerivative, E.Gradient, E.Divergence, E.Laplacian)):
-            return rec(x.args[0])
-        if isinstance(x, E.Curl):
-            p = rec(x.args[0])
-            return None if p is None else p * R.det  # pseudo-tensor: sign det(R)
-        if isinstance(x, E.Cross):
-            pa, pb = rec(x.args[0]), rec(x.args[1])
-            if pa is None or pb is None:
-                return None
-            return pa * pb * R.det                   # a x b is a pseudo-vector: sign det(R)
-        if isinstance(x, E.Component):
-            p = rec(x.args[0])
-            if p is None:
-                return None
-            return -p if R.flips(x.args[0].tensorsig[0].coords[x.index]) else p
-        if isinstance(x, E.Differentiate):
-            p = rec(x.args[0])
-            if p is None:
-                return None
-            return -p if R.flips(x.coord) else p
-        if isinstance(x, E.Integrate):
-            p = rec(x.args[0])
-            if p is None:
-                return None
-            if R.coord in x.coords:
-                return EVEN if p == EVEN else None  # odd integrand over a symmetric domain: 0
-            return p
-        if isinstance(x, E.Interpolate):
-            p = rec(x.args[0])
-            if p is None or x.coord != R.coord:
-                return p
-            basis = x.args[0].domain.basis(x.coord)
-            if R.is_fixed(x.position, basis):
-                return EVEN if p == EVEN else None  # odd quantity vanishes on the mirror plane
-            return p  # trace at x0; its image is the trace at the mirror point (see BC check)
-        if isinstance(x, E.Lift):
-            p = rec(x.args[0])
-            if p is None or x.basis.coord != R.coord:
-                return p
-            if not _jacobi_symmetric(x.basis):
-                raise SymmetryBreakingError(f"'{x}': Jacobi(a != b) lift polynomial has no parity")
-            k = x.basis.size + x.n
-            return p if k % 2 == 0 else -p
-        raise NotImplementedError(f"parity rule for {type(x).__name__}")
+    # leaves ------------------------------------------------------------------------------------
+    def _field(self, x) -> Parity | None:
+        R = self.R
+        if x.domain.has(R.coord):
+            R.centre(x.domain.basis(R.coord))  # validates the reflection on this domain
+        return self.lookup(x, R)
 
-    return rec(e)
+    def _constant(self, x) -> Parity | None:
+        return None if x.is_zero() else EVEN
+
+    def _parameter(self, x) -> Parity | None:
+        return EVEN
+
+    def _unit_vector(self, x) -> Parity | None:
+        return ODD if self.R.flips(x.coordsys.coords[x.index]) else EVEN
+
+    # algebra -----------------------------------------------------------------------------------
+    def _add(self, x) -> Parity | None:
+        """All nonzero terms must share one parity: a mixed sum breaks the symmetry."""
+        ps = [(t, self.rec(t)) for t in x.args]
+        known = [(t, p) for t, p in ps if p is not None]
+        if not known:
+            return None
+        t0, p0 = known[0]
+        for t, p in known[1:]:
+            if p != p0:
+                raise SymmetryBreakingError(
+                    f"term '{t}' is {p} under {self.R!r} but '{t0}' is {p0}: "
+                    "the sum breaks the declared symmetry")
+        return p0
+
+    def _product(self, x) -> Parity | None:
+        out = EVEN
+        for a in x.args:
+            p = self.rec(a)
+            if p is None:
+                return None
+            out = out * p
+        return out
+
+    def _power(self, x) -> Parity | None:
+        p = self.rec(x.args[0])
+        if p is None or p == EVEN:
+            return p
+        ex = x.exponent
+        if float(ex).is_integer():
+            return EVEN if int(ex) % 2 == 0 else ODD
+        raise SymmetryBreakingError(f"'{x}': non-integer power of an odd quantity")
+
+    def _function(self, x) -> Parity | None:
+        p = self.rec(x.args[0])
+        if p is None:                       # f(0): zero, a constant, or undefined
+            f0 = x.value_at_zero
+            if f0 is None:
+                raise SymmetryBreakingError(f"'{x}': {x.func}(0) is undefined")
+            return None if f0 == 0 else EVEN
+        if p == EVEN:
+            return EVEN
+        if x.parity_kind == "odd":
+            return ODD
+        if x.parity_kind == "even":
+            return EVEN
+        raise SymmetryBreakingError(
+            f"'{x}': {x.func}() of an odd quantity has no parity under {self.R!r}")
+
+    # operators ---------------------------------------------------------------------------------
+    def _same(self, x) -> Parity | None:
+        return self.rec(x.args[0])
+
+    def _curl(self, x) -> Parity | None:
+        p = self.rec(x.args[0])
+        return None if p is None else p * self.R.det  # pseudo-tensor: sign det(R)
+
+    def _cross(self, x) -> Parity | None:
+        pa, pb = self.rec(x.args[0]), self.rec(x.args[1])
+        if pa is None or pb is None:
+            return None
+        return pa * pb * self.R.det                   # a x b is a pseudo-vector: sign det(R)
+
+    def _component(self, x) -> Parity | None:
+        p = self.rec(x.args[0])
+        if p is None:
+            return None
+        return -p if self.R.flips(x.args[0].tensorsig[0].coords[x.index]) else p
+
+    def _differentiate(self, x) -> Parity | None:
+        p = self.rec(x.args[0])
+        if p is None:
+            return None
+        return -p if self.R.flips(x.coord) else p
+
+    def _integrate(self, x) -> Parity | None:
+        p = self.rec(x.args[0])
+        if p is None:
+            return None
+        if self.R.coord in x.coords:
+            return EVEN if p == EVEN else None  # odd integrand over a symmetric domain: 0
+        return p
+
+    def _interpolate(self, x) -> Parity | None:
+        p = self.rec(x.args[0])
+        if p is None or x.coord != self.R.coord:
+            return p
+        basis = x.args[0].domain.basis(x.coord)
+        if self.R.is_fixed(x.position, basis):
+            return EVEN if p == EVEN else None  # odd quantity vanishes on the mirror plane
+        return p  # trace at x0; its image is the trace at the mirror point (see BC check)
+
+    def _lift(self, x) -> Parity | None:
+        p = self.rec(x.args[0])
+        if p is None or x.basis.coord != self.R.coord:
+            return p
+        if not _jacobi_symmetric(x.basis):
+            raise SymmetryBreakingError(f"'{x}': Jacobi(a != b) lift polynomial has no parity")
+        k = x.basis.size + x.n
+        return p if k % 2 == 0 else -p

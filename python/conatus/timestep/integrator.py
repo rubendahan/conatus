@@ -90,7 +90,10 @@ __all__ = ["IVPSolver", "SCHEMES", "SBDF_SCHEMES", "CN_SCHEMES", "RK_SCHEMES", "
 #: in memory; above RUN_TAIL_TOL (the "under-resolved" verdict of ``resolution_report``,
 #: TAIL_MARGINAL) an UnderResolvedWarning is issued once per solver and explain() says it. An
 #: unknown whose largest coefficient is below RUN_TAIL_FLOOR times the largest of the state is
-#: round-off-sized (e.g. a component that stays zero) and is not judged.
+#: round-off-sized (e.g. a component that stays zero) and is not judged (polar and spherical plans:
+#: in units, against the unknowns the left-hand side ties to it only; an unknown it ties to none is
+#: always judged). The tail is an indicator, not an error bound: near a wall layer the
+#: error has been 10 to 120 times the tail (shell; the same measure on Chebyshev).
 #: Level: 1e-3 in amplitude (1e-6 in energy, per mode), the
 #: SPURIOUS_TAIL_TOL scale; the former 1e-4 warned on the resolved flagship KS run (L = 22,
 #: N = 32: tail 1.0e-4 at the top of its 10 % window). A direction whose tail window holds fewer
@@ -346,6 +349,7 @@ class IVPSolver:
         self._start_damp = 0
         self._start_note = ""
         self._mult_prev = None
+        self._tail_t_start = self.t     # the run-time check reads the time since the state was set
 
     def _reset_history(self) -> None:
         """Forget the multistep history (M X, L X, F of the previous steps)."""
@@ -1579,6 +1583,8 @@ class IVPSolver:
         self._Pmh = deque(dev(arrays[f"PM{i}"]) if i in pm and f"PM{i}" in arrays else None
                           for i in range(nl))
         self._mult_prev, self._start_pending = None, False   # a continuation, not a new start
+        # meta["embedded_scales"] (EmbeddedError's running scales, written by 0.5.2 development
+        # builds only) is ignored: the estimate depends on the state alone again
         self._start_damp = int(meta.get("start_damp", 0)) if keep_history else 0
         self._last_X = self.X                         # a continuation (see _note_rebound)
         if keep_history and "MULTP" in arrays and "mult_prev_tau" in meta:
@@ -1751,15 +1757,32 @@ class IVPSolver:
 
     def _tail_plan(self) -> list | None:
         """(variable index, name, [(coord, axis, basis)]) of the unknowns the run-time
-        resolution check measures; None when the plan is not a Cartesian one (polar, sphere:
-        declared by explain())."""
+        resolution check measures; None when the plan has no direction to measure (declared by
+        explain()). Polar and spherical plans (the disk libration example at Nr = 32 was 11 % off
+        with no warning before this check): the directions of their full coefficient arrays, |m|, the
+        radial index, l and |k_z| (``discretize.curvilinear_tails.state_axes``), with each
+        unknown's unit factor (its scale) in ``_tail_units``."""
         if "_tail_dirs" in self.__dict__:
             return self._tail_dirs
+        from ..discretize.curvilinear_tails import is_curvilinear
         from ..discretize.plan import Plan
         from ..ir.tails import basis_family as _family
         out = None
         plan = getattr(self, "plan", None)
-        if isinstance(plan, Plan) and not getattr(plan, "is_polar", False) \
+        self._tail_units = None
+        if is_curvilinear(plan) and hasattr(self.system, "var_shapes"):
+            from ..discretize.curvilinear_tails import state_axes, unit_factors
+            out = []
+            taus = set(getattr(plan, "taus", ()) or ())
+            for k, v in enumerate(self.system.variables):
+                if v in taus or v.domain is None:
+                    continue
+                dirs = [(name, axis, ax) for name, axis, ax in
+                        state_axes(plan, v, tuple(self.system.var_shapes[k])) if ax.size > 2]
+                if dirs:
+                    out.append((k, v.name, dirs))
+            self._tail_units = unit_factors(plan) if out else None
+        elif isinstance(plan, Plan) and not getattr(plan, "is_polar", False) \
                 and not getattr(plan, "is_sphere", False):
             out = []
             taus = set(getattr(plan, "taus", ()) or ())
@@ -1782,6 +1805,42 @@ class IVPSolver:
         self._tail_dirs = out
         return out
 
+    def _forcing_noise(self, name: str, size: float) -> str:
+        """For an unknown the left-hand side ties to no other (no unit factor): a note when its size
+        is at most the rounding of the terms that force it, accumulated over the run
+        (OFFSET_ROUNDING eps x the largest term x the time elapsed, at least one step); "" when
+        not, or when that forcing cannot be read. Such an unknown is round-off (a field fed only
+        by a cancelling right-hand side: b of size 1e-18 beside its terms of size 1), and the tail
+        of round-off says nothing. It is never compared with another unknown's size."""
+        from ..discretize.curvilinear_tails import forcing_terms
+        from ..tolerances import OFFSET_ROUNDING
+        plan = getattr(self, "plan", None)
+        ev, ncc, rv = (getattr(self, a, None) for a in ("evaluator", "_ncc", "_rhs_vars"))
+        if plan is None or ev is None or ncc is None or rv is None:
+            return ""
+        try:
+            # the data of the solver's own right-hand side (F): its evaluator, its NCC and state
+            # arrays on its device (CuPy on the GPU), never a host copy (a user function must see
+            # the array type the solve gives it); only the maxima come back
+            data = dict(ncc)
+            data.update((v, c) for v, c in zip(self.system.variables,
+                                               self.system.scatter(self.X, only=rv), strict=True)
+                        if c is not None)
+            params = dict(plan.params)
+            if getattr(self, "time_parameter", None):
+                params[self.time_parameter] = self.t
+            terms = forcing_terms(plan, name, data, ev, params)
+        except Exception:  # noqa: BLE001 -- a refinement only: without it, judged on its size
+            return ""
+        if terms is None or not terms > 0:
+            return ""
+        tau = max(float(self.t) - float(getattr(self, "_tail_t_start", 0.0)), float(self.dt or 0.0))
+        level = OFFSET_ROUNDING * float(np.finfo(float).eps) * terms * tau
+        if not size <= level:
+            return ""
+        return (f"{name} (size {size:.1e}, its forcing terms {terms:.1e} over t = {tau:.3g}, "
+                f"rounding {level:.1e})")
+
     def _check_tails(self) -> None:
         """Run-time resolution check (RUN_TAIL_TOL): the relative
         spectral tail of each unknown along each direction, from the coefficients in memory (one
@@ -1793,30 +1852,84 @@ class IVPSolver:
             return
         import math
 
-        from ..ir.tails import envelope_tail, mode_envelope, mode_numbers, tail_window
+        from ..discretize.curvilinear_tails import CurvilinearAxis, ragged_tail, short_rows_text
+        from ..ir.tails import judge_envelope, mode_envelope, mode_numbers, tail_window
         xp = getattr(self, "xp", np)
         cs = self.system.scatter(self.X, only=frozenset(n for _k, n, _d in dirs))
         envs, meta = [], []
         for k, name, dd in dirs:
             a = xp.abs(cs[k])
             for cname, axis, b in dd:
-                e = xp.moveaxis(a, axis, 0).reshape(a.shape[axis], -1).max(axis=1)
+                rr = getattr(b, "rows", None)
+                if rr is not None:     # ragged radial rows (disk, ball): one envelope per row
+                    e = xp.moveaxis(a, (rr.axis, axis), (0, 1)).reshape(
+                        a.shape[rr.axis], a.shape[axis], -1).max(axis=2).reshape(-1)
+                else:
+                    e = xp.moveaxis(a, axis, 0).reshape(a.shape[axis], -1).max(axis=1)
                 envs.append(e)
                 meta.append((name, cname, b))
         host = xp.concatenate(envs)
         host = host.get() if hasattr(host, "get") else np.asarray(host)
-        top = float(host.max()) if host.size else 0.0
-        if not top > 0 or not math.isfinite(top):
-            return
-        bad, short, pos = [], [], 0
+        # curvilinear plans: each unknown in its own unit (D7), compared only with the unknowns
+        # whose unit the left-hand side ties to its own (one class, UnitFactors.cls), never
+        # against the others' raw size; an unknown without a unit factor (the pencil gives it
+        # none: coupled only on the right-hand side) is judged on its own size
+        units = getattr(self, "_tail_units", None)
+        unit = (lambda nm: 1.0) if units is None else (lambda nm: units.get(nm))  # noqa: E731
+        ucls = getattr(units, "cls", None) or {}
+        rows, pos = [], 0
         for (name, cname, b), e in zip(meta, envs, strict=True):
             n = int(e.shape[0])
-            raw = host[pos:pos + n]
+            rr = getattr(b, "rows", None)
+            if rr is not None:
+                H = host[pos:pos + n].reshape(rr.lengths.size, -1)
+                pos += n
+                rows.append((name, cname, b, None, 0, H, float(H.max()) if H.size else 0.0))
+                continue
+            mnum, M = (b.mnum, b.M) if isinstance(b, CurvilinearAxis) else mode_numbers(b)
+            E = mode_envelope(host[pos:pos + n], mnum, M)
             pos += n
-            mnum, M = mode_numbers(b)
-            E = mode_envelope(raw, mnum, M)
-            emax = float(E.max()) if E.size else 0.0
-            if not emax > RUN_TAIL_FLOOR * top:
+            rows.append((name, cname, b, mnum, M, E, float(E.max()) if E.size else 0.0))
+        tops: dict = {}
+        for nm, *_r, emax in rows:
+            if unit(nm) is not None:
+                key = ucls.get(nm, 0)
+                tops[key] = max(tops.get(key, 0.0), emax * unit(nm))
+        top = max(tops.values(), default=0.0)
+        if not math.isfinite(top) or (units is None and not top > 0):
+            return
+
+        def judged(n: int) -> bool:
+            """A window of the last 10 % of n coefficients to judge (the rule below)."""
+            return n - tail_window(n) >= 1 and tail_window(n) >= RUN_TAIL_MIN_MODES
+
+        bad, short, offset, noise, constant = [], [], [], {}, []
+        sizes: dict = {}
+        for name, _c, _b, _m, _M, _E, emax in rows:
+            sizes[name] = max(sizes.get(name, 0.0), emax)
+        for name, cname, b, mnum, M, E, emax in rows:
+            if not emax > 0:
+                continue
+            if unit(name) is not None and \
+                    not emax * unit(name) > RUN_TAIL_FLOOR * tops[ucls.get(name, 0)]:
+                continue
+            if unit(name) is None and name not in noise:
+                noise[name] = self._forcing_noise(name, sizes[name])
+            if unit(name) is None and noise[name]:
+                continue
+            rr = getattr(b, "rows", None)
+            if rr is not None:         # each row over its own length
+                j, few = ragged_tail(E, rr, judged, RUN_TAIL_TOL)
+                if few:
+                    short.append(f"{name} along {cname} for {short_rows_text(rr, few)}")
+                if j is None:          # no row to judge, or a constant
+                    continue
+                row = f"row {rr.label} = {int(rr.keys[j.at])} of {int(rr.lengths[j.at])} coefficients"
+                if not j.judged:
+                    (constant if j.constant else offset).append(
+                        f"{name} along {cname} (N = {b.size}; {row}): {j.text()}")
+                elif j.bad:
+                    bad.append(f"{name} along {cname}: {j.text()} (N = {b.size}; {row})")
                 continue
             # a tail window that covers every mode number holds the mean too: its "tail" is 1
             # whatever the data (earlier versions: a constant on N = 4 Fourier modes,
@@ -1825,9 +1938,38 @@ class IVPSolver:
                     or int(np.count_nonzero(mnum >= M - tail_window(M))) < RUN_TAIL_MIN_MODES):
                 short.append(f"{name} along {cname} (N = {b.size})")
                 continue
-            tail = envelope_tail(E, emax)
-            if tail > RUN_TAIL_TOL:
-                bad.append(f"{name} along {cname}: tail {tail:.1e} (N = {b.size})")
+            # the measured tail is reported; the rounding of a large mean decides whether it can
+            # be judged (conatus.ir.tails.judge_tails): under-resolved only above it, not judged
+            # where it spans the threshold or the variation is not above it
+            j = judge_envelope(E, RUN_TAIL_TOL)
+            if not j.judged:
+                (constant if j.constant else offset).append(
+                    f"{name} along {cname} (N = {b.size}): {j.text()}")
+            elif j.bad:
+                bad.append(f"{name} along {cname}: {j.text()} (N = {b.size})")
+        if offset and not getattr(self, "_tail_offset", None):
+            # (hunt d05h D05H-4): under an offset 1e12 times its variation an
+            # unresolved run had tail 0.0 and no warning; the rounding of the offset is above the
+            # threshold, so no verdict can be given: said once, warned once
+            self._tail_offset = ("not judged (the rounding of a large mean spans RUN_TAIL_TOL "
+                                 f"= {RUN_TAIL_TOL:g} of the variation, or the variation is not "
+                                 "above it): " + "; ".join(offset))
+            from ..errors import UnderResolvedWarning, _warn_user
+            _warn_user(f"the resolution of the run cannot be judged at t = {self.t:.6g}: "
+                       + "; ".join(offset) + f": the rounding of the mean spans RUN_TAIL_TOL = "
+                       f"{RUN_TAIL_TOL:g}, or the variation is not above it, so the tail cannot "
+                       "be told from that rounding. Write the unknown without its constant part "
+                       "(a perturbation about the mean) to have it judged. Warned once; recorded "
+                       "by explain().", UnderResolvedWarning)
+        if constant and not getattr(self, "_tail_constant", None):
+            self._tail_constant = ("not judged, a variation not above the rounding of its mean "
+                                   "(a constant to rounding): "
+                                   + "; ".join(constant))
+        quiet = [t for t in noise.values() if t]
+        if quiet and not getattr(self, "_tail_noise", None):
+            self._tail_noise = ("not judged, no larger than the rounding of its own forcing "
+                                "accumulated over the run (round-off, not a field): "
+                                + "; ".join(quiet))
         if short and not getattr(self, "_tail_short", None):
             self._tail_short = ("not judged (tail window of fewer than "
                                 f"{RUN_TAIL_MIN_MODES} coefficients): " + "; ".join(short))
@@ -1835,15 +1977,23 @@ class IVPSolver:
             self._tail_warned = True
             self._tail_note = (f"under-resolved at t = {self.t:.6g} (iteration {self.iteration}): "
                                + "; ".join(bad))
+            from ..discretize.curvilinear_tails import is_curvilinear
             from ..errors import UnderResolvedWarning, _warn_user
+            # the tail is an indicator, not an error bound (on a
+            # shell wall layer the error was 10 to 120 times the tail; the same measure on a
+            # Chebyshev axis): the sentence says so instead of "not resolved to better than about
+            # the tail itself". resolution_report refuses polar and spherical plans: not named there
+            how = ("compare with a run at a larger N (resolution_report does not take polar or "
+                   "spherical plans)" if is_curvilinear(getattr(self, "plan", None)) else
+                   "resolution_report(sim.plan, sim.solver) estimates how many modes")
             _warn_user(
                 f"the run is under-resolved at t = {self.t:.6g}: " + "; ".join(bad)
                 + f" (relative spectral tail above RUN_TAIL_TOL = {RUN_TAIL_TOL:g}; an amplitude: "
-                "the largest of the last 10 % of the coefficients over the largest one, so the "
-                "fields are not resolved to better than about the tail itself); its "
-                "numbers are not converged in space: raise N along these directions "
-                "(resolution_report(sim.plan, sim.solver) estimates how many modes). Warned "
-                "once; recorded by explain().", UnderResolvedWarning)
+                "the largest of the last 10 % of the coefficients over the largest variation, an "
+                "indicator and not an error bound: the error can be well above it, near a wall "
+                "layer 10 to 100 times); its numbers are not converged in space: raise N along "
+                f"these directions ({how}). Warned once; recorded by explain().",
+                UnderResolvedWarning)
 
     def _finite_text(self) -> str:
         """explain() line of the finite-state check."""
@@ -1859,10 +2009,17 @@ class IVPSolver:
         elif self._tail_plan():
             text += (f"\n  resolution check: with the finite-state check, the relative spectral "
                      f"tail of each unknown and direction above {RUN_TAIL_TOL:g} warns once "
-                     "(none so far)")
+                     "(none so far); the tail is an indicator, not an error bound (near a wall "
+                     "layer the error can be 10 to 100 times the tail without a warning)")
         else:
             text += ("\n  resolution check: not available for this plan (no Cartesian spectral "
                      "direction)")
+        if getattr(self, "_tail_offset", None):
+            text += f"\n  resolution check: {self._tail_offset}"
+        if getattr(self, "_tail_noise", None):
+            text += f"\n  resolution check: {self._tail_noise}"
+        if getattr(self, "_tail_constant", None):
+            text += f"\n  resolution check: {self._tail_constant}"
         if getattr(self, "_tail_short", None):       # directions left out (earlier versions: this
             text += f"\n  resolution check: {self._tail_short}"   # line used to break the chain)
         return text

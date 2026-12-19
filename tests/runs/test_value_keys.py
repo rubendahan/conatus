@@ -1,6 +1,6 @@
 """Identity keys of arrays (cleanliness audit 11/11, item 7).
 
-* In-memory cache keys: ``conatus.io._identity.value_key`` holds shape, dtype and bytes. The raw
+* In-memory cache keys: ``conatus._arrays.value_key`` holds shape, dtype and bytes. The raw
   ``tobytes()`` keys it replaces (ImexIntegrator history guard, ECS and pipe flow-map caches,
   shooting stage cache, sphere NCC memo) gave the same key to a reshaped array and to a complex
   vector and the real vector of its interleaved parts.
@@ -13,7 +13,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from conatus.io._identity import array_digest, value_key
+from conatus._arrays import value_key
+from conatus.io._identity import array_digest
 
 A = np.arange(6, dtype=np.float64).reshape(2, 3)
 A_SHA = "84a6e8b7afdd286a48ab0aab2c72227fff91a935b0489e633018914bd01693cd"   # sha256 of A's bytes
@@ -34,7 +35,7 @@ def test_value_key_separates_shape_dtype_and_reinterpretation():
 
 def test_persisted_array_digests_are_unchanged():
     from conatus.adjoint.checkpoints import array_digest as adj_digest
-    from conatus.runs._util import array_sha256
+    from conatus._canonical import array_sha256
     assert hashlib.sha256(A.tobytes()).hexdigest() == A_SHA
     assert array_digest(A) == {"shape": [2, 3], "dtype": "<f8", "sha256": A_SHA}
     assert array_sha256(A) == A_SHA
@@ -43,7 +44,7 @@ def test_persisted_array_digests_are_unchanged():
 
 
 def test_persisted_typed_digest_is_unchanged():
-    from conatus.runs._util import typed_sha256
+    from conatus._canonical import typed_sha256
     v = (1, 2.5, np.float32(3))
     expected = json.dumps({"t": [1, {"f": "0x1.4000000000000p+1"},
                                  {"n": ["float32", {"f": "0x1.8000000000000p+1"}]}]},

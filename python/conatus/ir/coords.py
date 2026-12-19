@@ -102,7 +102,6 @@ class CoordinateSystem:
         """Coordinate by name (``cs["z"]``) or by index."""
         if isinstance(i, str):
             if i not in self.names:
-                from ..errors import CoordinateError
                 raise CoordinateError(f"{self.name} has no coordinate {i!r}",
                                       fix="one of " + ", ".join(repr(n) for n in self.names))
             return self.coords[self.names.index(i)]
@@ -136,7 +135,6 @@ class CartesianCoordinates(CoordinateSystem):
 
     def __init__(self, *names: str) -> None:
         if not 1 <= len(names) <= 3:
-            from ..errors import CoordinateError
             raise CoordinateError("CartesianCoordinates supports 1 to 3 coordinates",
                                   where=f"CartesianCoordinates{names!r}",
                                   fix="give 1 to 3 names, e.g. CartesianCoordinates('x', 'y', "
@@ -164,34 +162,6 @@ class CartesianCoordinates(CoordinateSystem):
             f"  scale factors: {self.scale_factors()}",
             f"  regularity   : {self.regularity()}",
         ])
-
-
-class _Curvilinear(CoordinateSystem):
-    """Declared-only curvilinear system: interface fixed now, implementation later."""
-
-    curvilinear = True
-    singularity = "?"
-
-    def _refuse(self, what: str):
-        from ..errors import UnsupportedError
-        raise UnsupportedError(
-            f"{self.kind} coordinates: {what} is not implemented yet. "
-            f"Coordinate singularity at {self.singularity} will be handled by regular bases, "
-            "never by 1/(r+eps)."
-        )
-
-    def scale_factors(self) -> tuple:
-        self._refuse("scale factors")
-
-    def metric(self) -> str:
-        self._refuse("metric")
-
-    def regularity(self) -> str:
-        self._refuse("regularity conditions")
-
-    def explain(self) -> str:
-        return (f"{self.name}: curvilinear, singularity at {self.singularity}; "
-                "declared only, not implemented yet")
 
 
 class PolarCoordinates(CoordinateSystem):

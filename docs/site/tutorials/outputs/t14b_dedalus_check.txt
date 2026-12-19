@@ -1,6 +1,6 @@
-# t14b_dedalus_check: PASS (exit 0) in 3.8 s | 2026-12-18 | script sha256 763cece2d005a63e
+# t14b_dedalus_check: PASS (exit 0) in 6.6 s | 2026-12-18 | script sha256 763cece2d005a63e
 Conatus: t = 0.020 after 40 steps
-2026-12-18 00:29:44,745 dedalus 0/1 WARNING :: Threading has not been disabled. This may massively degrade Dedalus performance.
-2026-12-18 00:29:44,745 dedalus 0/1 WARNING :: We strongly suggest setting the "OMP_NUM_THREADS" environment variable to "1".
-Dedalus: t = 0.020; relative difference th 8.9e-15, u 5.3e-15
+2026-12-18 22:11:40,977 dedalus 0/1 WARNING :: Threading has not been disabled. This may massively degrade Dedalus performance.
+2026-12-18 22:11:40,978 dedalus 0/1 WARNING :: We strongly suggest setting the "OMP_NUM_THREADS" environment variable to "1".
+Dedalus: t = 0.020; relative difference th 1.2e-14, u 6.2e-15
 PASS

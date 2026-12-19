@@ -57,23 +57,24 @@ def _settings(**kw):
     return ContinuationSettings(**base)
 
 
-def test_orbits_units_collapse_is_refused():
+@pytest.mark.parametrize("k", [1e-8, 1e-12, 1e6])
+def test_orbits_units_pass_the_fold(k):
     """k = 1e-8: past the fold, wip/r051 kept 15 points at r2 = 0 "converged" down to p = -2.01
-    (|mu_triv - 1| = 1). Now the collapsed correction is refused (named in explain()), smaller
-    steps stay on the closed-form branch up to the fold, and the curve stops loudly there (the
-    arclength norm in raw state units cannot turn this fold at k = 1e-8: a known limitation)."""
-    k = 1e-8
+    (|mu_triv - 1| = 1); after the collapsed correction was refused but the curve stopped
+    at the fold (arclength norm in raw state units: the state, 1e-8, was invisible beside p, so the
+    step could not turn). Lot weighs each variable in its own units: the curve turns the fold
+    onto the lower branch as at k = 1 (closed form on both sides), at every state unit."""
     pb = _problem(k)
     cv = continue_orbits(pb, _circle(pb, np.sqrt(1.5), k, 2 * np.pi, -0.75), _settings(),
                          direction=np.r_[np.zeros(pb.nu), 0.0, -1.0], bounds={"p": (-2.0, -0.3)})
     _on_branch(pb, cv, k)
     assert all(pt.data["trivial_error"] < 1e-6 for pt in cv.points)
-    assert any(why.startswith(O.COLLAPSED) for _, why in cv.refused)
-    assert O.COLLAPSED in cv.explain()
-    # the fold side, and a loud stop (neither the bound nor max_points)
-    assert -1.0 <= cv.points[-1].z[-1] < -0.999
-    assert cv.stop_reason.startswith(("ds < ds_min", O.COLLAPSED)), cv.stop_reason
+    r2 = [_r2(pb, pt, k) for pt in cv.points]
+    assert max(r2) > 1.2 and min(r2) < 0.5, (r2, cv.stop_reason)     # both sides of the fold
+    assert any(e.kind == "lpc" and abs(e.point.z[-1] + 1) < 1e-6 for e in cv.events), cv.explain()
+    assert not cv.stop_reason.startswith(("ds < ds_min", O.COLLAPSED, O.NOT_AN_ORBIT)), cv.stop_reason
     assert not [e for e in cv.events if e.converged and e.point.z[-1] < -1 - 1e-9]
+    assert "own units" in cv.explain()
 
 
 def test_stop_reason_names_the_refusal_status():

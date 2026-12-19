@@ -38,6 +38,7 @@ from .checkpoint import FORMAT as CHECKPOINT_FORMAT
 from .checkpoint import CheckpointSeries, latest, read_checkpoint, write_checkpoint  # noqa: F401 -- importable here, not in __all__ (M5)
 from .xdmf import write_xdmf
 from .._repr import compact_repr
+from ..errors import OptionError
 
 # Documented names only (M5, 0.2); the others stay importable from this module.
 __all__ = ["read", "latest", "write_xdmf", "explain"]
@@ -306,7 +307,6 @@ def read(path: str | Path) -> AnalysisData | CheckpointData:
             return CheckpointData(path, read_json_attr(f, "meta"), fields, grids, prov, dims,
                                   comps, scales, read_json_attr(f, "parameters") or {},
                                   _str_attr(f, "conatus_version"))
-    from ..errors import OptionError
     raise OptionError(f"cn.io.read({str(path)!r}): not a Conatus file (format {fmt!r})",
                       fix=f"a file written by sim.output / sim.save ({ANALYSIS_FORMAT}, "
                           f"{CHECKPOINT_FORMAT}); other HDF5 files: h5py", doc=DOC)

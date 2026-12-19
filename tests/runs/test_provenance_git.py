@@ -33,7 +33,7 @@ def test_installed_package_inside_a_user_repository_has_no_git_head(tmp_path, mo
     pkg = _user_repo_with_env(tmp_path)
     monkeypatch.setattr(prov, "PKG_DIR", pkg)
     monkeypatch.setattr(prov, "REPO_ROOT", pkg.parents[1])
-    assert not prov._in_git_checkout()
+    assert not prov.in_git_checkout()
     assert prov._git("rev-parse", "HEAD") is None          # the user's HEAD is never reported
     state = prov.code_state()
     assert state["git_head"] is None and state["git_dirty_paths"] == []

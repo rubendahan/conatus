@@ -43,7 +43,7 @@ def eigenvalues() -> None:
     y, v = mode.coordinate("y"), mode["v"]                # Chebyshev points, complex v(y)
     print(mode.explain())                                 # declared normalisation
     # [/eig-mode]
-    assert abs(abs(v).max() - 1) < 1e-14 and v.shape == y.shape
+    assert 0.99 < abs(v).max() <= 1 + 1e-14 and v.shape == y.shape   # max of the expansion is 1, grid values at or below it
 
     # [eig-linearize]
     box = cn.Box(x=cn.periodic(2.0), z=cn.walls(-0.5, 0.5))

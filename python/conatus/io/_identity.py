@@ -58,7 +58,14 @@ from typing import Any
 
 import numpy as np
 
+from .._arrays import value_key  # noqa: F401  (moved to the base layer; importable here as before)
 from ..errors import OptionError, did_you_mean
+
+__all__ = ["IDENTITY_VERSION", "IDENTITY_KEYS", "ALLOWABLE", "IdentityWarning", "CheckpointWarning",
+           "Undeclared", "array_digest", "value_key", "DYNAMIC_READS", "HIDDEN_STATE_READS", "observe_reads",
+           "value_identity", "callable_identity", "digest", "equations_hash", "given_data", "user_functions",
+           "history_operators", "stepping", "checkpoint_identity", "computation_identity", "allowable_names",
+           "INCOMPARABLE", "unrecorded", "check_allow", "compare_identity"]
 
 #: Version of the identity record (1: v0.1.0, without data, functions and numerics).
 IDENTITY_VERSION = 2
@@ -102,18 +109,6 @@ def array_digest(a: Any) -> dict:
     return {"shape": [int(s) for s in a.shape], "dtype": a.dtype.str, "sha256": _sha(a.tobytes())}
 
 
-def value_key(a: Any) -> tuple:
-    """Exact key of an array for an in-memory cache: (shape, dtype, bytes of the C-order copy).
-    Two arrays share a key only when they hold the same numbers with the same shape and dtype
-    (raw ``tobytes()`` keys, used before 0.5.1, gave a reshaped state or a complex vector and the
-    real vector of its interleaved parts the same key; cleanliness audit 11/11, item 7). Not a
-    persisted digest: :func:`array_digest` is the stored one."""
-    if type(a).__module__.split(".")[0] == "cupy":
-        a = a.get()
-    a = np.ascontiguousarray(np.asarray(a))
-    return (tuple(int(s) for s in a.shape), a.dtype.str, a.tobytes())
-
-
 def _is_library(module: str | None) -> bool:
     """True for code identified by its module name and version: the standard library, the
     packages of :data:`_LIBRARIES`, and anything installed in a site-packages directory."""
@@ -155,14 +150,14 @@ def _const_text(c: Any) -> str:
     return f"{type(c).__name__}:{c!r}"
 
 
-def _global_names(code: types.CodeType) -> set[str]:
+def global_names(code: types.CodeType) -> set[str]:
     """Names a code object (and the code nested in it: comprehensions, inner functions) looks up
     as globals. Attribute names (``np.sin`` -> ``sin``) are among them; a name that is not a
     global of the function is ignored by the caller."""
     out = set(code.co_names)
     for c in code.co_consts:
         if isinstance(c, types.CodeType):
-            out |= _global_names(c)
+            out |= global_names(c)
     return out
 
 
@@ -205,7 +200,7 @@ DYNAMIC_READS = frozenset({
 
 def _dynamic_reads(code: types.CodeType) -> list[str]:
     """The names of :data:`DYNAMIC_READS` a code object (and the code nested in it) uses."""
-    return sorted(_global_names(code) & DYNAMIC_READS)
+    return sorted(global_names(code) & DYNAMIC_READS)
 
 
 #: Names whose call reads hidden mutable state of a library: the global random generators of
@@ -229,7 +224,7 @@ HIDDEN_STATE_READS = frozenset({
     "utcnow", "today", "urandom", "uuid1", "uuid4", "token_bytes", "token_hex", "token_urlsafe"})
 
 #: Generator constructors that are pure functions of their seed argument, and only of it.
-_SEEDED_CONSTRUCTORS = frozenset({"default_rng", "RandomState", "Random", "SeedSequence",
+SEEDED_CONSTRUCTORS = frozenset({"default_rng", "RandomState", "Random", "SeedSequence",
                                   "Generator", "PCG64", "MT19937", "Philox", "SFC64"})
 #: Methods of the global generators of NumPy and of the standard library
 #: (``np.random.normal``, ``random.choice``): attributes of a state namespace that read its state.
@@ -264,7 +259,7 @@ def _hidden_state_reads(code: types.CodeType, g: Mapping | None = None) -> list[
       attribute (``np.random.default_rng`` uses ``random`` as a namespace). A method of a
       generator object (``rng.standard_normal``) is not one: the generator is a value the
       identity hashes or refuses;
-    * a constructor of :data:`_SEEDED_CONSTRUCTORS` called with no argument (``default_rng()``)."""
+    * a constructor of :data:`SEEDED_CONSTRUCTORS` called with no argument (``default_rng()``)."""
     import dis
     g = {} if g is None else g
     out = set()
@@ -298,7 +293,7 @@ def _hidden_state_reads(code: types.CodeType, g: Mapping | None = None) -> list[
                 and (prev.argval in _PROCESS_NAMESPACES
                      or getattr(g.get(prev.argval), "__name__", None) in _PROCESS_NAMESPACES)):
             out.add(f"{name} (an external process)")
-        if name in _SEEDED_CONSTRUCTORS and nxt is not None:
+        if name in SEEDED_CONSTRUCTORS and nxt is not None:
             after = ins[i + 2] if i + 2 < len(ins) else None
             if (nxt.opname.startswith("CALL") and (nxt.arg or 0) == 0) or (
                     nxt.opname == "LOAD_CONST" and nxt.argval is None and after is not None
@@ -408,8 +403,7 @@ def value_identity(v: Any, what: str, seen: set[int] | None = None,
     A container that contains itself is undeclared too (identity review: it used to recurse
     until RecursionError, a crash instead of a refusal); ``_active`` holds the containers being
     walked."""
-    from ..runs._util import typed_sha256
-    from ..runs.keys import exact_hash
+    from .._canonical import exact_hash, typed_sha256
     if exact_hash(v):
         # dict keys sorted (no order in the digest): identities without a tuple or a NumPy
         # scalar keep the digest that existing checkpoints hold
@@ -645,13 +639,13 @@ def callable_identity(fn: Any, what: str | None = None, seen: set[int] | None = 
         except ValueError:
             raise Undeclared(f"{what}: closure variable {var!r} is not set yet") from None
         cells[var] = value_identity(v, f"{what}: closure variable {var!r}", seen)
-        attrs = _user_reads(v, _global_names(code), f"{what}: closure variable {var!r}", seen)
+        attrs = _user_reads(v, global_names(code), f"{what}: closure variable {var!r}", seen)
         if attrs:
             cells[var]["attributes"] = attrs
     if cells:
         out["closure"] = cells
     g = getattr(fn, "__globals__", {}) or {}
-    names = _global_names(code)
+    names = global_names(code)
     reads = {}
     for n in sorted(names):
         # a module global that shadows a builtin (``max = 3.0``) is read like any other global
@@ -749,7 +743,7 @@ def _module_reads(mod: types.ModuleType, names: set[str], what: str, seen: set[i
 
 def digest(obj: Any) -> str:
     """sha256 of the canonical encoding of an identity (or of any part of one)."""
-    from ..runs._util import sha256_of
+    from .._canonical import sha256_of
     return sha256_of(obj)
 
 

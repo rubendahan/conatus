@@ -501,8 +501,8 @@ class FourierChebyshev2DRHS:
             n = np.arange(Nz)
             self._twf = cp.asarray((-1.0) ** n * (2.0 / Mz) * np.exp(-1j * np.pi * n / (2 * Mz)))
         else:                                  # exactly as xp_transforms (same device arithmetic)
-            self._twb = cp.ascontiguousarray(XT._twiddle(cp, Mz, Nz, 1.0) * XT._half(cp, Nz))
-            self._twf = cp.ascontiguousarray(XT._twiddle(cp, Mz, Nz, -1.0))
+            self._twb = cp.ascontiguousarray(XT.twiddle(cp, Mz, Nz, 1.0) * XT._half(cp, Nz))
+            self._twf = cp.ascontiguousarray(XT.twiddle(cp, Mz, Nz, -1.0))
         self._s2 = 2.0 / Mz
         self._b0 = cp.ascontiguousarray(cp.asarray(const_rhs, dtype=np.float64))
         # persistent work buffers (never allocated during a capture)

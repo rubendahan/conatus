@@ -31,7 +31,8 @@ from typing import Any
 
 import numpy as np
 
-from ..errors import BoundaryConditionError, InputTypeError, ResolutionError, UnsupportedError
+from ..errors import (BoundaryConditionError, CoordinateError, InputTypeError, ResolutionError,
+                      UnsupportedError, scalar_of, check_flag)
 from ..ir import (AnnulusBasis, BallBasis, CartesianCoordinates, Chebyshev, ComplexFourier,
                   CompoundChebyshev, CylindricalCoordinates, DiskBasis, Domain, Hermite, Laguerre,
                   PolarCoordinates, RealFourier, S2Coordinates, ShellBasis, SphereBasis,
@@ -150,7 +151,7 @@ def periodic(length: float | tuple[float, float], *more: Any, complex: bool = Fa
         raise InputTypeError(f"periodic({length!r}): the length must be finite and positive",
                              fix="periodic(2.0) for [0, 2), or periodic((a, b)) with a < b",
                              doc=_DOC)
-    from ..errors import check_flag            # complex="no" was read as True (audit inputs)
+    # a bool, never a truthy string: complex="no" must not read as True
     return Periodic((a, b), check_flag(complex, "complex", "periodic()"))
 
 
@@ -198,8 +199,7 @@ def _num(v: Any, what: str) -> float:
     TypeError for None or a complex number)."""
     import decimal
 
-    from ..errors import _scalar_of
-    v = _scalar_of(v)                 # a 0-d array is one number; a Decimal is real
+    v = scalar_of(v)                 # a 0-d array is one number; a Decimal is real
     if isinstance(v, bool) or type(v).__name__ == "bool_" \
             or not isinstance(v, (numbers.Real, decimal.Decimal)):
         raise InputTypeError(f"{what}: {v!r} is not a real number",
@@ -223,7 +223,6 @@ def _check_radii(kind: str, radii: tuple[float, ...], fix: str) -> None:
     ok = all(math.isfinite(r) for r in radii) and radii[0] > 0 and all(
         q > p for p, q in zip(radii, radii[1:], strict=False))
     if not ok:
-        from ..errors import CoordinateError
         need = "0 < inner < outer" if len(radii) == 2 else "a finite radius > 0"
         raise CoordinateError(f"{kind}{radii}: need {need}", fix=fix, doc=_DOC)
 
@@ -766,7 +765,6 @@ class TaylorCouette(Annulus):
             raise InputTypeError(f"TaylorCouette(length={length!r}): the axial period must be > 0",
                                  fix="cn.TaylorCouette(inner, outer, length=2*np.pi)", doc=_DOC)
         if not 0 < float(inner) < float(outer):
-            from ..errors import CoordinateError
             raise CoordinateError(f"TaylorCouette(inner={inner}, outer={outer}): need 0 < inner < outer",
                                   fix="cn.Pipe(radius, length) for a full cylinder (no inner wall)",
                                   doc=_DOC)

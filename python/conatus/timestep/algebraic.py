@@ -18,11 +18,14 @@ tau row, a constraint such as ``lap(psi) + w = 0``. An unknown whose columns of 
 
 2. **Unknowns that the algebraic rows determine are computed at the start.** At the first step
    after ``set_state``, one solve with the factor of the first step gives the correction ``d`` that
-   makes every constant algebraic row hold. When ``d`` leaves the unknowns with a time derivative
-   unchanged (relative ``START_TOL``), the algebraic unknowns not given (``psi`` of
+   makes every constant algebraic row hold. When ``d`` leaves each unknown with a time derivative
+   unchanged (relative ``START_TOL`` of that unknown's own size with its constant part removed,
+   floored at the rounding of that constant, never another's size; an unknown given as zero is
+   judged by its rows, each against its terms with the constants removed), the algebraic unknowns not given (``psi`` of
    ``lap(psi) + w = 0`` when only ``w`` is given) are set from it: ``F`` of the first step then
    reads them, and the scheme keeps its order (before: ``psi = 0`` in ``F(X_0)``, first order for
-   every scheme). Otherwise the given state violates the rows (a quench ``T_0 = 1`` with ``T = 0``
+   every scheme); a ``Simulation`` output with ``initial=True`` writes them so computed in its row
+   of t0 (Dedalus writes the state as given there). Otherwise the given state violates the rows (a quench ``T_0 = 1`` with ``T = 0``
    at the walls, a velocity with ``div(u) != 0``): it is **kept as given** (as in 0.5.0) and the
    first step imposes the rows at its new time (rule 1), which acts as the projection; an
    ``InitialDataWarning`` and ``explain()`` say so with the residual. The solution of such data
@@ -64,14 +67,25 @@ from typing import Any
 
 import numpy as np
 
-#: relative change of the unknowns with a time derivative below which the start correction only
-#: fills the algebraic unknowns (rule 2); above it the given state violates the algebraic rows
+#: relative change of each unknown with a time derivative (on its own size) below which the start
+#: correction only fills the algebraic unknowns (rule 2); above it the given state violates the
+#: algebraic rows
 START_TOL = 1e-10
 #: relative residual of the constant algebraic rows above which the initial state is said to
 #: violate them (rule 2)
 RESIDUAL_TOL = 1e-10
 #: floor of a row's own scale relative to the largest row scale (start rule, per row)
 ROW_FLOOR = 1e-6
+#: rounding of a row or of an unknown carrying an offset, in units of eps times its size with the
+#: offset: the start rule judges residuals and corrections against the unknowns with their
+#: constant removed (a wall value T0 = 1e10 is not a scale for a fluctuation of 1), floored at
+#: this rounding (a wall violation of 1 under T0 = 1e10 passed as
+#: consistent, CNAB2 error x700)
+OFFSET_ROUNDING = 1000.0
+# A basis holds a constant (per component) when the unit field comes back from its coefficients
+# to this rounding (4 x OFFSET_ROUNDING eps, ~1e-12): Hermite, Laguerre and curvilinear components
+# miss it by O(1); the offset of such an unknown is not removed
+UNIT_ROUND_TRIP = 4 * OFFSET_ROUNDING * float(np.finfo(float).eps)
 
 
 def _host(s):
@@ -144,7 +158,8 @@ def info(s) -> dict:
             out = [None if c is None else s.xp.asnumpy(c) for c in out]
         G = host.gather_rhs(out) if any(o is not None for o in out) else np.zeros(host.n, host.dtype)
         d["rows"], d["rows_dev"] = r, _dev(s, r)
-        d["absL"] = abs(host.L.tocsr()[r])            # rounding scale of the rows (rule 2)
+        d["Lr"] = host.L.tocsr()[r]
+        d["absL"] = abs(d["Lr"])                      # rounding scale of the rows (rule 2)
         # unknowns each row involves (rows x unknowns, 0/1): the floor of a row's scale is taken
         # among the rows of its own unknowns (review r051 q03), never across unknowns
         sels = getattr(host, "_col_sel", None)
@@ -156,6 +171,7 @@ def info(s) -> dict:
             onehot = _sp.csr_matrix((np.ones(host.n), (np.arange(host.n), col_var)),
                                     shape=(host.n, len(sels)))
             d["row_vars"] = ((d["absL"] != 0).astype(float) @ onehot).toarray() > 0
+            d["onehot"] = onehot
         else:
             d["row_vars"] = None
         d["G"], d["G_dev"] = np.asarray(G)[r].copy(), _dev(s, np.asarray(G)[r].copy())
@@ -216,36 +232,8 @@ def start(s) -> None:
     if r is None:
         return
     xp, X = s.xp, s.X
-    LX = s.system.L @ X
-    res = d["G_dev"] - LX[r]
-    # rounding scale of each row: the sum of the absolute values of its terms, sum_j |L_rj X_j|
-    # (a row's own value |L_r X| is not a scale: a wall value sin(pi) = 1.2e-16 of data that
-    # satisfy u = 0 made a relative residual 1 and a spurious inconsistent start, r051c2)
-    # Row by row, never across rows (review r051 R2: one scale for all rows let a quench T0 = 1
-    # pass as consistent next to a decoupled unknown held at 1e10): row r is violated when
-    # |res_r| > RESIDUAL_TOL * max(|g_r|, sum_j |L_rj X_j|).
-    host = (lambda a: a) if xp is np else xp.asnumpy
-    Xh = np.asarray(host(X))
-    terms = np.asarray(d["absL"] @ np.abs(Xh)).ravel()
-    rh = np.abs(np.asarray(host(res))).ravel()
-    gh = np.abs(np.asarray(host(d["G_dev"]))).ravel() if d["G_dev"].size else np.zeros_like(rh)
-    # floor of a row's scale: ROW_FLOOR of the largest row scale among the rows of the same
-    # unknowns (rows of modes whose terms are themselves round-off, 1e-12, would otherwise call
-    # their rounding a violation: r9, 7I box), never of another unknown's rows (review r051 q03:
-    # with one floor for all rows a quench T0 = 1 passed as consistent beside S >= 1e10)
-    raw = np.maximum(gh, terms) if rh.size else rh
-    rv = d.get("row_vars")
-    if rh.size and rv is not None and rv.shape[0] == raw.size and rv.shape[1]:
-        var_top = np.max(np.where(rv, raw[:, None], 0.0), axis=0)        # per unknown
-        own = np.where(rv, var_top[None, :], np.inf).min(axis=1)         # smallest unknown's
-        own = np.where(np.isfinite(own), own, 0.0)
-        row_scale = np.maximum(raw, np.maximum(ROW_FLOOR * own, 1e-300))
-    elif rh.size:
-        top = float(raw.max())
-        row_scale = np.maximum(raw, max(ROW_FLOOR * top, 1e-300))
-    else:
-        row_scale = rh
-    rel = rh / row_scale if rh.size else rh
+    res = d["G_dev"] - (s.system.L @ X)[r]
+    rel, rh, row_scale = _row_violation(s, d, X, res)
     rn = float(rh.max()) if rh.size else 0.0
     if rn == 0.0 or float(rel.max()) <= RESIDUAL_TOL:
         return
@@ -255,10 +243,8 @@ def start(s) -> None:
     R = xp.zeros(s.system.n, dtype=s.system.dtype)
     R[r] = b * res
     corr = s._solve_state(a, b, R)
-    dif, det = d["diff_cols"], d["det_cols"]
-    xd = float(xp.max(xp.abs(X[dif]))) if dif is not None else 0.0
-    cd = float(xp.max(xp.abs(corr[dif]))) if dif is not None else 0.0
-    if det is not None and cd <= START_TOL * max(xd, 1e-300):
+    det = d["det_cols"]
+    if det is not None and _fills_only_algebraic(s, d, X, corr):
         Xn = X.copy()
         Xn[det] = X[det] + corr[det]
         s.X = Xn
@@ -285,6 +271,190 @@ def start(s) -> None:
     warnings.warn(s._start_note + ". The first steps then carry the layer of the mismatch; give "
                   "initial data that satisfy the boundary conditions and constraints to avoid it.",
                   InitialDataWarning, stacklevel=4)
+
+
+def _offsets(s, d, Xh):
+    """Host state vector of the constant part of each unknown of ``Xh``, per component (the
+    midrange of each component's grid values, as a constant field), or None when no unknown
+    has one.
+
+    Vectors and tensors per component (mean-free per component, review r052j_adv
+    R4: a velocity U0 e_x + cos(pi z) e_x with walls U0 e_x passed as consistent from U0 = 1e10,
+    the scalar fault). Tau variables, and unknowns whose basis does not hold a
+    constant component (Hermite, Laguerre; curvilinear components: checked by a round trip of
+    each unit field) keep no offset (zeros): their rows are judged with their whole size."""
+    host, plan = _host(s), getattr(s, "plan", None)
+    if plan is None or not hasattr(host, "gather_state"):
+        return None
+    taus = set(getattr(plan, "taus", None) or ())
+    units = d.setdefault("_units", {})
+    try:
+        parts = host.scatter(Xh)
+    except Exception:  # noqa: BLE001 -- a batched state: no offset removed
+        return None
+    out, found = [], False
+    for v, c in zip(host.variables, parts, strict=True):
+        z = np.zeros(c.shape, dtype=c.dtype)
+        try:
+            if v in taus or not c.size:
+                out.append(z)
+                continue
+            rank = int(getattr(v, "rank", 0))
+            g = np.asarray(plan.to_grid(v.name, c))
+            ncomp = int(np.prod(g.shape[:rank])) if rank else 1
+            gc = g.reshape(ncomp, -1)
+            mids = 0.5 * (gc.real.max(axis=1) + gc.real.min(axis=1))
+            if np.iscomplexobj(g):
+                mids = mids + 0.5j * (gc.imag.max(axis=1) + gc.imag.min(axis=1))
+            if not np.any(mids != 0):
+                out.append(z)
+                continue
+            if v.name not in units:              # unit constant field of each component
+                us = []
+                for i in range(ncomp):
+                    e = np.zeros((ncomp,) + g.shape[rank:])
+                    e[i] = 1.0
+                    e = e.reshape(g.shape)
+                    u = np.asarray(plan._to_coeffs(e, v.domain, rank))
+                    back = np.asarray(plan.to_grid(v.name, u))
+                    ok = u.size == c.size and back.shape == g.shape and \
+                        float(np.max(np.abs(back - e))) <= UNIT_ROUND_TRIP
+                    us.append(u.reshape(c.shape) if ok else None)
+                units[v.name] = us
+            off = z.astype(np.result_type(z.dtype, mids.dtype))
+            used = False
+            for m, u in zip(mids, units[v.name], strict=True):
+                if u is not None and m != 0:
+                    off = off + m * u
+                    used = True
+            out.append(off if used else z)
+            found = found or used
+        except Exception:  # noqa: BLE001 -- a plan without these views: no offset removed
+            out.append(z)
+    if not found:
+        return None
+    try:
+        return np.asarray(host.gather_state(out, check_subspace=False))
+    except Exception:  # noqa: BLE001 -- e.g. a complex offset in a real system
+        return None
+
+
+def _row_violation(s, d, X, res):
+    """(relative residual, |residual|, scale) of each constant algebraic row for state ``X``.
+
+    Rounding scale of each row: the sum of the absolute values of its terms, sum_j |L_rj X_j|
+    (a row's own value |L_r X| is not a scale: a wall value sin(pi) = 1.2e-16 of data that
+    satisfy u = 0 made a relative residual 1 and a spurious inconsistent start, r051c2).
+    Row by row, never across rows (review r051 R2: one scale for all rows let a quench T0 = 1
+    pass as consistent next to a decoupled unknown held at 1e10): row r is violated when
+    |res_r| > RESIDUAL_TOL * max(|g_r - L_r C|, sum_j |L_rj (X - C)_j|), ``C`` the constant
+    part of each scalar unknown (``_offsets``), floored at the rounding of the row with the
+    offset, OFFSET_ROUNDING eps max(|g_r|, sum_j |L_rj X_j|) (a wall
+    T = T0 = 1e10 was the scale of a violation of 1, judged consistent at 1e-10 of it)."""
+    xp = s.xp
+    host = (lambda a: a) if xp is np else xp.asnumpy
+    Xh = np.asarray(host(X))
+    terms = np.asarray(d["absL"] @ np.abs(Xh)).ravel()
+    rh = np.abs(np.asarray(host(res))).ravel()
+    G = np.asarray(host(d["G_dev"])).ravel() if d["G_dev"].size else np.zeros_like(rh)
+    gh = np.abs(G)
+    full = np.maximum(gh, terms) if rh.size else rh       # the row's size, offsets included
+    C = _offsets(s, d, Xh) if rh.size and "Lr" in d else None
+    Xa = np.abs(Xh) if C is None else np.abs(Xh - C)
+    if C is None:
+        raw = full
+    else:
+        free_terms = np.asarray(d["absL"] @ Xa).ravel()
+        raw = np.maximum(np.abs(G - np.asarray(d["Lr"] @ C).ravel()), free_terms)
+    # floor of a row's scale: ROW_FLOOR of the largest row scale among the rows of the same
+    # unknowns (rows of modes whose terms are themselves round-off, 1e-12, would otherwise call
+    # their rounding a violation: r9, 7I box), never of another unknown's rows (review r051 q03:
+    # with one floor for all rows a quench T0 = 1 passed as consistent beside S >= 1e10)
+    rv = d.get("row_vars")
+    if rh.size and rv is not None and rv.shape[0] == raw.size and rv.shape[1]:
+        # per unknown: the largest of its own terms in any row, and of the whole scale of the
+        # rows that hold it alone (the whole scale of a row psi'' + c + T = 0 with
+        # c = 1e16 made T's floor 1e10, and a wall violation of T of 1 passed at 1e-10 of it)
+        alone = rv.sum(axis=1) == 1
+        var_top = np.max(np.where(rv & alone[:, None], raw[:, None], 0.0), axis=0)
+        oh = d.get("onehot")
+        if oh is not None:
+            own_terms = (d["absL"].multiply(Xa[None, :]).tocsr() @ oh).toarray()
+            var_top = np.maximum(var_top, own_terms.max(axis=0))
+        own = np.where(rv, var_top[None, :], np.inf).min(axis=1)         # smallest unknown's
+        own = np.where(np.isfinite(own), own, 0.0)
+        row_scale = np.maximum(raw, np.maximum(ROW_FLOOR * own, 1e-300))
+    elif rh.size:
+        top = float(raw.max())
+        row_scale = np.maximum(raw, max(ROW_FLOOR * top, 1e-300))
+    else:
+        row_scale = rh
+    if rh.size:                         # the rounding of the row with its offset
+        eps = float(np.finfo(Xh.dtype).eps)
+        rnd = full
+        if rv is not None and rv.shape[0] == raw.size and rv.shape[1]:
+            # and of its largest coefficient on the size of its unknowns (D7): a row whose only
+            # term is itself round-off (the gauge integ(psi) = 0 of zero-mean data, 4.8e-16) is
+            # not its own scale (d03b-O1: relative residual 1, a false InitialDataWarning)
+            cols = np.asarray(_host(s).cols_obj)
+            sizes = np.zeros(rv.shape[1])
+            np.maximum.at(sizes, cols, np.abs(Xh))
+            row_size = np.max(np.where(rv, sizes[None, :], 0.0), axis=1)
+            lmax = np.asarray(d["absL"].max(axis=1).toarray()).ravel()
+            rnd = np.maximum(full, lmax * row_size)
+        row_scale = np.maximum(row_scale, OFFSET_ROUNDING * eps * rnd / RESIDUAL_TOL)
+    rel = rh / row_scale if rh.size else rh
+    return rel, rh, row_scale
+
+
+def _fills_only_algebraic(s, d, X, corr) -> bool:
+    """True when the start correction leaves every unknown with a time derivative unchanged, each
+    judged on its own scale.
+
+    An unknown k with nonzero data: max |corr_k| <= START_TOL max |X_k|, and, when it is not
+    also below max(START_TOL max |X_k - C_k|, OFFSET_ROUNDING eps max |X_k|), ``C_k`` its
+    constant part (``_offsets``), it is judged by its rows (with only the offset in
+    the scale, a correction of 1 on T = 1e10 + cos(pi x) passed). Before the correction of all these unknowns was compared with START_TOL times the largest of them
+    ALL: a quench T0 = 1 (walls T = 0) beside an unknown held at S >= 1e10, in a model with an
+    algebraic unknown (psi'' + c = 0), passed as consistent, with no InitialDataWarning and no
+    damped start (CNAB2, RKGFY: order 0.3, error x130). An unknown whose data are zero has no
+    scale of its own (never another unknown's): it is judged by its rows instead, each on its
+    own scale (``_row_violation``) once the algebraic unknowns are filled from the correction."""
+    dif = d["diff_cols"]
+    if dif is None:
+        return True
+    host = (lambda a: a) if s.xp is np else s.xp.asnumpy
+    difh = np.asarray(host(dif))
+    var = np.asarray(_host(s).cols_obj)[difh]
+    Xh = np.asarray(host(X))
+    C = _offsets(s, d, Xh)
+    xa = np.abs(Xh[difh])
+    xf = np.abs(Xh[difh] - C[difh]) if C is not None else xa
+    ca = np.abs(np.asarray(host(corr[dif])))
+    eps = float(np.finfo(Xh.dtype).eps)
+    zero = []
+    for k in np.unique(var):
+        sel = var == k
+        xk, fk, ck = float(xa[sel].max()), float(xf[sel].max()), float(ca[sel].max())
+        if xk == 0.0:
+            if ck != 0.0:
+                zero.append(int(k))
+        elif ck > START_TOL * xk:
+            return False
+        elif ck > max(START_TOL * fk, OFFSET_ROUNDING * eps * xk):
+            # small on the size, not on the variation: the size is an offset, and the rounding
+            # of the solve is not known here (it can exceed OFFSET_ROUNDING eps of the size, the
+            # correction of a constant c = 1e16 beside psi ~ c): judged by its rows, as zero data
+            zero.append(int(k))
+    if not zero:
+        return True
+    Xn = X.copy()
+    Xn[d["det_cols"]] = X[d["det_cols"]] + corr[d["det_cols"]]
+    rel, _rh, _sc = _row_violation(s, d, Xn, d["G_dev"] - (s.system.L @ Xn)[d["rows_dev"]])
+    rv = d.get("row_vars")
+    rows = (rv[:, zero].any(axis=1) if rv is not None and rv.shape[0] == rel.size
+            else np.ones(rel.size, bool))
+    return not rows.any() or float(rel[rows].max()) <= START_TOL
 
 
 #: schemes whose implicit part does not annihilate stiff modes (amplification at z = dt *

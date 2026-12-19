@@ -22,6 +22,9 @@ from typing import Any
 
 import numpy as np
 
+__all__ = ["COMPONENT", "version", "parameters_of", "solver_coords", "solver_grids", "solver_modes",
+           "dims_for", "label", "make_scale", "root_attrs", "read_dims"]
+
 COMPONENT = "component"
 
 

@@ -36,7 +36,7 @@ from .jacobi_family import _nodes as _gauss_jacobi
 from .jacobi_family import gauss_legendre
 from .polar import Annulus
 from .spin import SPIN, spin_of  # noqa: F401 (re-export)
-from .polar_radial import _check_lift_index, _conv_a, _jacobi_z, jacobi_values, log_jacobi_norms
+from .polar_radial import _check_lift_index, _conv_a, _jacobi_z, jacobi_norm, jacobi_values, log_jacobi_norms
 
 __all__ = ["SphereHarmonics", "ShellOps", "BallOps", "log_jacobi_norm", "regularity_Q", "cross_table",
            "SPIN", "spin_of"]
@@ -47,10 +47,6 @@ def log_jacobi_norm(a: float, b: float, n: int) -> float:
     """log s_n, s_n^2 = int_{-1}^{1} ((1-x)/2)^a ((1+x)/2)^b P_n^(a,b)(x)^2 dx
     = 2/(2n+a+b+1) Gamma(n+a+1) Gamma(n+b+1) / (Gamma(n+a+b+1) n!) (polar_radial.log_jacobi_norms)."""
     return float(log_jacobi_norms(a, b, int(n) + 1)[int(n)])
-
-
-def _norms(a: float, b: float, size: int) -> np.ndarray:
-    return np.exp(log_jacobi_norms(a, b, size)).astype(float)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -265,7 +261,7 @@ class ShellOps:
         g = np.asarray(g_T)
         if g.size == 1:            # constant in r (e.g. e_z): exact, no series to resolve
             return (complex(g.ravel()[0]) if np.iscomplexobj(g) else float(g.ravel()[0])) * sp.identity(self.N, format="csr")
-        from ..io._identity import value_key
+        from .._arrays import value_key
         return self._memo(("ncc", level, value_key(g)),
                           # coefficients already judged and reported by the plan's NCC check
                           lambda: us.multiplication(g, self.N, level, name="ncc", exact=True)[0])
@@ -374,7 +370,7 @@ class BallOps:
     def _s(self, level: int, k: int, size: int) -> np.ndarray:
         key = ("norm", level, k, size)
         if key not in self._cache:
-            self._cache[key] = _norms(level, k + 0.5, size)
+            self._cache[key] = jacobi_norm(level, k + 0.5, size)
         return self._cache[key]
 
     def _scaled(self, M, lev_in: int, k_in: int, lev_out: int, k_out: int, size: int):

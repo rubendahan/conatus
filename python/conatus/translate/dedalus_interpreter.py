@@ -8,24 +8,30 @@ it hands to the script. Nothing of the script is executed by Python (see ``conat
 from __future__ import annotations
 
 import ast
+import copy
 import math
+import re
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 from ..errors import UnsupportedError
-from ..ir import (EVP, IVP, LBVP, NLBVP, Coordinate, CoordinateSystem, Domain, Field,
-                  Parameter, unit_vector)
+from ..ir import (EVP, IVP, LBVP, NLBVP, Coordinate, CoordinateSystem, Domain, Equation, Field, Parameter,
+                  unit_vector)
 from ..ir import expr as E
 from ..ir.bases import Basis
-from ..ir.parse import Namespace, _LiftBasis, parse_equation, to_string
+from ..ir.parse import Namespace, LiftBasis, parse_equation, to_string
 from .dedalus_objects import (ReportLine, _Bundle, _code_of, _DataAlias, _DataRead, _Dist,
                               _field_data_target, _FieldData, _Grid, _is_field_data, _is_num,
                               _is_main_guard, _Lambda, _Module, _MpiValue, _Opaque, _ProblemDecl,
                               _rewrite_div_outer, _Run, _Scheme, _Skip, _SolverDecl,
                               _trace, _Unsupported)
+from .dedalus_effects import _StatementEffects
+from .dedalus_loop import _TimeLoopReader
 from .dedalus_public import _D3, _NP_ALLOWED, _NP_EXPR, _SCIPY_SPECIAL
+
+__all__ = ["LITERAL_MAX_BITS", "LITERAL_MAX_ITEMS", "LiteralTooLargeError"]
 
 # --------------------------------------------------------------------------- literal bounds
 # The interpreter evaluates the script's arithmetic on Python numbers: `N = 10**10**10` used to
@@ -96,7 +102,35 @@ def _check_array_size(name: str, args: tuple, kw: dict) -> None:
 # --------------------------------------------------------------------------- interpreter
 
 
-class _Interpreter:
+@dataclass
+class _GridAlias(_Opaque):
+    """``x = r*np.cos(phi)`` (-5a): a NumPy expression of grids, numbers and
+    whitelisted functions bound to a name. It is translated by substitution: each field-data
+    statement that uses the name gets the expression inline (the same values, element by element),
+    provided the names it reads still hold the same objects there. Any other use is refused."""
+    node: Any = None                 # the expression, earlier grid aliases already inlined
+    env: Any = None                  # name -> value read by the expression at its definition
+
+
+@dataclass
+class _OutputOnly(_Opaque):
+    """Value of an untranslated top-level expression statement (``vort = -d3.div(d3.skew(u))``,
+    ``CFL = d3.CFL(...)``-5b). Its report rows stay unsupported until the end
+    of the translation; if no later statement but skipped output (file handlers, logging) reads
+    the name, they become skipped "ignored: output-only" and the translation stays complete."""
+    group: int = -1
+
+
+#: the dedalus.public operator names read in equation strings (``_QUALIFIED_D3`` keys, at the end
+#: of the module) that build an expression: output-only candidates may call them
+_QUALIFIED_D3_KEYS = ("integ", "Integrate", "Differentiate", "grad", "Gradient", "div", "Divergence",
+                      "lap", "Laplacian", "curl", "Curl", "dt", "TimeDerivative", "dot",
+                      "DotProduct", "cross", "CrossProduct", "interp", "Interpolate", "lift",
+                      "Lift", "trace", "Trace", "skew", "Skew", "transpose",
+                      "TransposeComponents", "ave", "Average")
+
+
+class _Interpreter(_StatementEffects, _TimeLoopReader):
     """Restricted interpreter of a Dedalus script (see the module docstring)."""
 
     def __init__(self, source: str, filename: str, overrides: dict | None) -> None:
@@ -128,10 +162,17 @@ class _Interpreter:
         self.line = 0
         self.seq = 0                             # data statements numbered in program order
         self.consumed: str | None = None         # the run / solve that reads the initial state
+        self._oo_groups: list[dict] = []          # output-only candidates (_OutputOnly)
+        self._oo_gid: int | None = None           # the candidate group being recorded
 
     # notes ------------------------------------------------------------------------------------
     def note(self, text: str) -> None:
         self._notes.append(text)
+
+    @property
+    def notes(self) -> list[str]:
+        """The notes of the statement being translated (the Dedalus stand-ins append to it)."""
+        return self._notes
 
     def approx(self, text: str) -> None:
         self._approx.append(text)
@@ -143,6 +184,8 @@ class _Interpreter:
         if status == "translated" and approx:
             status = "approximated"
         full = "; ".join(x for x in [note] + approx + notes if x)
+        if self._oo_groups and (status != "skipped" or isinstance(node, ast.FunctionDef)):
+            self._oo_use(node)
         self.report.append(ReportLine(node.lineno, src, status, full))
         self._notes, self._approx = [], []
 
@@ -153,52 +196,9 @@ class _Interpreter:
             try:
                 self.stmt(st, scope)
             except _Skip as s:
-                changed = self._data_changed(st, scope)
-                if changed:
-                    # u['g'].fill(3), d = u['g']; d += 1, np.add(u['g'], 1, out=u['g']): the
-                    # statement reads like output but changes field data (review H6)
-                    msg = ("changes the grid data of " + ", ".join(sorted(f.name for f in changed))
-                           + " in place (through a view of the data, a method or out=): not "
-                             "translated; write the new value with f['g'] = ...")
-                    self._mark(changed, st, msg)
-                    self._poison(st, scope, msg)
-                    self._record(st, "unsupported", msg)
-                    continue
-                effect = self._untranslated_call_effect(st, scope)
-                if effect:
-                    # add_bump(u, x) from a user module was skipped as output and
-                    # its change of u lost; only calls of known output modules are skipped
-                    self._mark(self._data_changed(st, scope), st, effect)
-                    self._poison(st, scope, effect)
-                    self._record(st, "unsupported", effect)
-                    continue
-                alias = self._alias_of(st, scope)
-                if alias is not None:
-                    for t in st.targets:
-                        scope[t.id] = _DataAlias(f"a view of the grid data of {alias.name} "
-                                                 f"(line {st.lineno})", st.lineno, True, alias)
-                else:
-                    self._poison(st, scope, f"output / post-processing (line {st.lineno}): {s}",
-                                 skip=True)
-                    origin = self._origin_of(st, scope)
-                    for t in getattr(st, "targets", None) or [getattr(st, "target", None)]:
-                        if isinstance(t, ast.Name) and origin:
-                            self.skip_origin[t.id] = origin
-                self._record(st, "skipped", str(s))
+                self._skipped(st, scope, s)
             except _Unsupported as u:
-                changed = self._data_changed(st, scope)
-                if self._post_solve(st, str(u), changed):
-                    # 0.3.1 review: after the solve or the time loop, a statement that writes no
-                    # field data and does not solve again is post-processing (plots, set_state,
-                    # eigenvector loops): skipped with its reason, as 0.3.0 let it be
-                    note = (f"after {self.consumed}: post-processing, not translated ({u}); it "
-                            "changes nothing the translation computes")
-                    self._poison(st, scope, note, skip=True)
-                    self._record(st, "skipped", note)
-                    continue
-                self._mark(changed, st, str(u))
-                self._poison(st, scope, str(u))
-                self._record(st, "unsupported", str(u))
+                self._unsupported(st, scope, u)
             except LiteralTooLargeError as err:      # refused, never recorded and continued
                 seg = (ast.get_source_segment(self.source, st) or "").strip()[:80]
                 err.where = f"{self.filename}, line {st.lineno}: {seg}"
@@ -207,213 +207,185 @@ class _Interpreter:
             # any failure is recorded in the translation report with its type, never hidden.
             except Exception as err:  # noqa: BLE001 -- arbitrary user code, recorded (see above)
                 msg = f"{type(err).__name__}: {str(err).splitlines()[0] if str(err) else ''}"
-                self._mark(self._data_changed(st, scope), st, msg)
-                self._poison(st, scope, msg)
-                self._record(st, "unsupported", msg)
+                self._refuse(st, scope, self._data_changed(st, scope), msg)
 
-    # field data: views, in-place changes, program order (review H6, G4) -------------------------
-    #: methods of a NumPy array that leave it unchanged (anything else may write in place)
-    _ARRAY_READ_ONLY = frozenset({
-        "max", "min", "mean", "sum", "std", "var", "copy", "any", "all", "argmax", "argmin",
-        "conj", "conjugate", "round", "tolist", "item", "astype", "nonzero", "dot", "prod",
-        "cumsum", "cumprod", "flatten", "ptp", "allgather_data", "gather_data"})
-    #: NumPy functions that write into their first argument
-    _NP_WRITERS = frozenset({"copyto", "put", "place", "putmask", "fill_diagonal"})
+    def _refuse(self, st: ast.stmt, scope: dict, changed, msg: str) -> None:
+        """Report the statement unsupported: the data it changes is no longer known and the
+        names it binds become opaque."""
+        self._mark(changed, st, msg)
+        self._poison(st, scope, msg)
+        self._record(st, "unsupported", msg)
 
-    def _quiet(self, node: ast.AST, scope: dict) -> Any:
-        """Value of a name / attribute / subscript chain, or None (never a call: no effect)."""
-        if any(isinstance(n, ast.Call) for n in ast.walk(node)):
-            return None
-        try:
-            return self.eval(node, scope)
-        except Exception:  # noqa: BLE001 -- a probe of user code: any failure means "unknown"
-            return None
+    def _skipped(self, st: ast.stmt, scope: dict, s: _Skip) -> None:
+        """A statement read as output: skipped, unless it changes field data or hands a
+        translated object to a module the translator does not read."""
+        changed = self._data_changed(st, scope)
+        if changed:
+            # u['g'].fill(3), d = u['g']; d += 1, np.add(u['g'], 1, out=u['g']): the
+            # statement reads like output but changes field data (review H6)
+            msg = ("changes the grid data of " + ", ".join(sorted(f.name for f in changed))
+                   + " in place (through a view of the data, a method or out=): not "
+                     "translated; write the new value with f['g'] = ...")
+            self._refuse(st, scope, changed, msg)
+            return
+        effect = self._untranslated_call_effect(st, scope)
+        if effect:
+            # add_bump(u, x) from a user module was skipped as output and
+            # its change of u lost; only calls of known output modules are skipped
+            self._refuse(st, scope, self._data_changed(st, scope), effect)
+            return
+        alias = self._alias_of(st, scope)
+        if alias is not None:
+            for t in st.targets:
+                scope[t.id] = _DataAlias(f"a view of the grid data of {alias.name} "
+                                         f"(line {st.lineno})", st.lineno, True, alias)
+        else:
+            self._poison(st, scope, f"output / post-processing (line {st.lineno}): {s}",
+                         skip=True)
+            origin = self._origin_of(st, scope)
+            for t in getattr(st, "targets", None) or [getattr(st, "target", None)]:
+                if isinstance(t, ast.Name) and origin:
+                    self.skip_origin[t.id] = origin
+        self._record(st, "skipped", str(s))
 
-    def _data_root(self, node: ast.AST, scope: dict) -> Field | None:
-        """The field whose grid data ``node`` is a view of (``u['g']``, ``u['g'][0][1:]``,
-        ``u.data``, ``d`` after ``d = u['g']``, ``d.T``), else None."""
-        while True:
-            if isinstance(node, ast.Subscript):
-                if isinstance(node.slice, ast.Constant) and node.slice.value in ("g", "c"):
-                    f = self._quiet(node.value, scope)
-                    return f if isinstance(f, Field) else None
-                node = node.value
-            elif isinstance(node, ast.Attribute):
-                if node.attr == "data":
-                    f = self._quiet(node.value, scope)
-                    if isinstance(f, Field):
-                        return f
-                if node.attr not in ("T", "real", "imag", "flat", "data"):
-                    return None
-                node = node.value
-            elif isinstance(node, ast.Name):
-                v = scope.get(node.id, self.g.get(node.id))
-                return v.field if isinstance(v, _DataAlias) else None
-            else:
-                return None
+    def _unsupported(self, st: ast.stmt, scope: dict, u: _Unsupported) -> None:
+        """A statement the translator cannot translate: post-processing after the solve is
+        skipped, anything else is reported unsupported."""
+        changed = self._data_changed(st, scope)
+        if self._post_solve(st, str(u), changed):
+            # 0.3.1 review: after the solve or the time loop, a statement that writes no
+            # field data and does not solve again is post-processing (plots, set_state,
+            # eigenvector loops): skipped with its reason, as 0.3.0 let it be
+            note = (f"after {self.consumed}: post-processing, not translated ({u}); it "
+                    "changes nothing the translation computes")
+            self._poison(st, scope, note, skip=True)
+            self._record(st, "skipped", note)
+            return
+        if self._defer_output_only(st, scope, str(u), changed):
+            return                   # output-only candidate, settled by finish_output_only
+        self._refuse(st, scope, changed, str(u))
 
-    def _alias_of(self, st: ast.stmt, scope: dict) -> Field | None:
-        """``d = u['g']`` (plain names on the left): the field ``d`` is a view of."""
-        if isinstance(st, ast.Assign) and all(isinstance(t, ast.Name) for t in st.targets):
-            return self._data_root(st.value, scope)
-        return None
+    # output-only expressions (-5b) ------------------------------------------
+    #: dedalus.public names whose call builds an expression or an output object and changes nothing
+    #: (operators, averages, CFL / flow properties: they only add evaluator handlers)
+    _OO_D3 = frozenset(set(_QUALIFIED_D3_KEYS) | {
+        "Average", "average", "ave", "skew", "Skew", "CFL", "GlobalFlowProperty", "Integrate",
+        "integ", "Interpolate", "interp", "Differentiate", "Gradient", "Divergence", "Curl",
+        "Laplacian", "TransposeComponents", "transpose", "trace", "Trace", "dot", "cross"})
 
-    def _data_changed(self, st: ast.stmt, scope: dict) -> set:
-        """Fields whose grid data the statement (or a statement nested in it) may change: a
-        write through a view, an in-place operator on a view, a writing method or ``out=``, a
-        NumPy writer, or a call of a function of the script (its body is not translated)."""
-        out: set = set()
-
-        def add(node: ast.AST) -> None:
-            f = self._data_root(node, scope)
-            if f is not None:
-                out.add(f)
-            elif isinstance(node, ast.Name):
-                v = self._quiet(node, scope)
-                if isinstance(v, Field):
-                    out.add(v)
-
-        for n in ast.walk(st):
-            if isinstance(n, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.For)):
-                tgts = n.targets if isinstance(n, ast.Assign) else [n.target]
-                for t in tgts:
-                    for e in (t.elts if isinstance(t, (ast.Tuple, ast.List)) else [t]):
-                        if isinstance(e, ast.Name):
-                            if isinstance(n, ast.AugAssign):
-                                v = scope.get(e.id, self.g.get(e.id))
-                                if isinstance(v, _DataAlias):
-                                    out.add(v.field)
-                            continue              # rebinding a name changes no data
-                        f = self._data_root(e, scope)
-                        if f is not None:
-                            out.add(f)
-            elif isinstance(n, ast.Call):
-                fn = n.func
-                if isinstance(fn, ast.Attribute):
-                    if fn.attr not in self._ARRAY_READ_ONLY:
-                        f = self._data_root(fn.value, scope)
-                        if f is not None:
-                            out.add(f)
-                    if fn.attr in self._NP_WRITERS and n.args:
-                        add(n.args[0])
-                for k in n.keywords:
-                    if k.arg == "out":
-                        for e in (k.value.elts if isinstance(k.value, ast.Tuple) else [k.value]):
-                            add(e)
-                if isinstance(fn, ast.Name) and fn.id in self.functions:
-                    for a in list(n.args) + [k.value for k in n.keywords]:
-                        add(a.value if isinstance(a, ast.Starred) else a)
-                    for m in ast.walk(self.functions[fn.id]):
-                        if isinstance(m, ast.Name) and isinstance(self.g.get(m.id), Field):
-                            out.add(self.g[m.id])
-        return out
-
-    def _mark(self, fields, st: ast.stmt, reason: str) -> None:
-        """The grid data of these fields is no longer known from this statement on."""
-        for f in fields:
-            d = self.data.setdefault(f, _FieldData())
-            if d.unsupported is None:
-                d.unsupported = f"line {st.lineno}: {reason}"
-                d.unsupported_at = self.seq
-
-    _RESOLVE = ("solve", "solve_dense", "solve_sparse", "step", "build_solver", "add_equation",
-                "add_bc", "evolve", "run")
-
-    def _post_solve(self, st: ast.stmt, msg: str, changed) -> bool:
-        """True when an untranslated statement comes after the solve or the time loop and only
-        reads: no field data written (in place or by assignment), no second solve or step, no
-        change to the problem. Those stay unsupported (a sweep, a restart, data replayed)."""
-        if not self.consumed or changed or msg.startswith("grid data written after"):
+    def _pure_calls(self, value: ast.AST, scope: dict, group: int | None) -> bool:
+        """True when ``value`` calls at least one function and every call is a whitelisted
+        dedalus.public operator / output class (``_OO_D3``: they build an expression and change
+        nothing; d3.CFL and d3.GlobalFlowProperty only add output handlers) or a whitelisted NumPy
+        function, or, for ``group``, the outer public method call on that candidate's object
+        (``CFL.add_velocity(u)``). Never an attribute that starts with '_' (the sandbox refusals
+        of private names stay unsupported), never a value without a call (``leak = d3.tr``)."""
+        calls = 0
+        for n in ast.walk(value):
+            if isinstance(n, (ast.NamedExpr, ast.Lambda, ast.Await, ast.Yield, ast.YieldFrom)):
+                return False
+            if isinstance(n, ast.Attribute) and n.attr.startswith("_"):
+                return False
+            if not isinstance(n, ast.Call):
+                continue
+            calls += 1
+            fn = n.func
+            if isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name):
+                v = scope.get(fn.value.id, self.g.get(fn.value.id))
+                if isinstance(v, _D3) and fn.attr in self._OO_D3:
+                    continue
+                if (isinstance(v, _Module) and v.name == "numpy"
+                        and (fn.attr in _NP_EXPR or fn.attr in _NP_ALLOWED)):
+                    continue
+                if (group is not None and n is value and isinstance(v, _OutputOnly)
+                        and v.group == group):
+                    continue
+                return False
+            if isinstance(fn, ast.Name):
+                v = scope.get(fn.id, self.g.get(fn.id))
+                if (getattr(v, "__self__", None) is self.d3
+                        and getattr(v, "__name__", "") in self._OO_D3):
+                    continue
+                if isinstance(v, _NpFunc) and v.module == "numpy" and v.name in _NP_ALLOWED:
+                    continue
             return False
-        for n in ast.walk(st):
-            if isinstance(n, ast.Attribute) and n.attr in self._RESOLVE:
+        return calls > 0
+
+    def _defer_output_only(self, st: ast.stmt, scope: dict, msg: str, changed) -> bool:
+        """An untranslated ``name = <d3 / NumPy expression>`` (or a method call on such a name)
+        that changes no field data: recorded unsupported now, bound to an ``_OutputOnly`` value,
+        and settled by ``finish_output_only`` (skipped if nothing but output reads it)."""
+        if changed or msg.startswith("grid data written after"):
+            return False
+        gid = None
+        if isinstance(st, ast.Assign) and all(isinstance(t, ast.Name) for t in st.targets):
+            value = st.value
+        elif isinstance(st, ast.Expr) and isinstance(st.value, ast.Call):
+            root = st.value.func
+            while isinstance(root, ast.Attribute):
+                root = root.value
+            v = scope.get(root.id, self.g.get(root.id)) if isinstance(root, ast.Name) else None
+            if not isinstance(v, _OutputOnly):
                 return False
-            if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store):
-                return False
-            if isinstance(n, ast.AugAssign):
-                return False
+            gid, value = v.group, st.value
+        else:
+            return False
+        if not self._pure_calls(value, scope, gid):
+            return False
+        if gid is None:
+            gid = len(self._oo_groups)
+            self._oo_groups.append({"rows": [], "names": set(), "deps": set(), "used": False})
+        grp = self._oo_groups[gid]
+        if isinstance(st, ast.Assign):
+            for t in st.targets:
+                grp["names"].add(t.id)
+                scope[t.id] = _OutputOnly(msg, st.lineno, False, group=gid)
+        self._oo_gid = gid
+        try:
+            self._record(st, "unsupported", msg)
+        finally:
+            self._oo_gid = None
+        grp["rows"].append(len(self.report) - 1)
         return True
 
-    # calls the translator does not read -----------------------------------------
-    #: modules whose calls only write output (logs, plots, files, timing, MPI bookkeeping, the
-    #: Dedalus flow / plot tools): a field passed to them is read, never changed
-    _OUTPUT_MODULES = ("matplotlib", "logging", "time", "os", "sys", "pathlib", "json", "pickle",
-                       "h5py", "csv", "warnings", "pprint", "shutil", "datetime", "glob",
-                       "mpi4py", "dedalus.extras", "tqdm", "IPython")
-
-    def _origin(self, node: ast.AST) -> str | None:
-        """The ignored module a callee or value comes from (``ignored:<module>``), following a
-        chain of attributes and the names bound by earlier skipped statements, or None."""
-        while isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
-            node = node.func if isinstance(node, ast.Call) else node.value
-        if not isinstance(node, ast.Name):
-            return None
-        v = self._scope_now.get(node.id, self.g.get(node.id)) if self._scope_now is not None \
-            else self.g.get(node.id)
-        if isinstance(v, _Module) and v.name.startswith("ignored:"):
-            return v.name
-        return self.skip_origin.get(node.id) if isinstance(v, _Opaque) else None
-
-    def _origin_of(self, st: ast.stmt, scope: dict) -> str | None:
-        self._scope_now = scope
-        value = getattr(st, "value", None)
-        for n in ast.walk(value) if value is not None else ():
-            if isinstance(n, (ast.Call, ast.Attribute, ast.Name)):
-                o = self._origin(n)
-                if o:
-                    return o
-        return None
-
-    def _is_output_module(self, origin: str) -> bool:
-        mod = origin.removeprefix("ignored:")
-        return any(mod == m or mod.startswith(m + ".") for m in self._OUTPUT_MODULES)
-
-    def _untranslated_call_effect(self, st: ast.stmt, scope: dict) -> str | None:
-        """A reason when the statement passes a field, its data, the solver or a problem to a
-        callable of a module the translator does not read (a user module, argparse, scipy...):
-        that callable may change it, so the statement cannot be skipped as output."""
-        self._scope_now = scope
-        for c in ast.walk(st):
-            if not isinstance(c, ast.Call):
+    def _oo_use(self, node: ast.AST) -> None:
+        """A recorded statement that is not skipped output reads these candidates (by name, or
+        by a word of a string: an equation read in namespace=locals()): they are used, or, when
+        the statement is itself a candidate, used if it is (conservative: any later binding of
+        the same name counts as a use)."""
+        words = set()
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
+                words.add(n.id)
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str):
+                words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", n.value))
+        for gid, grp in enumerate(self._oo_groups):
+            if gid == self._oo_gid or not grp["names"] & words:
                 continue
-            origin = self._origin(c.func)
-            if origin is None or self._is_output_module(origin):
-                continue
-            for a in list(c.args) + [k.value for k in c.keywords]:
-                for n in ast.walk(a):
-                    if not isinstance(n, ast.Name):
-                        continue
-                    v = scope.get(n.id, self.g.get(n.id))
-                    if isinstance(v, (E.Expr, _SolverDecl, _ProblemDecl, _DataAlias)):
-                        what = ("the solver" if isinstance(v, _SolverDecl) else "a problem"
-                                if isinstance(v, _ProblemDecl) else f"{n.id}")
-                        return (f"passes {what} to {ast.unparse(c.func)} (module "
-                                f"{origin.removeprefix('ignored:')}), which the translator does "
-                                f"not read: it may change {what} (its data, equations or stop "
-                                "rule); write the change in the script itself (equations, data or stop "
-                                "rule set by plain statements), or build the model natively")
-        return None
+            if self._oo_gid is not None:
+                self._oo_groups[self._oo_gid]["deps"].add(gid)
+            else:
+                grp["used"] = True
 
-    def _poison(self, st: ast.stmt, scope: dict, reason: str, skip: bool = False) -> None:
-        """Names assigned by an untranslated statement become opaque (their uses are reported)."""
-        targets = []
-        if isinstance(st, ast.Assign):
-            targets = st.targets
-        elif isinstance(st, (ast.AugAssign, ast.AnnAssign)):
-            targets = [st.target]
-        def names(t: ast.AST):
-            # the names the statement binds: not the field of `u['g'] = ...` or the object of
-            # `a.b = ...` (poisoning `u` there made every later use of the field unsupported)
-            if isinstance(t, ast.Name):
-                yield t.id
-            elif isinstance(t, (ast.Tuple, ast.List)):
-                for e in t.elts:
-                    yield from names(e)
-            elif isinstance(t, ast.Starred):
-                yield from names(t.value)
-        for t in targets:
-            for n in names(t):
-                scope[n] = _Opaque(reason, st.lineno, skip)
+    def finish_output_only(self) -> None:
+        """After the whole script: the candidates no statement used (directly, or through a
+        used candidate) are output only, reported skipped; the others stay unsupported."""
+        used = {g for g, grp in enumerate(self._oo_groups) if grp["used"]}
+        stack = list(used)
+        while stack:
+            for h in self._oo_groups[stack.pop()]["deps"]:
+                if h not in used:
+                    used.add(h)
+                    stack.append(h)
+        for gid, grp in enumerate(self._oo_groups):
+            if gid in used:
+                continue
+            for i in grp["rows"]:
+                r = self.report[i]
+                self.report[i] = ReportLine(
+                    r.lineno, r.source, "skipped",
+                    "ignored: output-only (not translated, and no statement of the problem, the "
+                    f"data or the time loop uses it; analysis tasks are not written): {r.note}")
 
     def stmt(self, st: ast.stmt, scope: dict) -> None:
         if isinstance(st, ast.Expr) and isinstance(st.value, ast.Constant) \
@@ -564,11 +536,72 @@ class _Interpreter:
             for t in st.targets:
                 scope[t.id] = _MpiValue(mpi)
             return self._record(st, "skipped", f"MPI {mpi} (the translation is serial: rank 0)")
-        val = self.eval(st.value, scope)
+        try:
+            val = self.eval(st.value, scope)
+        except _Unsupported:
+            alias = self._grid_alias(st, scope)
+            if alias is None:
+                raise
+            scope[st.targets[0].id] = alias
+            return self._record(st, "translated", "grid expression: substituted into the field "
+                                                  "data that use it (f['g'] = ...)")
         for t in st.targets:
             self._bind(t, val, scope)
         status, note = self._describe(st, val, scope)
         self._record(st, status, note)
+
+    def _grid_alias(self, st: ast.Assign, scope: dict) -> _GridAlias | None:
+        """``x = r*np.cos(phi)``, ``xc = x - 2`` (-5a): a grid alias when the
+        target is one name and the expression reads only grids, numbers, earlier grid aliases
+        and whitelisted NumPy / SciPy functions (no field data, no arrays: their value could
+        change before the use); else None (the statement stays unsupported)."""
+        if len(st.targets) != 1 or not isinstance(st.targets[0], ast.Name):
+            return None
+        try:
+            node = self._inline_grid_aliases(st.value, scope)
+        except _Unsupported:
+            return None
+        if any(isinstance(n, (ast.Subscript, ast.Lambda, ast.NamedExpr)) for n in ast.walk(node)):
+            return None
+        env = {}
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name):
+                v = scope.get(n.id, self.g.get(n.id))
+                if isinstance(v, bool) or not isinstance(v, (_Grid, int, float, complex, np.number,
+                                                             _Module, _NpFunc, _D3)):
+                    return None
+                env[n.id] = v
+        if not any(isinstance(v, _Grid) for v in env.values()):
+            return None
+        try:
+            self._check_data_rhs(node, scope, None)
+        except _Unsupported:
+            return None
+        name = st.targets[0].id
+        return _GridAlias(f"'{name} = {ast.unparse(st.value)[:50]}' is a grid expression: it is "
+                          "translated only inside field data (f['g'] = ...), where it is "
+                          "substituted; elsewhere declare a Field (for a coefficient) or write "
+                          "the expression inline", st.lineno, False, node=node, env=env)
+
+    def _inline_grid_aliases(self, node: ast.AST, scope: dict) -> ast.AST:
+        """A copy of ``node`` with every name bound to a grid alias replaced by its expression;
+        refused when a name the alias read was rebound since (the substitution would read the
+        new value, the script read the old one)."""
+        outer = self
+
+        class _Sub(ast.NodeTransformer):
+            def visit_Name(self, n: ast.Name) -> ast.AST:
+                v = scope.get(n.id, outer.g.get(n.id))
+                if not (isinstance(v, _GridAlias) and isinstance(n.ctx, ast.Load)):
+                    return n
+                for k, old in v.env.items():
+                    if scope.get(k, outer.g.get(k)) is not old:
+                        raise _Unsupported(
+                            f"'{n.id}' (grid expression of line {v.line}) reads '{k}', rebound "
+                            f"since: write the expression of '{n.id}' inline in the field data")
+                return ast.copy_location(copy.deepcopy(v.node), n)
+
+        return _Sub().visit(copy.deepcopy(node))
 
     def _override_unpacking(self, st: ast.Assign, tgt: ast.AST, scope: dict) -> None:
         """``Nx, Nz = 256, 64`` with ``overrides={'Nx': 64}``: the overridden names take the
@@ -686,6 +719,17 @@ class _Interpreter:
                 self.approx("stop_wall_time: the wall-clock limit is not reproduced; the run "
                             "is assumed to end on stop_iteration / stop_sim_time first")
                 return self._record(st, "translated", "wall-clock limit")
+            if tgt.attr == "sim_time":
+                #-5d: say how to start at that time
+                t0 = ast.unparse(st.value)
+                raise _Unsupported(
+                    f"solver.sim_time = {t0}: the start time is not translated (a Conatus run "
+                    "starts at t = 0, and tr.steps() counts the steps to stop_sim_time from 0). "
+                    f"To start at t = {t0}: s = tr.ivp_solver(allow_incomplete=True); "
+                    f"s.set_state(tr.initial_state(allow_incomplete=True), t={t0}); then "
+                    f"s.run(n) with n = round((stop_sim_time - {t0})/dt). If the equations do "
+                    f"not depend on t, removing the line and lowering stop_sim_time by {t0} "
+                    "gives the same run")
         raise _Unsupported(f"attribute assignment .{tgt.attr}")
 
     def expr_stmt(self, st: ast.Expr, scope: dict) -> None:
@@ -742,10 +786,19 @@ class _Interpreter:
             arg = ast.Constant(self._fstring(arg, scope))
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
             text = arg.value
-            text = self._qualified_names(text, decl.namespace if decl.namespace is not None
-                                         else scope)
-            ns = self._namespace(decl.namespace if decl.namespace is not None else scope)
-            eq = parse_equation(text, ns)
+            names = decl.namespace if decl.namespace is not None else scope
+            text = self._qualified_names(text, names)
+            text, extra = self._coordinate_subscripts(text, names)
+            ns = self._namespace({**names, **extra} if extra else names)
+            try:
+                eq = parse_equation(text, ns)
+            except Exception:
+                # a grid alias named in the equation: say why it is not a symbol there
+                for w in dict.fromkeys(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", text)):
+                    v = names.get(w)
+                    if isinstance(v, _GridAlias):
+                        raise _Unsupported(f"'{w}' in an equation string: {v.reason}") from None
+                raise
             self._notes += ns.notes
             if ns.shadowed:
                 self.note("namespace functions used: " + ", ".join(sorted(ns.shadowed)))
@@ -753,9 +806,7 @@ class _Interpreter:
             val = self.eval(arg, scope)
             if not isinstance(val, tuple) or len(val) != 2:
                 raise _Unsupported("add_equation argument is neither a string nor (lhs, rhs)")
-            from ..ir import Equation
             eq = Equation(val[0], val[1])
-        from ..ir import Equation
         lhs = _rewrite_div_outer(eq.lhs, self._notes)
         rhs = _rewrite_div_outer(eq.rhs, self._notes)
         eq = Equation(lhs, rhs)
@@ -833,6 +884,69 @@ class _Interpreter:
                 f"{term} -> {bare}" for _, _, bare, term in edits))
         return text
 
+    def _coordinate_subscripts(self, text: str, names: dict) -> tuple[str, dict]:
+        """``coords['x']`` inside an equation string (-5c): Dedalus evaluates
+        it to the coordinate, so ``d3.Differentiate(u, coords['x'])`` is d/dx. Each such term is
+        replaced by a fresh name bound to that Coordinate (read as a coordinate by diff, integ,
+        ...; as an operand it is refused, as in Dedalus). A subscript of a coordinate system that
+        is not one of its coordinate names is refused naming the term (the grammar used to read
+        it as a component index)."""
+        import io
+        import tokenize
+        try:
+            toks = [t for t in tokenize.generate_tokens(io.StringIO(text).readline)
+                    if t.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.ENDMARKER,
+                                      tokenize.INDENT, tokenize.DEDENT)]
+        except (tokenize.TokenError, SyntaxError, IndentationError):
+            return text, {}
+        starts = [0]
+        for line in text.splitlines(keepends=True):
+            starts.append(starts[-1] + len(line))
+
+        def off(rc):
+            return starts[rc[0] - 1] + rc[1]
+
+        edits, extra = [], {}
+        for i, t in enumerate(toks):
+            if (t.type != tokenize.NAME or (i > 0 and toks[i - 1].string == ".")
+                    or i + 1 >= len(toks) or toks[i + 1].string != "["):
+                continue
+            cs = names.get(t.string)
+            if not isinstance(cs, CoordinateSystem):
+                continue
+            ok = (i + 3 < len(toks) and toks[i + 2].type == tokenize.STRING
+                  and toks[i + 3].string == "]")
+            end = toks[i + 3].end if ok else toks[i + 1].end
+            term = text[off(t.start):off(end)]
+            key = None
+            if ok:
+                try:
+                    key = ast.literal_eval(toks[i + 2].string)
+                except (ValueError, SyntaxError):
+                    key = None
+            coord = None
+            if isinstance(key, str):
+                try:
+                    coord = cs[key]
+                except (KeyError, IndexError, ValueError, TypeError):
+                    coord = None
+            if not isinstance(coord, Coordinate):
+                raise _Unsupported(f"'{term}' in an equation string: a subscript of the "
+                                   f"coordinate system '{t.string}' must be one of its "
+                                   "coordinate names (coords['x']); or write the coordinate "
+                                   "name itself (diff(u, x))")
+            fresh = f"_coord_{t.string}_{key}"
+            while fresh in names:
+                fresh += "_"
+            extra[fresh] = coord
+            edits.append((off(t.start), off(end), fresh, term))
+        for a, b, new, _ in reversed(edits):
+            text = text[:a] + new + text[b:]
+        if edits:
+            self.note("coordinates in the equation read as: " + ", ".join(dict.fromkeys(
+                f"{term} -> {extra[fresh].name}" for _, _, fresh, term in edits)))
+        return text, extra
+
     def _fstring(self, node: ast.JoinedStr, scope: dict) -> str:
         """Text of an f-string equation; only numbers and strings are formatted (Python's own
         formatting, so the digits are the script's)."""
@@ -899,244 +1013,6 @@ class _Interpreter:
             raise _Skip("run statistics / output")
         raise _Unsupported(f"solver.{meth}")
 
-    def time_loop(self, st: ast.While, scope: dict) -> None:
-        test = ast.unparse(st.test)
-        if "proceed" not in test:
-            raise _Unsupported("while loop that is not the solver's time loop")
-        if not (isinstance(st.test, ast.Attribute) and st.test.attr == "proceed"
-                and isinstance(self._quiet(st.test.value, scope), _SolverDecl)) or st.orelse:
-            # recognised by structure: `while solver.proceed and solver.iteration < 8:` stops on
-            # its own test too, which solver.run(n) would ignore (review P1)
-            raise _Unsupported(f"time loop condition '{test}': only `while solver.proceed:` "
-                               "is translated (Dedalus stops at the first of its limits; "
-                               "write any other stop as stop_iteration / stop_sim_time)")
-        self.consumed = self.consumed or f"the time loop (line {st.lineno})"
-        try:
-            dt, why = self._loop_dt(st, scope)
-        finally:
-            # names the body rebinds no longer hold their value before the loop (
-            # a later loop or step reading `timestep` used the stale value)
-            self._poison_loop_names(st, scope)
-        if why is not None:
-            self.timestep = None
-            self.runs_ok = False
-            return self._record(st, "unsupported", why)
-        dt_value, per_pass, dt_name = dt
-        if dt_name is not None:
-            scope[dt_name] = dt_value           # `timestep = 2e-3` in the body: its value after
-        effects = self._loop_effects(st.body, scope)
-        if effects:
-            # the loop body changes the state or the stop rule: solver.run(n) would compute
-            # something else (u['g'] += 1 in the loop was ignored
-            # and the loop still reported as translated)
-            self.runs_ok = False
-            return self._record(st, "unsupported",
-                                "the time loop body changes the simulation, which solver.run(n) "
-                                "would not do: " + "; ".join(effects)
-                                + " (write that step by step around solver.step / solver.run)")
-        clash = self._add_run(dt_value, per_pass, st.lineno)
-        if clash:
-            return self._record(st, "unsupported", clash)
-        self._record(st, "translated", f"time loop -> solver.run(n) with a fixed dt = "
-                                       f"{dt_value!r} (no Python loop); n replays Dedalus's "
-                                       "stop rule on its float sim_time (tr.steps()); the loop "
-                                       "body (logging, analysis) is not translated")
-
-    def _add_run(self, dt: Any, per_pass: int, line: int) -> str | None:
-        """Record a stepping statement; a reason (unsupported) when its dt differs from an
-        earlier one: the translation runs one fixed dt (two loops with dt and dt/2,
-        or a small first step, ran every step with the last dt and complete=True)."""
-        self.timestep = dt
-        for r in self.runs:
-            if not (_is_num(r.dt) and _is_num(dt) and float(r.dt) == float(dt)):
-                self.runs_ok = False
-                return (f"time step {dt!r} differs from the step {r.dt!r} of line {r.line}: the "
-                        "translation runs one fixed dt, and a changing dt (with the history of "
-                        "a multistep scheme) is not reproduced; use one dt, or run the parts "
-                        "with tr.ivp_solver(dt=...) yourself")
-        self.runs.append(_Run(dt, per_pass, self.stop_sim_time, self.stop_iteration, line))
-        return None
-
-    def _step_calls(self, node: ast.AST, scope: dict) -> list[ast.Call]:
-        return [n for n in ast.walk(node)
-                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                and n.func.attr == "step"
-                and isinstance(self._quiet(n.func.value, scope), _SolverDecl)]
-
-    @staticmethod
-    def _step_dt(call: ast.Call) -> ast.AST | None:
-        if call.args:
-            return call.args[0]
-        return next((k.value for k in call.keywords if k.arg == "dt"), None)
-
-    def _loop_dt(self, st: ast.While, scope: dict):
-        """((dt, steps per pass, name bound to dt in the body or None), None) for a loop whose
-        every pass makes the same steps with one dt that no statement of the body changes;
-        else (None, reason). `timestep *= 1.1`, `timestep = min(max_dt,
-        1.5*timestep)`, a dt halved under an `if`, steps under if/else, dts[solver.iteration]
-        were all run with the first dt and complete=True."""
-        calls = self._step_calls(st, scope)
-        if not calls:
-            return None, "time loop without solver.step(dt)"
-        top = {id(s.value) for s in st.body if isinstance(s, ast.Expr)}
-        for c in calls:
-            if id(c) not in top:
-                return None, (f"solver.step inside a nested statement of the time loop (line "
-                              f"{c.lineno}): the number or size of the steps depends on the "
-                              "run; write one unconditional solver.step(dt) per pass")
-        exprs = [self._step_dt(c) for c in calls]
-        if any(e is None for e in exprs):
-            return None, "solver.step without a time step"
-        if len({ast.dump(e) for e in exprs}) > 1:
-            return None, ("solver.step with different time steps in one pass: "
-                          + ", ".join(ast.unparse(e) for e in exprs))
-        dt_expr = exprs[0]
-        first_step = min(i for i, s in enumerate(st.body) if isinstance(s, ast.Expr)
-                         and id(s.value) in {id(c) for c in calls})
-        bound: dict[str, list[ast.AST]] = {}     # names rebound / mutated in the body
-        for n in ast.walk(ast.Module(body=st.body, type_ignores=[])):
-            if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
-                bound.setdefault(n.id, []).append(n)
-            elif isinstance(n, (ast.Subscript, ast.Attribute)) and isinstance(
-                    n.ctx, (ast.Store, ast.Del)):
-                r = n
-                while isinstance(r, (ast.Subscript, ast.Attribute)):
-                    r = r.value
-                if isinstance(r, ast.Name):
-                    bound.setdefault(r.id, []).append(n)
-            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute):
-                r = n.func.value
-                while isinstance(r, (ast.Subscript, ast.Attribute)):
-                    r = r.value
-                if isinstance(r, ast.Name) and not isinstance(
-                        scope.get(r.id, self.g.get(r.id)), (_SolverDecl, _Module)) \
-                        and n.func.attr not in self._LOOP_READ_ONLY:
-                    bound.setdefault(r.id, []).append(n)      # dts.append(...), a.fill(...)
-
-        def varying(e: ast.AST) -> str | None:
-            for n in ast.walk(e):
-                if isinstance(n, ast.Attribute) and isinstance(self._quiet(n.value, scope),
-                                                               _SolverDecl):
-                    return f"it reads the solver state ({ast.unparse(n)})"
-                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in bound:
-                    w = bound[n.id][0]
-                    return f"{n.id} changes in the loop (line {w.lineno})"
-            return None
-
-        dt_name = None
-        if isinstance(dt_expr, ast.Name) and dt_expr.id in bound:
-            name = dt_expr.id
-            defs = [i for i, s in enumerate(st.body) if isinstance(s, ast.Assign)
-                    and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name)
-                    and s.targets[0].id == name]
-            # one plain `name = value` at the top of the body, before the step, with a value the
-            # loop does not change: every pass steps with that value (timestep = 2e-3 in the
-            # loop); anything else (timestep *= 1.1, under an if, depends on itself) varies
-            if len(bound[name]) == 1 and len(defs) == 1 and defs[0] < first_step:
-                value = st.body[defs[0]].value
-                why = varying(value)
-                if why is not None:
-                    return None, f"time step {name} = {ast.unparse(value)} varies: {why}"
-                dt_expr, dt_name = value, name
-            else:
-                w = bound[name][0]
-                return None, (f"the time step {name} changes inside the time loop (line "
-                              f"{w.lineno}: {ast.unparse(w)[:60]}): the translation runs one "
-                              "fixed dt; Dedalus steps with each new value")
-        else:
-            why = varying(dt_expr)
-            if why is not None:
-                return None, f"time step {ast.unparse(dt_expr)} varies from pass to pass: {why}"
-        try:
-            dt = self.eval(dt_expr, scope)
-        except (_Unsupported, _Skip) as u:
-            # a _Skip (a value from an ignored module: args.dt) is not output here
-            return None, f"time step {ast.unparse(dt_expr)}: {u}"
-        if isinstance(dt, _Opaque):
-            return None, f"time step {ast.unparse(dt_expr)}: {dt.reason}"
-        if not _is_num(dt):
-            return None, f"time step {ast.unparse(dt_expr)} is not a number ({type(dt).__name__})"
-        return (dt, len(calls), dt_name), None
-
-    def _poison_loop_names(self, st: ast.While, scope: dict) -> None:
-        for n in ast.walk(ast.Module(body=st.body, type_ignores=[])):
-            if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
-                scope[n.id] = _Opaque(f"{n.id} is rebound in the time loop (line {n.lineno}): its "
-                                      "value after the loop is not known", n.lineno, True)
-
-    # methods that only read or report (time loop body): anything else on a field, the solver
-    # or a problem is taken as a change of the simulation
-    _LOOP_READ_ONLY = {"step", "log_stats", "print_subproblem_ranks", "evaluate_handlers_now",
-                       "change_scales", "require_scales", "require_grid_space",
-                       "require_coeff_space", "copy", "allgather_data", "gather_data",
-                       "evaluate", "max", "min", "grid_average", "volume_average",
-                       "compute_timestep"}
-
-    def _loop_effects(self, body: list[ast.stmt], scope: dict) -> list[str]:
-        """Statements of a time-loop body that change the simulation (field data, the solver,
-        a problem, the stop rule), as ``line N: source`` strings; reads, logging, plots and the
-        dt assignment are not effects. Conservative: an unknown write target that resolves to a
-        translated object is an effect."""
-        out: list[str] = []
-
-        def where(n: ast.AST) -> str:
-            src = (ast.get_source_segment(self.source, n) or "").strip().splitlines()
-            return f"line {n.lineno}: {src[0][:60] if src else ''}"
-
-        def root(t: ast.AST) -> Any:
-            while isinstance(t, (ast.Subscript, ast.Attribute)):
-                t = t.value
-            if isinstance(t, ast.Name):
-                v = scope.get(t.id, self.g.get(t.id))
-                return v
-            return None
-
-        def physical(v: Any) -> bool:
-            return isinstance(v, (E.Expr, _SolverDecl, _ProblemDecl, Basis, CoordinateSystem,
-                                  _DataAlias))
-
-        def target_effect(t: ast.AST) -> bool:
-            if isinstance(t, (ast.Tuple, ast.List)):
-                return any(target_effect(e) for e in t.elts)
-            if isinstance(t, ast.Starred):
-                return target_effect(t.value)
-            if isinstance(t, ast.Name):           # a local name (dt, a diagnostic value), unless
-                return isinstance(scope.get(t.id, self.g.get(t.id)), _DataAlias)  # a data view
-            return _is_field_data(t) or physical(root(t))
-
-        def visit(stmts: list[ast.stmt]) -> None:
-            for n in stmts:
-                if isinstance(n, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
-                    tgts = n.targets if isinstance(n, ast.Assign) else [n.target]
-                    if any(target_effect(t) for t in tgts):
-                        out.append(where(n))
-                        continue
-                elif isinstance(n, ast.Break):
-                    out.append(where(n) + " (stops the loop early on a condition)")
-                    continue
-                elif isinstance(n, ast.Delete):
-                    out.append(where(n))
-                    continue
-                # calls anywhere in the statement: a mutating method of a physical object, an
-                # in-place NumPy write (np.copyto, out=)
-                for c in ast.walk(n) if not isinstance(n, (ast.If, ast.For, ast.While, ast.Try,
-                                                            ast.With)) else ():
-                    if not isinstance(c, ast.Call):
-                        continue
-                    f = c.func
-                    if isinstance(f, ast.Attribute):
-                        if f.attr == "copyto" or any(k.arg == "out" for k in c.keywords):
-                            out.append(where(n))
-                            break
-                        if physical(root(f.value)) and f.attr not in self._LOOP_READ_ONLY:
-                            out.append(where(n))
-                            break
-                for field_name in ("body", "orelse", "finalbody"):
-                    visit(getattr(n, field_name, []) or [])
-                for h in getattr(n, "handlers", []) or []:
-                    visit(h.body)
-        visit(body)
-        return out
 
     def field_data(self, st, tgt, op: str, scope: dict) -> None:
         f, comp = _field_data_target(tgt, self, scope)
@@ -1152,12 +1028,13 @@ class _Interpreter:
         if late:
             raise _Unsupported(late)
         self._check_component(f, comp)
-        self._check_data_rhs(st.value, scope, f)
+        value = self._inline_grid_aliases(st.value, scope)      # grid aliases
+        self._check_data_rhs(value, scope, f)
         # a copy of the scope, arrays and lists copied too: later rebinding of a grid name
         # (x = basis.global_grid(...) for plots) or an in-place change of an array (a += 1)
         # must not change the data statement written here (Dedalus copies the value)
         self.seq += 1
-        d.ops.append((op, comp, st.value, _snapshot(scope), self.seq, st.lineno))
+        d.ops.append((op, comp, value, _snapshot(scope), self.seq, st.lineno))
         self._record(st, "translated", f"grid data of {f.name}"
                                        + (f"[{comp}]" if comp is not None else "")
                                        + ": initial condition / given field (tr.data)")
@@ -1324,6 +1201,10 @@ class _Interpreter:
 
     _scopes: tuple = ()
 
+    def set_outer_scopes(self, *scopes: dict) -> None:
+        """Local scopes searched after the globals (the body of a script's entry function)."""
+        self._scopes = scopes
+
     def build_solver(self, decl: _ProblemDecl, *args, **kw) -> _SolverDecl:
         """``problem.build_solver(timestepper, **options)``: the declared scheme."""
         scheme = None
@@ -1484,7 +1365,7 @@ class _Interpreter:
             raise _Unsupported(f"{obj.kind}.{a}")
         if isinstance(obj, Basis):
             if a == "derivative_basis":
-                return lambda lam=1: _LiftBasis(obj, int(lam))
+                return lambda lam=1: LiftBasis(obj, int(lam))
             if a == "clone_with":
                 raise _Unsupported("basis.clone_with")
             if a in ("global_grid", "local_grid"):

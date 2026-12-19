@@ -92,7 +92,7 @@ def pipe_flux_problem(*, Nphi: int, Nr: int, Nz: int, alpha: float, Re: float, m
                       shift_reflect: bool, dealias: float) -> PipeCase:
     """Constant-flux pipe IVP (module docstring), optionally in the subspace of
     ``AzimuthalMFold(phi, m0)`` and/or ``ShiftReflect(phi, z)`` (every field even)."""
-    from .. import expert as C
+    from .. import ir as C
     from ..discretize import discretize
     cc = C.CylindricalCoordinates("phi", "r", "z")
     phi, r, z = cc["phi"], cc["r"], cc["z"]
@@ -242,7 +242,7 @@ class PipeTravellingWave:
         the caller's own copies (returning the cached arrays,
         and the result of ``solve`` keeps the full state, so an in-place edit of ``result.X``
         changed what a later ``phi`` of the same x returned)."""
-        from ..io._identity import value_key
+        from .._arrays import value_key
         key = value_key(x)
         hit = self._cache.get("phi")
         if hit is None or hit[0] != key:
@@ -304,7 +304,7 @@ class PipeTravellingWave:
     def steady_residual(self, z) -> np.ndarray:
         """Stokes-preconditioned comoving residual P^-1 (F - L X + c M dz X) and phase condition."""
         Xc, c = self._cx(z), z[-1]
-        from ..io._identity import value_key
+        from .._arrays import value_key
         key = value_key(z)
         hit = self._cache.get("F")
         F = hit[1] if (hit is not None and hit[0] == key) else self._F(Xc)

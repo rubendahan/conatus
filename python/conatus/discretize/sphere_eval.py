@@ -34,6 +34,7 @@ from ..ir.bases import BallBasis, ComplexFourier, RealFourier, ShellBasis
 from ..ir.domain import Domain
 from ._xp import array_module, on
 from .compiler import DiscretizationError
+from .curvilinear_common import EvaluatorCommon
 from .curvilinear_common import spin_dot as _dot
 # reality tolerances and check, shared with the other curvilinear evaluator (historical names)
 from .real_fields import FUNC_REAL_TOL, REAL_TOL, STATE_REAL_TOL
@@ -41,12 +42,13 @@ from .real_fields import checked_real as _real
 from .sphere_ops import BallOps, ShellOps, SphereHarmonics, cross_table, regularity_Q, spin_of
 from .spin import apply_index as _apply_index
 from .spin import flip as _flip
+from .curvilinear_symmetry import kept_index, sector_analysis, sector_synth
 
-__all__ = ["SphereSpace", "SphereEvaluator", "comps", "rhs_rpow", "embed_coeffs", "embed_coeffs_T", "REAL_TOL",
-           "STATE_REAL_TOL", "FUNC_REAL_TOL"]
+__all__ = ["SphereSpace", "SphereEvaluator", "CoeffValue", "MixedValue", "GridValue", "comps", "rhs_rpow",
+           "embed_coeffs", "embed_coeffs_T", "REAL_TOL", "STATE_REAL_TOL", "FUNC_REAL_TOL", "INV_SQRT2"]
 
-_R2 = 1.0 / np.sqrt(2.0)
-SP3 = np.array([[-1j * _R2, _R2, 0.0], [1j * _R2, _R2, 0.0], [0.0, 0.0, 1.0]])   # (phi, theta, r) -> spin
+INV_SQRT2 = 1.0 / np.sqrt(2.0)
+SP3 = np.array([[-1j * INV_SQRT2, INV_SQRT2, 0.0], [1j * INV_SQRT2, INV_SQRT2, 0.0], [0.0, 0.0, 1.0]])   # (phi, theta, r) -> spin
 PH3 = np.linalg.inv(SP3)                                                             # spin -> physical
 METRIC = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])            # e_-.e_+ = 1, e_r.e_r = 1
 
@@ -163,11 +165,6 @@ class SphereSpace:
         if not self.s2:
             out += (self.ops.grid(M[2]),)
         return out
-
-    def mindex(self, dom: Domain | None, m_index: int) -> int:
-        """Index of the azimuthal mode in the arrays of an object on ``dom`` (0 when it does not
-        depend on phi)."""
-        return m_index if self.has(dom)[0] else 0
 
     def rsize(self, ell: int) -> int:
         """Radial coefficients of the degree-l components (1 on S2)."""
@@ -386,7 +383,6 @@ class SphereSpace:
         """Stored-wavenumber rows of an m0-fold class (None: all rows)."""
         if fold is None or fold.m0 <= 1 or not hp or fold.zero:
             return None
-        from .curvilinear_symmetry import kept_index
         return kept_index(self.ms, fold)
 
     def mixed_to_coeff(self, x: np.ndarray, dom: Domain | None, rank: int, dealias,
@@ -465,7 +461,6 @@ class SphereSpace:
         half = fold is not None and fold.half is not None and ht
         sector = fold is not None and fold.m0 > 1 and hp
         if sector:                             # only the wavenumbers of the m0-fold class
-            from .curvilinear_symmetry import kept_index
             sel = kept_index(self.ms, fold)
             ms = self.ms[sel]
         spec = {}
@@ -479,13 +474,12 @@ class SphereSpace:
                      self._ang_stack("bwd", ms, spin_of(comp), Mt, xp))  # (nm, Mt | h, L+1)
                 y = xp.matmul(B, y)
             else:                          # no theta: the single entry is the l = 0 coefficient
-                y = y * _R2 if spin_of(comp) == 0 else 0 * y         # Phi_0^{0,0} = 1/sqrt(2)
+                y = y * INV_SQRT2 if spin_of(comp) == 0 else 0 * y         # Phi_0^{0,0} = 1/sqrt(2)
             spec[comp] = y
         out = xp.zeros(self.grid_shape(dom, rank, dealias, fold), dtype=complex)
         for comp in comps(rank, self.nc):
             V = spec[comp]
             if sector:                         # azimuthal sector of the m0-fold class
-                from .curvilinear_symmetry import sector_synth
                 g = sector_synth(V, spec[_flip(comp)], ms, Mp, self.real, fold, xp)
             elif hp:
                 S = xp.zeros((Mp,) + V.shape[1:], dtype=complex)
@@ -531,7 +525,6 @@ class SphereSpace:
         sector = fold is not None and fold.m0 > 1 and hp
         sel = None
         if sector:                             # only the rows of the m0-fold class are computed
-            from .curvilinear_symmetry import kept_index, sector_analysis
             sel = kept_index(self.ms, fold)
             ms = self.ms[sel]
         az = {}
@@ -567,7 +560,7 @@ class SphereSpace:
                 y = xp.matmul(F, azim(comp))
             else:
                 y = azim(comp)
-                y = y / _R2 if s == 0 else 0 * y
+                y = y / INV_SQRT2 if s == 0 else 0 * y
             done[comp] = y
         for comp, y in done.items():
             tgt = out[comp] if comp else out
@@ -607,7 +600,7 @@ class SphereSpace:
 # pseudospectral evaluator (NumPy; the oracle of any later fast version)
 # ----------------------------------------------------------------------------------------------
 
-class _C:
+class CoeffValue:
     """Coefficients (level 0; spin components, or regularity components in the ball's bulk).
     ``f``: fold of the value in a folded (symmetry-subspace) evaluation, else None."""
     __slots__ = ("a", "dom", "rank", "f")
@@ -616,7 +609,7 @@ class _C:
         self.a, self.dom, self.rank, self.f = a, dom, rank, f
 
 
-class _X:
+class MixedValue:
     """Mixed space: spin components as (nm, L+1, Mr) arrays on the dealiased radial grid."""
     __slots__ = ("x", "dom", "rank", "f")
 
@@ -624,7 +617,7 @@ class _X:
         self.x, self.dom, self.rank, self.f = x, dom, rank, f
 
 
-class _G:
+class GridValue:
     """Dealiased grid (the folded grid in a folded evaluation), spin components."""
     __slots__ = ("g", "dom", "rank", "f")
 
@@ -632,7 +625,7 @@ class _G:
         self.g, self.dom, self.rank, self.f = g, dom, rank, f
 
 
-class SphereEvaluator:
+class SphereEvaluator(EvaluatorCommon):
     """Evaluate right-hand-side (and coefficient) expressions on S2 / shell / ball domains: angular
     derivatives diagonal in l, radial derivatives and frame terms on the radial nodes (mixed space),
     products on the dealiased grid, projection back (level 0). ``xp``: array module of the
@@ -646,12 +639,9 @@ class SphereEvaluator:
         # (northern hemisphere, azimuthal sector) with the parity of its expression
         self.fold = fold if (fold is not None and fold.active) else None
 
-    def _fold_of(self, x):
-        return None if self.fold is None else self.fold.fold(x)
-
     def _tag(self, v, x):
         """Attach the fold of expression x to an array value (numbers pass through)."""
-        if self.fold is not None and isinstance(v, (_C, _X, _G)):
+        if self.fold is not None and isinstance(v, (CoeffValue, MixedValue, GridValue)):
             v.f = self.fold.fold(x)
         return v
 
@@ -673,9 +663,9 @@ class SphereEvaluator:
             rk = on(xp, self.S.ops.grid(full.shape[-1]) ** rpow, self.S._cache,
                     ("rpow", full.shape[-1], rpow))
             return self.S.forward(full * rk, dom, e.rank, True, physical=False, fold=fe)
-        if isinstance(v, _C):
+        if isinstance(v, CoeffValue):
             return array_module(v.a).broadcast_to(v.a, self.S.coeff_shape(e.domain, e.rank)).copy()
-        if isinstance(v, _X):
+        if isinstance(v, MixedValue):
             return self.S.mixed_to_coeff(self._xfull(v, e.domain, e.rank), e.domain, e.rank, True, fold=fe)
         g = self._grid(v)
         full = array_module(g.g).broadcast_to(g.g, self.S.grid_shape(e.domain, e.rank, True, fe))
@@ -691,7 +681,7 @@ class SphereEvaluator:
         return (dom if dom is not None else Domain(self.S.coordsys, [])).with_basis(self.S.br)
 
     # ------------------------------------------------------------ conversions
-    def _xfull(self, v: _X, dom, rank) -> np.ndarray:
+    def _xfull(self, v: MixedValue, dom, rank) -> np.ndarray:
         S = self.S
         hp, ht, hr = S.has(dom)
         shape = (S.nc,) * rank + (len(S.ms) if hp else 1, S.L + 1 if ht else 1)
@@ -699,27 +689,27 @@ class SphereEvaluator:
             shape += (S.sizes(True)[2] if hr else 1,)
         return array_module(v.x).broadcast_to(v.x, shape)
 
-    def _grid(self, v) -> _G:
-        if isinstance(v, _G):
+    def _grid(self, v) -> GridValue:
+        if isinstance(v, GridValue):
             return v
-        if isinstance(v, _C):
-            return _G(self.S.backward(v.a, v.dom, v.rank, True, physical=False, fold=v.f), v.dom, v.rank, v.f)
-        if isinstance(v, _X):
-            return _G(self.S.mixed_to_grid(v.x, v.dom, v.rank, True, physical=False, fold=v.f),
+        if isinstance(v, CoeffValue):
+            return GridValue(self.S.backward(v.a, v.dom, v.rank, True, physical=False, fold=v.f), v.dom, v.rank, v.f)
+        if isinstance(v, MixedValue):
+            return GridValue(self.S.mixed_to_grid(v.x, v.dom, v.rank, True, physical=False, fold=v.f),
                       v.dom, v.rank, v.f)
-        return _G(self.xp.asarray(v, dtype=complex), None, 0)
+        return GridValue(self.xp.asarray(v, dtype=complex), None, 0)
 
-    def _coeff(self, v) -> _C:
-        if isinstance(v, _C):
+    def _coeff(self, v) -> CoeffValue:
+        if isinstance(v, CoeffValue):
             return v
-        if isinstance(v, _X):
-            return _C(self.S.mixed_to_coeff(v.x, v.dom, v.rank, True, fold=v.f), v.dom, v.rank, v.f)
+        if isinstance(v, MixedValue):
+            return CoeffValue(self.S.mixed_to_coeff(v.x, v.dom, v.rank, True, fold=v.f), v.dom, v.rank, v.f)
         v = self._grid(v)
         full = array_module(v.g).broadcast_to(v.g, self.S.grid_shape(v.dom, v.rank, True, v.f))
-        return _C(self.S.forward(full, v.dom, v.rank, True, physical=False, fold=v.f), v.dom, v.rank, v.f)
+        return CoeffValue(self.S.forward(full, v.dom, v.rank, True, physical=False, fold=v.f), v.dom, v.rank, v.f)
 
     # ------------------------------------------------------------ derivatives (mixed space)
-    def _grad(self, v: _C) -> _X:
+    def _grad(self, v: CoeffValue) -> MixedValue:
         """Spin components of grad(T) (rank + 1) in mixed space (module doc of sphere_ops; the frame's
         connection terms in 3D: (grad u)_{+,-} += u_r / r, (grad u)_{+,r} -= u_+ / r,
         (grad u)_{-,+} += u_r / r, (grad u)_{-,r} -= u_- / r, applied index by index)."""
@@ -753,9 +743,9 @@ class SphereEvaluator:
                     else:
                         out[(1,) + c] -= A[rep(1)]
                         out[(0,) + c] -= A[rep(0)]
-        return _X(out, v.dom, v.rank + 1, v.f)
+        return MixedValue(out, v.dom, v.rank + 1, v.f)
 
-    def _contract(self, g: _X) -> _X:
+    def _contract(self, g: MixedValue) -> MixedValue:
         """Metric contraction of the first two indices (div of the tensor whose gradient is g)."""
         x = g.x
         out = 0
@@ -763,31 +753,31 @@ class SphereEvaluator:
             for t in range(self.S.nc):
                 if self.S.G[d, t]:
                     out = out + self.S.G[d, t] * x[d, t]
-        return _X(out, g.dom, g.rank - 2, g.f)
+        return MixedValue(out, g.dom, g.rank - 2, g.f)
 
-    def _curl_of_grad(self, g: _X, rank_in: int) -> _X:
+    def _curl_of_grad(self, g: MixedValue, rank_in: int) -> MixedValue:
         out = self._curl_of_grad_raw(g, rank_in)
         if self.fold is not None and g.f is not None:
             out.f = self.fold.derived(g.f, det_flip=True)      # pseudo-tensor under a reflection
         return out
 
-    def _curl_of_grad_raw(self, g: _X, rank_in: int) -> _X:
+    def _curl_of_grad_raw(self, g: MixedValue, rank_in: int) -> MixedValue:
         S = self.S
         x = g.x
         if S.s2:
             if rank_in == 0:          # curl psi = grad(psi) x e_r: (i G_- psi, -i G_+ psi) / R
-                return _X(array_module(x).stack([1j * x[0], -1j * x[1]]), g.dom, 1)
+                return MixedValue(array_module(x).stack([1j * x[0], -1j * x[1]]), g.dom, 1)
             if rank_in == 1:          # e_r . curl u = (i/R)(G_+ u_- - G_- u_+)
-                return _X(1j * (x[1, 0] - x[0, 1]), g.dom, 0)
+                return MixedValue(1j * (x[1, 0] - x[0, 1]), g.dom, 0)
             raise DiscretizationError("curl of a rank >= 2 tensor on S2")
         if rank_in != 1:
             raise DiscretizationError("curl in 3D: vectors only")
         out = array_module(x).zeros(x.shape[1:], dtype=complex)
         for (d, t), (k, cst) in cross_table().items():
             out[k] += cst * x[d, t]
-        return _X(out, g.dom, 1)
+        return MixedValue(out, g.dom, 1)
 
-    def _lap(self, v: _C) -> _X | _C:
+    def _lap(self, v: CoeffValue) -> MixedValue | CoeffValue:
         S = self.S
         if S.s2:                      # spectral: (G_- G_+ + G_+ G_-) / R^2 per spin component
             ms = S._m_of(v.dom)
@@ -802,7 +792,7 @@ class SphereEvaluator:
                     out[c] = val
                 else:
                     out[...] = val
-            return _C(out, v.dom, v.rank, v.f)
+            return CoeffValue(out, v.dom, v.rank, v.f)
         g = self._grad(v)
         return self._contract(self._grad(self._coeff(g)))
 
@@ -811,119 +801,161 @@ class SphereEvaluator:
         """Value of node x (tagged with its fold in a folded evaluation)."""
         return self._tag(self._ev_raw(x, coeffs, params), x)
 
+    #: node kind -> handler, tried in this order with isinstance (the order of the former chain
+    #: of tests is kept, so a subclass is still caught by the first rule that names a base)
+    _NODE_RULES = (
+        (E.Field, "_ev_field"),
+        (E.Constant, "_ev_constant"),
+        (E.Parameter, "_ev_parameter"),
+        ((E.Gradient, E.Divergence, E.Curl), "_ev_vector_derivative"),
+        (E.Laplacian, "_ev_laplacian"),
+        (E.Differentiate, "_ev_differentiate"),
+        (E.Add, "_ev_add"),
+        (E.Mul, "_ev_mul"),
+        (E.Dot, "_ev_dot"),
+        (E.Outer, "_ev_outer"),
+        (E.Cross, "_ev_cross"),
+        (E.Power, "_ev_power"),
+        (E.UnaryFunction, "_ev_function"),
+        (E.Component, "_ev_component"),
+        (E.Conj, "_ev_conj"),
+    )
+
     def _ev_raw(self, x: E.Expr, coeffs, params):
-        S = self.S
-        if isinstance(x, E.Field):
-            if x not in coeffs:
-                raise DiscretizationError(f"no data for field {x.name}")
-            return _C(self.xp.asarray(coeffs[x]), x.domain, x.rank)
-        if isinstance(x, E.Constant):
-            if x.rank:
-                raise DiscretizationError("tensor constants in spherical right-hand sides")
-            return x.value
-        if isinstance(x, E.Parameter):
-            v = params.get(x.name, x.value)
-            if v is None:
-                raise DiscretizationError(f"parameter {x.name} has no value")
-            return v
-        if isinstance(x, (E.Gradient, E.Divergence, E.Curl)):
-            v = self._coeff(self._ev(x.args[0], coeffs, params))
-            g = self._grad(v)
-            if isinstance(x, E.Gradient):
-                return g
-            if isinstance(x, E.Divergence):
-                if v.rank == 0:
-                    raise DiscretizationError("div of a scalar")
-                return self._contract(g)
-            return self._curl_of_grad(g, v.rank)
-        if isinstance(x, E.Laplacian):
-            return self._lap(self._coeff(self._ev(x.args[0], coeffs, params)))
-        if isinstance(x, E.Differentiate):
-            v = self._coeff(self._ev(x.args[0], coeffs, params))
-            if x.coord != S.phi or x.args[0].rank:
-                raise DiscretizationError(
-                    f"'{x}': partial derivatives in a spherical RHS: only d/dphi of a scalar (use "
-                    "grad/div/lap/curl, which carry the metric terms)")
-            m = S._m_of(v.dom)
-            mm = array_module(v.a).asarray(m.reshape((-1,) + (1,) * (v.a.ndim - 1)))
-            return _C(1j * mm * v.a, v.dom, 0)
-        if isinstance(x, E.Add):
-            vals = [self._grid(self._ev(a, coeffs, params)) for a in x.args]
-            out = vals[0].g
-            for v in vals[1:]:
-                out = out + v.g
-            return _G(out, x.domain, x.rank)
-        if isinstance(x, E.Mul):
-            vals = [self._ev(a, coeffs, params) for a in x.args]
-            num = [v for v in vals if not isinstance(v, (_C, _X, _G))]
-            arr = [self._grid(v) for v in vals if isinstance(v, (_C, _X, _G))]
-            c = 1.0
-            for v in num:
-                c = c * v
-            if not arr:
-                return c
-            if sum(1 for a in arr if a.rank) > 1:
-                raise DiscretizationError(f"'{x}': product of two tensors, use dot() or cross()")
-            out = c
-            for a in arr:
-                out = out * a.g
-            return _G(out, x.domain, x.rank)
-        if isinstance(x, E.Dot):
-            a = self._grid(self._ev(x.args[0], coeffs, params))
-            b = self._grid(self._ev(x.args[1], coeffs, params))
-            return _G(_dot(a.g, a.rank, b.g, b.rank, S.G), x.domain, x.rank)
-        if isinstance(x, E.Outer):
-            a = self._grid(self._ev(x.args[0], coeffs, params))
-            b = self._grid(self._ev(x.args[1], coeffs, params))
-            ga = a.g.reshape(a.g.shape[:a.rank] + (1,) * b.rank + a.g.shape[a.rank:])
-            gb = b.g.reshape((1,) * a.rank + b.g.shape)
-            return _G(ga * gb, x.domain, x.rank)
-        if isinstance(x, E.Cross):
-            a = self._grid(self._ev(x.args[0], coeffs, params))
-            b = self._grid(self._ev(x.args[1], coeffs, params))
-            out = array_module(a.g, b.g).zeros(np.broadcast_shapes(a.g.shape, b.g.shape), dtype=complex)
-            for (i, j), (k, cst) in cross_table().items():
-                out[k] = out[k] + cst * a.g[i] * b.g[j]
-            return _G(out, x.domain, 1)
-        if isinstance(x, E.Power):
-            v = self._ev(x.args[0], coeffs, params)
-            if not isinstance(v, (_C, _X, _G)):
-                return v ** x.exponent
-            g = self._grid(v)
-            return _G(self._real_scalar(g.g, x) ** x.exponent, x.domain, 0)
-        if isinstance(x, E.UnaryFunction):
-            g = self._grid(self._ev(x.args[0], coeffs, params))
-            if x.func not in ("exp", "log", "sin", "cos", "tanh", "sqrt", "abs", "sign"):
-                # a user function (m.function / pointwise) as on the disk and in Cartesian boxes
-                # (KeyError on the sphere)
-                if not E.is_user_function(x.func):
-                    raise KeyError(x.func)
-                xp = array_module(g.g)
-                return _G(xp.asarray(x.numpy_func(self._real_scalar(g.g, x))), x.domain, 0)
-            f = getattr(array_module(g.g), x.func)     # numpy.exp or cupy.exp, ...
-            return _G(f(self._real_scalar(g.g, x)), x.domain, 0)
-        if isinstance(x, E.Component):
-            i = x.index
-            if S.s2 or i != 2:
-                raise DiscretizationError(
-                    f"'{x}': the tangential components (u_phi, u_theta) are not regular functions on "
-                    "the sphere (e_theta, e_phi are singular at the poles); use dot products, "
-                    "grad/div/curl, or the radial component (index 2) in 3D")
-            g = self._grid(self._ev(x.args[0], coeffs, params))
-            return _G(g.g[2], x.domain, x.rank)
-        if isinstance(x, E.Conj):
-            g = self._grid(self._ev(x.args[0], coeffs, params))
-            xp = array_module(g.g)
-            out = xp.conj(g.g)
-            for ax in range(g.rank):          # conj(u_+) = u_- for a real vector: flip every spin
-                out = xp.take(out, xp.asarray([1, 0, 2][:S.nc]), axis=ax)
-            return _G(out, x.domain, x.rank)
+        for kind, handler in self._NODE_RULES:
+            if isinstance(x, kind):
+                return getattr(self, handler)(x, coeffs, params)
         raise DiscretizationError(f"cannot evaluate node {type(x).__name__} ('{x}') in a spherical RHS")
 
-    def _real_scalar(self, g: np.ndarray, x: E.Expr) -> np.ndarray:
-        if self.S.real:
-            return _real(g, f"'{x}'", self.S.func_real_tol, "func_real_tol")
-        return g
+    # leaves ------------------------------------------------------------------------------------
+    def _ev_field(self, x: E.Field, coeffs, params):
+        if x not in coeffs:
+            raise DiscretizationError(f"no data for field {x.name}")
+        return CoeffValue(self.xp.asarray(coeffs[x]), x.domain, x.rank)
+
+    def _ev_constant(self, x: E.Constant, coeffs, params):
+        if x.rank:
+            raise DiscretizationError("tensor constants in spherical right-hand sides")
+        return x.value
+
+    def _ev_parameter(self, x: E.Parameter, coeffs, params):
+        v = params.get(x.name, x.value)
+        if v is None:
+            raise DiscretizationError(f"parameter {x.name} has no value")
+        return v
+
+    # derivatives -------------------------------------------------------------------------------
+    def _ev_vector_derivative(self, x: E.Expr, coeffs, params):
+        """grad, div or curl: all three start from the gradient of the operand's coefficients."""
+        v = self._coeff(self._ev(x.args[0], coeffs, params))
+        g = self._grad(v)
+        if isinstance(x, E.Gradient):
+            return g
+        if isinstance(x, E.Divergence):
+            if v.rank == 0:
+                raise DiscretizationError("div of a scalar")
+            return self._contract(g)
+        return self._curl_of_grad(g, v.rank)
+
+    def _ev_laplacian(self, x: E.Laplacian, coeffs, params):
+        return self._lap(self._coeff(self._ev(x.args[0], coeffs, params)))
+
+    def _ev_differentiate(self, x: E.Differentiate, coeffs, params):
+        """Only d/dphi of a scalar: the other partial derivatives miss the metric terms."""
+        S = self.S
+        v = self._coeff(self._ev(x.args[0], coeffs, params))
+        if x.coord != S.phi or x.args[0].rank:
+            raise DiscretizationError(
+                f"'{x}': partial derivatives in a spherical RHS: only d/dphi of a scalar (use "
+                "grad/div/lap/curl, which carry the metric terms)")
+        m = S._m_of(v.dom)
+        mm = array_module(v.a).asarray(m.reshape((-1,) + (1,) * (v.a.ndim - 1)))
+        return CoeffValue(1j * mm * v.a, v.dom, 0)
+
+    # algebra on the grid -----------------------------------------------------------------------
+    def _ev_add(self, x: E.Add, coeffs, params):
+        vals = [self._grid(self._ev(a, coeffs, params)) for a in x.args]
+        out = vals[0].g
+        for v in vals[1:]:
+            out = out + v.g
+        return GridValue(out, x.domain, x.rank)
+
+    def _ev_mul(self, x: E.Mul, coeffs, params):
+        """Numbers multiplied first, then at most one tensor factor times scalars on the grid."""
+        vals = [self._ev(a, coeffs, params) for a in x.args]
+        num = [v for v in vals if not isinstance(v, (CoeffValue, MixedValue, GridValue))]
+        arr = [self._grid(v) for v in vals if isinstance(v, (CoeffValue, MixedValue, GridValue))]
+        c = 1.0
+        for v in num:
+            c = c * v
+        if not arr:
+            return c
+        if sum(1 for a in arr if a.rank) > 1:
+            raise DiscretizationError(f"'{x}': product of two tensors, use dot() or cross()")
+        out = c
+        for a in arr:
+            out = out * a.g
+        return GridValue(out, x.domain, x.rank)
+
+    def _ev_dot(self, x: E.Dot, coeffs, params):
+        a = self._grid(self._ev(x.args[0], coeffs, params))
+        b = self._grid(self._ev(x.args[1], coeffs, params))
+        return GridValue(_dot(a.g, a.rank, b.g, b.rank, self.S.G), x.domain, x.rank)
+
+    def _ev_outer(self, x: E.Outer, coeffs, params):
+        a = self._grid(self._ev(x.args[0], coeffs, params))
+        b = self._grid(self._ev(x.args[1], coeffs, params))
+        ga = a.g.reshape(a.g.shape[:a.rank] + (1,) * b.rank + a.g.shape[a.rank:])
+        gb = b.g.reshape((1,) * a.rank + b.g.shape)
+        return GridValue(ga * gb, x.domain, x.rank)
+
+    def _ev_cross(self, x: E.Cross, coeffs, params):
+        a = self._grid(self._ev(x.args[0], coeffs, params))
+        b = self._grid(self._ev(x.args[1], coeffs, params))
+        out = array_module(a.g, b.g).zeros(np.broadcast_shapes(a.g.shape, b.g.shape), dtype=complex)
+        for (i, j), (k, cst) in cross_table().items():
+            out[k] = out[k] + cst * a.g[i] * b.g[j]
+        return GridValue(out, x.domain, 1)
+
+    def _ev_power(self, x: E.Power, coeffs, params):
+        v = self._ev(x.args[0], coeffs, params)
+        if not isinstance(v, (CoeffValue, MixedValue, GridValue)):
+            return v ** x.exponent
+        g = self._grid(v)
+        return GridValue(self._real_scalar(g.g, x) ** x.exponent, x.domain, 0)
+
+    def _ev_function(self, x: E.UnaryFunction, coeffs, params):
+        g = self._grid(self._ev(x.args[0], coeffs, params))
+        if x.func not in ("exp", "log", "sin", "cos", "tanh", "sqrt", "abs", "sign"):
+            # a user function (m.function / pointwise) as on the disk and in Cartesian boxes
+            # (KeyError on the sphere)
+            if not E.is_user_function(x.func):
+                raise KeyError(x.func)
+            xp = array_module(g.g)
+            return GridValue(xp.asarray(x.numpy_func(self._real_scalar(g.g, x))), x.domain, 0)
+        f = getattr(array_module(g.g), x.func)     # numpy.exp or cupy.exp, ...
+        return GridValue(f(self._real_scalar(g.g, x)), x.domain, 0)
+
+    # components --------------------------------------------------------------------------------
+    def _ev_component(self, x: E.Component, coeffs, params):
+        """Only the radial component in 3-D: e_theta, e_phi are singular at the poles."""
+        i = x.index
+        if self.S.s2 or i != 2:
+            raise DiscretizationError(
+                f"'{x}': the tangential components (u_phi, u_theta) are not regular functions on "
+                "the sphere (e_theta, e_phi are singular at the poles); use dot products, "
+                "grad/div/curl, or the radial component (index 2) in 3D")
+        g = self._grid(self._ev(x.args[0], coeffs, params))
+        return GridValue(g.g[2], x.domain, x.rank)
+
+    def _ev_conj(self, x: E.Conj, coeffs, params):
+        g = self._grid(self._ev(x.args[0], coeffs, params))
+        xp = array_module(g.g)
+        out = xp.conj(g.g)
+        for ax in range(g.rank):          # conj(u_+) = u_- for a real vector: flip every spin
+            out = xp.take(out, xp.asarray([1, 0, 2][:self.S.nc]), axis=ax)
+        return GridValue(out, x.domain, x.rank)
+
 
 
 def _const_radial(space) -> np.ndarray | None:

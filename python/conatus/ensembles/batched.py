@@ -41,7 +41,7 @@ import scipy.sparse as sp
 from ..errors import OptionError, SpectralError, UnsupportedError
 from ..ir.bases import ComplexFourier, RealFourier
 from ..runtime.banded import solve_operand
-from ..timestep.fused import _formkey, expand_general, expand_polynomial
+from ..timestep.fused import formkey, expand_general, expand_polynomial
 
 __all__ = ["BatchedRHS", "BatchedSystem", "BatchMaps"]
 
@@ -215,7 +215,7 @@ class BatchedRHS:
                 for t in P.get(comp, []):
                     if general:
                         c, post, forms = t
-                        key = (post, tuple(_formkey(f) for f in forms))
+                        key = (post, tuple(formkey(f) for f in forms))
                         payload = (post, forms)
                     else:
                         c, fs = t
@@ -342,7 +342,7 @@ class BatchedRHS:
                 for _, payload in terms:
                     facs = payload if poly else payload[1]
                     for _j, f in enumerate(facs):
-                        key = f if poly else _formkey(f)
+                        key = f if poly else formkey(f)
                         if dV is None or len(facs) > 1:
                             if key not in base_c:
                                 base_c[key] = (self._factor(data, f, nl) if poly
@@ -363,7 +363,7 @@ class BatchedRHS:
             for comp, terms in (T or {}).items():
                 for it, (cm, payload) in enumerate(terms):
                     facs = payload if poly else payload[1]
-                    keys = [f if poly else _formkey(f) for f in facs]
+                    keys = [f if poly else formkey(f) for f in facs]
                     g = self._product(keys, grids, dgrids, dV is not None, nl)
                     if g is None:
                         continue

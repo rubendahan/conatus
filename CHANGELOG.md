@@ -4,6 +4,174 @@ All notable changes to Conatus.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-18
+
+A correctness release: it fixes wrong results given without a warning by 0.5.1 and earlier
+releases, and three known limitations of 0.5.1. Some results change; see Behaviour changes.
+
+### Fixed: wrong results without a warning
+
+- `PeriodicNewtonSolver` accepted a phase condition on an operator whose coefficients pin the phase:
+  the multiplier absorbed the coefficients (mu = -1.1e-4 for a forcing 1e-4 cos(x + 0.4)) and the
+  state came back at the wrong phase, because the drift test allowed 1e3 tol x the terms. It now
+  allows max(tol, rounding) x the terms and says why. Affected: 0.1.0 to 0.5.1.
+- `PeriodicNewtonSolver` with an unknown carrying a large x-dependent background (T = theta +
+  c cos 2x, c = 1e6 to 1e9) "converged after 1 iteration" with theta 0.46 to 2.9 off. A single
+  correction is no longer enough unless the residual is at rounding, and a note says when a background
+  may limit the accuracy of theta to tol x c; write the equations for theta to measure it. Affected:
+  0.1.0 to 0.5.1.
+Time stepping
+
+- `EmbeddedError` divided the error of an unknown by its constant offset: an unknown varying by
+  less than about 1e-8 of its size (300 K with a microkelvin fluctuation) was measured against its
+  whole size, and RK443 with `tol=1e-6` returned an error of 0.57. The error that varies in space is now
+  measured against the current variation of the unknown, and its uniform part against the current
+  mean (or the variation, when larger); the offset enters the first only through its rounding.
+  Nothing is measured against a past maximum. Affected: 0.1.0 to 0.5.1.
+- The start rule took initial data that violate a wall condition as consistent when the wall value
+  carried a large offset (`T = T0` at the walls, data `T0 + cos(pi x)`, `T0` 1e10 times the
+  fluctuation), or when a small unknown sat beside one held at 1e10 or more: no
+  `InitialDataWarning`, no damped start, CNAB2 and RKGFY 130 to 700 times less accurate. Each row
+  is now judged on its own scale, without the constant part of each component (a vector offset
+  `U0 e_x` included). Affected: 0.5.1.
+- With `initial=True`, the t0 row of output files held an unknown without time derivative that was
+  not given in the data (`psi` of `lap(psi) + w = 0`) as 0, while `explain()` said it was computed.
+  Affected: 0.5.1.
+- `sim.properties` after a second `sim.initial()` returned the reductions of the previous
+  trajectory until the next evaluation (`p.max("T")` 1.04 for a state whose maximum was 2.95).
+  Affected: 0.1.0 to 0.5.1.
+- On a disk, annulus, cylinder, shell or ball, eigenvalues and time-stepper states had no
+  resolution check: an under-resolved answer came back without a warning (rotating-shell onset at
+  Nr = 32: growth rate 18 times the converged one; disk libration at Nr = 32: velocity 11 % off).
+  These plans now have the spectral-tail check, the flags and the warnings of Cartesian plans.
+  Affected: 0.1.0 to 0.5.1.
+- On a disk or a ball, the statement of a direct solve (`plan.solve()`,
+  `conatus.resolution.solution_tails`) measured one window at the top of the radial array, which is
+  padding for the rows of large m or l: such rows were never judged (a disk solution 57 % off came
+  back with a worst tail of 2e-15). Each row is now measured over its own length. Affected: 0.2.3 to
+  0.5.1.
+- A large constant offset made a field read as resolved: a variation below 1e-12 of the mean was
+  taken as constant (an unresolved Burgers run written as 1e12 + u reported tail 0, no warning).
+  The tail is now measured without the mean and reported with the rounding of the mean beside it;
+  a tail at or below that rounding is not judged. Affected: `resolution_report` and the
+  statement of solves 0.1.0 to 0.5.1 (up to 0.5.0 the tail was measured against the largest
+  coefficient, the mean included).
+
+Steady states, orbits and eigenvalues
+
+- `NewtonSolver` and `PeriodicNewtonSolver` reported convergence far from the solution when the
+  unknowns carry a large constant (T = T0 + theta): the tolerance was read against the offset
+  (Swift-Hohenberg at `tol=1e-10`: 46 % off at T0 = 1e9; Bratu at `tol=1e-11`: 2.2e-2 off at
+  c = 1e9). A tolerance the offset makes unreachable is now reported as not converged, with the
+  accuracy reached. Affected: `NewtonSolver` 0.1.0 to 0.5.1, `PeriodicNewtonSolver` 0.5.1.
+- `NewtonSolver` with an unknown that carries a background (U = c z + u) reported convergence far
+  from `tol` (Bratu, c = 1e9, `tol=1e-11`: 2.4e-5 off), or returned the guess itself after 0
+  iterations (`tol=1e-6`: 70 % off). Each equation is now judged against its own terms, not its
+  linearization, and convergence also needs the last Newton step below `tol` (one iteration more
+  per solve). Affected: 0.1.0 to 0.5.1.
+- `NewtonSolver` and `PeriodicNewtonSolver` with `require_convergence=False` returned an unconverged
+  iterate with only the result's `converged` flag to say so. They now also issue a
+  `CorrectnessWarning` with the accuracy reached. Affected: 0.1.0 to 0.5.1.
+- `PeriodicNewtonSolver` without a phase condition converged at an arbitrary phase when the
+  coefficients vary but cancel ((w^2 + v^2 - 1) u with w = cos x, v = sin x) or pin the phase only
+  weakly (1e-6 sin x u). The symmetry is now decided by shifting the coefficients, and a weakly pinned
+  phase is refused with the fix (a phase condition). Affected: 0.1.0 to 0.5.1.
+- `PeriodicNewtonSolver` without a phase condition converged at an arbitrary phase when an
+  x-dependent coefficient was in fact constant (`w = 0 * cos x`). The translation symmetry is now
+  decided from the operator, and the phase condition is required there. Affected: 0.1.0 to 0.5.1.
+- `res.mode(i)` was normalised on its largest grid value, so the same converged mode at two
+  resolutions differed by up to 5e-3. It is now normalised on the maximum of the expansion,
+  between the grid points; maxima of equal height (to 1e-6) are told apart by position, and along
+  a periodic axis where |q| is constant the phase is set at the start of the period (up to 16 equal
+  maxima, eigenvectors accurate to better than 1e-6). Affected: 0.1.0 to 0.5.1.
+- `generalized_eigenvalues(J, M)` left out the roots it could not tell from infinite ones (beyond
+  about 1/(n eps) times the slowest rate where M is numerically singular, e.g. 1e17 of
+  J = diag(-1, 1), M = diag(1, 1e-17)) and returned the array without saying so; a count of
+  unstable roots read from it could be wrong. It now warns (`CorrectnessWarning`), and
+  `pencil_spectrum(J, M).count_range(tol)` gives the range of counts. Affected: 0.1.0 to 0.5.1.
+- `critical()` at a multiple root returned a value 7e-6 off for `xtol=1e-9` without saying so. It
+  now gives the accuracy reached (`CriticalPoint.accuracy`, a `CorrectnessWarning`). Affected:
+  0.1.0 to 0.5.1.
+- Dense eigenvalues far beyond the slowest rate lost digits in some time units (1e13 returned as
+  9.9997e12); poorly resolved pairs are now refined by Newton, and a refinement that would merge
+  two eigenvalues of a cluster is rejected and named in the log. Affected: 0.1.0 to 0.5.1.
+- The Galerkin generator of `state_space` lost digits on slow modes (Couette H2 lift-up
+  coefficient 8e-10 off at N = 80); its basis is now built per group of coupled unknowns. This
+  helps where the constraints keep unknowns apart (Couette at kx = 0); at kx != 0 the loss remains.
+  Affected: 0.5.1.
+
+### Fixed
+
+- Equivalent spellings of a linear equation give the same model: `dt(u) = lap(u - g)`,
+  `div(grad(u - g))` and `integ(psi - c) = 0` were stepped explicitly or refused; a written gauge
+  with a factor (`2*integ(psi) = 0`, `0 = integ(psi)`) was refused.
+- `from_dedalus` translates grid expressions on their own line (`x = r*np.cos(phi)`), skips
+  output-only expressions (an analysis task's vorticity, an unused CFL) instead of marking the
+  translation incomplete, and reads `d3.Differentiate(u, coords['x'])`.
+- `integ(b, (phi, z))` is read as `integ(b, phi, z)`.
+- A boundary-value solve whose right-hand side cancels to rounding (the Lane-Emden example) no
+  longer warns "under-resolved" on that rounding.
+- `TerrainSimulation.run(until=)` refuses a non-finite or non-numeric `until` with a typed error
+  and keeps an exact clock (t = 100.0 after 1000 steps of 0.1).
+- `sim.output(path, {"tt": "t"})` and `sim.properties(tt="t")` accept the time and parameters.
+- A disk with too many azimuthal modes for its radial resolution is refused with the cause and the
+  shapes that work, instead of a bare rank error.
+- A written gauge with zero-mean initial data no longer raises a false `InitialDataWarning`.
+- An adaptive run from a small seed whose variation decays while its mean grows (the logistic
+  equation from 1e-9) no longer stops at the step cap: 0.5.1 reached t = 5.3 in 40000 steps, now
+  t = 10 in 514.
+
+### Behaviour changes
+
+- A term linear in the unknowns whose coefficient holds the time `t` is stepped explicitly where it
+  is written; on the right-hand side it was refused in 0.5.0 and 0.5.1. A left-hand term written
+  with `t` is still refused.
+- `pencil_spectrum` and `generalized_eigenvalues` split finite and infinite roots as `solve_dense`
+  does, independent of the scale of each equation and of the time unit. Where M, with the rows of
+  the pencil equilibrated, is numerically singular (this includes M = I beside rates more than
+  1/(n eps) apart, as J = diag(-2e-9, 1e8)), a root more than about 1/(n eps) times the slowest
+  rate is removed and flagged (`ambiguous`, `ambiguous_removed`,
+  its value in `ambiguous_values`); counts become ranges (`PencilSpectrum.count_range`; curve data
+  `unstable_range`, `crossing_range`, with `unstable` and `crossing_count` None where the range is
+  not one number) and `generalized_eigenvalues` warns. The bifurcation test functions use these
+  roots with their own rounding level.
+- `compare_resolvent_adjoints` takes `generator=` with the default `"galerkin"`, as
+  `compare_adjoints`; pass `generator="tau"` for the former comparison.
+- Periodic-orbit continuation measures arclength in the units of the start point; step sizes along
+  curves change.
+
+### Added
+
+- `CriticalPoint.accuracy`, `PencilSpectrum.ambiguous_values`, `expert.LBVPSolution(..., cancel=None)`.
+
+### Documentation
+
+- The time-steppers guide gives the observed stiff order and pressure order of the 13 schemes; the
+  Dedalus page gives the CFL factor against Dedalus and its `ncc_cutoff` default; the geometries
+  guide states the disk truncation limit.
+
+### Known limitations fixed
+
+- `NewtonSolver` with a large additive offset (0.5.1 known limitation): fixed, see above.
+- Periodic-orbit continuation in state units 1e-8 now turns a fold of cycles.
+- `res.mode(i)` normalisation across resolutions: fixed, see above.
+
+### Known limitations
+
+Unchanged from 0.5.1:
+
+- Algebraic rows whose right-hand side depends on the unknowns hold at the new time only if the
+  initial state satisfies them. After a restart, MCNAB2 and CNLF2 return first-order multipliers
+  until a step mean is available.
+- On compound Chebyshev intervals the tau entries gather rounding noise up to about 2e-7 after
+  800 steps (the solution stays at 5e-15).
+- A CFL loop with `run(until=)` must choose a dt that lands on `until`.
+- The time-stepped gains and the native `h2_norm` and `hinf_norm` use the tau pencil.
+- With the Galerkin generator, rounding grows like eps N^4 where the constraints couple the
+  unknowns (Couette at kx != 0).
+- `cn.time_average` does not detect long memory; `SPOD.confidence` covers the Welch expectation,
+  not S(f).
+
 ## [0.5.1] - 2026-12-18
 
 A correctness release: it fixes wrong results given without a warning by 0.5.0 and earlier

@@ -130,8 +130,8 @@ def explain_html(obj: Any, title: str | None = None) -> str:
 
 # --------------------------------------------------------------------------- IR
 def _sig(tensorsig) -> str:
-    from .ir.expr import _sig_str
-    return _sig_str(tensorsig)
+    from .ir.expr import sig_str
+    return sig_str(tensorsig)
 
 
 def _problem_parameters(pb) -> list:

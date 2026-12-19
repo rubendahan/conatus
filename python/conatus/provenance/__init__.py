@@ -43,7 +43,7 @@ __all__ = ["record", "code_state", "numerics", "environment", "problem_hash", "p
 
 
 # ---------------------------------------------------------------------------------- code state
-def _in_git_checkout() -> bool:
+def in_git_checkout() -> bool:
     """True when this package is the ``python/conatus`` of a git checkout of Conatus itself."""
     return (REPO_ROOT / ".git").exists() and PKG_DIR == REPO_ROOT / "python" / "conatus"
 
@@ -55,7 +55,7 @@ def _git(*args: str) -> str | None:
     user's own project when the environment lives inside it (``.venv/``) and record that commit
     as the code that ran. Only a checkout of Conatus itself is asked.
     """
-    if not _in_git_checkout():
+    if not in_git_checkout():
         return None
     try:
         out = subprocess.run(["git", "-C", str(REPO_ROOT), *args], capture_output=True,
@@ -69,7 +69,7 @@ def _git_status(*paths: str) -> str | None:
     """``git status --porcelain`` NOT stripped: stripping removed the leading space of the first
     line, so its path lost its first character (``ython/conatus/...`` in every record of
     earlier versions). Asked only in a checkout of Conatus itself, like :func:`_git`."""
-    if not _in_git_checkout():
+    if not in_git_checkout():
         return None
     try:
         out = subprocess.run(["git", "-C", str(REPO_ROOT), "status", "--porcelain", "--", *paths],
@@ -363,16 +363,16 @@ def _method(plan, bases) -> str:
     non-periodic axis was recorded as "Chebyshev T + ultraspherical", also Legendre, Hermite or
     Laguerre; a plan without ``layout`` (polar, spherical) raised). The Chebyshev T line is
     unchanged, so that the cache keys and ``reproduce()`` of the runs recorded before still match."""
-    from ..ir.bases import Chebyshev, _Fourier
+    from ..ir.bases import Chebyshev, FourierBasis
     zb = getattr(getattr(plan, "layout", None), "zbasis", None)
     if zb is None and not (getattr(plan, "is_polar", False) or getattr(plan, "is_sphere", False)):
-        others = [b for b in bases if not isinstance(b, _Fourier)]
+        others = [b for b in bases if not isinstance(b, FourierBasis)]
         if not others:
             return "Fourier (diagonal per mode)"
         zb = others[0]
     if zb is not None and type(zb) is Chebyshev:
         return "Chebyshev T + ultraspherical (Olver–Townsend), generalized tau with lifts"
-    curved = [b.family for b in bases if not isinstance(b, _Fourier)]
+    curved = [b.family for b in bases if not isinstance(b, FourierBasis)]
     return ("; ".join(curved) + ", generalized tau with lifts" if curved
             else "Fourier (diagonal per mode)")
 

@@ -155,8 +155,8 @@ def poincare_crossings(traj, section: PoincareSection, *, xtol: float,
                f"vertex did not confirm (first: t in [{a:.6g}, {b:.6g}]); crossings may be missing "
                "there: sample the trajectory more finely")
         cr.notes.append(msg)
-        from ..errors import CorrectnessWarning, _warn_user
-        _warn_user(msg, CorrectnessWarning)
+        from ..errors import CorrectnessWarning, warn_user
+        warn_user(msg, CorrectnessWarning)
     return cr
 
 

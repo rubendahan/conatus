@@ -172,30 +172,48 @@ def _mp_eig(J, M):
     return np.array([complex(e) for e in E])
 
 
-@pytest.mark.parametrize("K,x", [(1e8, 1e-12), (1e4, 1e-16), (1e12, 1e-8), (1e8, 1e-8)])
-def test_b_fast_modes_kept_when_the_slow_rate_vanishes(K, x):
-    """Row 0 = x a (slow), rows 1-4 = K B (fast), M = I: every eigenvalue is finite. At K/x >= 1e20
-    the four fast ones (one unstable) were dropped as infinite with ambiguous = 0. K/x = 1e16:
-    control (it already worked)."""
+@pytest.mark.parametrize("K,x", [(1e8, 1e-12), (1e4, 1e-16), (1e12, 1e-8), (1e8, 1e-8), (1e4, 1e-8)])
+def test_b_fast_modes_never_dropped_silently_when_the_slow_rate_vanishes(K, x):
+    """Row 0 = x a (slow), rows 1-4 = K B (fast), M = I. At K/x >= 1e20 the four fast ones (one
+    unstable) were dropped as infinite with ambiguous = 0 (review r051s2_adv, B). Since
+    (C2 exception withdrawn) pencil_spectrum splits as solve_dense does, in the unit of the
+    slowest row: fast roots more than 1/(n eps) beyond the slow rate are removed and FLAGGED,
+    their count in ``ambiguous`` and their moduli in ``ambiguous_removed`` (never silent; the
+    unstable count is then not presented as exact). Below that spread every root is kept, and
+    the fast ones to 1e-9 (K/x = 1e12: control)."""
     from conatus.bifurcation.equilibria import pencil_spectrum
+    from conatus.expert import solve_dense
     rng = np.random.default_rng(7)
     B = rng.standard_normal((5, 5))
     J = K * B
     J[0] = x * np.array([-1.0, 0.3, -0.2, 0.5, 0.1])
     exact = _mp_eig(J, np.eye(5))
     s = pencil_spectrum(J, np.eye(5))
-    assert s.values.size == 5 and s.ambiguous == 0, s.note
+    r = solve_dense(-J, np.eye(5))
+    assert s.values.size == r.values.size and s.ambiguous_removed.size == r.infinite_ambiguous.size
     fast = exact[np.argsort(np.abs(exact))][1:]
-    for e in fast:
-        assert np.min(np.abs(s.values - e)) <= 1e-9 * abs(e)
-    assert int(np.sum(s.values.real > 0)) == int(np.sum(exact.real > 0))
+    if K / x * 5 * np.finfo(float).eps > 1:                  # beyond 1/(n eps): flagged
+        assert s.values.size + s.ambiguous_removed.size == 5, s.note
+        assert s.ambiguous_removed.size == 4 and s.ambiguous >= 4 and "ambiguous" in s.note, s.note
+        # the flagged roots keep their values (refined in their own unit) for the test functions
+        # of bifurcation curves, never in ``values``
+        assert s.ambiguous_values.size == 4
+        for e in fast:
+            assert np.min(np.abs(s.ambiguous_values - e)) <= 1e-9 * abs(e)
+        slow = exact[np.argmin(np.abs(exact))]
+        assert abs(s.values[0] - slow) <= 1e-6 * abs(slow), (s.values, slow)
+    else:
+        assert s.values.size == 5 and s.ambiguous == 0, s.note
+        for e in fast:
+            assert np.min(np.abs(s.values - e)) <= 1e-9 * abs(e)
+        assert int(np.sum(s.values.real > 0)) == int(np.sum(exact.real > 0))
 
 
 @pytest.mark.parametrize("c", [1e-12, 1e-9, 1e-3])
-def test_c1_offset_does_not_delete_a_root(c):
+def test_c1_offset_does_not_delete_a_root_silently(c):
     """J = diag(c, 1 + c, 1e8 + c) V, M = V: the roots c, 1 + c, 1e8 + c. An offset c = 1e-12 deleted
-    1e8 with nothing reported. pencil_spectrum keeps the three; solve_dense keeps them or names the
-    one it cannot settle (never silent)."""
+    1e8 with nothing reported. pencil_spectrum and solve_dense (one split since) keep
+    every root within 1/(n eps) of the slowest rate and name the others with their count."""
     from conatus.bifurcation.equilibria import pencil_spectrum
     from conatus.expert import solve_dense
     rng = np.random.default_rng(3)
@@ -203,11 +221,14 @@ def test_c1_offset_does_not_delete_a_root(c):
     roots = np.array([c, 1 + c, 1e8 + c])
     J, M = np.diag(roots) @ V, V
     s = pencil_spectrum(J, M)
-    assert s.values.size == 3, s.note
-    for e in roots:
+    assert s.values.size + s.ambiguous_removed.size == 3, s.note
+    if s.ambiguous_removed.size:
+        assert s.ambiguous == s.ambiguous_removed.size and 1e8 / c * 3 * np.finfo(float).eps > 1
+    for e in roots[:3 - s.ambiguous_removed.size]:
         assert np.min(np.abs(s.values - e)) <= 1e-8 * max(abs(e), 1.0)
     r = solve_dense(-J, M)
     assert r.values.size + r.infinite_ambiguous.size >= 3, r.log[-1]
+    assert r.values.size == s.values.size
 
 
 # ------------------------------------------------------------------ D-i: critical() on a touching zero

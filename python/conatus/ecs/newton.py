@@ -256,8 +256,8 @@ class NewtonKrylovHookstep:
                    f"{self.delta0:g} in [{self.delta_min:g}, {self.delta_max:g}], tuned on states "
                    f"of norm O(1)) and the starting unknowns have norm {n0:.3e}; pass "
                    "radii='relative' (fractions of ‖z0‖) or explicit radii")
-            from ..errors import _warn_user       # the user's line, whatever the finder above
-            _warn_user(msg, TrustRadiusWarning)
+            from ..errors import warn_user       # the user's line, whatever the finder above
+            warn_user(msg, TrustRadiusWarning)
             text += f"; outside [{lo:g}, {hi:g}] of the default radii (TrustRadiusWarning)"
         return self.delta0, self.delta_min, self.delta_max, text
 

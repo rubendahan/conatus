@@ -88,14 +88,20 @@ def test_control_resolved_field_stays_resolved(U0):
 
 
 def test_envelope_tail_is_offset_invariant_and_zero_for_a_constant():
+    # the tail is reported as measured (offset-invariant); the rounding of the mean, 4 eps |c0|,
+    # decides only whether it can be judged (conatus.ir.tails.judge_tails)
+    from conatus.ir.tails import judge_envelope
     c = np.exp(-0.8 * np.arange(32.0))
     mnum = np.arange(32)
     base = envelope_tail(mode_envelope(c, mnum, 32))
     for off in (1e3, 1e9):
         d = c.copy()
         d[0] += off
-        assert envelope_tail(mode_envelope(d, mnum, 32)) == pytest.approx(base, rel=1e-12)
+        E = mode_envelope(d, mnum, 32)
+        assert envelope_tail(E) == pytest.approx(base, rel=1e-12)
+        assert judge_envelope(E, 1e-3).judged           # 4 eps 1e9 / 0.45 = 2e-6: judged
     flat = np.zeros(32)
     flat[0] = 5.0
-    flat[1:] = 1e-18
-    assert envelope_tail(mode_envelope(flat, mnum, 32)) == 0.0
+    assert envelope_tail(mode_envelope(flat, mnum, 32)) == 0.0   # a constant: nothing to judge
+    flat[1:] = 1e-18          # a variation below the rounding of the mean: cannot be judged
+    assert not judge_envelope(mode_envelope(flat, mnum, 32), 1e-3).judged

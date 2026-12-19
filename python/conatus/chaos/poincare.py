@@ -230,8 +230,8 @@ def poincare_section(solver, x0, g: Callable, *, direction: int, steps: int, g_t
                f"predicted extremum did not confirm (first: member {b0}, step {n0}); crossings may "
                f"be missing there and a return time doubled: reduce dt")
         notes.append(msg)
-        from ..errors import CorrectnessWarning, _warn_user
-        _warn_user(msg, CorrectnessWarning)
+        from ..errors import CorrectnessWarning, warn_user
+        warn_user(msg, CorrectnessWarning)
     settings = dict(direction=direction, direction_text={1: "g increasing through 0",
                                                          -1: "g decreasing through 0",
                                                          0: "both directions"}[direction],

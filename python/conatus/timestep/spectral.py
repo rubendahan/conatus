@@ -354,8 +354,31 @@ class SpectralEvaluator:
             not x.free_fields() and x.domain is None and x.rank == 0
             and not any(isinstance(n, E.UnitVector) for n in x.walk()))
 
+    #: node families of _node, in the order they are tested
+    _LEAVES = (E.Field, E.Parameter, E.Constant, E.UnitVector)
+    _PRODUCTS = (E.Add, E.Mul, E.Dot, E.Outer, E.Cross)
+    _CALCULUS = (E.Component, E.Differentiate, E.Gradient, E.Divergence, E.Laplacian, E.Curl,
+                 E.Integrate, E.Interpolate)
+    _POINTWISE = (E.Power, E.UnaryFunction, E.Conj)
+
     def _node(self, x: E.Expr, ev, coeffs, params) -> np.ndarray:
-        r = x.rank
+        """Coefficients of one node, its arguments evaluated by ``ev``. The node kinds are
+        tested in a fixed order (leaves, products, calculus, pointwise functions): a node type
+        that derives from another is caught by the first family that names it."""
+        if isinstance(x, self._LEAVES):
+            return self._leaf(x, coeffs, params)
+        if isinstance(x, self._PRODUCTS):
+            return self._product_node(x, ev)
+        if isinstance(x, self._CALCULUS):
+            return self._calculus_node(x, ev)
+        if isinstance(x, self._POINTWISE):
+            return self._pointwise_node(x, ev)
+        if isinstance(x, (E.Lift, E.TimeDerivative)):
+            raise SpectralError(f"{type(x).__name__} cannot appear in an explicit RHS")
+        raise SpectralError(f"pseudospectral RHS: node {type(x).__name__} not supported")
+
+    def _leaf(self, x: E.Expr, coeffs, params) -> np.ndarray:
+        """Field data, a parameter, a constant or a unit vector."""
         if isinstance(x, E.Field):
             if x not in coeffs:
                 raise UndeclaredVariableError(
@@ -381,10 +404,14 @@ class SpectralEvaluator:
             if x.rank:
                 return self.xp.zeros(_ncomp_shape(x) + (1,) * self.ndim)
             return self._scalar(x.value)
-        if isinstance(x, E.UnitVector):
-            out = self.xp.zeros((x.coordsys.dim,) + (1,) * self.ndim)
-            out[x.index] = 1.0
-            return out
+        # isinstance(x, E.UnitVector): the remaining type of this family
+        out = self.xp.zeros((x.coordsys.dim,) + (1,) * self.ndim)
+        out[x.index] = 1.0
+        return out
+
+    def _product_node(self, x: E.Expr, ev) -> np.ndarray:
+        """Sum, product, dot, outer or cross product of evaluated arguments."""
+        r = x.rank
         if isinstance(x, E.Add):
             parts = [ev(a) for a in x.args]
             shape = self._common_shape(parts, r)
@@ -420,20 +447,24 @@ class SpectralEvaluator:
                 out = out + self._outer_grid(Ai, a.rank - 1, gb[i], b.rank - 1)
             self.n_products += 1
             return self.to_coeffs(out, r)
-        if isinstance(x, E.Cross):
-            # (a x b)_k = sum sign a_i b_j on the dealiased grid (frame of
-            # cartesian_cross_table: e_x x e_y = e_z for coordinates named x, y, z)
-            from ..ir.expr_algebra import cartesian_cross_table
-            a, b = x.args
-            ga, gb = self.to_grid(ev(a), 1), self.to_grid(ev(b), 1)
-            terms: dict = {}
-            for (i, j), (k, sg) in cartesian_cross_table(a.tensorsig[0]).items():
-                t = sg * (ga[i] * gb[j])
-                terms[k] = t if k not in terms else terms[k] + t
-            shape = np.broadcast_shapes(*[np.shape(v) for v in terms.values()])
-            out = self.xp.stack([self.xp.broadcast_to(terms[k], shape) for k in range(3)])
-            self.n_products += 1
-            return self.to_coeffs(out, r)
+        # isinstance(x, E.Cross): the remaining type of this family
+        # (a x b)_k = sum sign a_i b_j on the dealiased grid (frame of
+        # cartesian_cross_table: e_x x e_y = e_z for coordinates named x, y, z)
+        from ..ir.expr_algebra import cartesian_cross_table
+        a, b = x.args
+        ga, gb = self.to_grid(ev(a), 1), self.to_grid(ev(b), 1)
+        terms: dict = {}
+        for (i, j), (k, sg) in cartesian_cross_table(a.tensorsig[0]).items():
+            t = sg * (ga[i] * gb[j])
+            terms[k] = t if k not in terms else terms[k] + t
+        shape = np.broadcast_shapes(*[np.shape(v) for v in terms.values()])
+        out = self.xp.stack([self.xp.broadcast_to(terms[k], shape) for k in range(3)])
+        self.n_products += 1
+        return self.to_coeffs(out, r)
+
+    def _calculus_node(self, x: E.Expr, ev) -> np.ndarray:
+        """Component, derivatives, integral or interpolation of an evaluated argument."""
+        r = x.rank
         if isinstance(x, E.Component):
             return ev(x.args[0])[x.index]
         if isinstance(x, E.Differentiate):
@@ -468,9 +499,13 @@ class SpectralEvaluator:
             for co in x.coords:
                 c = self._integrate(c, co, r)
             return c
-        if isinstance(x, E.Interpolate):
-            return self._interp(self._full(ev(x.args[0]), x.args[0]), x.coord, x.position, r,
-                                getattr(x, "side", None))
+        # isinstance(x, E.Interpolate): the remaining type of this family
+        return self._interp(self._full(ev(x.args[0]), x.args[0]), x.coord, x.position, r,
+                            getattr(x, "side", None))
+
+    def _pointwise_node(self, x: E.Expr, ev) -> np.ndarray:
+        """Power, pointwise function or conjugate, on the dealiased grid."""
+        r = x.rank
         if isinstance(x, E.Power):
             g = self.to_grid(self._full(ev(x.args[0]), x.args[0]), r)
             self.n_products += 1
@@ -496,12 +531,9 @@ class SpectralEvaluator:
             if not bool(self.xp.all(self.xp.isfinite(out))):
                 raise SpectralError(f"{x}: non-finite values on the grid (refused, not clipped)")
             return self.to_coeffs(out, r)
-        if isinstance(x, E.Conj):
-            g = self.to_grid(self._full(ev(x.args[0]), x.args[0]), r)
-            return self.to_coeffs(self.xp.conj(g), r)
-        if isinstance(x, (E.Lift, E.TimeDerivative)):
-            raise SpectralError(f"{type(x).__name__} cannot appear in an explicit RHS")
-        raise SpectralError(f"pseudospectral RHS: node {type(x).__name__} not supported")
+        # isinstance(x, E.Conj): the remaining type of this family
+        g = self.to_grid(self._full(ev(x.args[0]), x.args[0]), r)
+        return self.to_coeffs(self.xp.conj(g), r)
 
     # GPU helpers: 1D operators as small dense matrices, built once by applying the NumPy
     # reference operator to unit vectors (same conventions by construction)

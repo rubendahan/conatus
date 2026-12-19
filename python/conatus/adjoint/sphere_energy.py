@@ -40,7 +40,7 @@ from scipy.sparse.csgraph import connected_components
 
 from .._constraints import eliminate_other_columns
 from ..errors import OptionError
-from ..discretize.sphere_eval import _flip
+from ..discretize.spin import flip as _flip
 from ..ir.bases import RealFourier
 from ..discretize.jacobi_family import gauss_legendre
 
@@ -104,12 +104,12 @@ class SphereEnergyInnerProduct:
             w = wm.reshape(sh)
             self._d.append((xp.asarray(sel), xp.asarray(flat), shape, xp.asarray(w),
                             xp.asarray(np.sqrt(w)), xp.asarray(1 / np.sqrt(w))))
-        self._G, self._RG, self._RGinv = xp.asarray(self.Gr), xp.asarray(self.RG), xp.asarray(self.RGinv)
+        self.GridValue, self._RG, self._RGinv = xp.asarray(self.Gr), xp.asarray(self.RG), xp.asarray(self.RGinv)
 
     def _apply(self, X, mat_name: str, wkind: int, transpose: bool = False):
         """Y = (w_m factor) ⊗ (radial matrix) on the velocity part of X; 0 elsewhere."""
         xp = self.xp
-        A = {"G": self._G, "R": self._RG, "Rinv": self._RGinv}[mat_name]
+        A = {"G": self.GridValue, "R": self._RG, "Rinv": self._RGinv}[mat_name]
         if transpose:
             A = A.T                                  # real matrices: the adjoint is the transpose
         Y = xp.zeros(self.n, dtype=X.dtype)

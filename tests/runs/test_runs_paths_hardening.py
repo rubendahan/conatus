@@ -10,7 +10,7 @@ import pytest
 
 import conatus.runs as R
 from conatus.errors import OptionError
-from conatus.runs._util import from_jsonable, jsonable
+from conatus._canonical import from_jsonable, jsonable
 
 
 @pytest.mark.parametrize("rid", ["../x", "..", ".", "a/b", "/etc", "x\0y", ""])

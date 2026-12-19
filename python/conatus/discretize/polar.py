@@ -239,16 +239,6 @@ class Disk:
                                          fix="use the boundary 'outer' (r = R): the disk has no inner wall")
         return basis_values(self.N, lam, 1.0)
 
-    def dr_trace_row(self, k: int, lam: int, p: int, side: str) -> np.ndarray:
-        """d/dr of rho^|k| X at r = R: (|k| X(1) + 4 X'(1)) / R."""
-        if p:                           # refused like the other disk rows (it was ignored here)
-            raise ValueError("disk: no r-multiplier (p must be 0)")
-        if side != "outer":
-            raise BoundaryConditionError("the disk has a single boundary, r = R",
-                                         fix="use the boundary 'outer' (r = R): the disk has no inner wall")
-        return (abs(k) * basis_values(self.N, lam, 1.0)
-                + 4.0 * basis_values(self.N, lam, 1.0, deriv=1)) / self.R
-
     def integral_row(self, lam: int, p: int = 0) -> np.ndarray:
         """Area integral of an m = 0 scalar X(z): 2 pi int_0^R X r dr = (pi R^2 / 2) int X dz."""
         if p:
@@ -331,12 +321,6 @@ class Annulus:
                 + conversion(N, 1) @ _mult(self.r_T, N, 1) @ differentiation(N, 0, 1) / h
                 - m * m * conversion_chain(N, 0, 2)).tocsr()
 
-    def r_gradient(self, m: int) -> tuple[sp.csr_matrix, sp.csr_matrix]:
-        """r grad f = (r f_r, i m f) in (r, phi) components; T -> C^(1)."""
-        N = self.N
-        return ((_mult(self.r_T, N, 1) @ differentiation(N, 0, 1) / self.h).tocsr(),
-                (1j * m * conversion(N, 0)).tocsr())
-
     def r_divergence(self, m: int) -> tuple[sp.csr_matrix, sp.csr_matrix]:
         """r div u = r u_r' + u_r + i m u_phi; returns (on u_r, on u_phi); T -> C^(1)."""
         N = self.N
@@ -401,12 +385,6 @@ class Annulus:
         """q(r0) = r0^-p X(t0)."""
         t0, r0 = self._side(side)
         return basis_values(self.N, lam, t0) / r0 ** p
-
-    def dr_trace_row(self, k: int, lam: int, p: int, side: str) -> np.ndarray:
-        """q'(r0) = r0^-p (X'(t0)/h - p X(t0)/r0)."""
-        t0, r0 = self._side(side)
-        return (basis_values(self.N, lam, t0, deriv=1) / self.h
-                - p * basis_values(self.N, lam, t0) / r0) / r0 ** p
 
     def integral_row(self, lam: int, p: int = 0) -> np.ndarray:
         """Area integral of an m = 0 scalar: 2 pi int q r dr = 2 pi h int X(t) (c + h t)^(1-p) dt."""

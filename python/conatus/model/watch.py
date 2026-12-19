@@ -34,7 +34,7 @@ from typing import Any
 import numpy as np
 
 from .._deprecation import renames
-from ..errors import InputTypeError, OptionError
+from ..errors import InputTypeError, OptionError, check_count, check_flag, check_real
 
 _DOC = "docs/site/guide/studio.md"
 # What a Studio ``set`` command may change on a native run (with bounds declared by the user).
@@ -193,7 +193,7 @@ def series(f: Callable[[Any], float], *, label: str | None = None, logy: bool = 
     if not callable(f):
         raise InputTypeError("series(f): f is a function of the simulation", doc=_DOC)
     _check_label(label, "series")
-    from ..errors import check_flag            # logy="no" was read as True (audit inputs)
+    # a bool, never a truthy string: logy="no" must not read as True
     return Stat("series", f, None, label, check_flag(logy, "logy", "series()"))
 
 
@@ -215,7 +215,6 @@ class Watch:
         # counts and wall times, never truncated or parsed (review of the inputs audit,
         # int(poll), int(max_px) truncated 10.5 to 10, float(film_mb) parsed text,
         # every_s="0.5" was a bare TypeError of the comparison)
-        from ..errors import check_count, check_real
         for nm, v in (("poll", poll), ("max_px", max_px), ("max_px3d", max_px3d)):
             check_count(v, nm, "watch()", minimum=1 if nm == "poll" else 2)
         for nm, v in (("every_s", every_s), ("scalars_every_s", scalars_every_s),

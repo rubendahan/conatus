@@ -48,10 +48,12 @@ from typing import Any
 
 import numpy as np
 
-from ..errors import InputTypeError, NumericalError, OptionError, UnsupportedError
+from ..errors import InputTypeError, NumericalError, OptionError, UnsupportedError, did_you_mean
 from ..io import _describe as dsc
-from ..io._h5 import json_attr, open_h5
+from ..io._h5 import json_attr, open_h5, positive
 from ..io.analysis import AnalysisFile
+from ..ir.bases import Chebyshev, RealFourier
+from .geometry import Box
 
 __all__ = ["SpectralProbe", "Tracers", "ParticleFile"]
 
@@ -65,8 +67,6 @@ class SpectralProbe:
     (RealFourier, Chebyshev T). ``points``: (P, d) in coordinate order."""
 
     def __init__(self, sim: Any, name: str) -> None:
-        from ..ir.bases import Chebyshev, RealFourier
-        from .geometry import Box
         comp = sim.compiled
         geo = comp.model.geometry
         if not isinstance(geo, Box) or type(geo).__name__ == "MappedBox":
@@ -186,9 +186,7 @@ class Tracers:
 
     def __init__(self, sim: Any, positions: Any, *, path: str | Path | None, every: int | None,
                  velocity: str, at_walls: str, mode: str | None, initial: bool) -> None:
-        from ..io._h5 import positive
         if at_walls not in ("refuse", "clip"):
-            from ..errors import did_you_mean
             raise OptionError(f"particles(at_walls={at_walls!r})",
                               fix="at_walls='refuse' (a step ending outside the walls raises) "
                                   "or 'clip' (put back on the wall, counted)"

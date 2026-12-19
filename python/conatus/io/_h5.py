@@ -5,7 +5,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ..errors import MissingDependencyError, MissingFileError
+from ..errors import MissingDependencyError, MissingFileError, OptionError, UnsafeFileError
+
+__all__ = ["DOC", "h5py", "require_file", "open_h5", "json_attr", "read_json_attr", "provenance", "positive",
+           "refuse_indirect_storage", "npz_arrays"]
 
 DOC = "docs/site/guide/io.md"
 
@@ -74,7 +77,6 @@ def positive(n: Any, where: str, name: str) -> int:
     """An integer >= 1 (a float or a bool is refused, never truncated)."""
     import numbers
     if isinstance(n, bool) or not isinstance(n, numbers.Integral) or n < 1:
-        from ..errors import OptionError
         raise OptionError(f"{where}: {name}={n!r} must be an integer >= 1",
                           why="cadences and counts must be integers",
                           fix=f"{name}=10, for example", doc=DOC)
@@ -105,7 +107,6 @@ def refuse_indirect_storage(f: Any, p: Path | str, what: str = "this file") -> N
                     obj.is_virtual or obj.id.get_create_plist().get_external_count() > 0):
                 stored.append(prefix + name)
     walk(f, "")
-    from ..errors import UnsafeFileError
     why = ("a file read by Conatus is data: it must not make the reader open other files "
            "(SECURITY.md)")
     if links:

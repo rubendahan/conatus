@@ -17,7 +17,7 @@ from .shared_factors import SharedFactor
 from .system import GlobalSystem
 from ..errors import OptionError
 
-__all__ = ["DeviceSystem", "DeviceCsr"]
+__all__ = ["DeviceSystem", "DeviceCsr", "index_map"]
 
 _CSR_SRC = r"""
 #include <cupy/complex.cuh>
@@ -67,7 +67,7 @@ extern "C" __global__ void zb_scatter(const cd* Z, const int* idx, const cd* w, 
     if (conj_in) z = conj(z);
     if (d) z = z * d[q % dmod];
     for (int p = 0; p < P; ++p) {
-        long long i = idx[(long long)p * N + q];   // int32 map (n < 2^31, _index_map)
+        long long i = idx[(long long)p * N + q];   // int32 map (n < 2^31, index_map)
         x[i] = x[i] + (w[p] * z).real();
     }
 }
@@ -106,7 +106,7 @@ class DeviceCsr:
 
 
 
-def _index_map(cp, a):
+def index_map(cp, a):
     """Integer index map on the device as int32 when every index fits (half the bytes of int64;
     ~1 GiB of maps at the this case's (640, 64, 192)), else unchanged."""
     a = np.asarray(a)
@@ -157,9 +157,9 @@ class DeviceSystem:
         self.L = DeviceCsr(host.L, host.dtype)
         self.solve_device = None                 # use_solve_device: factors on another GPU
         self._solve_maps()
-        self._col_sel = [(_index_map(cp, sel), _index_map(cp, host.cols_flat[sel]))
+        self._col_sel = [(index_map(cp, sel), index_map(cp, host.cols_flat[sel]))
                          for sel in host._col_sel]
-        self._row_sel = {key: (_index_map(cp, sel), _index_map(cp, host.rows_flat[sel]))
+        self._row_sel = {key: (index_map(cp, sel), index_map(cp, host.rows_flat[sel]))
                          for key, sel in host._row_sel.items()}
         self._factors: dict = {}
         self._conv: dict = {}
@@ -209,7 +209,7 @@ class DeviceSystem:
         self._cbuckets = [(idx, *(cp.ascontiguousarray(cp.asarray(a, dtype=cp.int64)) for a in arrs))
                           for idx, *arrs in host._cbuckets]
         # >= 2 RealFourier directions: complex modes exp(i(kx x +- kz z)) (see system.py)
-        self._zbuckets = [(keys, _index_map(cp, rows), _index_map(cp, cols),
+        self._zbuckets = [(keys, index_map(cp, rows), index_map(cp, cols),
                            [complex(w) for w in wr], [complex(w) for w in wc])
                           for keys, rows, cols, wr, wc in host._zbuckets]
         # fused gather/scatter of the complex-mode buckets (one kernel each way; False: the CuPy

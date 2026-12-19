@@ -22,7 +22,7 @@ from typing import Any
 
 import numpy as np
 
-from ._util import from_jsonable
+from .._canonical import from_jsonable
 
 __all__ = ["value_digests", "stored_return_digests", "npz_digests", "compare_digests",
            "array_digest_tuple", "ReproduceDisagreementWarning"]

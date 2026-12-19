@@ -28,7 +28,7 @@ derivatives and frame terms are its code) and plans the work once:
    components, scalar functions; the r^k factor of the shell rows included) is compiled to
    straight-line code per canonical output component and run as **one generated elementwise
    kernel** that reads the canonical components of its leaves (layout phi-last, contiguous) once
-   and writes the canonical components of the result once (``_ProductPlan``; its array
+   and writes the canonical components of the result once (``ProductPlan``; its array
    execution is the oracle of the kernel in the tests). On the CPU the reference array
    operations are faster and are used.
 6. On the GPU everything stays on the device (no host synchronization inside F); time factors
@@ -59,18 +59,19 @@ import numpy as np
 
 from ..discretize._xp import array_module
 from ..discretize.compiler import DiscretizationError
-from ..discretize.sphere_eval import _C, _G, _X, SphereEvaluator, comps, embed_coeffs
+from ..discretize.sphere_eval import CoeffValue, GridValue, MixedValue, SphereEvaluator, comps, embed_coeffs
 from ..discretize.sphere_ops import spin_of
 from ..discretize.spin import canon as _canon
 from ..discretize.spin import real_component as _real_comp
 from ..errors import UnsupportedError
 from ..ir import expr as E
 from .sphere_transforms import (  # noqa: F401 (re-export: moved to sphere_transforms.py)
-    _FastSpace, _MAX_CHUNKS, _SPEC_K, _SPEC_SRC, _ang_real, _direct_cublas, _dot_fast, _gemm,
-    _left_real, _right_real, _spec_kernel, ang_chunks, ang_chunks_rule, default_ang_chunks,
+    _FastSpace, _MAX_CHUNKS, _SPEC_K, _SPEC_SRC, ang_real, _direct_cublas, _dot_fast, _gemm,
+    _left_real, right_real, _spec_kernel, ang_chunks, ang_chunks_rule, default_ang_chunks,
 )
 
-__all__ = ["SphereFusedRHS", "GraphScalars", "ang_chunks_rule", "distribute_derivatives"]
+__all__ = ["SphereFusedRHS", "GraphScalars", "ang_chunks_rule", "distribute_derivatives", "FusedEvaluator",
+           "ProductPlan", "PRODUCT", "check_real", "grad_terms", "kernel_suffix"]
 
 _DERIV = (E.Gradient, E.Divergence, E.Curl, E.Laplacian)
 _REAL_NODES = (E.Field, E.Constant, E.Parameter, E.Gradient, E.Divergence, E.Curl, E.Laplacian,
@@ -138,7 +139,7 @@ def distribute_derivatives(e: E.Expr, state: frozenset) -> tuple[E.Expr, list[st
     return walk(e), notes
 
 
-def _check_real(e: E.Expr, where: str) -> None:
+def check_real(e: E.Expr, where: str) -> None:
     """The fused transforms use the reality of the fields (RealFourier): refuse what could make
     a right-hand side complex (complex constant, complex field, unknown node)."""
     for x in e.walk():
@@ -157,7 +158,7 @@ def _check_real(e: E.Expr, where: str) -> None:
 # ----------------------------------------------------------------------------------------------
 # products on the grid: canonical spin components, one generated kernel per product tree
 # ----------------------------------------------------------------------------------------------
-_PRODUCT = (E.Add, E.Mul, E.Dot, E.Cross, E.Outer, E.Component, E.Conj, E.Power, E.UnaryFunction)
+PRODUCT = (E.Add, E.Mul, E.Dot, E.Cross, E.Outer, E.Component, E.Conj, E.Power, E.UnaryFunction)
 _FUNCS = ("exp", "log", "sin", "cos", "tanh", "sqrt", "abs", "sign")
 
 
@@ -168,7 +169,7 @@ def _plast(shape: tuple) -> tuple:
     return tuple(shape[1:]) + (shape[0],)
 
 
-class _PG(_G):
+class _PG(GridValue):
     """Grid value of a real tensor held by its canonical components only (``parts``: comp ->
     array; complex for a spin pair, real float64 for a radial / scalar component). The other
     member of a pair is the complex conjugate (real fields). ``g`` builds the full array of spin
@@ -199,7 +200,7 @@ class _PG(_G):
         return self._gc
 
 
-class _ProductPlan:
+class ProductPlan:
     """A product tree (sums, products by scalars, dot, cross, outer, components, scalar
     functions) compiled to straight-line code per canonical output component: SSA over loads
     of the canonical components of its leaves (values of non-product nodes: fields, derivatives,
@@ -481,8 +482,8 @@ class _ProductPlan:
 _KERNELS: dict = {}
 
 
-class _M(_G):
-    """Memoized value of a node in coefficients or mixed space (``orig``: _C / _X) whose grid
+class _M(GridValue):
+    """Memoized value of a node in coefficients or mixed space (``orig``: CoeffValue / MixedValue) whose grid
     values are computed once, on first use (``g``): consumers that need the grid share one
     backward transform, consumers that need coefficients use ``orig`` (no grid round trip)."""
     __slots__ = ("orig", "_gc", "_ev", "_pc")
@@ -498,7 +499,7 @@ class _M(_G):
         return self._gc
 
 
-class _FusedEvaluator(SphereEvaluator):
+class FusedEvaluator(SphereEvaluator):
     """SphereEvaluator with a per-call memo (common sub-expressions), cached constants, host
     scalars and the fast transforms of ``_FastSpace``."""
 
@@ -511,7 +512,7 @@ class _FusedEvaluator(SphereEvaluator):
         self._memo: dict = {}
         self._const: dict = {}
         self._kind: dict = {}                              # node -> (has fields, constant)
-        self._plans: dict = {}                             # (product node, r^k) -> _ProductPlan
+        self._plans: dict = {}                             # (product node, r^k) -> ProductPlan
         # products on the grid: one generated kernel per product tree on the GPU ('kernel');
         # on the CPU the reference array operations of the evaluator ('evaluator': faster there
         # than the per-component straight-line code); 'arrays' runs the plans by array
@@ -524,7 +525,7 @@ class _FusedEvaluator(SphereEvaluator):
     def host_scalar(self, x: E.Expr, params) -> float:
         """Value of a field-free scalar node on the host (the planned F's time factors a_g(t))."""
         v = self._host._ev_raw(x, {}, params)
-        v = np.asarray(v.g if isinstance(v, _G) else v)
+        v = np.asarray(v.g if isinstance(v, GridValue) else v)
         if v.ndim:
             raise DiscretizationError(f"'{x}': a field-free right-hand-side term must be a scalar")
         v = v.item()
@@ -537,6 +538,7 @@ class _FusedEvaluator(SphereEvaluator):
         return v
 
     def begin(self) -> None:
+        """Start one evaluation: forget the values memoised by the previous one."""
         self._memo = {}
 
     def _ev(self, x: E.Expr, coeffs, params):
@@ -558,7 +560,7 @@ class _FusedEvaluator(SphereEvaluator):
             self._memo[x] = v
             return v
         v = self._ev_raw(x, coeffs, params)
-        if isinstance(v, (_C, _X)):                        # grid computed once, on first use
+        if isinstance(v, (CoeffValue, MixedValue)):                        # grid computed once, on first use
             v = _M(v, self)
         if kind[1]:
             self._const[x] = v                             # constant: kept across calls
@@ -566,22 +568,22 @@ class _FusedEvaluator(SphereEvaluator):
             self._memo[x] = v
         return v
 
-    def _coeff(self, v) -> _C:
+    def _coeff(self, v) -> CoeffValue:
         if isinstance(v, _M):
             return self._coeff(v.orig)
         if isinstance(v, _PG):
             S = self.S
-            return _C(S.mixed_to_coeff(S.parts_to_mixed(v.parts, v.dom, v.rank), v.dom, v.rank, True),
+            return CoeffValue(S.mixed_to_coeff(S.parts_to_mixed(v.parts, v.dom, v.rank), v.dom, v.rank, True),
                       v.dom, v.rank)
         return super()._coeff(v)
 
     def _ev_raw(self, x: E.Expr, coeffs, params):
-        if isinstance(x, _PRODUCT) and self.products != "evaluator":
+        if isinstance(x, PRODUCT) and self.products != "evaluator":
             return self._product(x, coeffs, params)
         if isinstance(x, E.Dot):                           # reference _dot without the products
             a = self._grid(self._ev(x.args[0], coeffs, params))   # by G = 1 and with in-place sums
             b = self._grid(self._ev(x.args[1], coeffs, params))
-            return _G(_dot_fast(a.g, a.rank, b.g, b.rank, self.S.G), x.domain, x.rank)
+            return GridValue(_dot_fast(a.g, a.rank, b.g, b.rank, self.S.G), x.domain, x.rank)
         return super()._ev_raw(x, coeffs, params)
 
     def _parts(self, v) -> dict:
@@ -592,10 +594,10 @@ class _FusedEvaluator(SphereEvaluator):
         if isinstance(v, _M):
             if v._pc is None:
                 o = v.orig
-                x = o.x if isinstance(o, _X) else S.coeff_to_mixed(o.a, o.dom, o.rank, True)
+                x = o.x if isinstance(o, MixedValue) else S.coeff_to_mixed(o.a, o.dom, o.rank, True)
                 v._pc = S.mixed_to_parts(x, o.dom, o.rank)
             return v._pc
-        if isinstance(v, _G):
+        if isinstance(v, GridValue):
             xp = array_module(v.g)
             out = {}
             for c in comps(v.rank, S.nc):
@@ -611,7 +613,7 @@ class _FusedEvaluator(SphereEvaluator):
         key = (x, rk is not None)
         plan = self._plans.get(key)
         if plan is None:
-            plan = self._plans[key] = _ProductPlan(x, S.nc, S.G, rk is not None)
+            plan = self._plans[key] = ProductPlan(x, S.nc, S.G, rk is not None)
         leaves = [self._parts(self._ev(leaf, coeffs, params)) for leaf in plan.leaves]
         self._in_scalars = True
         try:
@@ -627,7 +629,7 @@ class _FusedEvaluator(SphereEvaluator):
     def evaluate(self, e: E.Expr, coeffs, params, rpow: int = 0):
         """Reference ``evaluate`` (coefficients of r^rpow e, level 0) on the memoized values."""
         S = self.S
-        if isinstance(e, _PRODUCT) and e.free_fields() and self.products != "evaluator":
+        if isinstance(e, PRODUCT) and e.free_fields() and self.products != "evaluator":
             # products: canonical components, r^k inside the kernel
             dom = self.rpow_domain(e.domain) if rpow else e.domain
             rk = None
@@ -651,15 +653,15 @@ class _FusedEvaluator(SphereEvaluator):
             if key not in self.S._cache:
                 self.S._cache[key] = xp.asarray(self.S.ops.grid(full.shape[-1]) ** rpow)
             return self.S.forward(full * self.S._cache[key], dom, e.rank, True, physical=False)
-        if isinstance(v, _C):
+        if isinstance(v, CoeffValue):
             return array_module(v.a).broadcast_to(v.a, self.S.coeff_shape(e.domain, e.rank)).copy()
-        if isinstance(v, _X):
+        if isinstance(v, MixedValue):
             return self.S.mixed_to_coeff(self._xfull(v, e.domain, e.rank), e.domain, e.rank, True)
         g = self._grid(v)
         full = array_module(g.g).broadcast_to(g.g, self.S.grid_shape(e.domain, e.rank, True))
         return self.S.forward(full, e.domain, e.rank, True, physical=False)
 
-    def _grad(self, v: _C) -> _X:
+    def _grad(self, v: CoeffValue) -> MixedValue:
         """Reference _grad with the two radial syntheses it uses (1/r, d/dr) in one GEMM."""
         S = self.S
         hp, ht, hr = S.has(v.dom)
@@ -670,7 +672,7 @@ class _FusedEvaluator(SphereEvaluator):
         nc = S.nc
         xp = array_module(A)
         if xp is not np and self.products == "kernel":
-            return _X(self._grad_kernel(A, D, v.rank, ms, xp), v.dom, v.rank + 1, None)
+            return MixedValue(self._grad_kernel(A, D, v.rank, ms, xp), v.dom, v.rank + 1, None)
         out = xp.zeros((nc,) + A.shape, dtype=complex)
         for c in comps(v.rank, nc):
             s = spin_of(c)
@@ -688,30 +690,30 @@ class _FusedEvaluator(SphereEvaluator):
                 else:
                     out[(1,) + c] -= A[rep(1)]
                     out[(0,) + c] -= A[rep(0)]
-        return _X(out, v.dom, v.rank + 1, None)
+        return MixedValue(out, v.dom, v.rank + 1, None)
 
     def _grad_kernel(self, A, D, rank: int, ms, xp):
         """GPU: the spin-basis gradient of ``_grad`` (G_-/G_+ in l, d/dr, frame terms) as one
         generated elementwise kernel writing every output component once, the terms of each
-        component summed in the order of the array code (``_grad_terms``)."""
+        component summed in the order of the array code (``grad_terms``)."""
         S = self.S
         nc = S.nc
         key = ("gradk", rank, nc)                        # the source depends on both
         k = _KERNELS.get(key)
         cs = comps(rank, nc)
-        terms = _grad_terms(rank, nc)
+        terms = grad_terms(rank, nc)
         if k is None:
-            ins = [f"complex128 A{_cn(c)}" for c in cs] + [f"complex128 D{_cn(c)}" for c in cs]
-            ins += [f"float64 Gm{_cn(c)}, float64 Gp{_cn(c)}" for c in cs]
-            outs = [f"complex128 o{_cn(oc)}" for oc in terms]
+            ins = [f"complex128 A{kernel_suffix(c)}" for c in cs] + [f"complex128 D{kernel_suffix(c)}" for c in cs]
+            ins += [f"float64 Gm{kernel_suffix(c)}, float64 Gp{kernel_suffix(c)}" for c in cs]
+            outs = [f"complex128 o{kernel_suffix(oc)}" for oc in terms]
             body = []
             for oc, ts in terms.items():
                 e = None
                 for sign, kind, c in ts:
-                    t = {"Gm": f"Gm{_cn(c)} * A{_cn(c)}", "Gp": f"Gp{_cn(c)} * A{_cn(c)}",
-                         "D": f"D{_cn(c)}", "A": f"A{_cn(c)}"}[kind]
+                    t = {"Gm": f"Gm{kernel_suffix(c)} * A{kernel_suffix(c)}", "Gp": f"Gp{kernel_suffix(c)} * A{kernel_suffix(c)}",
+                         "D": f"D{kernel_suffix(c)}", "A": f"A{kernel_suffix(c)}"}[kind]
                     e = (t if sign > 0 else f"-({t})") if e is None else f"({e}) {'+' if sign > 0 else '-'} {t}"
-                body.append(f"o{_cn(oc)} = {e if e is not None else 'complex<double>(0.0, 0.0)'};")
+                body.append(f"o{kernel_suffix(oc)} = {e if e is not None else 'complex<double>(0.0, 0.0)'};")
             k = _KERNELS[key] = xp.ElementwiseKernel(", ".join(ins), ", ".join(outs), "\n".join(body),
                                                      f"cn_sphere_grad_r{rank}_c{nc}")
         out = xp.empty((nc,) + A.shape, dtype=complex)
@@ -724,13 +726,14 @@ class _FusedEvaluator(SphereEvaluator):
         return out
 
 
-def _cn(c: tuple) -> str:
+def kernel_suffix(c: tuple) -> str:
+    """Suffix of the kernel argument names of component ``c`` (its indices, "s" for a scalar)."""
     return "".join(map(str, c)) or "s"
 
 
-def _grad_terms(rank: int, nc: int) -> dict:
+def grad_terms(rank: int, nc: int) -> dict:
     """Ordered terms (sign, kind, comp) of each output component of the 3D spin-basis gradient,
-    in the order in which ``_FusedEvaluator._grad`` (and the reference) accumulates them."""
+    in the order in which ``FusedEvaluator._grad`` (and the reference) accumulates them."""
     out = {oc: [] for oc in comps(rank + 1, nc)}
     for c in comps(rank, nc):
         out[(0,) + c].append((1, "Gm", c))
@@ -764,7 +767,7 @@ class GraphScalars:
 
     CAP = 4096                                             # device slots (doubles) per step
 
-    def __init__(self, solver, ev: _FusedEvaluator) -> None:
+    def __init__(self, solver, ev: FusedEvaluator) -> None:
         self.solver, self.ev, self.xp = solver, ev, solver.xp
         self.tname = solver.time_parameter
         self.dev = self.xp.zeros(self.CAP, dtype=np.float64)
@@ -870,14 +873,14 @@ class SphereFusedRHS:
             if e is None:
                 self.exprs.append(None)
                 continue
-            _check_real(e, f"right-hand side of equation {i}")
+            check_real(e, f"right-hand side of equation {i}")
             e2, notes = distribute_derivatives(e, state)
             self.exprs.append(e2)
             self.notes.extend(notes)
         self.rpow = list(solver.plan.rhs_rpow)
         self.shapes = list(solver.system.eq_shapes)
         self.space = S
-        self.ev = _FusedEvaluator(S, solver.xp, state)
+        self.ev = FusedEvaluator(S, solver.xp, state)
         self.n_calls = 0
 
     def evaluate(self, data: Mapping, params: Mapping) -> list:

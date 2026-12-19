@@ -375,8 +375,8 @@ def count(T: Any, region: ContourBox, *, poles: int | None = None, derivative: A
                 "The count is a test on samples; a zero and a pole on opposite sides of an edge "
                 "can cancel there. Move or shrink the box so that its edges stay clear of them, "
                 "and compare the counts")
-        from ..errors import CorrectnessWarning, _warn_user
-        _warn_user(f"eigenvalue count in {region.describe()}: {near}", CorrectnessWarning)
+        from ..errors import CorrectnessWarning, warn_user
+        warn_user(f"eigenvalue count in {region.describe()}: {near}", CorrectnessWarning)
     return CountResult(count=None if P is None else n + P, winding=n, poles=P, region=region,
                        operator=op.explain(), evaluations=w["evaluations"],
                        smallest_step=w["smallest"], smallest_at=w["smallest_at"],

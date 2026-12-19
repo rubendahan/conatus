@@ -32,10 +32,14 @@ from typing import Any
 
 import numpy as np
 
-from ..errors import OptionError
+from ..errors import OptionError, check_flag
 from . import _describe as dsc
 from ._identity import CheckpointWarning
 from ._h5 import DOC, json_attr, open_h5, provenance, read_json_attr, refuse_indirect_storage
+
+__all__ = ["FORMAT", "write_checkpoint", "read_checkpoint", "DEFAULT_PATTERN", "payload_problem",
+           "check_payload", "checkpoint_meta", "checkpoint_iteration", "latest", "CHECKPOINT_KEEP",
+           "CheckpointSeries"]
 
 FORMAT = "conatus.checkpoint/1"
 
@@ -275,7 +279,7 @@ class CheckpointSeries:
         self.solver, self.directory = solver, Path(directory)
         self.every = positive(every, "checkpoints()", "every")
         self.keep = positive(keep, "checkpoints()", "keep")
-        from ..errors import check_flag            # grids="no" was read as True (review, inputs)
+        # a bool, never a truthy string: grids="no" must not read as True
         self.grids = check_flag(grids, "grids", "checkpoints()")
         self.directory.mkdir(parents=True, exist_ok=True)
         self._prov = provenance(solver)                # once: hashing the code tree per write

@@ -130,7 +130,7 @@ def log_jacobi_norms(a: float, b: float, size: int) -> np.ndarray:
     return out / 2
 
 
-def jacobi_norm(a: int, b: int, size: int) -> np.ndarray:
+def jacobi_norm(a: float, b: float, size: int) -> np.ndarray:
     """s_n = sqrt(int_{-1}^{1} ((1-z)/2)^a ((1+z)/2)^b P_n^(a,b)(z)^2 dz), n < size
     (:func:`log_jacobi_norms`, no overflow)."""
     return np.exp(log_jacobi_norms(a, b, size)).astype(float)
@@ -414,8 +414,8 @@ class AnnulusOps:
         return self.an.multiplier(level, j)
 
     def ncc(self, g_T: np.ndarray, k: int, level: int, size: int) -> sp.csr_matrix:
-        # coefficients already judged and reported by the plan's NCC check
         """Multiplication by the radial NCC of Chebyshev coefficients ``g_T`` at ``level``."""
+        # exact=True: the plan's NCC check has already judged and reported these coefficients
         return us.multiplication(np.asarray(g_T), self.N, level, name="ncc", exact=True)[0]
 
     def ncc_spin(self, c_coef: np.ndarray, k_c: int, k_in: int, level: int, size: int) -> sp.csr_matrix:

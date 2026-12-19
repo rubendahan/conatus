@@ -27,10 +27,11 @@ import numbers
 import numpy as np
 
 from ..errors import BoundaryConditionError, EquationError, InputTypeError, UnsupportedError
-from ..ir import (EVEN, ODD, Add, Differentiate, Domain, Field, Mul, Reflection, SymmetrySubspace,
-                  as_expr, integ)
+from ..ir import (EVEN, ODD, Add, Differentiate, Divergence, Domain, Field, Integrate, Mul, Reflection,
+                  SymmetrySubspace, as_expr, integ)
 from ..ir.symmetry import SymmetryBreakingError, SymmetryError, component_parity, parity_of
 from .conditions import WallCondition, free_slip, no_slip
+from ..ir.parse import parse_equation
 
 __all__ = ["reflection", "place_parity", "data_parity", "series_name", "extend_to_period",
            "physical_slice", "physical_length", "physical_evaluator"]
@@ -95,7 +96,6 @@ def _refuse_inhomogeneous(text, where, wall, a, b):
 
 def _analyse(comp, cond, side: str, ns, R) -> dict:
     """One condition at one wall -> dict(f, parity, text, where, kind)."""
-    from ..ir.parse import parse_equation
     from .compiler import _text
     geo = comp.model.geometry
     wall = geo.sincos_coord
@@ -205,7 +205,6 @@ def _analyse(comp, cond, side: str, ns, R) -> dict:
 
 def _physical_integrals(e, coord, R, look, label: str):
     """``e`` with every integral along the sine/cosine ``coord`` taken over [a, b]."""
-    from ..ir import Integrate
     if not e.args:
         return e
     args = [_physical_integrals(a, coord, R, look, label) for a in e.args]
@@ -298,22 +297,60 @@ def _sub(R, parities: dict) -> SymmetrySubspace:
 def place_parity(comp, eqs, unknowns, V, ns):
     """The sine/cosine path of the compiler: parities, gauge, no tau.
     Returns (variables, [(lhs, rhs)], SymmetrySubspace)."""
-    from .compiler import _occurrences, _pressure_like
-    model, geo = comp.model, comp.model.geometry
     comp._V, comp._unknowns = V, unknowns
     labels = comp.labels
-    wall = geo.sincos_coord
-    a, b = geo._axes[wall].bounds
-    coord = comp.coordsys[wall]
-    R = reflection(geo, comp.coordsys)
+    R = reflection(comp.model.geometry, comp.coordsys)
     eqs = list(eqs)
-    # conditions -> parities (declaration order, each side of the named boundary)
+    recs = _condition_records(comp, ns, R)
+    parity, why = _declared_parities(comp, unknowns, recs)
+    _check_condition_counts(comp, eqs, unknowns, recs)
+    pressures = _pressures(comp, eqs, unknowns, parity)
+    for f, p in _deduced_parities(comp, eqs, unknowns, parity, R).items():
+        parity[f] = p
+        why[f] = "deduced from the equivariance of " + ", ".join(
+            labels[i] for i in _equations_using(eqs, f))
+    gauges = _add_pressure_gauges(comp, eqs, pressures, parity, V)
+    _record_parities(comp, unknowns, parity, why)
+    variables = list(unknowns) + [tq for tq, _ in gauges]
+    equations = _physical_equations(comp, eqs, R, parity)
+    for tq, q in gauges:
+        equations.append((integ(q), 0))
+        comp.labels.append(f"integ({q.name}) = 0 (gauge)")
+        comp.fields[tq.name] = tq
+    sub = _sub(R, parity)
+    comp.symmetry = sub
+    return variables, equations, sub
+
+
+def _wall_axis(comp):
+    """(name, (a, b), coordinate) of the sine/cosine axis."""
+    geo = comp.model.geometry
+    wall = geo.sincos_coord
+    return wall, geo._axes[wall].bounds, comp.coordsys[wall]
+
+
+def _equations_using(eqs, f) -> list[int]:
+    """Indices of the equations in which ``f`` occurs (either side)."""
+    from .compiler import _occurrences
+    return [i for i, (lhs, rhs) in enumerate(eqs)
+            if any(True for _ in _occurrences(lhs, f)) or any(True for _ in _occurrences(as_expr(rhs), f))]
+
+
+def _condition_records(comp, ns, R) -> list[dict]:
+    """Every wall condition analysed, in declaration order, once per side of its boundary."""
+    model, geo = comp.model, comp.model.geometry
     recs = []
     for c in model.conditions:
         for _cname, side in geo.boundary(c.boundary):
             r = _analyse(comp, c, side, ns, R)
             r["side"] = side
             recs.append(r)
+    return recs
+
+
+def _declared_parities(comp, unknowns, recs) -> tuple[dict, dict]:
+    """(parity, reason) of each unknown with wall conditions; they must agree on one parity."""
+    wall, (a, b), _ = _wall_axis(comp)
     parity: dict = {}
     why: dict = {}
     for f in unknowns:
@@ -334,7 +371,13 @@ def place_parity(comp, eqs, unknowns, V, ns):
         parity[f] = ps.pop()
         texts = sorted({r["text"] for r in mine}, key=[r["text"] for r in mine].index)
         why[f] = "; ".join(texts) + " at walls"
-    # counts: the same rule as a Chebyshev axis (order x 2 walls / 2), each wall alike
+    return parity, why
+
+
+def _check_condition_counts(comp, eqs, unknowns, recs) -> None:
+    """The same count as on a Chebyshev axis (order x 2 walls / 2), each wall alike, so that one
+    model text runs with either basis."""
+    wall, (a, b), coord = _wall_axis(comp)
     for f in unknowns:
         q = max((lhs.order_in(coord, [f]) for lhs, _ in eqs), default=0)
         mine = [r for r in recs if r["f"] == f]
@@ -356,80 +399,101 @@ def place_parity(comp, eqs, unknowns, V, ns):
                     "that the same model runs with either basis; the sine/cosine basis imposes "
                     "each condition at both walls",
                 fix=f"declare the conditions of {f.name} at 'walls' (both)", doc=_DOC)
-    # pressure recognition (structural, as on a Chebyshev axis)
+
+
+def _pressures(comp, eqs, unknowns, parity) -> list:
+    """Unknowns recognised as pressures by their structure, as on a Chebyshev axis; a declared
+    pressure without that structure is refused."""
+    from .compiler import _pressure_like
     pressures = [q for q in unknowns if q.rank == 0 and q not in parity and _pressure_like(q, eqs)]
-    for h in model.unknowns:
+    for h in comp.model.unknowns:
         if h.role == "pressure" and comp.fields[h.name] not in pressures:
             raise BoundaryConditionError(
                 f"{h.name} is declared as a pressure but does not have the structure of one",
                 why="a pressure enters only through grad(p), has no boundary condition, and is "
                     "fixed by an algebraic constraint such as div(u) = 0",
                 fix=f"check the equations, or declare it with m.scalar({h.name!r})", doc=_DOC)
-    # unknowns without condition: the unique parity making every equation equivariant
+    return pressures
+
+
+def _parity_listing(free, combo) -> str:
+    """'u cosine, p sine' for one trial assignment of the free unknowns."""
+    return ", ".join(f"{f.name} {'cosine' if p == EVEN else 'sine'}"
+                     for f, p in zip(free, combo, strict=True))
+
+
+def _deduced_parities(comp, eqs, unknowns, parity, R) -> dict:
+    """Parities of the unknowns without condition: the unique assignment (all 2^k tried) that
+    makes every equation equivariant; none or several is refused, never guessed."""
+    wall, (a, b), _ = _wall_axis(comp)
     free = [f for f in unknowns if f not in parity]
     ok, reasons = [], []
     for combo in itertools.product((EVEN, ODD), repeat=len(free)):
         trial = {**parity, **dict(zip(free, combo, strict=True))}
-        err = _equivariance_error(eqs, _sub(R, trial), R, labels)
+        err = _equivariance_error(eqs, _sub(R, trial), R, comp.labels)
         if err is None:
             ok.append(combo)
         else:
             reasons.append((combo, err))
-    if len(ok) != 1:
-        if not free:
-            raise EquationError(
-                f"the equations are not equivariant with the parities of the wall conditions: "
-                f"{reasons[0][1]}",
-                why="on a sine/cosine axis every term of an equation must map sines to sines (or "
-                    "cosines to cosines); a source or coefficient without that parity (e.g. a "
-                    "constant forcing of a sine field) is not representable",
-                fix=f"give such terms the parity of their equation (e.g. sin(pi*({wall}-{a:g})/L)), "
-                    f"or use {wall}=walls({a:g}, {b:g}) (Chebyshev)", doc=_DOC)
-        names = ", ".join(f.name for f in free)
-        if not ok:
-            listing = "; ".join("(" + ", ".join(f"{f.name} {'cosine' if p == EVEN else 'sine'}"
-                                                for f, p in zip(free, combo, strict=True)) + f"): {err}"
-                                for combo, err in reasons)
-            raise BoundaryConditionError(
-                f"no sine/cosine parity of {names} makes the equations equivariant",
-                why=listing,
-                fix=f"check the equations and conditions, or use {wall}=walls({a:g}, {b:g}) "
-                    "(Chebyshev)", doc=_DOC)
-        listing = "; ".join("(" + ", ".join(f"{f.name} {'cosine' if p == EVEN else 'sine'}"
-                                            for f, p in zip(free, combo, strict=True)) + ")" for combo in ok)
+    if len(ok) == 1:
+        return dict(zip(free, ok[0], strict=True))
+    if not free:
+        raise EquationError(
+            f"the equations are not equivariant with the parities of the wall conditions: "
+            f"{reasons[0][1]}",
+            why="on a sine/cosine axis every term of an equation must map sines to sines (or "
+                "cosines to cosines); a source or coefficient without that parity (e.g. a "
+                "constant forcing of a sine field) is not representable",
+            fix=f"give such terms the parity of their equation (e.g. sin(pi*({wall}-{a:g})/L)), "
+                f"or use {wall}=walls({a:g}, {b:g}) (Chebyshev)", doc=_DOC)
+    names = ", ".join(f.name for f in free)
+    if not ok:
+        listing = "; ".join("(" + _parity_listing(free, combo) + f"): {err}"
+                            for combo, err in reasons)
         raise BoundaryConditionError(
-            f"several parities of {names} make the equations equivariant: {listing}",
-            why="the parity of an unknown without wall condition is deduced from the equations; "
-                "here they do not decide it, and it is never guessed",
-            fix=f"add the wall conditions of {names}, or build the subspace in the IR "
-                "(SymmetrySubspace(Reflection(...), ...))", doc=_DOC)
-    for f, p in zip(free, ok[0], strict=True):
-        parity[f] = p
-        users = [labels[i] for i, (lhs, rhs) in enumerate(eqs)
-                 if any(True for _ in _occurrences(lhs, f)) or any(True for _ in _occurrences(as_expr(rhs), f))]
-        why[f] = "deduced from the equivariance of " + ", ".join(users)
-    # pressure gauge, as in a periodic box: tau_p + integ(p) = 0 (no divergence tau, no wall tau)
+            f"no sine/cosine parity of {names} makes the equations equivariant",
+            why=listing,
+            fix=f"check the equations and conditions, or use {wall}=walls({a:g}, {b:g}) "
+                "(Chebyshev)", doc=_DOC)
+    listing = "; ".join("(" + _parity_listing(free, combo) + ")" for combo in ok)
+    raise BoundaryConditionError(
+        f"several parities of {names} make the equations equivariant: {listing}",
+        why="the parity of an unknown without wall condition is deduced from the equations; "
+            "here they do not decide it, and it is never guessed",
+        fix=f"add the wall conditions of {names}, or build the subspace in the IR "
+            "(SymmetrySubspace(Reflection(...), ...))", doc=_DOC)
+
+
+def _gauge_constraint(comp, eqs, q, V) -> int:
+    """Index of the one constraint equation (a divergence of a velocity of q's momentum
+    equations) that pairs with pressure ``q``."""
+    mom = _equations_using(eqs, q)
+    ws = {w for i in mom for w in (eqs[i][0].free_fields() & V) if w.rank == 1}
+    cons = [i for i, (lhs, _) in enumerate(eqs)
+            if i not in mom and lhs.rank == 0 and lhs.time_order() == 0
+            and not (comp.eigenvalue is not None and comp.eigenvalue in lhs.free_parameters())
+            and {n.args[0] for n in lhs.walk() if isinstance(n, Divergence)} & ws]
+    if len(cons) != 1:
+        raise BoundaryConditionError(
+            f"{q.name} enters only through grad({q.name}) but "
+            + ("no" if not cons else "more than one") + " constraint equation pairs with it",
+            fix=f"write the constraint (div(u) = 0), or give {q.name} its own equation",
+            doc=_DOC)
+    return cons[0]
+
+
+def _add_pressure_gauges(comp, eqs, pressures, parity, V) -> list[tuple]:
+    """Pressure gauge as in a periodic box: tau_p + integ(p) = 0 (no divergence tau, no wall
+    tau); a sine pressure has zero mean by parity and needs none. Edits ``eqs`` and ``parity``
+    in place; returns [(tau, pressure)]."""
+    labels = comp.labels
     gauges = []
     for q in pressures:
         if parity[q] == ODD:
             comp.gauge.append(f"Pressure {q.name} is a sine series: its mean is zero by parity, no "
                               "gauge needed")
             continue
-        mom = [i for i, (lhs, rhs) in enumerate(eqs)
-               if any(True for _ in _occurrences(lhs, q)) or any(True for _ in _occurrences(as_expr(rhs), q))]
-        ws = {w for i in mom for w in (eqs[i][0].free_fields() & V) if w.rank == 1}
-        from ..ir import Divergence
-        cons = [i for i, (lhs, _) in enumerate(eqs)
-                if i not in mom and lhs.rank == 0 and lhs.time_order() == 0
-                and not (comp.eigenvalue is not None and comp.eigenvalue in lhs.free_parameters())
-                and {n.args[0] for n in lhs.walk() if isinstance(n, Divergence)} & ws]
-        if len(cons) != 1:
-            raise BoundaryConditionError(
-                f"{q.name} enters only through grad({q.name}) but "
-                + ("no" if not cons else "more than one") + " constraint equation pairs with it",
-                fix=f"write the constraint (div(u) = 0), or give {q.name} its own equation",
-                doc=_DOC)
-        ci = cons[0]
+        ci = _gauge_constraint(comp, eqs, q, V)
         tq = Field(f"tau_{q.name}", Domain(comp.coordsys, []))
         lhs, rhs = eqs[ci]
         eqs[ci] = (lhs + tq, rhs)
@@ -441,7 +505,12 @@ def place_parity(comp, eqs, unknowns, V, ns):
         comp.gauge.append(f"  gauge tau {tq.name} (a constant) added to [{ci}]; integral constraint "
                           f"integ({q.name}) = 0 fixes the mean {q.name} (as in a periodic box: no "
                           "wall tau, no divergence tau)")
-    # records for explain()
+    return gauges
+
+
+def _record_parities(comp, unknowns, parity, why) -> None:
+    """The parity lines of explain()."""
+    wall, (a, b), _ = _wall_axis(comp)
     comp.parity.append(f"Sine/cosine axis {wall} on [{a:g}, {b:g}]: no tau, no boundary row; each "
                        f"unknown is a pure series, so its wall conditions hold exactly. Parities "
                        f"(declared SymmetrySubspace(Reflection({wall}, about={a:g}))):")
@@ -451,19 +520,16 @@ def place_parity(comp, eqs, unknowns, V, ns):
     comp.parity.append("  Solved in the reflection-reduced space (reduced=True): plan matrices, "
                        "time stepping and eigenvalues; symmetry-breaking states do not exist here "
                        "(they would violate the wall conditions).")
-    variables = list(unknowns) + [tq for tq, _ in gauges]
-    # integrals written in the equations are over the physical interval [a, b]
+
+
+def _physical_equations(comp, eqs, R, parity) -> list[tuple]:
+    """The equations with their integrals over the physical interval [a, b]."""
+    _, _, coord = _wall_axis(comp)
+    labels = comp.labels
     look = _sub(R, parity).lookup()
-    equations = [(_physical_integrals(lhs, coord, R, look, labels[i]),
-                  _physical_integrals(as_expr(rhs), coord, R, look, labels[i]))
-                 for i, (lhs, rhs) in enumerate(eqs)]
-    for tq, q in gauges:
-        equations.append((integ(q), 0))
-        comp.labels.append(f"integ({q.name}) = 0 (gauge)")
-        comp.fields[tq.name] = tq
-    sub = _sub(R, parity)
-    comp.symmetry = sub
-    return variables, equations, sub
+    return [(_physical_integrals(lhs, coord, R, look, labels[i]),
+             _physical_integrals(as_expr(rhs), coord, R, look, labels[i]))
+            for i, (lhs, rhs) in enumerate(eqs)]
 
 
 # ------------------------------------------------------------------------------------------------

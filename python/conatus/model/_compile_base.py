@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from ..errors import InputTypeError
 from .geometry import _g  # noqa: F401 (re-export: one definition)
 
+__all__ = ["TauRecord"]
+
 _DOC = "docs/site/guide/boundary_conditions.md"   # public guide page (never an internal design note)
 
 

@@ -461,7 +461,7 @@ def require_cupy(what: str):
     return cupy
 
 
-def _scalar_of(value: Any) -> Any:
+def scalar_of(value: Any) -> Any:
     """The Python scalar of a 0-d NumPy array (``np.array(0.5)``, ``x.sum()`` of a CuPy array
     after ``.get()``, an element read with ``a[()]``), else ``value`` unchanged. A 0-d array is
     one number, not a container: the checks below accept it as that number (review of the
@@ -478,7 +478,7 @@ def check_count(value, name: str, where: str, minimum: int = 1) -> int:
     refused, never truncated: ``Nh=10.5`` used to pass a range check and fail later in
     ``range()``/``arange``)."""
     import numbers
-    value = _scalar_of(value)
+    value = scalar_of(value)
     if isinstance(value, bool) or not isinstance(value, numbers.Integral) or value < minimum:
         raise OptionError(f"{where}: {name}={value!r} must be an integer >= {minimum}",
                           why="sizes and iteration budgets must be integers",
@@ -493,7 +493,7 @@ def check_flag(value, name: str, where: str) -> bool:
     import numbers
 
     import numpy as np
-    value = _scalar_of(value)
+    value = scalar_of(value)
     if isinstance(value, numbers.Integral) and not isinstance(value, (bool, np.bool_)) \
             and value in (0, 1):
         return bool(value)        # 0 / 1: unambiguous (accepted before the audit; review)
@@ -513,7 +513,7 @@ def check_real(value, name: str, where: str, *, positive: bool = False,
     import decimal
     import math
     import numbers
-    value = _scalar_of(value)
+    value = scalar_of(value)
     # a Decimal is a real number (not registered as numbers.Real): accepted like a Fraction
     ok = (isinstance(value, (numbers.Real, decimal.Decimal)) and not isinstance(value, bool)
           and type(value).__name__ != "bool_" and math.isfinite(float(value)))
@@ -529,7 +529,7 @@ def check_real(value, name: str, where: str, *, positive: bool = False,
     return float(value)
 
 
-def _warn_user(message: str, category: type[Warning]) -> None:
+def warn_user(message: str, category: type[Warning]) -> None:
     """``warnings.warn`` attributed to the first caller outside the ``conatus`` package (the
     user's line), whatever the call depth (the renaming wrappers of ``conatus._deprecation`` add
     frames; a fixed ``stacklevel`` pointed into the library, where the default filter hides a
@@ -539,11 +539,16 @@ def _warn_user(message: str, category: type[Warning]) -> None:
     import sys
     import warnings
     pkg = os.path.dirname(os.path.abspath(__file__)) + os.sep
-    level, f = 2, sys._getframe(1)        # stacklevel 2 = the caller of _warn_user
+    level, f = 2, sys._getframe(1)        # stacklevel 2 = the caller of warn_user
     while f is not None and os.path.abspath(f.f_code.co_filename).startswith(pkg):
         f = f.f_back
         level += 1
     warnings.warn(message, category, stacklevel=level)
+
+
+# The former private name, still imported by modules that in-flight 0.5.1 lots are changing (growth,
+# solvers, timestep, model.run, ...); remove once they import ``warn_user``.
+_warn_user = warn_user
 
 
 def did_you_mean(name: str, choices: Iterable[str]) -> str:

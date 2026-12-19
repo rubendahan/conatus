@@ -24,7 +24,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from scipy.sparse.csgraph import structural_rank
 
-from ..errors import RankError  # public class: conatus.errors
+from ..errors import OptionError, RankError  # public class: conatus.errors
 from ..ir import expr as E
 from ..ir.bases import Hermite, Laguerre, RealFourier
 from ..ir.domain import Domain
@@ -35,12 +35,12 @@ from ..reference.evaluate import FieldData, ReferenceEvaluator
 from . import ultraspherical as us
 from .compiler import Compiler, DiscretizationError, _comps
 from .layout import GroupItem, Layout, ObjLayout
-from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL  # declared defaults
+from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL, ncc_floor_text  # declared defaults
 from .param_keys import (PlanParams, check_assembled_params, check_param_keys,
                          check_param_values, problem_parameter_names)
 from .._repr import compact_repr
 
-__all__ = ["discretize", "Plan", "GroupMatrices", "GroupRank", "RankError", "LBVPSolution"]
+__all__ = ["discretize", "Plan", "GroupMatrices", "GroupRank", "RankError", "LBVPSolution", "solution_statement"]
 
 NUMERICAL_RANK_MAX = 2000   # dense SVD null-space check for blocks up to this size
 
@@ -202,11 +202,60 @@ def _rank_diagnosis(r: GroupRank, problem: Problem) -> tuple[str, str, str]:
             "(integ(u) = 0 with a constant tau)", where)
 
 
-def _solution_statement(plan: Any, coeffs: Mapping[str, np.ndarray], rhs: Any = None) -> Any:
+def rhs_cancellation(rhs: list, problem: Any, term_size: Any) -> list:
+    """Per equation, the largest additive term of its right-hand side over the right-hand side
+    itself (max |coefficient| of each), None for a zero or one-term right-hand side.
+    ``term_size(i, term)``: max |coefficient| of one term of equation i, in the plan's layout."""
+    out = []
+    for i, (eq, r) in enumerate(zip(problem.equations, rhs, strict=True)):
+        terms = eq.rhs.args if isinstance(eq.rhs, E.Add) else ()
+        size = float(np.abs(np.asarray(r)).max(initial=0.0)) if r is not None and np.size(r) else 0.0
+        if len(terms) < 2 or not size > 0:
+            out.append(None)
+            continue
+        out.append(max(float(term_size(i, t)) for t in terms) / size)
+    return out
+
+
+def rounding_response(solve_rhs: Any, rhs_of: Any, data: Mapping[Any, Any],
+                      out: Mapping[str, np.ndarray], rhs: list) -> tuple[dict, list]:
+    """The measured rounding response of a solve (review r052i_adv 3): every datum is
+    perturbed by eps x its largest value at each point (seeded uniform noise, the size of the
+    rounding of a transform or of storing it), the right-hand sides are evaluated again
+    (``rhs_of``: derivatives of the data amplify the perturbation as they amplify its rounding)
+    and solved (``solve_rhs``). Returns (max |change| of each unknown, max |change| of each
+    right-hand side, None where it has none). A right-hand side whose terms cancel carries noise
+    of this size; a solution no larger than its response to it is that noise."""
+    eps = float(np.finfo(float).eps)
+    rng = np.random.default_rng(20261218)
+    pert = {}
+    for f, d in data.items():
+        a = np.asarray(d) if isinstance(d, np.ndarray) else None
+        if a is None or not a.size or not np.issubdtype(a.dtype, np.number):
+            pert[f] = d
+            continue
+        m = float(np.abs(a).max())
+        xi = rng.uniform(-1.0, 1.0, a.shape)
+        if np.iscomplexobj(a):
+            xi = xi + 1j * rng.uniform(-1.0, 1.0, a.shape)
+        pert[f] = a + eps * m * xi
+    rhs2 = rhs_of(pert)
+    out2 = solve_rhs(rhs2)
+    dvar = {n: float(np.abs(np.asarray(out2[n]) - np.asarray(x)).max(initial=0.0))
+            for n, x in out.items() if n in out2}
+    drhs = [None if r is None or r2 is None else
+            float(np.abs(np.asarray(r2) - np.asarray(r)).max(initial=0.0))
+            for r, r2 in zip(rhs, rhs2, strict=True)]
+    return dvar, drhs
+
+
+def solution_statement(plan: Any, coeffs: Mapping[str, np.ndarray], rhs: Any = None,
+                       cancel: Any = None, noise: Any = None) -> Any:
     """Spectral tails of a direct solve (``conatus.resolution.solution_tails``), warned when above
-    ``SOLVE_TAIL_TOL``. The solve's residual cannot say this: it is small on any grid."""
+    ``SOLVE_TAIL_TOL``. The solve's residual cannot say this: it is small on any grid.
+    ``cancel``: per-equation cancellation ratios of the right-hand sides (``rhs_cancellation``)."""
     from ..resolution import solution_tails
-    tails = solution_tails(plan, coeffs, rhs)
+    tails = solution_tails(plan, coeffs, rhs, cancel, noise)
     tails.warn()
     return tails
 
@@ -222,9 +271,11 @@ class LBVPSolution:
     plan: Plan
     reduced: bool
     rhs: Any = dc_field(default=None, repr=False)    # data per equation, read by the statement
+    cancel: Any = dc_field(default=None, repr=False)  # callable: rhs cancellation ratios
+    noise: Any = dc_field(default=None, repr=False)   # callable: rounding response (r052k3)
 
     def __post_init__(self) -> None:
-        self._tails = _solution_statement(self.plan, self.coeffs, self.rhs)
+        self._tails = solution_statement(self.plan, self.coeffs, self.rhs, self.cancel, self.noise)
 
     @property
     def max_residual(self) -> float:
@@ -254,7 +305,6 @@ class LBVPSolution:
 
     def explain(self) -> str:
         """Space solved in, number of groups and the worst residual."""
-        from ..tolerances import ncc_floor_text
         worst = (max(self.residuals, key=lambda r: (bool(np.isnan(r[1])), r[1]))   # NaN first
                  if self.residuals else ("-", 0.0))
         text = (f"LBVP solution ({'symmetry subspace' if self.reduced else 'full space'}): "
@@ -363,7 +413,6 @@ class Plan:
                  params: Mapping[str, Any] | None = None, ncc_cutoff: float | None = None,
                  assembly: str = "direct", ncc_tail_tol: float = NCC_TAIL_TOL) -> None:
         if assembly not in self.ASSEMBLY:
-            from ..errors import OptionError
             raise OptionError(f"discretize(assembly={assembly!r}): assembly must be one of "
                               f"{self.ASSEMBLY}",
                               fix="assembly='direct' compiles every group")
@@ -1031,6 +1080,18 @@ class Plan:
             gdata.setdefault(f, g)
         self.check(reduced)                       # refuse before any factorization
         rhs = self._rhs_coeffs(gdata)
+        out, residuals = self._solve_rhs(rhs, reduced)
+        return LBVPSolution(out, residuals, self, reduced, rhs, cancel=lambda: rhs_cancellation(
+            rhs, self.problem, lambda i, t: float(np.abs(np.asarray(self._to_coeffs(
+                self._eval_grid(t, self.problem.equations[i].domain, gdata),
+                self.problem.equations[i].domain, t.rank))).max(initial=0.0))),
+            noise=lambda: rounding_response(lambda r: self._solve_rhs(r, False)[0], self._rhs_coeffs,
+                                            gdata, out, rhs))
+
+    def _solve_rhs(self, rhs: list, reduced: bool) -> tuple[dict, list]:
+        """The group solves of ``solve`` for the per-equation right-hand sides ``rhs``: the
+        coefficients by variable and the relative residual of every group (shared
+        with the rounding-response solve of the tail check)."""
         vls_all = {g: self.var_layouts(g) for g in self.groups}
         coords = self.domain.coordsys.coords
         zc = self.layout.zcoord
@@ -1084,7 +1145,7 @@ class Plan:
                             out[v.name][tuple(idx)] = xf[r0 + fj]
         if not cplx:
             out = {k: np.real(v) for k, v in out.items()}
-        return LBVPSolution(out, residuals, self, reduced, rhs)
+        return out, residuals
 
     def resolution_report(self, state, **kw):
         """Spectral-tail resolution report of ``state`` (``conatus.resolution``); read-only."""

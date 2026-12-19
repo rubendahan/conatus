@@ -58,7 +58,7 @@ def check_landed(until: float, t: float, t_start: float, dt: float, where: str,
                  summed_steps: int = 0) -> None:
     """The end of every ``run(until=)``: ``t`` is ``until`` within :data:`WHOLE_STEPS_TOL`
     (relative to the larger of |until|, |t_start|, until - t_start and dt), else a ResolutionError (0.5.1: a callback that changed dt ended the run far from until without a word).
-    ``summed_steps``: a clock advanced by ``t += dt`` (TerrainSimulation) carries a round-off
+    ``summed_steps``: a clock advanced by ``t += dt`` (TerrainSimulation before 0.5.2) carries a round-off
     of up to that many ulps, allowed on top (the IVPSolver clock is t0 + k dt, no sum)."""
     until, t, t_start, dt = float(until), float(t), float(t_start), float(dt)   # Decimal, 0-d array
     # at least the span (is_whole judged the start against tol x (until - t_start): with a

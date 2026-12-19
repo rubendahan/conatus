@@ -19,7 +19,7 @@ from ..errors import (BoundaryConditionError, InputTypeError, NonlinearLHSError,
 from .coords import Coordinate
 from .domain import Domain
 from .expr import (Add, Expr, Field, Integrate, Interpolate, Lift, Parameter, TimeDerivative, Zero,
-                   _sig_str, as_expr, has_nonpolynomial, interp, mul)
+                   sig_str, as_expr, has_nonpolynomial, interp, mul)
 from .symmetry import Parity, Reflection, SymmetryBreakingError, SymmetrySubspace, parity_of
 
 __all__ = ["Equation", "Problem", "IVP", "LBVP", "EVP", "NonlinearLHSError", "RankReport",
@@ -35,7 +35,7 @@ class Equation:
             rhs = Zero(lhs.tensorsig)
         if lhs.tensorsig != rhs.tensorsig:
             raise TensorError(
-                f"equation sides differ: {_sig_str(lhs.tensorsig)} vs {_sig_str(rhs.tensorsig)}",
+                f"equation sides differ: {sig_str(lhs.tensorsig)} vs {sig_str(rhs.tensorsig)}",
                 where=f"equation '{lhs} = {rhs}'",
                 why="both sides of an equation must have the same tensor signature (a vector "
                     "equation has a vector on each side)",
@@ -530,7 +530,7 @@ class Problem:
         """Variables, coefficients, parameters, equations, taus and the rank report."""
         lines = [f"{self.kind} problem '{self.name}'", "Variables:"]
         for v in self.variables:
-            lines.append(f"  {v.name:10s} {_sig_str(v.tensorsig):28s} on {v.domain!r}")
+            lines.append(f"  {v.name:10s} {sig_str(v.tensorsig):28s} on {v.domain!r}")
         ncc = self.ncc_fields()
         if ncc:
             lines.append("Non-constant coefficients (LHS, fixed): "

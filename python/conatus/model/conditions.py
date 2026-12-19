@@ -46,6 +46,7 @@ B(u) = s l S(u) + R Pt·u + (1 - s l)(I - Pt)·u = 0 (normal u_r, tangential R u
 from __future__ import annotations
 
 from ..ir import diff, dot, unit_vector
+from ..errors import InputTypeError
 
 __all__ = ["WallCondition", "NavierSlip", "free_slip", "no_slip", "navier_slip", "free_slip_operator",
            "navier_slip_operator", "curved_free_slip_operator", "curved_wall_tensors"]
@@ -79,7 +80,6 @@ class NavierSlip(WallCondition):
     def __init__(self, length: float) -> None:
         import math
         import numbers
-        from ..errors import InputTypeError
         if isinstance(length, bool) or not isinstance(length, numbers.Real) or not length >= 0 \
                 or not math.isfinite(length):
             raise InputTypeError(f"navier_slip({length!r}): the slip length is a finite number >= 0",

@@ -25,10 +25,10 @@ import numpy as np
 from ..errors import (InputTypeError, MissingDependencyError, OptionError, UnsupportedError, check_count,
                       did_you_mean)
 from .._explain import full_explain
-from ._util import (atomic_write_json, diff_dicts, from_jsonable, from_typed, is_typed_exact, jsonable, sha256_of,
-                    typed_jsonable)
-from .keys import (_clockless, code_fingerprint, describe_parts, exact_hash, finish_key, function_parts,
-                   ivp_parts)
+from .._canonical import (exact_hash, from_jsonable, from_typed, is_typed_exact, jsonable, sha256_of,
+                          typed_jsonable)
+from ._util import atomic_write_json, diff_dicts
+from .keys import _clockless, code_fingerprint, describe_parts, finish_key, function_parts, ivp_parts
 from .run import QUEUE_CAPACITY, RegistryReadWarning, Run, _storable, _to_host, problem_info
 from .store import Registry
 
@@ -291,10 +291,10 @@ def track(name: str | None = None, *, tags: Iterable[str] = (), params: Mapping[
 
 def _seed_is_none(fn: Callable, args: Mapping[str, Any]) -> bool:
     """Whether a None argument may reach a generator constructor of ``fn`` (conservative)."""
-    from ..io._identity import _SEEDED_CONSTRUCTORS, _global_names
+    from ..io._identity import SEEDED_CONSTRUCTORS, global_names
     code = getattr(fn, "__code__", None)
     return (code is not None and any(v is None for v in args.values())
-            and bool(_global_names(code) & _SEEDED_CONSTRUCTORS))
+            and bool(global_names(code) & SEEDED_CONSTRUCTORS))
 
 
 def call_recorded(fn: Callable, args: tuple, kwargs: dict, *, name: str, cache: bool = False,

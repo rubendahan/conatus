@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-18T04:07:06.735Z",
+ "generated": "2026-12-18T23:26:42.640Z",
  "tutorials": {
   "t00_first_steps": {
    "fresh": true,
@@ -23,7 +23,7 @@
   },
   "t02b_rayleigh_benard_gpu": {
    "fresh": true,
-   "by": "commit",
+   "by": "script hash",
    "reason": null
   },
   "t03_symmetries": {

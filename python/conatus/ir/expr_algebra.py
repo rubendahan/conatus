@@ -14,9 +14,16 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
-from .expr_base import (NONPOLY, Constant, Expr, Field, Parameter, Zero, _combine_degrees, _num_key, _num_str,
-                        _result_dtype, _sig_str, _union_domains, as_expr)
-from ..errors import EquationError, OptionError
+from .expr_base import (ABS_AT_ZERO, NONDIFFERENTIABLE_FIX, NONPOLY, _RENAMED, Constant, Expr, Field,
+                        Parameter, Zero, _combine_degrees, _num_key, _num_str, _result_dtype, sig_str,
+                        _union_domains, as_expr, install_builders)
+from ..errors import EquationError, InputTypeError, OptionError, TensorError, UnsupportedError, check_real
+
+__all__ = ["Add", "add", "Mul", "mul", "neg", "Dot", "dot", "Cross", "cartesian_cross_table", "cross",
+           "Outer", "outer", "pair", "Component", "comp", "Power", "power", "Conj", "conj",
+           "NONDIFFERENTIABLE", "NONDIFFERENTIABLE_FIX", "ABS_AT_ZERO", "display_name", "pointwise",
+           "is_user_function", "UnaryFunction", "exp", "log", "sin", "cos", "tanh", "sqrt", "absolute",
+           "sign", "has_nonpolynomial", "split_coeff"]
 
 
 # --------------------------------------------------------------------------- Add / Mul
@@ -56,7 +63,10 @@ class Add(Expr):
         return " ".join(parts)
 
 
-def _split_coeff(t: Expr) -> tuple[complex, Expr]:
+def split_coeff(t: Expr) -> tuple[complex, Expr]:
+    """(c, rest) with ``t = c * rest``, c the leading numeric factor of a product (1 otherwise).
+    ``rest`` is the key under which ``add`` merges like terms; the native compiler keys the
+    provenance of a term by it."""
     if isinstance(t, Mul) and isinstance(t.args[0], Constant):
         rest = t.args[1:]
         return t.args[0].value, (rest[0] if len(rest) == 1 else Mul(rest))
@@ -72,8 +82,7 @@ def add(*terms: Any) -> Expr:
     sig = (nonzero or terms_e)[0].tensorsig
     for t in nonzero:
         if t.tensorsig != sig:
-            from ..errors import TensorError
-            raise TensorError(f"cannot add {_sig_str(sig)} and {_sig_str(t.tensorsig)}",
+            raise TensorError(f"cannot add {sig_str(sig)} and {sig_str(t.tensorsig)}",
                               why="the terms of a sum have the same tensor signature",
                               fix="take a component (u@ex), a divergence or a gradient so that "
                                   "every term has the same rank", doc="docs/site/guide/operators.md")
@@ -86,7 +95,7 @@ def add(*terms: Any) -> Expr:
         if isinstance(t, Constant):
             const += t.value
             continue
-        c, rest = _split_coeff(t)
+        c, rest = split_coeff(t)
         coeffs[rest] = coeffs.get(rest, 0) + c
     out = [mul(c, r) for r, c in coeffs.items() if c != 0]
     if const != 0:
@@ -115,11 +124,6 @@ class Mul(Expr):
     def rebuild(self, args: Sequence[Expr]) -> Expr:
         """The same node on the arguments ``args``, built by ``mul`` (with its simplifications)."""
         return mul(*args)
-
-    @property
-    def is_nonlinear_product(self) -> bool:
-        """True if two or more factors depend on fields (a nonlinearity)."""
-        return sum(1 for f in self.args if f.free_fields()) >= 2
 
     def _degrees(self, fields: frozenset) -> frozenset[int]:
         out = frozenset({0})
@@ -181,7 +185,6 @@ def mul(*factors: Any) -> Expr:
             others.append(f)
     tensors = [f for f in flat if f.rank > 0]
     if len(tensors) > 1:
-        from ..errors import TensorError
         raise TensorError("product of two tensors is ambiguous: use dot() or outer()",
                           fix="dot(u, v) (or u @ v) for the contraction, outer(u, v) for the "
                               "tensor product", doc="docs/site/guide/operators.md")
@@ -261,7 +264,6 @@ def dot(a: Any, b: Any) -> Expr:
     """Contraction of the last index of ``a`` with the first index of ``b`` (rank >= 1)."""
     a, b = as_expr(a), as_expr(b)
     if a.rank == 0 or b.rank == 0:
-        from ..errors import TensorError
         raise TensorError("dot needs two tensors of rank >= 1 (use * for scalars)",
                           fix="a * b for a scalar factor; dot(u, v) / u @ v for two vectors",
                           doc="docs/site/guide/operators.md")
@@ -303,7 +305,6 @@ def cartesian_cross_table(coordsys) -> dict[tuple[int, int], tuple[int, float]]:
     system, indices in the order of the system. Coordinates named x, y, z, declared in
     any order: the physical right-handed frame (e_x x e_y = e_z whatever the order of the axes);
     other names: the order of declaration is the right-handed frame (e_0 x e_1 = e_2)."""
-    from ..errors import TensorError
     names = [c.name for c in coordsys.coords]
     if len(names) != 3:
         raise TensorError("cross product: 3D vectors only",
@@ -426,7 +427,6 @@ def comp(x: Any, index: int) -> Expr:
     """Component ``index`` of a tensor along its first index."""
     x = as_expr(x)
     if x.rank == 0:
-        from ..errors import TensorError
         raise TensorError("cannot take a component of a scalar",
                           fix="comp(u, i) / u @ ex applies to a vector or tensor", doc="docs/site/guide/operators.md")
     if not 0 <= index < x.tensorsig[0].dim:
@@ -481,18 +481,15 @@ def power(base: Any, exponent: Any) -> Expr:
     """``base ** exponent`` for scalars."""
     base = as_expr(base)
     if base.rank != 0:
-        from ..errors import TensorError
         raise TensorError("power is defined for scalars only",
                           fix="u @ u for the squared norm of a vector, then ** of that scalar",
                           doc="docs/site/guide/operators.md")
     if not isinstance(exponent, numbers.Number):
-        from ..errors import InputTypeError
         raise InputTypeError(f"exponent must be a number, got {exponent!r}",
                              fix="u ** 2, u ** 0.5; a field exponent is exp(log(u) * v)", doc="docs/site/guide/operators.md")
     if isinstance(exponent, bool) or not (math.isfinite(complex(exponent).real)
                                           and math.isfinite(complex(exponent).imag)):
         # audit inputs: u ** nan built a NaN term, u ** True was u
-        from ..errors import InputTypeError
         raise InputTypeError(f"exponent must be a finite number, got {exponent!r}",
                              fix="u ** 2, u ** 0.5", doc="docs/site/guide/operators.md")
     if exponent == 0:
@@ -633,14 +630,6 @@ _BUILTIN_FUNCS = frozenset(_BUILTIN_TABLE)
 #: Functions whose derivative is not continuous: refused by the tangent and adjoint maps;
 #: sign() is also refused by linearization.
 NONDIFFERENTIABLE = ("abs", "sign")
-NONDIFFERENTIABLE_FIX = ("replace it by a smooth approximation whose derivative exists everywhere, "
-                         "e.g. abs(T) -> sqrt(T**2 + eps**2) or sign(T) -> tanh(T/eps) with eps a "
-                         "declared parameter (the model then means that); or leave the term out of "
-                         "the model you differentiate (adjoint of the remaining dynamics)")
-#: Name of the marker left by the linearization of abs() about a zero base (refused by
-#: Expr.linearize when it survives the simplification).
-ABS_AT_ZERO = "abs'(0)"
-_RENAMED: dict[str, str] = {}          # key -> name, for the keys that differ from the name (g__2)
 
 
 class _UserFunction:
@@ -770,14 +759,12 @@ def pointwise(name: str, f: Any, *, derivative: Any = None, parity: str = "none"
         raise OptionError(f"pointwise({name!r}): {name} is a built-in function",
                           fix="another name: built-in functions are already available")
     if not callable(f) or (derivative is not None and not callable(derivative)):
-        from ..errors import InputTypeError
         raise InputTypeError(f"pointwise({name!r}): f and derivative must be callables of arrays")
     if parity not in ("odd", "even", "none"):
         raise OptionError(f"pointwise({name!r}, parity={parity!r}): 'odd', 'even' or 'none'",
                           fix="parity='odd', 'even' or 'none'")
     if value_at_zero is not None:
         # audit inputs: value_at_zero=nan was stored and used by the linearization
-        from ..errors import check_real
         value_at_zero = check_real(value_at_zero, "value_at_zero", f"pointwise({name!r})")
     key = _user_key(name, (f, derivative, parity), value_at_zero)
     rec = _declare(key, name, f, derivative, parity, value_at_zero)
@@ -863,7 +850,6 @@ class UnaryFunction(Expr):
         if deriv is None:
             # typed refusals; UnsupportedError is still a
             # NotImplementedError, the historical type
-            from ..errors import UnsupportedError
             if self.func in _USER_FUNCS:
                 raise UnsupportedError(f"{display_name(self.func)}() was registered without derivative=: "
                                        "linearization refused",
@@ -965,3 +951,7 @@ def has_nonpolynomial(e: Expr) -> list[str]:
     A function of parameters only (cos(omega t), sqrt(1 - q^2)) is a number and is not listed: it
     was, and every such problem was wrongly declared "NOT alias-free" (gallery)."""
     return sorted({display_name(x.func) for x in e.walk() if isinstance(x, UnaryFunction) and x.on_grid})
+
+
+install_builders(add=add, mul=mul, neg=neg, power=power, dot=dot, absolute=absolute, exp=exp, log=log,
+                 sin=sin, cos=cos, tanh=tanh, sqrt=sqrt)

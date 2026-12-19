@@ -167,6 +167,42 @@ def _constraint_rows(desc) -> np.ndarray:
     return L[np.ix_(alg[~involved], cols)]
 
 
+def _coupled_groups(Craw: np.ndarray, N: int, ns: int) -> list[np.ndarray]:
+    """Columns (state coefficients) of each group of unknowns coupled by a constraint row (union
+    of the unknowns a row touches), in the order of the unknowns."""
+    parent = list(range(ns))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for row in Craw:
+        comps = sorted({int(j) // N for j in np.flatnonzero(row != 0)})
+        for c in comps[1:]:
+            parent[root(c)] = root(comps[0])
+    out: dict[int, list[int]] = {}
+    for i in range(ns):
+        out.setdefault(root(i), []).append(i)
+    return [np.concatenate([np.arange(c * N, (c + 1) * N) for c in g]) for g in out.values()]
+
+
+def _null_basis(C: np.ndarray, n: int) -> tuple[np.ndarray, int, float]:
+    """(orthonormal basis of the null space of C, its rank, the ratio of the smallest singular
+    value kept to the largest dropped); each row is first divided by its largest entry."""
+    if C.shape[0] == 0:
+        return np.eye(n, dtype=complex), 0, np.inf
+    rn = np.abs(C).max(axis=1)
+    C = C[rn > 0] / rn[rn > 0][:, None]
+    if C.shape[0] == 0:
+        return np.eye(n, dtype=complex), 0, np.inf
+    _, sv, Vh = np.linalg.svd(C)
+    tol = max(C.shape) * np.finfo(float).eps * sv[0]
+    rank = int(np.count_nonzero(sv > tol))
+    gap = sv[rank - 1] / sv[rank] if 0 < rank < len(sv) and sv[rank] > 0 else np.inf
+    return Vh[rank:].conj().T, rank, float(gap)
+
+
 def galerkin_generator(desc, *, quad_points: int | None = None) -> GalerkinGenerator:
     """The Galerkin generator of ``desc`` (a ``Descriptor`` of a ``ModalSystem``): see the module
     docstring. ``quad_points`` fixes the Gauss–Legendre node count (default: exact for polynomial
@@ -179,28 +215,37 @@ def galerkin_generator(desc, *, quad_points: int | None = None) -> GalerkinGener
     F = desc.energy_factor()
     nst = F.shape[0]
     Finv = sla.solve_triangular(F, np.eye(nst))                 # F upper triangular
-    C = _constraint_rows(desc) @ Finv                          # constraints in energy coordinates
-    eps = np.finfo(float).eps
-    if C.shape[0]:
-        rn = np.abs(C).max(axis=1)
-        if np.any(rn == 0):
-            C = C[rn > 0]
-            rn = rn[rn > 0]
-        C = C / rn[:, None]                                    # each equation in its own scale
-        _, sv, Vh = np.linalg.svd(C)
-        tol = max(C.shape) * eps * sv[0]
-        rank = int(np.count_nonzero(sv > tol))
-        # ratio between the smallest singular value kept and the largest dropped
-        gap = sv[rank - 1] / sv[rank] if 0 < rank < len(sv) and sv[rank] > 0 else np.inf
-        Y0 = Vh[rank:].conj().T
-        note = (f"rank {rank} of {C.shape[0]} rows"
+    Craw = _constraint_rows(desc)
+    C = Craw @ Finv                                            # constraints in energy coordinates
+    # the admissible basis is built per group of unknowns coupled by a constraint row (
+    #-P1): one SVD over every unknown mixed the components of each basis vector, so a block
+    # of the operator that is exactly zero (u does not drive v, w at kx = 0) came back at rounding
+    # times ||A||, and the slow lift-up modes lost digits like eps N^4 (Couette g_u 7.5e-10 at
+    # N = 80, slowest Squire eigenvalue 1.7e-9; per group: 2.6e-12 and 7e-14, as the tau generator)
+    groups = _coupled_groups(Craw, desc.N, len(desc.system.state))
+    blocks, gaps, rank_all = [], [], 0
+    for cols in groups:
+        rows = np.flatnonzero(np.all(Craw[:, np.setdiff1d(np.arange(nst), cols)] == 0, axis=1)
+                              & np.any(Craw[:, cols] != 0, axis=1)) if Craw.shape[0] else []
+        Yg, rank, gap = _null_basis(C[np.ix_(rows, cols)] if len(rows) else np.zeros((0, cols.size)),
+                                    cols.size)
+        rank_all += rank
+        if np.isfinite(gap):
+            gaps.append(gap)
+        Yb = np.zeros((nst, Yg.shape[1]), dtype=complex)
+        Yb[cols] = Yg
+        blocks.append(Yb)
+    Y0 = np.concatenate(blocks, axis=1) if blocks else np.eye(nst, dtype=complex)
+    if Craw.shape[0]:
+        gap = min(gaps) if gaps else np.inf
+        note = (f"rank {rank_all} of {Craw.shape[0]} rows"
+                + (f" in {len(groups)} groups of coupled unknowns" if len(groups) > 1 else "")
                 + (f", gap {gap:.1e} to the dropped singular values" if np.isfinite(gap) else ""))
         if gap < RANK_GAP:             # a row neither clearly independent nor clearly redundant
             raise UnsupportedError("Galerkin generator: the rank of the constraint rows is not "
                                    f"clear ({note})",
                                    fix="state_space(..., generator='tau', infinite_tol=1e-10)")
     else:
-        Y0 = np.eye(nst, dtype=complex)
         note = "no constraint row"
     if Y0.shape[1] == 0:
         raise UnsupportedError("Galerkin generator: no admissible state (the constraint and "

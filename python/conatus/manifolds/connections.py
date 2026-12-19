@@ -164,9 +164,9 @@ def scan_connection(setup: Callable, grid, T: float, *,
 
     scan = sign_brackets(grid, np.array(vals), at_vertex, valid=np.array(ok))
     if scan.unconfirmed:
-        from ..errors import CorrectnessWarning, _warn_user
+        from ..errors import CorrectnessWarning, warn_user
         a, b = scan.unconfirmed[0]
-        _warn_user(f"scan_connection: {len(scan.unconfirmed)} grid interval(s) where the parabola "
+        warn_user(f"scan_connection: {len(scan.unconfirmed)} grid interval(s) where the parabola "
                    f"through three grid points predicts two roots that an evaluation at the "
                    f"predicted extremum did not confirm (first: [{a:.6g}, {b:.6g}]); roots may be "
                    "missing there: refine the grid", CorrectnessWarning)

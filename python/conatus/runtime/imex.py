@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 import numpy as np
 import scipy.sparse as sp
 
-from . import _core
+from ._loader import _core
 from .banded import _factor_dtype, csr_args, solve_operand
 
 __all__ = ["ImexIntegrator", "SCHEMES"]
@@ -60,7 +60,7 @@ class ImexIntegrator:
         from ..errors import OptionError
         nsteps = check_steps(nsteps, "ImexIntegrator.run")
         x0 = solve_operand(x0, self.dtype, "ImexIntegrator.run: x0")
-        from ..io._identity import value_key
+        from .._arrays import value_key
         if self.history_length and self._last != (value_key(x0), float(t0)):
             raise OptionError(f"ImexIntegrator.run: {self.scheme} holds the history of the previous "
                               "run, and (x0, t0) is not the state and time it returned",

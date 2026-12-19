@@ -18,10 +18,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from ..errors import (BoundaryConditionError, EquationError, InputTypeError, OptionError,
-                      ResolutionError, did_you_mean)
+from ..errors import (BoundaryConditionError, EquationError, InputTypeError, OptionError, ResolutionError,
+                      check_count, did_you_mean)
 from .compiler import Compiled, compile_model
 from .geometry import DEFAULT_DEALIAS, Geometry
+from .._keywords import keyword_hint, keyword_names
+from ..ir import pointwise
 
 __all__ = ["Model", "Unknown", "Given"]
 
@@ -231,7 +233,6 @@ def check_call_options(model: Any, kw: dict, accepted: tuple, where: str,
     name: its new one). ``named`` is the method whose own keyword arguments (``n_modes``,
     ``drift``...) are accepted too and listed (``eigenvalues(nmodes=)`` suggested
     ``method`` and the list omitted ``n_modes``)."""
-    from .._keywords import keyword_hint, keyword_names
     params = list(getattr(model, "params", {}) or {})
     own = [n for n in keyword_names(named) if n not in accepted] if named is not None else []
     bad = [n for n in kw if n not in accepted and n not in params]
@@ -311,7 +312,6 @@ def _wavenumber_or_count(fourier: list[str], k: Any, n_modes: Any, method: str) 
                           "0.3", why="k is the wavenumber of a periodic direction, and this model "
                                      "has none", fix=f"write n_modes={k}", doc=_DOC)
     if n_modes is not None:
-        from ..errors import check_count
         check_count(n_modes, "n_modes", "eigenvalues()")
         if method != "shift-invert":
             raise OptionError(f"eigenvalues(n_modes={n_modes}) with method={method!r}",
@@ -700,7 +700,6 @@ class Model:
         alias-free (declared in ``explain()``; ``conatus.ir.pointwise``). Give ``derivative`` to
         linearize the model or use Newton methods; without it they are refused. ``f`` takes and
         returns arrays (CuPy arrays on the GPU backend)."""
-        from ..ir import pointwise
         self._check_name(name, "function")
         try:
             g = pointwise(name, f, derivative=derivative, parity=parity)

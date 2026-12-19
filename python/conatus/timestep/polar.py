@@ -155,7 +155,11 @@ class PolarGlobalSystem:
         for s in self.slots:
             pat = sp.csr_matrix((abs(s.M) + abs(s.L)) > 0, dtype=float)
             if structural_rank(pat) != s.size:
-                raise RankError(f"[{s.label}] structurally singular IVP pencil M + dt L: refused")
+                # (r051an-1): the top groups of a disk with one radial coefficient
+                hint = plan.truncation_hint(s.group.m) if hasattr(plan, "truncation_hint") else ""
+                raise RankError(f"[{s.label}] structurally singular IVP pencil M + dt L: refused"
+                                + (f": {hint}" if hint else ""),
+                                fix=plan._truncation_fix(s.group.m) if hint else None)
         buckets: dict = {}
         for i, s in enumerate(self.slots):
             pat = sp.csr_matrix((abs(s.M) + abs(s.L)) > 0, dtype=np.int8)[s.rperm][:, s.cperm]

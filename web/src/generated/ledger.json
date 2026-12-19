@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-18T04:07:06.735Z",
+ "generated": "2026-12-18T23:26:42.640Z",
  "commit": null,
  "sources": [],
  "counts": {
@@ -13,7 +13,7 @@
   "date": "2026-11-11"
  },
  "scorecard": "",
- "version": "0.5.1",
+ "version": "0.5.2",
  "domains": [
   {
    "id": "stability",

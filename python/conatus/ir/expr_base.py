@@ -4,8 +4,9 @@ Structural hashing, immutability, traversal, degrees / differential orders, line
 formal-transpose protocols, display (``explain`` / ``inspect`` / ``tree``); the leaves ``Field``,
 ``UnitVector``, ``Parameter``, ``Constant``; ``TransposeResult``. Public face: ``conatus.ir.expr``
 (module docstring there). The arithmetic builders used by the operators of ``Expr`` (``add``,
-``mul``, ...) live in ``expr_algebra`` and are imported at the bottom (circular by design: the
-base class needs them only at call time).
+``mul``, ``sin``, ...) live in ``expr_algebra``, which imports this module and installs them in
+``_ops`` when it loads (``install_builders``): this module never imports ``expr_algebra``, so the
+two do not form an import cycle. ``conatus.ir`` loads both before any expression is built.
 """
 from __future__ import annotations
 
@@ -17,20 +18,55 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 import numpy as np
 
-from ..errors import CoordinateError, EquationError, OptionError, SymmetryError
+from ..errors import (CoordinateError, DtypeError, EquationError, InputTypeError, OptionError, SymmetryError,
+                      UnsupportedError, check_count)
 from .coords import Coordinate, CoordinateSystem
 from .domain import Domain
 from .symmetry import ParityLookup, Reflection, _normalize_field_symmetry, component_parity, parity_of
 
+__all__ = ["TensorSig", "NONPOLY", "Expr", "Field", "VectorField", "TensorField", "UnitVector",
+           "unit_vector", "Parameter", "Constant", "Zero", "as_expr", "TransposeResult"]
+
 TensorSig = tuple  # tuple[CoordinateSystem, ...]
 NONPOLY = 10 ** 6  # degree marker for non-polynomial dependence (never linear)
+
+#: Fix suggested when a non-differentiable function (abs, sign) meets a tangent or adjoint map.
+NONDIFFERENTIABLE_FIX = ("replace it by a smooth approximation whose derivative exists everywhere, "
+                         "e.g. abs(T) -> sqrt(T**2 + eps**2) or sign(T) -> tanh(T/eps) with eps a "
+                         "declared parameter (the model then means that); or leave the term out of "
+                         "the model you differentiate (adjoint of the remaining dynamics)")
+#: Name of the marker left by the linearization of abs() about a zero base (refused by
+#: Expr.linearize when it survives the simplification).
+ABS_AT_ZERO = "abs'(0)"
+#: Registry key -> user name of the pointwise functions whose key differs from their name
+#: (``g__2``), filled by ``expr_algebra.pointwise``; read here by ``Expr.structural_hash``.
+_RENAMED: dict[str, str] = {}
+
+
+class _Builders:
+    """The arithmetic builders that the operators of ``Expr`` call (``x + y`` is ``add(x, y)``).
+    They live in ``expr_algebra``, which installs them with :func:`install_builders` when it
+    loads; reading one before that is an AttributeError, never a silent fallback."""
+
+    __slots__ = ("add", "mul", "neg", "power", "dot", "absolute", "exp", "log", "sin", "cos",
+                 "tanh", "sqrt")
+
+
+_ops = _Builders()
+
+
+def install_builders(**builders) -> None:
+    """Install the builders of ``expr_algebra`` (called once, at the end of that module)."""
+    for name, fn in builders.items():
+        setattr(_ops, name, fn)
 
 
 def _sig_key(sig: TensorSig) -> tuple:
     return tuple(cs.key for cs in sig)
 
 
-def _sig_str(sig: TensorSig) -> str:
+def sig_str(sig: TensorSig) -> str:
+    """Words for a tensor signature in messages: "scalar", "vector on <cs>", "rank-k tensor on <cs>"."""
     if not sig:
         return "scalar"
     names = {"1": "vector"}.get(str(len(sig)), f"rank-{len(sig)} tensor")
@@ -116,7 +152,6 @@ class Expr:
         declared its own ``g``): the hash, the order of terms sorted by it and the identity
         of a computation do not depend on what the process declared before (numerics review);
         the function's code enters the identity separately (``io._identity.user_functions``)."""
-        from .expr_algebra import _RENAMED
         key = _canonical_key(self._key, _RENAMED) if _RENAMED else self._key
         return hashlib.sha256(repr(key).encode()).hexdigest()[:16]
 
@@ -131,77 +166,71 @@ class Expr:
 
     # arithmetic --------------------------------------------------------------
     def __add__(self, other: Any) -> Expr:
-        return add(self, other)
+        return _ops.add(self, other)
 
     def __radd__(self, other: Any) -> Expr:
-        return add(other, self)
+        return _ops.add(other, self)
 
     def __sub__(self, other: Any) -> Expr:
-        return add(self, neg(as_expr(other)))
+        return _ops.add(self, _ops.neg(as_expr(other)))
 
     def __rsub__(self, other: Any) -> Expr:
-        return add(other, neg(self))
+        return _ops.add(other, _ops.neg(self))
 
     def __mul__(self, other: Any) -> Expr:
-        return mul(self, other)
+        return _ops.mul(self, other)
 
     def __rmul__(self, other: Any) -> Expr:
-        return mul(other, self)
+        return _ops.mul(other, self)
 
     def __truediv__(self, other: Any) -> Expr:
         other = as_expr(other)
         if isinstance(other, Constant):
             if other.is_zero():
                 raise ZeroDivisionError("division by the constant 0")
-            return mul(Constant(1 / other.value), self)
-        return mul(self, power(other, -1))
+            return _ops.mul(Constant(1 / other.value), self)
+        return _ops.mul(self, _ops.power(other, -1))
 
     def __rtruediv__(self, other: Any) -> Expr:
-        return mul(as_expr(other), power(self, -1))
+        return _ops.mul(as_expr(other), _ops.power(self, -1))
 
     def __neg__(self) -> Expr:
-        return neg(self)
+        return _ops.neg(self)
 
     def __pow__(self, exponent: Any) -> Expr:
-        return power(self, exponent)
+        return _ops.power(self, exponent)
 
     def __abs__(self) -> Expr:
-        return absolute(self)
+        return _ops.absolute(self)
 
     def __matmul__(self, other: Any) -> Expr:
-        return dot(self, other)
+        return _ops.dot(self, other)
 
     # numpy functions of expressions: np.sin(t) calls t.sin() on an object operand, so a
     # native boundary value lambda t: np.sin(2 * t) builds the IR expression sin(2 t)
     def sin(self) -> Expr:
         """sin of the expression (pointwise)."""
-        from .expr_algebra import sin
-        return sin(self)
+        return _ops.sin(self)
 
     def cos(self) -> Expr:
         """cos of the expression (pointwise)."""
-        from .expr_algebra import cos
-        return cos(self)
+        return _ops.cos(self)
 
     def exp(self) -> Expr:
         """exp of the expression (pointwise)."""
-        from .expr_algebra import exp
-        return exp(self)
+        return _ops.exp(self)
 
     def log(self) -> Expr:
         """log of the expression (pointwise)."""
-        from .expr_algebra import log
-        return log(self)
+        return _ops.log(self)
 
     def tanh(self) -> Expr:
         """tanh of the expression (pointwise)."""
-        from .expr_algebra import tanh
-        return tanh(self)
+        return _ops.tanh(self)
 
     def sqrt(self) -> Expr:
         """sqrt of the expression (pointwise)."""
-        from .expr_algebra import sqrt
-        return sqrt(self)
+        return _ops.sqrt(self)
 
     # traversal ---------------------------------------------------------------
     def walk(self) -> Iterator[Expr]:
@@ -292,10 +321,7 @@ class Expr:
             if v.tensorsig != f.tensorsig:
                 raise TypeError(f"tensor signature mismatch for {f.name}")
         out = self._lin(around, direction)
-        from .expr_algebra import ABS_AT_ZERO
         if any(isinstance(x, Parameter) and x.name == ABS_AT_ZERO for x in out.walk()):
-            from ..errors import UnsupportedError
-            from .expr_algebra import NONDIFFERENTIABLE_FIX
             zero = ", ".join(f.name for f, v in around.items() if v.is_zero())
             raise UnsupportedError(
                 f"linearization of {self}: abs() of a quantity whose base state is zero"
@@ -361,7 +387,7 @@ class Expr:
         lines = [
             f"Expression : {self}",
             f"  node     : {type(self).__name__}",
-            f"  tensor   : {_sig_str(self.tensorsig)}",
+            f"  tensor   : {sig_str(self.tensorsig)}",
             f"  domain   : {self.domain!r}",
             f"  dtype    : {self.dtype}",
             f"  fields   : {', '.join(fields) or '-'}",
@@ -389,7 +415,7 @@ class Expr:
         return {
             "node": type(self).__name__,
             "expr": str(self),
-            "tensor": _sig_str(self.tensorsig),
+            "tensor": sig_str(self.tensorsig),
             "domain": repr(self.domain),
             "dtype": str(self.dtype),
             "hash": self.structural_hash,
@@ -422,7 +448,6 @@ class Field(Expr):
             raise OptionError(f"field name must be a non-empty string, got {name!r}: Field('u', domain)",
                               fix="Field('u', domain)")
         if not isinstance(domain, Domain):
-            from ..errors import InputTypeError
             raise InputTypeError(f"Field domain must be a Domain, got {type(domain).__name__}",
                                  fix="Field('u', Domain(cs, [basis_x, basis_z]))",
                                  doc="docs/site/guide/operators.md")
@@ -435,7 +460,6 @@ class Field(Expr):
                                           "system (domain.coordsys)")
         # a field is real (float64) or complex (complex128): an integer or a single-precision
         # dtype was stored and every transform then cast it (audit inputs)
-        from ..errors import DtypeError
         try:
             dt_ = np.dtype(dtype)
         except TypeError:
@@ -474,7 +498,7 @@ class Field(Expr):
         return self.name
 
     def _tree_label(self) -> str:
-        return f"{self.name}: {_sig_str(self.tensorsig)}"
+        return f"{self.name}: {sig_str(self.tensorsig)}"
 
     def _notes(self) -> list[str]:
         out = ["a Field is a symbol; numerical data lives outside the IR (FieldData, explicit layout)"]
@@ -498,7 +522,6 @@ def VectorField(name: str, domain: Domain, dtype: Any = np.float64,
 def TensorField(name: str, domain: Domain, rank: int, dtype: Any = np.float64,
                 symmetry: Mapping | None = None) -> Field:
     """Tensor field of the given rank on the domain's coordinate system."""
-    from ..errors import check_count
     check_count(rank, "rank", f"TensorField({name!r}, ...)", minimum=0)   # audit inputs
     return Field(name, domain, (domain.coordsys,) * rank, dtype, symmetry)
 
@@ -536,7 +559,6 @@ class Parameter(Expr):
         # Name and value checked at declaration (audit inputs): Parameter("Re", nan),
         # Parameter("Re", "1") and the problem presets built on them (cn.problems.channel_evp(
         # Re=nan)) were accepted and failed, or gave NaN, deep inside the assembly.
-        from ..errors import DtypeError, InputTypeError
         if not isinstance(name, str) or not name:
             raise InputTypeError(f"Parameter({name!r}, ...): the name is a non-empty string",
                                  fix="Parameter('Re', 1000.0)")
@@ -584,7 +606,6 @@ class Constant(Expr):
     """Numeric constant. Non-scalar constants may only be zero."""
 
     def __init__(self, value: Any, tensorsig: TensorSig = ()) -> None:
-        from ..errors import InputTypeError
         if not isinstance(value, numbers.Number) or isinstance(value, bool):
             raise InputTypeError(f"Constant needs a number, got {value!r}")
         c = complex(value)
@@ -628,7 +649,6 @@ def as_expr(x: Any) -> Expr:
         return x
     if isinstance(x, numbers.Number) and not isinstance(x, bool):
         return Constant(x)
-    from ..errors import InputTypeError
     raise InputTypeError(f"cannot convert {x!r} to an expression",
                          fix="use numbers, Fields, Parameters and the operators of conatus.expert "
                              "(an array of values is data: pass it as a field's ncc= data)", doc="docs/site/guide/operators.md")
@@ -696,6 +716,3 @@ class TransposeResult:
             "W^-1 conj(A^T) W (conatus.linearize.InnerProduct).",
         ])
 
-
-# Builders used by Expr's operators at call time (expr_algebra imports this module first).
-from .expr_algebra import absolute, add, dot, mul, neg, power  # noqa: E402

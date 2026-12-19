@@ -34,6 +34,7 @@ from ..ir.bases import AnnulusBasis, ComplexFourier, DiskBasis, RealFourier
 from ..ir.domain import Domain
 from ._xp import array_module, on
 from .compiler import DiscretizationError
+from .curvilinear_common import EvaluatorCommon
 from .curvilinear_common import spin_dot as _dot
 # reality tolerances and check, shared with the other curvilinear evaluator (historical names)
 from .real_fields import FUNC_REAL_TOL, REAL_TOL, STATE_REAL_TOL
@@ -43,6 +44,7 @@ from .spin import SPIN  # noqa: F401 (re-export)
 from .spin import apply_index as _apply_index
 from .spin import flip as _flip
 from .spin import spin_of as spin_k
+from .curvilinear_symmetry import kept_index, sector_analysis, sector_synth
 
 __all__ = ["PolarSpace", "PolarEvaluator", "spin_k", "SPIN", "SP", "PH"]
 
@@ -326,7 +328,6 @@ class PolarSpace:
         comps = _comps(rank, self.nc)
         sector = fold is not None and fold.m0 > 1 and kind in ("full", "edge")
         if sector:                                  # only the wavenumbers of the class are nonzero
-            from .curvilinear_symmetry import kept_index
             sel = kept_index(self.ms, fold)
         zf = fold is not None and fold.zq is not None and hz
         zq = {comp: (fold.zq * (-1) ** sum(1 for i in comp if i == 2) if zf else None) for comp in comps}
@@ -358,7 +359,6 @@ class PolarSpace:
             elif hz:
                 Vf = xp.roll(Vf[..., ::-1], 1, axis=-1)                      # k_z -> -k_z
             if sector:                             # azimuthal sector of the m0-fold class
-                from .curvilinear_symmetry import sector_synth
                 g = sector_synth(V, Vf, self.ms[sel], Mp, self.real, fold, xp)
             elif kind in ("full", "edge"):
                 S = xp.zeros((Mp,) + V.shape[1:], dtype=complex)
@@ -402,7 +402,6 @@ class PolarSpace:
             return out
         sector = fold is not None and fold.m0 > 1 and kind in ("full", "edge")
         if sector:
-            from .curvilinear_symmetry import kept_index, sector_analysis
             sel = kept_index(self.ms, fold)
         zf = fold is not None and fold.zq is not None and hz
         for comp in _comps(rank, self.nc):
@@ -477,7 +476,7 @@ class _G:
         self.g, self.dom, self.rank, self.f = g, dom, rank, f
 
 
-class PolarEvaluator:
+class PolarEvaluator(EvaluatorCommon):
     """Evaluate right-hand-side (and coefficient) expressions on a polar or cylindrical domain:
     spectral derivatives on coefficients (spin toolkit, i k_z along z), products on the dealiased
     grid, projection back (level 0). ``xp``: array module of the evaluation (NumPy, the oracle, or
@@ -490,9 +489,6 @@ class PolarEvaluator:
         self._ops: dict = {}
         # symmetry subspace (curvilinear_symmetry.FoldSpec, m0-fold class): values on the sector
         self.fold = fold if (fold is not None and fold.active) else None
-
-    def _fold_of(self, x):
-        return None if self.fold is None else self.fold.fold(x)
 
     # ------------------------------------------------------------ public
     def evaluate(self, e: E.Expr, coeffs: Mapping[E.Field, np.ndarray],
@@ -571,7 +567,6 @@ class PolarEvaluator:
             return self.S._2(out)
         if v.f is not None and v.f.m0 > 1 and kind == "full":
             # m0-fold class: only its wavenumbers are nonzero, the others are not computed
-            from .curvilinear_symmetry import kept_index
             sel = kept_index(self.S.ms, v.f)
             key = ("sel", name, tuple(self.S._ks(kind, comp)), v.level, v.p, sigma, tuple(sel))
             if key not in self._ops:
@@ -657,103 +652,143 @@ class PolarEvaluator:
             v.f = self.fold.fold(x)
         return v
 
+    #: node kind -> handler, tried in this order with isinstance (the order of the former chain
+    #: of tests is kept, so a subclass is still caught by the first rule that names a base)
+    _NODE_RULES = (
+        (E.Field, "_ev_field"),
+        (E.Constant, "_ev_constant"),
+        (E.Parameter, "_ev_parameter"),
+        (E.UnitVector, "_ev_unit_vector"),
+        ((E.Gradient, E.Divergence, E.Laplacian, E.Curl), "_ev_vector_derivative"),
+        (E.Differentiate, "_ev_differentiate"),
+        (E.Add, "_ev_add"),
+        (E.Mul, "_ev_mul"),
+        (E.Dot, "_ev_dot"),
+        (E.Power, "_ev_power"),
+        (E.UnaryFunction, "_ev_function"),
+        (E.Component, "_ev_component"),
+        (E.Conj, "_ev_conj"),
+    )
+
     def _ev_raw(self, x: E.Expr, coeffs, params):
-        S = self.S
-        if isinstance(x, E.Field):
-            if x not in coeffs:
-                raise DiscretizationError(f"no data for field {x.name}")
-            return _C(self.xp.asarray(coeffs[x]), x.domain, x.rank)
-        if isinstance(x, E.Constant):
-            if x.rank:
-                raise DiscretizationError("tensor constants in polar right-hand sides")
-            return x.value
-        if isinstance(x, E.Parameter):
-            v = params.get(x.name, x.value)
-            if v is None:
-                raise DiscretizationError(f"parameter {x.name} has no value")
-            return v
-        if isinstance(x, E.UnitVector):             # e_z of a cylinder (spin 0 component)
-            g = self.xp.zeros((S.nc,) + (1,) * (3 if S.cyl else 2), dtype=complex)
-            g[x.index] = 1.0
-            return _G(g, None, 1)
-        if isinstance(x, (E.Gradient, E.Divergence, E.Laplacian, E.Curl)):
-            v = self._coeff(self._ev(x.args[0], coeffs, params))
-            return {E.Gradient: self._grad, E.Divergence: self._div, E.Laplacian: self._lap,
-                    E.Curl: self._curl}[type(x)](v)
-        if isinstance(x, E.Differentiate):
-            v = self._coeff(self._ev(x.args[0], coeffs, params))
-            if S.cyl and x.coord == S.zc:
-                return _C(self._ikz(v, v.a), v.dom, v.rank, v.level, v.p)
-            if x.coord != S.phi or x.args[0].rank:
-                raise DiscretizationError(
-                    f"'{x}': partial derivatives in a polar RHS: only d/dphi of a scalar and d/dz (use "
-                    "grad/div/lap/curl, which carry the metric terms)")
-            m = S.mlist(S.kind(v.dom))
-            mm = array_module(v.a).asarray(m[:, None, None] if S.cyl else m[:, None])
-            return _C(1j * mm * v.a, v.dom, 0, v.level, v.p)
-        if isinstance(x, E.Add):
-            vals = [self._grid(self._ev(a, coeffs, params)) for a in x.args]
-            out = vals[0].g
-            for v in vals[1:]:
-                out = out + v.g
-            return _G(out, x.domain, x.rank)
-        if isinstance(x, E.Mul):
-            vals = [self._ev(a, coeffs, params) for a in x.args]
-            num = [v for v in vals if not isinstance(v, (_C, _G))]
-            arr = [self._grid(v) for v in vals if isinstance(v, (_C, _G))]
-            c = 1.0
-            for v in num:
-                c = c * v
-            if not arr:
-                return c
-            if sum(1 for a in arr if a.rank) > 1:
-                raise DiscretizationError(f"'{x}': product of two tensors, use dot()")
-            out = c
-            for a in arr:
-                out = out * a.g
-            return _G(out, x.domain, x.rank)
-        if isinstance(x, E.Dot):
-            a = self._grid(self._ev(x.args[0], coeffs, params))
-            b = self._grid(self._ev(x.args[1], coeffs, params))
-            return _G(_dot(a.g, a.rank, b.g, b.rank, S.G), x.domain, x.rank)
-        if isinstance(x, E.Power):
-            v = self._ev(x.args[0], coeffs, params)
-            if not isinstance(v, (_C, _G)):
-                return v ** x.exponent
-            g = self._grid(v)
-            return _G(self._real_scalar(g.g, x) ** x.exponent, x.domain, 0)
-        if isinstance(x, E.UnaryFunction):
-            g = self._grid(self._ev(x.args[0], coeffs, params))
-            if x.func not in ("exp", "log", "sin", "cos", "tanh", "sqrt", "abs", "sign"):
-                if not E.is_user_function(x.func):
-                    raise KeyError(x.func)
-                return _G(np.asarray(x.numpy_func(self._real_scalar(g.g, x))), x.domain, 0)
-            f = getattr(array_module(g.g), x.func)     # numpy.exp or cupy.exp, ...
-            return _G(f(self._real_scalar(g.g, x)), x.domain, 0)
-        if isinstance(x, E.Component):
-            if (x.index < 2 and S.ops.kind == "disk"
-                    and S.kind(x.args[0].domain) in ("full", "radial")):
-                raise DiscretizationError(
-                    f"'{x}': a physical component (u_r, u_phi) is not a regular function on the disk "
-                    "(e_r, e_phi are singular at the axis: u = e_x gives u_r = cos(phi)); use dot "
-                    "products, grad/div/curl, or the component at a boundary")
-            g = self._grid(self._ev(x.args[0], coeffs, params))
-            i = x.index
-            val = sum(S.PH[i, s] * g.g[s] for s in range(S.nc))
-            return _G(val, x.domain, x.rank)
-        if isinstance(x, E.Conj):
-            g = self._grid(self._ev(x.args[0], coeffs, params))
-            xp = array_module(g.g)
-            out = xp.conj(g.g)
-            for ax in range(g.rank):          # conj(u_+) = u_- for a real vector: flip every spin
-                out = xp.take(out, xp.asarray([1, 0, 2][:S.nc]), axis=ax)
-            return _G(out, x.domain, x.rank)
+        for kind, handler in self._NODE_RULES:
+            if isinstance(x, kind):
+                return getattr(self, handler)(x, coeffs, params)
         raise DiscretizationError(f"cannot evaluate node {type(x).__name__} ('{x}') in a polar RHS")
 
-    def _real_scalar(self, g: np.ndarray, x: E.Expr) -> np.ndarray:
-        """Pointwise functions of real fields act on real values (imaginary part checked)."""
-        if self.S.real:
-            return _real(g, f"'{x}'", self.S.func_real_tol, "func_real_tol")
-        return g
+    # leaves ------------------------------------------------------------------------------------
+    def _ev_field(self, x: E.Field, coeffs, params):
+        if x not in coeffs:
+            raise DiscretizationError(f"no data for field {x.name}")
+        return _C(self.xp.asarray(coeffs[x]), x.domain, x.rank)
+
+    def _ev_constant(self, x: E.Constant, coeffs, params):
+        if x.rank:
+            raise DiscretizationError("tensor constants in polar right-hand sides")
+        return x.value
+
+    def _ev_parameter(self, x: E.Parameter, coeffs, params):
+        v = params.get(x.name, x.value)
+        if v is None:
+            raise DiscretizationError(f"parameter {x.name} has no value")
+        return v
+
+    def _ev_unit_vector(self, x: E.UnitVector, coeffs, params):
+        """e_z of a cylinder (spin 0 component)."""
+        S = self.S
+        g = self.xp.zeros((S.nc,) + (1,) * (3 if S.cyl else 2), dtype=complex)
+        g[x.index] = 1.0
+        return _G(g, None, 1)
+
+    # derivatives -------------------------------------------------------------------------------
+    def _ev_vector_derivative(self, x: E.Expr, coeffs, params):
+        v = self._coeff(self._ev(x.args[0], coeffs, params))
+        return {E.Gradient: self._grad, E.Divergence: self._div, E.Laplacian: self._lap,
+                E.Curl: self._curl}[type(x)](v)
+
+    def _ev_differentiate(self, x: E.Differentiate, coeffs, params):
+        """d/dz on a cylinder, d/dphi of a scalar; the other partial derivatives miss the metric
+        terms."""
+        S = self.S
+        v = self._coeff(self._ev(x.args[0], coeffs, params))
+        if S.cyl and x.coord == S.zc:
+            return _C(self._ikz(v, v.a), v.dom, v.rank, v.level, v.p)
+        if x.coord != S.phi or x.args[0].rank:
+            raise DiscretizationError(
+                f"'{x}': partial derivatives in a polar RHS: only d/dphi of a scalar and d/dz (use "
+                "grad/div/lap/curl, which carry the metric terms)")
+        m = S.mlist(S.kind(v.dom))
+        mm = array_module(v.a).asarray(m[:, None, None] if S.cyl else m[:, None])
+        return _C(1j * mm * v.a, v.dom, 0, v.level, v.p)
+
+    # algebra on the grid -----------------------------------------------------------------------
+    def _ev_add(self, x: E.Add, coeffs, params):
+        vals = [self._grid(self._ev(a, coeffs, params)) for a in x.args]
+        out = vals[0].g
+        for v in vals[1:]:
+            out = out + v.g
+        return _G(out, x.domain, x.rank)
+
+    def _ev_mul(self, x: E.Mul, coeffs, params):
+        """Numbers multiplied first, then at most one tensor factor times scalars on the grid."""
+        vals = [self._ev(a, coeffs, params) for a in x.args]
+        num = [v for v in vals if not isinstance(v, (_C, _G))]
+        arr = [self._grid(v) for v in vals if isinstance(v, (_C, _G))]
+        c = 1.0
+        for v in num:
+            c = c * v
+        if not arr:
+            return c
+        if sum(1 for a in arr if a.rank) > 1:
+            raise DiscretizationError(f"'{x}': product of two tensors, use dot()")
+        out = c
+        for a in arr:
+            out = out * a.g
+        return _G(out, x.domain, x.rank)
+
+    def _ev_dot(self, x: E.Dot, coeffs, params):
+        a = self._grid(self._ev(x.args[0], coeffs, params))
+        b = self._grid(self._ev(x.args[1], coeffs, params))
+        return _G(_dot(a.g, a.rank, b.g, b.rank, self.S.G), x.domain, x.rank)
+
+    def _ev_power(self, x: E.Power, coeffs, params):
+        v = self._ev(x.args[0], coeffs, params)
+        if not isinstance(v, (_C, _G)):
+            return v ** x.exponent
+        g = self._grid(v)
+        return _G(self._real_scalar(g.g, x) ** x.exponent, x.domain, 0)
+
+    def _ev_function(self, x: E.UnaryFunction, coeffs, params):
+        g = self._grid(self._ev(x.args[0], coeffs, params))
+        if x.func not in ("exp", "log", "sin", "cos", "tanh", "sqrt", "abs", "sign"):
+            if not E.is_user_function(x.func):
+                raise KeyError(x.func)
+            return _G(np.asarray(x.numpy_func(self._real_scalar(g.g, x))), x.domain, 0)
+        f = getattr(array_module(g.g), x.func)     # numpy.exp or cupy.exp, ...
+        return _G(f(self._real_scalar(g.g, x)), x.domain, 0)
+
+    # components --------------------------------------------------------------------------------
+    def _ev_component(self, x: E.Component, coeffs, params):
+        """Physical component from the spin components; u_r, u_phi refused inside the disk."""
+        S = self.S
+        if (x.index < 2 and S.ops.kind == "disk"
+                and S.kind(x.args[0].domain) in ("full", "radial")):
+            raise DiscretizationError(
+                f"'{x}': a physical component (u_r, u_phi) is not a regular function on the disk "
+                "(e_r, e_phi are singular at the axis: u = e_x gives u_r = cos(phi)); use dot "
+                "products, grad/div/curl, or the component at a boundary")
+        g = self._grid(self._ev(x.args[0], coeffs, params))
+        i = x.index
+        val = sum(S.PH[i, s] * g.g[s] for s in range(S.nc))
+        return _G(val, x.domain, x.rank)
+
+    def _ev_conj(self, x: E.Conj, coeffs, params):
+        g = self._grid(self._ev(x.args[0], coeffs, params))
+        xp = array_module(g.g)
+        out = xp.conj(g.g)
+        for ax in range(g.rank):          # conj(u_+) = u_- for a real vector: flip every spin
+            out = xp.take(out, xp.asarray([1, 0, 2][:self.S.nc]), axis=ax)
+        return _G(out, x.domain, x.rank)
+
 
 

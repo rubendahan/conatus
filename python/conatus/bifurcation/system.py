@@ -120,6 +120,10 @@ class DynamicalSystem:
         self.identity_mass = M is None or _is_identity(self.M)
         self.notes = list(notes)
         self.n_G = 0
+        # the equation (and component) of each row, set by ir_system: the spectrum of (J, M) then
+        # takes its unit as solve_dense does for a model's pencil; None for a system
+        # built by hand (a bare pencil)
+        self.row_groups: np.ndarray | None = None
 
     # ------------------------------------------------------------------ parameters
     def par(self, **values) -> dict:
@@ -707,7 +711,24 @@ def ir_system(problem, parameters: Sequence[str | E.Parameter], *,
         ds._Gp_many = Gp_many
     ds.solver, ds.problem, ds.pointwise = solver, problem, bool(pointwise)
     ds.lm = LM
+    ds.row_groups = _row_groups(sysm, eqs)
     return ds
+
+
+def _row_groups(sysm, eqs) -> np.ndarray | None:
+    """One integer per row of the discretized system for each (equation, tensor component): the
+    rows that share one physical rate (``solvers.evp.pencil_groups`` for a model's EVP).
+    None when the system does not record which equation a row belongs to."""
+    ro, rf = getattr(sysm, "rows_obj", None), getattr(sysm, "rows_flat", None)
+    shapes = getattr(sysm, "eq_shapes", None)
+    if ro is None or rf is None or shapes is None or len(ro) != sysm.n:
+        return None
+    keys: dict = {}
+    out = np.empty(len(ro), dtype=np.int64)
+    for i, (k, fl) in enumerate(zip(ro, rf, strict=True)):
+        per = int(np.prod(shapes[k][eqs[k].lhs.rank:]))
+        out[i] = keys.setdefault((int(k), int(fl) // max(per, 1)), len(keys))
+    return out
 
 
 def _mass_differs(M: np.ndarray, M0: np.ndarray) -> bool:

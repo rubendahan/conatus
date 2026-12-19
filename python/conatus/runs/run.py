@@ -42,7 +42,8 @@ import numpy as np
 from .._redact import redact_argv
 from ..errors import InputTypeError, OptionError
 from .._explain import full_explain
-from ._util import atomic_write_json, file_sha256, from_jsonable, jsonable, slug
+from .._canonical import from_jsonable, jsonable
+from ._util import atomic_write_json, file_sha256, slug
 from .store import SCHEMA, STATES, STATUSES, Registry
 
 #: items (fields, files, states) waiting for the writer thread; beyond, dropped and counted
