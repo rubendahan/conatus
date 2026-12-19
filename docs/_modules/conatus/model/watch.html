@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -741,7 +741,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._deprecation</span><span class="w"> </span><span class="kn">import</span> <span class="n">renames</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">OptionError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">check_count</span><span class="p">,</span> <span class="n">check_flag</span><span class="p">,</span> <span class="n">check_real</span>
 
 <span class="n">_DOC</span> <span class="o">=</span> <span class="s2">"docs/site/guide/studio.md"</span>
 <span class="c1"># What a Studio ``set`` command may change on a native run (with bounds declared by the user).</span>
@@ -911,7 +911,7 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">f</span><span class="p">):</span>
         <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="s2">"series(f): f is a function of the simulation"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
     <span class="n">_check_label</span><span class="p">(</span><span class="n">label</span><span class="p">,</span> <span class="s2">"series"</span><span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_flag</span>            <span class="c1"># logy="no" was read as True (audit inputs)</span>
+    <span class="c1"># a bool, never a truthy string: logy="no" must not read as True</span>
     <span class="k">return</span> <span class="n">Stat</span><span class="p">(</span><span class="s2">"series"</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="n">check_flag</span><span class="p">(</span><span class="n">logy</span><span class="p">,</span> <span class="s2">"logy"</span><span class="p">,</span> <span class="s2">"series()"</span><span class="p">))</span></div>
 
 
@@ -934,7 +934,6 @@
         <span class="c1"># counts and wall times, never truncated or parsed (review of the inputs audit,</span>
         <span class="c1"># int(poll), int(max_px) truncated 10.5 to 10, float(film_mb) parsed text,</span>
         <span class="c1"># every_s="0.5" was a bare TypeError of the comparison)</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_count</span><span class="p">,</span> <span class="n">check_real</span>
         <span class="k">for</span> <span class="n">nm</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"poll"</span><span class="p">,</span> <span class="n">poll</span><span class="p">),</span> <span class="p">(</span><span class="s2">"max_px"</span><span class="p">,</span> <span class="n">max_px</span><span class="p">),</span> <span class="p">(</span><span class="s2">"max_px3d"</span><span class="p">,</span> <span class="n">max_px3d</span><span class="p">)):</span>
             <span class="n">check_count</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">nm</span><span class="p">,</span> <span class="s2">"watch()"</span><span class="p">,</span> <span class="n">minimum</span><span class="o">=</span><span class="mi">1</span> <span class="k">if</span> <span class="n">nm</span> <span class="o">==</span> <span class="s2">"poll"</span> <span class="k">else</span> <span class="mi">2</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">nm</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"every_s"</span><span class="p">,</span> <span class="n">every_s</span><span class="p">),</span> <span class="p">(</span><span class="s2">"scalars_every_s"</span><span class="p">,</span> <span class="n">scalars_every_s</span><span class="p">),</span>
@@ -1461,7 +1460,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

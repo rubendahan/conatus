@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -946,7 +946,8 @@
                                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">res_row</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2"> &gt; kernel_tol·max(1, ‖x0‖) = </span><span class="si">{</span><span class="n">eq_tol</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
                                <span class="n">fix</span><span class="o">=</span><span class="s2">"converge x0 first (newton_equilibrium, or the located "</span>
                                    <span class="s2">"continue_equilibria event)"</span><span class="p">)</span>
-    <span class="n">lam</span><span class="p">,</span> <span class="n">vr</span><span class="p">,</span> <span class="n">vl</span> <span class="o">=</span> <span class="n">generalized_eigenvalues</span><span class="p">(</span><span class="n">J</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">vectors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">lam</span><span class="p">,</span> <span class="n">vr</span><span class="p">,</span> <span class="n">vl</span> <span class="o">=</span> <span class="n">generalized_eigenvalues</span><span class="p">(</span><span class="n">J</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">vectors</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                                          <span class="n">row_groups</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="s2">"row_groups"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
     <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"zero"</span><span class="p">:</span>
         <span class="n">i</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmin</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">lam</span><span class="p">)))</span>
         <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">lam</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="o">&gt;</span> <span class="n">kernel_tol</span> <span class="o">*</span> <span class="n">nJ</span><span class="p">:</span>
@@ -1111,7 +1112,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

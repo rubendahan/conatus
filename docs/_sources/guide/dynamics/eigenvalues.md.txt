@@ -47,7 +47,11 @@ A cheaper test runs on every result, with or without `drift=`: the **spectral ta
 eigenvector. A spurious tau mode, or a mode the resolution does not hold, has its energy in the
 last coefficients of the wall-normal axis (for Orr–Sommerfeld at $N = 64$: a relative tail energy
 of 0.96–1.0 for the tau modes $c \approx 0.017 + 1470i$, $10^{-17}$ for the least stable physical
-mode). A mode whose tail energy in the last 10 % of the coefficients
+mode). On a disk, annulus, cylinder, shell or ball the lines are radial, one per component (and per
+degree $l$ on a sphere); in a spherical group that holds several degrees (a coefficient depending on
+$\theta$, such as the Coriolis term) the lines along $l$ are measured too. There the first coefficient
+of a line, when it is the constant function along it, is left out of the energy it is divided by, so a
+large mean does not hide the tail. A mode whose tail energy in the last 10 % of the coefficients
 (`cn.tolerances.SPURIOUS_TAIL_FRACTION` $= 0.1$; an unknown whose energy is below
 `cn.tolerances.SPURIOUS_SIGNIFICANT` $= 10^{-12}$ of the most excited one holds round-off and is not
 judged) exceeds `cn.tolerances.SPURIOUS_TAIL_TOL` ($10^{-3}$, declared) is *flagged*: it stays in `res.values` and
@@ -110,7 +114,19 @@ expansion at any point (the walls included). An eigenvector is defined up to a c
 declared normalisation (`mode.explain()`) makes the first non-zero unknown have $\max|q| = 1$, real
 and positive where $|q|$ is largest, the other unknowns scaled by the same factor; an unknown whose
 largest coefficient is below $10^{-10}$ of the eigenvector's counts as zero, so that round-off is
-not scaled to 1. The same works on
+not scaled to 1. The maximum is that of the expansion over the domain, found between the grid
+points (Newton on $|q|^2$ from the largest grid values, walls included), so the grid values
+themselves stay at or below 1 and two resolutions or two codes give the same mode to the accuracy
+of the eigenvector (before 0.5.2 the grid maximum was used: the same converged mode at $N$ and
+$N + 1$ differed by its sampling error, $5.3 \times 10^{-3}$ at $N = 24$ for the first mode of
+$s\,T = T''$, $T(\pm 1) = 0$). When $|q|$ has several maxima of equal height (to $10^{-6}$
+relative: an odd mode, or $\cos(3\pi z/2)$), the phase is set at the one of smallest coordinate
+(first axis first), so the sign does not depend on rounding. Along a periodic coordinate where
+$|q|$ does not vary (a single travelling wave $e^{\pm i k x}$, on a complex or a real Fourier axis)
+the phase is set at the start of the period, at the maximum over the other coordinates, and
+$\max|q| = 1$ holds there to $10^{-6}$. These rules hold for up to 16 maxima of equal height and
+for eigenvectors accurate to better than $10^{-6}$. On a basis without an exact
+point evaluation the grid maximum is kept, and `mode.explain()` says so. The same works on
 `lin.eigenvalues(...)` (unknown names, not the perturbation variables) and on the expert
 `conatus.expert.eigenvalues(plan, ...)` of a Cartesian plan.
 

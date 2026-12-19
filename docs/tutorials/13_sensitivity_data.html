@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -760,7 +760,8 @@ that is applied.</p>
 <span class="nb">print</span><span class="p">(</span><span class="n">pair</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
 <span class="n">st</span> <span class="o">=</span> <span class="n">structural_sensitivity</span><span class="p">(</span><span class="n">pair</span><span class="p">)</span>
 <span class="n">x_star</span><span class="p">,</span> <span class="n">s_star</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">points</span><span class="o">=</span><span class="mi">1201</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"wavemaker maximum S = </span><span class="si">{</span><span class="n">s_star</span><span class="si">:</span><span class="s2">.12f</span><span class="si">}</span><span class="s2"> at x = </span><span class="si">{</span><span class="n">x_star</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">where</span> <span class="o">=</span> <span class="s2">"|x| &lt; 1e-6"</span> <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">x_star</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-6</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"x = </span><span class="si">{</span><span class="n">x_star</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">"</span>   <span class="c1"># flat maximum: rounding sets x</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"wavemaker maximum S = </span><span class="si">{</span><span class="n">s_star</span><span class="si">:</span><span class="s2">.12f</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="n">dmu2</span> <span class="o">=</span> <span class="n">bfs</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">Y</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>                            <span class="c1"># delta mu = x^2/2, i.e. d/d mu_2</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"d lambda/d mu_2 = </span><span class="si">{</span><span class="n">dmu2</span><span class="si">:</span><span class="s2">.12f</span><span class="si">}</span><span class="s2"> (density)  </span><span class="si">{</span><span class="n">bfs</span><span class="o">.</span><span class="n">discrete_shift</span><span class="p">(</span><span class="n">Y</span><span class="w"> </span><span class="o">**</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="si">:</span><span class="s2">.12f</span><span class="si">}</span><span class="s2"> (pencil)"</span><span class="p">)</span>
 </pre></div>
@@ -822,12 +823,12 @@ field without error, so the data norm is the energy norm of the model (EᴴWE = 
 </section>
 <section id="output">
 <h2>Output<a class="headerlink" href="#output" title="Link to this heading">¶</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t13_sensitivity_data: PASS (exit 0) in 34.5 s | 2026-10-20 | script sha256 886d2f1f7f80650b
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t13_sensitivity_data: PASS (exit 0) in 3.0 s | 2026-12-18 | script sha256 3e1714fc7ba65395
 Ginzburg-Landau (whole line) mode n = 0: λ = -0.0176886987015018-0.647820287354721j, χ = 0.239159529837+0.0475717882612j (Re χ² &gt; 0); ν = (2+0.4j), γ = (1-1j), μ_c = 0.34, μ₂ = -0.01. Closed-form direct/adjoint modes, wavemaker, gradient w.r.t. μ(x) and dλ/d(ν, μ_c, μ₂) (Chomaz 2005; Bagheri et al. 2009).
-ModePair of 'linear Ginzburg-Landau: nu = (2+0.4j), gamma = (1-1j), mu = 0.34 - 0.005*y**2' (Chebyshev N = 140): σ = -0.0176886987015045-0.647820287354706j; pencil residuals right 1.4e-16, left 1.1e-16; physical adjoint = continuous adjoint (eigenvalue -0.0176886987015126+0.647820287354736j, residual 2.8e-17); product ⟨a,b⟩ = Σ w_i ∫ ā_i b_i dy, w = {'q': 1.0}; normalization ⟨u,u⟩ = 1, ⟨u†,u⟩ = 1; κ = 19.1473. nearest other finite eigenvalue at distance 1.682e-01
-wavemaker maximum S = 0.137574776291 at x = 3.98e-11
-d lambda/d mu_2 = 3.884434935074-1.608985632263j (density)  3.884434935072-1.608985632266j (pencil)
-DMD (exact, rank 4, Δt = 0.5, amplitudes 'optimal', quadrature product): ω = -0.5576897846-0.6478195408j (|b| 1.41, res 1.2e-14); ω = -0.7130915004-0.5834606995j (|b| 0.707, res 8.2e-14); ω = -0.8686490565-0.5192373431j (|b| 0.424, res 2.4e-13); ω = -1.024295602-0.4562651356j (|b| 0.316, res 1.4e-13); misfit 3.5e-14; principal log (|Im ω| &lt; π/Δt = 6.28319). 
+ModePair of 'linear Ginzburg-Landau: nu = (2+0.4j), gamma = (1-1j), mu = 0.34 - 0.005*y**2' (Chebyshev N = 140): σ = -0.0176886987015079-0.647820287354708j; pencil residuals right 2.2e-16, left 4.6e-17; physical adjoint = continuous adjoint (eigenvalue -0.0176886987014967+0.647820287354684j, residual 2.7e-17); product ⟨a,b⟩ = Σ w_i ∫ ā_i b_i dy, w = {'q': 1.0}; normalization ⟨u,u⟩ = 1, ⟨u†,u⟩ = 1; κ = 19.1473. nearest other finite eigenvalue at distance 1.682e-01
+wavemaker maximum S = 0.137574776291 at |x| &lt; 1e-6
+d lambda/d mu_2 = 3.884434935076-1.608985632262j (density)  3.884434935075-1.608985632263j (pencil)
+DMD (exact, rank 4, Δt = 0.5, amplitudes 'optimal', quadrature product): ω = -0.5576888455-0.6478201372j (|b| 1.41, res 5.0e-14); ω = -0.7130705487-0.5834598021j (|b| 0.707, res 4.4e-13); ω = -0.8684890607-0.5191172936j (|b| 0.424, res 1.1e-12); ω = -1.024019642-0.4550020082j (|b| 0.316, res 6.3e-13); misfit 3.2e-14; amplitudes at t = 0; principal log (|Im ω| &lt; π/Δt = 6.28319). 
 OK: wavemaker and d lambda/d mu_2 match the closed forms; DMD finds the four least stable eigenvalues
 </pre></div>
 </div>
@@ -906,7 +907,7 @@ OK: wavemaker and d lambda/d mu_2 match the closed forms; DMD finds the four lea
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../_static/documentation_options.js?v=8e576371"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

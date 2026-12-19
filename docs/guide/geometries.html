@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -865,6 +865,13 @@ The value and its reason are printed by <code class="docutils literal notranslat
 (<code class="docutils literal notranslate"><span class="pre">m.at(&quot;top&quot;,</span> <span class="pre">u=cn.free_slip)</span></code>, <code class="docutils literal notranslate"><span class="pre">cn.no_slip</span></code>, <code class="docutils literal notranslate"><span class="pre">cn.navier_slip(l)</span></code>, <a class="reference internal" href="boundary_conditions.html"><span class="doc">Boundary conditions</span></a>);
 other conditions on single components of a vector unknown are written in the
 <a class="reference internal" href="expert.html"><span class="doc">expert layer</span></a>.</p></li>
+<li><p>On the disk and the pipe the radial basis is truncated triangularly, as Dedalus’ <code class="docutils literal notranslate"><span class="pre">DiskBasis</span></code>:
+the group of azimuthal wavenumber <span class="math notranslate nohighlight">\(m\)</span> keeps <span class="math notranslate nohighlight">\(N_r - \lfloor |m|/2 \rfloor\)</span> radial modes. When
+<span class="math notranslate nohighlight">\(N_\varphi\)</span> is large against <span class="math notranslate nohighlight">\(N_r\)</span> the highest groups keep too few modes to hold their boundary
+and tau rows, and the build is refused with a <code class="docutils literal notranslate"><span class="pre">RankError</span></code> that names the group: no-slip Stokes
+on the disk at <span class="math notranslate nohighlight">\(N = (N_\varphi, N_r) = (256, 64)\)</span> is refused at <span class="math notranslate nohighlight">\(m = 126\)</span>, where one radial mode
+is left, while <span class="math notranslate nohighlight">\((16, 32)\)</span> and <span class="math notranslate nohighlight">\((32, 128)\)</span> run. Keep <span class="math notranslate nohighlight">\(N_r \ge N_\varphi / 2\)</span>, so that every
+group keeps at least half of the radial modes.</p></li>
 <li><p>Every geometry runs on the CPU and on a GPU (<code class="docutils literal notranslate"><span class="pre">backend=&quot;cuda&quot;</span></code>). Which geometries have fused
 nonlinear kernels, and the status of the GPU path, are listed on the install page
 (<a class="reference internal" href="../install.html"><span class="doc">Installation</span></a>, “Release status and extras”) and in <a class="reference internal" href="gpu.html"><span class="doc">GPU</span></a>.</p></li>
@@ -943,7 +950,7 @@ nonlinear kernels, and the status of the GPU path, are listed on the install pag
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../_static/documentation_options.js?v=8e576371"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

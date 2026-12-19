@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -711,8 +711,9 @@
 <span class="sd">formal-transpose protocols, display (``explain`` / ``inspect`` / ``tree``); the leaves ``Field``,</span>
 <span class="sd">``UnitVector``, ``Parameter``, ``Constant``; ``TransposeResult``. Public face: ``conatus.ir.expr``</span>
 <span class="sd">(module docstring there). The arithmetic builders used by the operators of ``Expr`` (``add``,</span>
-<span class="sd">``mul``, ...) live in ``expr_algebra`` and are imported at the bottom (circular by design: the</span>
-<span class="sd">base class needs them only at call time).</span>
+<span class="sd">``mul``, ``sin``, ...) live in ``expr_algebra``, which imports this module and installs them in</span>
+<span class="sd">``_ops`` when it loads (``install_builders``): this module never imports ``expr_algebra``, so the</span>
+<span class="sd">two do not form an import cycle. ``conatus.ir`` loads both before any expression is built.</span>
 <span class="sd">"""</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
@@ -724,20 +725,55 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoordinateError</span><span class="p">,</span> <span class="n">EquationError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">SymmetryError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">CoordinateError</span><span class="p">,</span> <span class="n">DtypeError</span><span class="p">,</span> <span class="n">EquationError</span><span class="p">,</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">SymmetryError</span><span class="p">,</span>
+                      <span class="n">UnsupportedError</span><span class="p">,</span> <span class="n">check_count</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.coords</span><span class="w"> </span><span class="kn">import</span> <span class="n">Coordinate</span><span class="p">,</span> <span class="n">CoordinateSystem</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.symmetry</span><span class="w"> </span><span class="kn">import</span> <span class="n">ParityLookup</span><span class="p">,</span> <span class="n">Reflection</span><span class="p">,</span> <span class="n">_normalize_field_symmetry</span><span class="p">,</span> <span class="n">component_parity</span><span class="p">,</span> <span class="n">parity_of</span>
 
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"TensorSig"</span><span class="p">,</span> <span class="s2">"NONPOLY"</span><span class="p">,</span> <span class="s2">"Expr"</span><span class="p">,</span> <span class="s2">"Field"</span><span class="p">,</span> <span class="s2">"VectorField"</span><span class="p">,</span> <span class="s2">"TensorField"</span><span class="p">,</span> <span class="s2">"UnitVector"</span><span class="p">,</span>
+           <span class="s2">"unit_vector"</span><span class="p">,</span> <span class="s2">"Parameter"</span><span class="p">,</span> <span class="s2">"Constant"</span><span class="p">,</span> <span class="s2">"Zero"</span><span class="p">,</span> <span class="s2">"as_expr"</span><span class="p">,</span> <span class="s2">"TransposeResult"</span><span class="p">]</span>
+
 <span class="n">TensorSig</span> <span class="o">=</span> <span class="nb">tuple</span>  <span class="c1"># tuple[CoordinateSystem, ...]</span>
 <span class="n">NONPOLY</span> <span class="o">=</span> <span class="mi">10</span> <span class="o">**</span> <span class="mi">6</span>  <span class="c1"># degree marker for non-polynomial dependence (never linear)</span>
+
+<span class="c1">#: Fix suggested when a non-differentiable function (abs, sign) meets a tangent or adjoint map.</span>
+<span class="n">NONDIFFERENTIABLE_FIX</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"replace it by a smooth approximation whose derivative exists everywhere, "</span>
+                         <span class="s2">"e.g. abs(T) -&gt; sqrt(T**2 + eps**2) or sign(T) -&gt; tanh(T/eps) with eps a "</span>
+                         <span class="s2">"declared parameter (the model then means that); or leave the term out of "</span>
+                         <span class="s2">"the model you differentiate (adjoint of the remaining dynamics)"</span><span class="p">)</span>
+<span class="c1">#: Name of the marker left by the linearization of abs() about a zero base (refused by</span>
+<span class="c1">#: Expr.linearize when it survives the simplification).</span>
+<span class="n">ABS_AT_ZERO</span> <span class="o">=</span> <span class="s2">"abs'(0)"</span>
+<span class="c1">#: Registry key -&gt; user name of the pointwise functions whose key differs from their name</span>
+<span class="c1">#: (``g__2``), filled by ``expr_algebra.pointwise``; read here by ``Expr.structural_hash``.</span>
+<span class="n">_RENAMED</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Builders</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The arithmetic builders that the operators of ``Expr`` call (``x + y`` is ``add(x, y)``).</span>
+<span class="sd">    They live in ``expr_algebra``, which installs them with :func:`install_builders` when it</span>
+<span class="sd">    loads; reading one before that is an AttributeError, never a silent fallback."""</span>
+
+    <span class="vm">__slots__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"add"</span><span class="p">,</span> <span class="s2">"mul"</span><span class="p">,</span> <span class="s2">"neg"</span><span class="p">,</span> <span class="s2">"power"</span><span class="p">,</span> <span class="s2">"dot"</span><span class="p">,</span> <span class="s2">"absolute"</span><span class="p">,</span> <span class="s2">"exp"</span><span class="p">,</span> <span class="s2">"log"</span><span class="p">,</span> <span class="s2">"sin"</span><span class="p">,</span> <span class="s2">"cos"</span><span class="p">,</span>
+                 <span class="s2">"tanh"</span><span class="p">,</span> <span class="s2">"sqrt"</span><span class="p">)</span>
+
+
+<span class="n">_ops</span> <span class="o">=</span> <span class="n">_Builders</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">install_builders</span><span class="p">(</span><span class="o">**</span><span class="n">builders</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Install the builders of ``expr_algebra`` (called once, at the end of that module)."""</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">fn</span> <span class="ow">in</span> <span class="n">builders</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="nb">setattr</span><span class="p">(</span><span class="n">_ops</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">fn</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_sig_key</span><span class="p">(</span><span class="n">sig</span><span class="p">:</span> <span class="n">TensorSig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
     <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">cs</span><span class="o">.</span><span class="n">key</span> <span class="k">for</span> <span class="n">cs</span> <span class="ow">in</span> <span class="n">sig</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_sig_str</span><span class="p">(</span><span class="n">sig</span><span class="p">:</span> <span class="n">TensorSig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">sig_str</span><span class="p">(</span><span class="n">sig</span><span class="p">:</span> <span class="n">TensorSig</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Words for a tensor signature in messages: "scalar", "vector on &lt;cs&gt;", "rank-k tensor on &lt;cs&gt;"."""</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">sig</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">"scalar"</span>
     <span class="n">names</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"1"</span><span class="p">:</span> <span class="s2">"vector"</span><span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">sig</span><span class="p">)),</span> <span class="sa">f</span><span class="s2">"rank-</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">sig</span><span class="p">)</span><span class="si">}</span><span class="s2"> tensor"</span><span class="p">)</span>
@@ -823,7 +859,6 @@
 <span class="sd">        declared its own ``g``): the hash, the order of terms sorted by it and the identity</span>
 <span class="sd">        of a computation do not depend on what the process declared before (numerics review);</span>
 <span class="sd">        the function's code enters the identity separately (``io._identity.user_functions``)."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">_RENAMED</span>
         <span class="n">key</span> <span class="o">=</span> <span class="n">_canonical_key</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">,</span> <span class="n">_RENAMED</span><span class="p">)</span> <span class="k">if</span> <span class="n">_RENAMED</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_key</span>
         <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">16</span><span class="p">]</span>
 
@@ -838,77 +873,71 @@
 
     <span class="c1"># arithmetic --------------------------------------------------------------</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__add__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__radd__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">add</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__sub__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">neg</span><span class="p">(</span><span class="n">as_expr</span><span class="p">(</span><span class="n">other</span><span class="p">)))</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">_ops</span><span class="o">.</span><span class="n">neg</span><span class="p">(</span><span class="n">as_expr</span><span class="p">(</span><span class="n">other</span><span class="p">)))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__rsub__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">add</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="n">neg</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="n">_ops</span><span class="o">.</span><span class="n">neg</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__mul__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">mul</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">mul</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__rmul__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">mul</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">mul</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__truediv__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
         <span class="n">other</span> <span class="o">=</span> <span class="n">as_expr</span><span class="p">(</span><span class="n">other</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="n">Constant</span><span class="p">):</span>
             <span class="k">if</span> <span class="n">other</span><span class="o">.</span><span class="n">is_zero</span><span class="p">():</span>
                 <span class="k">raise</span> <span class="ne">ZeroDivisionError</span><span class="p">(</span><span class="s2">"division by the constant 0"</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">mul</span><span class="p">(</span><span class="n">Constant</span><span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">other</span><span class="o">.</span><span class="n">value</span><span class="p">),</span> <span class="bp">self</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">mul</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">power</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+            <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">mul</span><span class="p">(</span><span class="n">Constant</span><span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">other</span><span class="o">.</span><span class="n">value</span><span class="p">),</span> <span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">mul</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">_ops</span><span class="o">.</span><span class="n">power</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__rtruediv__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">mul</span><span class="p">(</span><span class="n">as_expr</span><span class="p">(</span><span class="n">other</span><span class="p">),</span> <span class="n">power</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">mul</span><span class="p">(</span><span class="n">as_expr</span><span class="p">(</span><span class="n">other</span><span class="p">),</span> <span class="n">_ops</span><span class="o">.</span><span class="n">power</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__neg__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">neg</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">neg</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__pow__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">exponent</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">power</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">exponent</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">power</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">exponent</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__abs__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">absolute</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">absolute</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__matmul__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">dot</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">)</span>
 
     <span class="c1"># numpy functions of expressions: np.sin(t) calls t.sin() on an object operand, so a</span>
     <span class="c1"># native boundary value lambda t: np.sin(2 * t) builds the IR expression sin(2 t)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">sin</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""sin of the expression (pointwise)."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">sin</span>
-        <span class="k">return</span> <span class="n">sin</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">cos</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""cos of the expression (pointwise)."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">cos</span>
-        <span class="k">return</span> <span class="n">cos</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">exp</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""exp of the expression (pointwise)."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">exp</span>
-        <span class="k">return</span> <span class="n">exp</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">log</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""log of the expression (pointwise)."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">log</span>
-        <span class="k">return</span> <span class="n">log</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">tanh</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""tanh of the expression (pointwise)."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">tanh</span>
-        <span class="k">return</span> <span class="n">tanh</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">tanh</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""sqrt of the expression (pointwise)."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">sqrt</span>
-        <span class="k">return</span> <span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_ops</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
     <span class="c1"># traversal ---------------------------------------------------------------</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">walk</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">Expr</span><span class="p">]:</span>
@@ -999,10 +1028,7 @@
             <span class="k">if</span> <span class="n">v</span><span class="o">.</span><span class="n">tensorsig</span> <span class="o">!=</span> <span class="n">f</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"tensor signature mismatch for </span><span class="si">{</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lin</span><span class="p">(</span><span class="n">around</span><span class="p">,</span> <span class="n">direction</span><span class="p">)</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">ABS_AT_ZERO</span>
         <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">Parameter</span><span class="p">)</span> <span class="ow">and</span> <span class="n">x</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">ABS_AT_ZERO</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">out</span><span class="o">.</span><span class="n">walk</span><span class="p">()):</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedError</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">NONDIFFERENTIABLE_FIX</span>
             <span class="n">zero</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">f</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">around</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span><span class="o">.</span><span class="n">is_zero</span><span class="p">())</span>
             <span class="k">raise</span> <span class="n">UnsupportedError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"linearization of </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2">: abs() of a quantity whose base state is zero"</span>
@@ -1068,7 +1094,7 @@
         <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span>
             <span class="sa">f</span><span class="s2">"Expression : </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"  node     : </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-            <span class="sa">f</span><span class="s2">"  tensor   : </span><span class="si">{</span><span class="n">_sig_str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"  tensor   : </span><span class="si">{</span><span class="n">sig_str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"  domain   : </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"  dtype    : </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"  fields   : </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'-'</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
@@ -1096,7 +1122,7 @@
         <span class="k">return</span> <span class="p">{</span>
             <span class="s2">"node"</span><span class="p">:</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
             <span class="s2">"expr"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span>
-            <span class="s2">"tensor"</span><span class="p">:</span> <span class="n">_sig_str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">),</span>
+            <span class="s2">"tensor"</span><span class="p">:</span> <span class="n">sig_str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">),</span>
             <span class="s2">"domain"</span><span class="p">:</span> <span class="nb">repr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="p">),</span>
             <span class="s2">"dtype"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">),</span>
             <span class="s2">"hash"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">structural_hash</span><span class="p">,</span>
@@ -1131,7 +1157,6 @@
             <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"field name must be a non-empty string, got </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">: Field('u', domain)"</span><span class="p">,</span>
                               <span class="n">fix</span><span class="o">=</span><span class="s2">"Field('u', domain)"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">domain</span><span class="p">,</span> <span class="n">Domain</span><span class="p">):</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span>
             <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Field domain must be a Domain, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
                                  <span class="n">fix</span><span class="o">=</span><span class="s2">"Field('u', Domain(cs, [basis_x, basis_z]))"</span><span class="p">,</span>
                                  <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/operators.md"</span><span class="p">)</span>
@@ -1144,7 +1169,6 @@
                                           <span class="s2">"system (domain.coordsys)"</span><span class="p">)</span>
         <span class="c1"># a field is real (float64) or complex (complex128): an integer or a single-precision</span>
         <span class="c1"># dtype was stored and every transform then cast it (audit inputs)</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">DtypeError</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">dt_</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="n">dtype</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>
@@ -1186,7 +1210,7 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_tree_label</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">_sig_str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">sig_str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_notes</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
         <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"a Field is a symbol; numerical data lives outside the IR (FieldData, explicit layout)"</span><span class="p">]</span>
@@ -1216,7 +1240,6 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">TensorField</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">domain</span><span class="p">:</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">rank</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">dtype</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">,</span>
                 <span class="n">symmetry</span><span class="p">:</span> <span class="n">Mapping</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Field</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Tensor field of the given rank on the domain's coordinate system."""</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_count</span>
     <span class="n">check_count</span><span class="p">(</span><span class="n">rank</span><span class="p">,</span> <span class="s2">"rank"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"TensorField(</span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">, ...)"</span><span class="p">,</span> <span class="n">minimum</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>   <span class="c1"># audit inputs</span>
     <span class="k">return</span> <span class="n">Field</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="p">(</span><span class="n">domain</span><span class="o">.</span><span class="n">coordsys</span><span class="p">,)</span> <span class="o">*</span> <span class="n">rank</span><span class="p">,</span> <span class="n">dtype</span><span class="p">,</span> <span class="n">symmetry</span><span class="p">)</span></div>
 
@@ -1260,7 +1283,6 @@
         <span class="c1"># Name and value checked at declaration (audit inputs): Parameter("Re", nan),</span>
         <span class="c1"># Parameter("Re", "1") and the problem presets built on them (cn.problems.channel_evp(</span>
         <span class="c1"># Re=nan)) were accepted and failed, or gave NaN, deep inside the assembly.</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">DtypeError</span><span class="p">,</span> <span class="n">InputTypeError</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">name</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Parameter(</span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">, ...): the name is a non-empty string"</span><span class="p">,</span>
                                  <span class="n">fix</span><span class="o">=</span><span class="s2">"Parameter('Re', 1000.0)"</span><span class="p">)</span>
@@ -1312,7 +1334,6 @@
 <span class="w">    </span><span class="sd">"""Numeric constant. Non-scalar constants may only be zero."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">tensorsig</span><span class="p">:</span> <span class="n">TensorSig</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Number</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Constant needs a number, got </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">c</span> <span class="o">=</span> <span class="nb">complex</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
@@ -1356,7 +1377,6 @@
         <span class="k">return</span> <span class="n">x</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Number</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">Constant</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span>
     <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"cannot convert </span><span class="si">{</span><span class="n">x</span><span class="si">!r}</span><span class="s2"> to an expression"</span><span class="p">,</span>
                          <span class="n">fix</span><span class="o">=</span><span class="s2">"use numbers, Fields, Parameters and the operators of conatus.expert "</span>
                              <span class="s2">"(an array of values is data: pass it as a field's ncc= data)"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/operators.md"</span><span class="p">)</span>
@@ -1424,9 +1444,6 @@
             <span class="s2">"W^-1 conj(A^T) W (conatus.linearize.InnerProduct)."</span><span class="p">,</span>
         <span class="p">])</span>
 
-
-<span class="c1"># Builders used by Expr's operators at call time (expr_algebra imports this module first).</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.expr_algebra</span><span class="w"> </span><span class="kn">import</span> <span class="n">absolute</span><span class="p">,</span> <span class="n">add</span><span class="p">,</span> <span class="n">dot</span><span class="p">,</span> <span class="n">mul</span><span class="p">,</span> <span class="n">neg</span><span class="p">,</span> <span class="n">power</span>  <span class="c1"># noqa: E402</span>
 </pre></div>
         </article>
       </div>
@@ -1459,7 +1476,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

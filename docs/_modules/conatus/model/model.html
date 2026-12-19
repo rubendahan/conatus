@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -725,10 +725,12 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">BoundaryConditionError</span><span class="p">,</span> <span class="n">EquationError</span><span class="p">,</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span>
-                      <span class="n">ResolutionError</span><span class="p">,</span> <span class="n">did_you_mean</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">BoundaryConditionError</span><span class="p">,</span> <span class="n">EquationError</span><span class="p">,</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">ResolutionError</span><span class="p">,</span>
+                      <span class="n">check_count</span><span class="p">,</span> <span class="n">did_you_mean</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.compiler</span><span class="w"> </span><span class="kn">import</span> <span class="n">Compiled</span><span class="p">,</span> <span class="n">compile_model</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_DEALIAS</span><span class="p">,</span> <span class="n">Geometry</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.._keywords</span><span class="w"> </span><span class="kn">import</span> <span class="n">keyword_hint</span><span class="p">,</span> <span class="n">keyword_names</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..ir</span><span class="w"> </span><span class="kn">import</span> <span class="n">pointwise</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Model"</span><span class="p">,</span> <span class="s2">"Unknown"</span><span class="p">,</span> <span class="s2">"Given"</span><span class="p">]</span>
 
@@ -938,7 +940,6 @@
 <span class="sd">    name: its new one). ``named`` is the method whose own keyword arguments (``n_modes``,</span>
 <span class="sd">    ``drift``...) are accepted too and listed (``eigenvalues(nmodes=)`` suggested</span>
 <span class="sd">    ``method`` and the list omitted ``n_modes``)."""</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">.._keywords</span><span class="w"> </span><span class="kn">import</span> <span class="n">keyword_hint</span><span class="p">,</span> <span class="n">keyword_names</span>
     <span class="n">params</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="s2">"params"</span><span class="p">,</span> <span class="p">{})</span> <span class="ow">or</span> <span class="p">{})</span>
     <span class="n">own</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">keyword_names</span><span class="p">(</span><span class="n">named</span><span class="p">)</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">accepted</span><span class="p">]</span> <span class="k">if</span> <span class="n">named</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[]</span>
     <span class="n">bad</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">kw</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">accepted</span> <span class="ow">and</span> <span class="n">n</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">params</span><span class="p">]</span>
@@ -1018,7 +1019,6 @@
                           <span class="s2">"0.3"</span><span class="p">,</span> <span class="n">why</span><span class="o">=</span><span class="s2">"k is the wavenumber of a periodic direction, and this model "</span>
                                      <span class="s2">"has none"</span><span class="p">,</span> <span class="n">fix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"write n_modes=</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">n_modes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_count</span>
         <span class="n">check_count</span><span class="p">(</span><span class="n">n_modes</span><span class="p">,</span> <span class="s2">"n_modes"</span><span class="p">,</span> <span class="s2">"eigenvalues()"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">method</span> <span class="o">!=</span> <span class="s2">"shift-invert"</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"eigenvalues(n_modes=</span><span class="si">{</span><span class="n">n_modes</span><span class="si">}</span><span class="s2">) with method=</span><span class="si">{</span><span class="n">method</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
@@ -1429,7 +1429,6 @@
 <span class="sd">        alias-free (declared in ``explain()``; ``conatus.ir.pointwise``). Give ``derivative`` to</span>
 <span class="sd">        linearize the model or use Newton methods; without it they are refused. ``f`` takes and</span>
 <span class="sd">        returns arrays (CuPy arrays on the GPU backend)."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..ir</span><span class="w"> </span><span class="kn">import</span> <span class="n">pointwise</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_name</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="s2">"function"</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">g</span> <span class="o">=</span> <span class="n">pointwise</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">derivative</span><span class="o">=</span><span class="n">derivative</span><span class="p">,</span> <span class="n">parity</span><span class="o">=</span><span class="n">parity</span><span class="p">)</span>
@@ -1923,7 +1922,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

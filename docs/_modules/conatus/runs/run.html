@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -749,7 +749,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._redact</span><span class="w"> </span><span class="kn">import</span> <span class="n">redact_argv</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">OptionError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._explain</span><span class="w"> </span><span class="kn">import</span> <span class="n">full_explain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">._util</span><span class="w"> </span><span class="kn">import</span> <span class="n">atomic_write_json</span><span class="p">,</span> <span class="n">file_sha256</span><span class="p">,</span> <span class="n">from_jsonable</span><span class="p">,</span> <span class="n">jsonable</span><span class="p">,</span> <span class="n">slug</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.._canonical</span><span class="w"> </span><span class="kn">import</span> <span class="n">from_jsonable</span><span class="p">,</span> <span class="n">jsonable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">._util</span><span class="w"> </span><span class="kn">import</span> <span class="n">atomic_write_json</span><span class="p">,</span> <span class="n">file_sha256</span><span class="p">,</span> <span class="n">slug</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">SCHEMA</span><span class="p">,</span> <span class="n">STATES</span><span class="p">,</span> <span class="n">STATUSES</span><span class="p">,</span> <span class="n">Registry</span>
 
 <span class="c1">#: items (fields, files, states) waiting for the writer thread; beyond, dropped and counted</span>
@@ -1612,7 +1613,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

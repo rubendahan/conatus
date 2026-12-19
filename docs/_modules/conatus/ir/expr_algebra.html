@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -721,9 +721,16 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">.expr_base</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">NONPOLY</span><span class="p">,</span> <span class="n">Constant</span><span class="p">,</span> <span class="n">Expr</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">Parameter</span><span class="p">,</span> <span class="n">Zero</span><span class="p">,</span> <span class="n">_combine_degrees</span><span class="p">,</span> <span class="n">_num_key</span><span class="p">,</span> <span class="n">_num_str</span><span class="p">,</span>
-                        <span class="n">_result_dtype</span><span class="p">,</span> <span class="n">_sig_str</span><span class="p">,</span> <span class="n">_union_domains</span><span class="p">,</span> <span class="n">as_expr</span><span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">EquationError</span><span class="p">,</span> <span class="n">OptionError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.expr_base</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">ABS_AT_ZERO</span><span class="p">,</span> <span class="n">NONDIFFERENTIABLE_FIX</span><span class="p">,</span> <span class="n">NONPOLY</span><span class="p">,</span> <span class="n">_RENAMED</span><span class="p">,</span> <span class="n">Constant</span><span class="p">,</span> <span class="n">Expr</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span>
+                        <span class="n">Parameter</span><span class="p">,</span> <span class="n">Zero</span><span class="p">,</span> <span class="n">_combine_degrees</span><span class="p">,</span> <span class="n">_num_key</span><span class="p">,</span> <span class="n">_num_str</span><span class="p">,</span> <span class="n">_result_dtype</span><span class="p">,</span> <span class="n">sig_str</span><span class="p">,</span>
+                        <span class="n">_union_domains</span><span class="p">,</span> <span class="n">as_expr</span><span class="p">,</span> <span class="n">install_builders</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">EquationError</span><span class="p">,</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">TensorError</span><span class="p">,</span> <span class="n">UnsupportedError</span><span class="p">,</span> <span class="n">check_real</span>
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Add"</span><span class="p">,</span> <span class="s2">"add"</span><span class="p">,</span> <span class="s2">"Mul"</span><span class="p">,</span> <span class="s2">"mul"</span><span class="p">,</span> <span class="s2">"neg"</span><span class="p">,</span> <span class="s2">"Dot"</span><span class="p">,</span> <span class="s2">"dot"</span><span class="p">,</span> <span class="s2">"Cross"</span><span class="p">,</span> <span class="s2">"cartesian_cross_table"</span><span class="p">,</span> <span class="s2">"cross"</span><span class="p">,</span>
+           <span class="s2">"Outer"</span><span class="p">,</span> <span class="s2">"outer"</span><span class="p">,</span> <span class="s2">"pair"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">,</span> <span class="s2">"comp"</span><span class="p">,</span> <span class="s2">"Power"</span><span class="p">,</span> <span class="s2">"power"</span><span class="p">,</span> <span class="s2">"Conj"</span><span class="p">,</span> <span class="s2">"conj"</span><span class="p">,</span>
+           <span class="s2">"NONDIFFERENTIABLE"</span><span class="p">,</span> <span class="s2">"NONDIFFERENTIABLE_FIX"</span><span class="p">,</span> <span class="s2">"ABS_AT_ZERO"</span><span class="p">,</span> <span class="s2">"display_name"</span><span class="p">,</span> <span class="s2">"pointwise"</span><span class="p">,</span>
+           <span class="s2">"is_user_function"</span><span class="p">,</span> <span class="s2">"UnaryFunction"</span><span class="p">,</span> <span class="s2">"exp"</span><span class="p">,</span> <span class="s2">"log"</span><span class="p">,</span> <span class="s2">"sin"</span><span class="p">,</span> <span class="s2">"cos"</span><span class="p">,</span> <span class="s2">"tanh"</span><span class="p">,</span> <span class="s2">"sqrt"</span><span class="p">,</span> <span class="s2">"absolute"</span><span class="p">,</span>
+           <span class="s2">"sign"</span><span class="p">,</span> <span class="s2">"has_nonpolynomial"</span><span class="p">,</span> <span class="s2">"split_coeff"</span><span class="p">]</span>
 
 
 <span class="c1"># --------------------------------------------------------------------------- Add / Mul</span>
@@ -763,7 +770,10 @@
         <span class="k">return</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_split_coeff</span><span class="p">(</span><span class="n">t</span><span class="p">:</span> <span class="n">Expr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">complex</span><span class="p">,</span> <span class="n">Expr</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">split_coeff</span><span class="p">(</span><span class="n">t</span><span class="p">:</span> <span class="n">Expr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">complex</span><span class="p">,</span> <span class="n">Expr</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""(c, rest) with ``t = c * rest``, c the leading numeric factor of a product (1 otherwise).</span>
+<span class="sd">    ``rest`` is the key under which ``add`` merges like terms; the native compiler keys the</span>
+<span class="sd">    provenance of a term by it."""</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">Mul</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">Constant</span><span class="p">):</span>
         <span class="n">rest</span> <span class="o">=</span> <span class="n">t</span><span class="o">.</span><span class="n">args</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
         <span class="k">return</span> <span class="n">t</span><span class="o">.</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="n">rest</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">rest</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="n">Mul</span><span class="p">(</span><span class="n">rest</span><span class="p">))</span>
@@ -779,8 +789,7 @@
     <span class="n">sig</span> <span class="o">=</span> <span class="p">(</span><span class="n">nonzero</span> <span class="ow">or</span> <span class="n">terms_e</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tensorsig</span>
     <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">nonzero</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">tensorsig</span> <span class="o">!=</span> <span class="n">sig</span><span class="p">:</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TensorError</span>
-            <span class="k">raise</span> <span class="n">TensorError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"cannot add </span><span class="si">{</span><span class="n">_sig_str</span><span class="p">(</span><span class="n">sig</span><span class="p">)</span><span class="si">}</span><span class="s2"> and </span><span class="si">{</span><span class="n">_sig_str</span><span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="k">raise</span> <span class="n">TensorError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"cannot add </span><span class="si">{</span><span class="n">sig_str</span><span class="p">(</span><span class="n">sig</span><span class="p">)</span><span class="si">}</span><span class="s2"> and </span><span class="si">{</span><span class="n">sig_str</span><span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
                               <span class="n">why</span><span class="o">=</span><span class="s2">"the terms of a sum have the same tensor signature"</span><span class="p">,</span>
                               <span class="n">fix</span><span class="o">=</span><span class="s2">"take a component (u@ex), a divergence or a gradient so that "</span>
                                   <span class="s2">"every term has the same rank"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/operators.md"</span><span class="p">)</span>
@@ -793,7 +802,7 @@
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">Constant</span><span class="p">):</span>
             <span class="n">const</span> <span class="o">+=</span> <span class="n">t</span><span class="o">.</span><span class="n">value</span>
             <span class="k">continue</span>
-        <span class="n">c</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="n">_split_coeff</span><span class="p">(</span><span class="n">t</span><span class="p">)</span>
+        <span class="n">c</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="n">split_coeff</span><span class="p">(</span><span class="n">t</span><span class="p">)</span>
         <span class="n">coeffs</span><span class="p">[</span><span class="n">rest</span><span class="p">]</span> <span class="o">=</span> <span class="n">coeffs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rest</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="n">c</span>
     <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">mul</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">coeffs</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">c</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">const</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
@@ -822,11 +831,6 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">rebuild</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">args</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Expr</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Expr</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The same node on the arguments ``args``, built by ``mul`` (with its simplifications)."""</span>
         <span class="k">return</span> <span class="n">mul</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
-
-    <span class="nd">@property</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">is_nonlinear_product</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""True if two or more factors depend on fields (a nonlinearity)."""</span>
-        <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="mi">1</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">args</span> <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">free_fields</span><span class="p">())</span> <span class="o">&gt;=</span> <span class="mi">2</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_degrees</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fields</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
         <span class="n">out</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="mi">0</span><span class="p">})</span>
@@ -888,7 +892,6 @@
             <span class="n">others</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
     <span class="n">tensors</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">flat</span> <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">rank</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">tensors</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TensorError</span>
         <span class="k">raise</span> <span class="n">TensorError</span><span class="p">(</span><span class="s2">"product of two tensors is ambiguous: use dot() or outer()"</span><span class="p">,</span>
                           <span class="n">fix</span><span class="o">=</span><span class="s2">"dot(u, v) (or u @ v) for the contraction, outer(u, v) for the "</span>
                               <span class="s2">"tensor product"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/operators.md"</span><span class="p">)</span>
@@ -970,7 +973,6 @@
 <span class="w">    </span><span class="sd">"""Contraction of the last index of ``a`` with the first index of ``b`` (rank &gt;= 1)."""</span>
     <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">as_expr</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="n">as_expr</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">a</span><span class="o">.</span><span class="n">rank</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">b</span><span class="o">.</span><span class="n">rank</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TensorError</span>
         <span class="k">raise</span> <span class="n">TensorError</span><span class="p">(</span><span class="s2">"dot needs two tensors of rank &gt;= 1 (use * for scalars)"</span><span class="p">,</span>
                           <span class="n">fix</span><span class="o">=</span><span class="s2">"a * b for a scalar factor; dot(u, v) / u @ v for two vectors"</span><span class="p">,</span>
                           <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/operators.md"</span><span class="p">)</span>
@@ -1013,7 +1015,6 @@
 <span class="sd">    system, indices in the order of the system. Coordinates named x, y, z, declared in</span>
 <span class="sd">    any order: the physical right-handed frame (e_x x e_y = e_z whatever the order of the axes);</span>
 <span class="sd">    other names: the order of declaration is the right-handed frame (e_0 x e_1 = e_2)."""</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TensorError</span>
     <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">coordsys</span><span class="o">.</span><span class="n">coords</span><span class="p">]</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">3</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">TensorError</span><span class="p">(</span><span class="s2">"cross product: 3D vectors only"</span><span class="p">,</span>
@@ -1144,7 +1145,6 @@
 <span class="w">    </span><span class="sd">"""Component ``index`` of a tensor along its first index."""</span>
     <span class="n">x</span> <span class="o">=</span> <span class="n">as_expr</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">rank</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TensorError</span>
         <span class="k">raise</span> <span class="n">TensorError</span><span class="p">(</span><span class="s2">"cannot take a component of a scalar"</span><span class="p">,</span>
                           <span class="n">fix</span><span class="o">=</span><span class="s2">"comp(u, i) / u @ ex applies to a vector or tensor"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/operators.md"</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">index</span> <span class="o">&lt;</span> <span class="n">x</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">dim</span><span class="p">:</span>
@@ -1200,18 +1200,15 @@
 <span class="w">    </span><span class="sd">"""``base ** exponent`` for scalars."""</span>
     <span class="n">base</span> <span class="o">=</span> <span class="n">as_expr</span><span class="p">(</span><span class="n">base</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">base</span><span class="o">.</span><span class="n">rank</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TensorError</span>
         <span class="k">raise</span> <span class="n">TensorError</span><span class="p">(</span><span class="s2">"power is defined for scalars only"</span><span class="p">,</span>
                           <span class="n">fix</span><span class="o">=</span><span class="s2">"u @ u for the squared norm of a vector, then ** of that scalar"</span><span class="p">,</span>
                           <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/operators.md"</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exponent</span><span class="p">,</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Number</span><span class="p">):</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span>
         <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"exponent must be a number, got </span><span class="si">{</span><span class="n">exponent</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
                              <span class="n">fix</span><span class="o">=</span><span class="s2">"u ** 2, u ** 0.5; a field exponent is exp(log(u) * v)"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/operators.md"</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exponent</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="nb">complex</span><span class="p">(</span><span class="n">exponent</span><span class="p">)</span><span class="o">.</span><span class="n">real</span><span class="p">)</span>
                                           <span class="ow">and</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="nb">complex</span><span class="p">(</span><span class="n">exponent</span><span class="p">)</span><span class="o">.</span><span class="n">imag</span><span class="p">)):</span>
         <span class="c1"># audit inputs: u ** nan built a NaN term, u ** True was u</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span>
         <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"exponent must be a finite number, got </span><span class="si">{</span><span class="n">exponent</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
                              <span class="n">fix</span><span class="o">=</span><span class="s2">"u ** 2, u ** 0.5"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/operators.md"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">exponent</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
@@ -1355,14 +1352,6 @@
 <span class="c1">#: Functions whose derivative is not continuous: refused by the tangent and adjoint maps;</span>
 <span class="c1">#: sign() is also refused by linearization.</span>
 <span class="n">NONDIFFERENTIABLE</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"abs"</span><span class="p">,</span> <span class="s2">"sign"</span><span class="p">)</span>
-<span class="n">NONDIFFERENTIABLE_FIX</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"replace it by a smooth approximation whose derivative exists everywhere, "</span>
-                         <span class="s2">"e.g. abs(T) -&gt; sqrt(T**2 + eps**2) or sign(T) -&gt; tanh(T/eps) with eps a "</span>
-                         <span class="s2">"declared parameter (the model then means that); or leave the term out of "</span>
-                         <span class="s2">"the model you differentiate (adjoint of the remaining dynamics)"</span><span class="p">)</span>
-<span class="c1">#: Name of the marker left by the linearization of abs() about a zero base (refused by</span>
-<span class="c1">#: Expr.linearize when it survives the simplification).</span>
-<span class="n">ABS_AT_ZERO</span> <span class="o">=</span> <span class="s2">"abs'(0)"</span>
-<span class="n">_RENAMED</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>          <span class="c1"># key -&gt; name, for the keys that differ from the name (g__2)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_UserFunction</span><span class="p">:</span>
@@ -1492,14 +1481,12 @@
         <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"pointwise(</span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">): </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> is a built-in function"</span><span class="p">,</span>
                           <span class="n">fix</span><span class="o">=</span><span class="s2">"another name: built-in functions are already available"</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">f</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">derivative</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">derivative</span><span class="p">)):</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputTypeError</span>
         <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"pointwise(</span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">): f and derivative must be callables of arrays"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">parity</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"odd"</span><span class="p">,</span> <span class="s2">"even"</span><span class="p">,</span> <span class="s2">"none"</span><span class="p">):</span>
         <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"pointwise(</span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">, parity=</span><span class="si">{</span><span class="n">parity</span><span class="si">!r}</span><span class="s2">): 'odd', 'even' or 'none'"</span><span class="p">,</span>
                           <span class="n">fix</span><span class="o">=</span><span class="s2">"parity='odd', 'even' or 'none'"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">value_at_zero</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="c1"># audit inputs: value_at_zero=nan was stored and used by the linearization</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_real</span>
         <span class="n">value_at_zero</span> <span class="o">=</span> <span class="n">check_real</span><span class="p">(</span><span class="n">value_at_zero</span><span class="p">,</span> <span class="s2">"value_at_zero"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"pointwise(</span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">)"</span><span class="p">)</span>
     <span class="n">key</span> <span class="o">=</span> <span class="n">_user_key</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">derivative</span><span class="p">,</span> <span class="n">parity</span><span class="p">),</span> <span class="n">value_at_zero</span><span class="p">)</span>
     <span class="n">rec</span> <span class="o">=</span> <span class="n">_declare</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">derivative</span><span class="p">,</span> <span class="n">parity</span><span class="p">,</span> <span class="n">value_at_zero</span><span class="p">)</span>
@@ -1585,7 +1572,6 @@
         <span class="k">if</span> <span class="n">deriv</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># typed refusals; UnsupportedError is still a</span>
             <span class="c1"># NotImplementedError, the historical type</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedError</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">func</span> <span class="ow">in</span> <span class="n">_USER_FUNCS</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="n">UnsupportedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">display_name</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">func</span><span class="p">)</span><span class="si">}</span><span class="s2">() was registered without derivative=: "</span>
                                        <span class="s2">"linearization refused"</span><span class="p">,</span>
@@ -1711,6 +1697,10 @@
 <span class="sd">    A function of parameters only (cos(omega t), sqrt(1 - q^2)) is a number and is not listed: it</span>
 <span class="sd">    was, and every such problem was wrongly declared "NOT alias-free" (gallery)."""</span>
     <span class="k">return</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">display_name</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">func</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">e</span><span class="o">.</span><span class="n">walk</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">UnaryFunction</span><span class="p">)</span> <span class="ow">and</span> <span class="n">x</span><span class="o">.</span><span class="n">on_grid</span><span class="p">})</span>
+
+
+<span class="n">install_builders</span><span class="p">(</span><span class="n">add</span><span class="o">=</span><span class="n">add</span><span class="p">,</span> <span class="n">mul</span><span class="o">=</span><span class="n">mul</span><span class="p">,</span> <span class="n">neg</span><span class="o">=</span><span class="n">neg</span><span class="p">,</span> <span class="n">power</span><span class="o">=</span><span class="n">power</span><span class="p">,</span> <span class="n">dot</span><span class="o">=</span><span class="n">dot</span><span class="p">,</span> <span class="n">absolute</span><span class="o">=</span><span class="n">absolute</span><span class="p">,</span> <span class="n">exp</span><span class="o">=</span><span class="n">exp</span><span class="p">,</span> <span class="n">log</span><span class="o">=</span><span class="n">log</span><span class="p">,</span>
+                 <span class="n">sin</span><span class="o">=</span><span class="n">sin</span><span class="p">,</span> <span class="n">cos</span><span class="o">=</span><span class="n">cos</span><span class="p">,</span> <span class="n">tanh</span><span class="o">=</span><span class="n">tanh</span><span class="p">,</span> <span class="n">sqrt</span><span class="o">=</span><span class="n">sqrt</span><span class="p">)</span>
 </pre></div>
         </article>
       </div>
@@ -1743,7 +1733,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -69,7 +69,7 @@ C_ORSZAG = 0.23752649 + 0.00373967j          # Orszag (1971), Re = 1e4, alpha = 
 RE_C, ALPHA_C = 5772.22, 1.02056             # Orszag (1971); accurate value 1.020547
 assert abs(res.values[i] - C_ORSZAG) < 1e-8, res.values[i]
 assert res.residuals[i] < 1e-12
-assert abs(abs(v).max() - 1) < 1e-14 and abs(v[0]) < 1e-3 and abs(v[-1]) < 1e-3   # normalised, v = 0 at the walls
+assert 0.99 < abs(v).max() <= 1 + 1e-14 and abs(v[0]) < 1e-3 and abs(v[-1]) < 1e-3   # max of the expansion is 1: grid values at or below it; v = 0 at the walls
 assert abs(crit.value - RE_C) < 0.01 and abs(crit.over["alpha"] - ALPHA_C) < 2e-5
 print("OK: c and Re_c agree with Orszag (1971) to the published digits; alpha_c within 2e-5")
 # [/check]

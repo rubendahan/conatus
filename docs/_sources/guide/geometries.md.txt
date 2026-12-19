@@ -94,6 +94,13 @@ The value and its reason are printed by `explain()` and written in the *Methods*
   (`m.at("top", u=cn.free_slip)`, `cn.no_slip`, `cn.navier_slip(l)`, {doc}`boundary_conditions`);
   other conditions on single components of a vector unknown are written in the
   {doc}`expert layer <expert>`.
+- On the disk and the pipe the radial basis is truncated triangularly, as Dedalus' `DiskBasis`:
+  the group of azimuthal wavenumber $m$ keeps $N_r - \lfloor |m|/2 \rfloor$ radial modes. When
+  $N_\varphi$ is large against $N_r$ the highest groups keep too few modes to hold their boundary
+  and tau rows, and the build is refused with a `RankError` that names the group: no-slip Stokes
+  on the disk at $N = (N_\varphi, N_r) = (256, 64)$ is refused at $m = 126$, where one radial mode
+  is left, while $(16, 32)$ and $(32, 128)$ run. Keep $N_r \ge N_\varphi / 2$, so that every
+  group keeps at least half of the radial modes.
 - Every geometry runs on the CPU and on a GPU (`backend="cuda"`). Which geometries have fused
   nonlinear kernels, and the status of the GPU path, are listed on the install page
   ({doc}`../install`, "Release status and extras") and in {doc}`gpu`.

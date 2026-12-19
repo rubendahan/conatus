@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -743,7 +743,7 @@
                    <span class="n">unit_vector</span><span class="p">)</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"GRAMMAR"</span><span class="p">,</span> <span class="s2">"OPERATORS"</span><span class="p">,</span> <span class="s2">"Namespace"</span><span class="p">,</span> <span class="s2">"parse_equation"</span><span class="p">,</span> <span class="s2">"parse_expr"</span><span class="p">,</span> <span class="s2">"to_string"</span><span class="p">,</span>
-           <span class="s2">"roundtrip"</span><span class="p">]</span>
+           <span class="s2">"roundtrip"</span><span class="p">,</span> <span class="s2">"LiftBasis"</span><span class="p">]</span>
 
 <span class="n">GRAMMAR</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"""</span>
 <span class="s2">equation  := expr "=" expr</span>
@@ -754,7 +754,8 @@
 <span class="s2">postfix   := atom (call | "[" INTEGER "]")*            # u[0] = component 0</span>
 <span class="s2">call      := "(" [arg ("," arg)*] ")"</span>
 <span class="s2">arg       := NAME "=" expr | expr | STRING            # keyword, positional, 'left'/'right'</span>
-<span class="s2">atom      := NUMBER | NAME | "(" expr ")"</span>
+<span class="s2">atom      := NUMBER | NAME | "(" expr ")" | "(" expr ("," expr)+ [","] ")"</span>
+<span class="s2">                                                       # a tuple: only the coordinates of integ</span>
 <span class="s2">NUMBER    := digits ["." digits] [("e"|"E") ["+"|"-"] digits] ["j"]   (also ".5", "1.")</span>
 <span class="s2">NAME      := [A-Za-z_][A-Za-z0-9_]*</span>
 <span class="s2">STRING    := "'" chars "'" | '"' chars '"'</span>
@@ -1129,6 +1130,16 @@
             <span class="k">return</span> <span class="n">_Pos</span><span class="p">(</span><span class="n">_NameRef</span><span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">text</span><span class="p">),</span> <span class="n">t</span><span class="o">.</span><span class="n">pos</span><span class="p">,</span> <span class="n">t</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"op"</span> <span class="ow">and</span> <span class="n">t</span><span class="o">.</span><span class="n">text</span> <span class="o">==</span> <span class="s2">"("</span><span class="p">:</span>
             <span class="n">e</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">expr</span><span class="p">()</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tok</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"op"</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">tok</span><span class="o">.</span><span class="n">text</span> <span class="o">==</span> <span class="s2">","</span><span class="p">:</span>
+                <span class="c1"># a parenthesised list of coordinates, integ(b, (phi, z)) as in Dedalus and in</span>
+                <span class="c1"># Python: same meaning as integ(b, phi, z) (it was a syntax error)</span>
+                <span class="n">items</span> <span class="o">=</span> <span class="p">[</span><span class="n">e</span><span class="p">]</span>
+                <span class="k">while</span> <span class="bp">self</span><span class="o">.</span><span class="n">_accept</span><span class="p">(</span><span class="s2">","</span><span class="p">):</span>
+                    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tok</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"op"</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">tok</span><span class="o">.</span><span class="n">text</span> <span class="o">==</span> <span class="s2">")"</span><span class="p">:</span>
+                        <span class="k">break</span>                               <span class="c1"># trailing comma: (phi,)</span>
+                    <span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">expr</span><span class="p">())</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_expect</span><span class="p">(</span><span class="s2">")"</span><span class="p">,</span> <span class="s2">"to close the parenthesised list"</span><span class="p">)</span>
+                <span class="k">return</span> <span class="n">_Pos</span><span class="p">(</span><span class="n">_Tuple</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">items</span><span class="p">)),</span> <span class="n">t</span><span class="o">.</span><span class="n">pos</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_expect</span><span class="p">(</span><span class="s2">")"</span><span class="p">,</span> <span class="s2">"to close the parenthesis"</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">_Pos</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">t</span><span class="o">.</span><span class="n">pos</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"string"</span><span class="p">:</span>
@@ -1230,6 +1241,15 @@
             <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_err</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">() has no keyword argument '</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">'"</span><span class="p">,</span> <span class="n">t</span><span class="o">.</span><span class="n">pos</span><span class="p">,</span>
                             <span class="n">fix</span><span class="o">=</span><span class="p">(</span><span class="s2">"keywords accepted: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">allowed_kw</span><span class="p">)))</span>
                             <span class="k">if</span> <span class="n">allowed_kw</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"pass the arguments of </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> by position"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"integ"</span><span class="p">:</span>
+            <span class="c1"># integ(b, (phi, z)) = integ(b, phi, z): a tuple of coordinates is spliced in place</span>
+            <span class="n">flat</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">pos_args</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">j</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">_Tuple</span><span class="p">):</span>
+                    <span class="n">flat</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">k</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">a</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">items</span><span class="p">]</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">flat</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">k</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">t</span><span class="p">))</span>
+            <span class="n">pos_args</span> <span class="o">=</span> <span class="n">flat</span>
         <span class="n">star</span> <span class="o">=</span> <span class="n">kinds</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"*"</span><span class="p">)</span>
         <span class="n">base</span> <span class="o">=</span> <span class="n">kinds</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"*"</span><span class="p">)</span>
         <span class="n">nmin</span> <span class="o">=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">star</span> <span class="k">else</span> <span class="nb">len</span><span class="p">(</span><span class="n">base</span><span class="p">)</span>
@@ -1245,7 +1265,7 @@
         <span class="n">kwv</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="s2">"i"</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">kw</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
         <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"integ"</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">vals</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
             <span class="n">vals</span> <span class="o">=</span> <span class="p">[</span><span class="n">vals</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">vals</span><span class="p">[</span><span class="mi">1</span><span class="p">:])]</span>
-        <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"lift"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">vals</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">_LiftBasis</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"lift"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">vals</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">LiftBasis</span><span class="p">):</span>
             <span class="n">lb</span> <span class="o">=</span> <span class="n">vals</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
             <span class="n">vals</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">lb</span><span class="o">.</span><span class="n">basis</span>
             <span class="k">if</span> <span class="n">lb</span><span class="o">.</span><span class="n">lam</span> <span class="ow">and</span> <span class="s2">"lam"</span> <span class="ow">in</span> <span class="n">kwv</span> <span class="ow">and</span> <span class="n">kwv</span><span class="p">[</span><span class="s2">"lam"</span><span class="p">]</span> <span class="o">!=</span> <span class="n">lb</span><span class="o">.</span><span class="n">lam</span><span class="p">:</span>
@@ -1323,12 +1343,16 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">a</span><span class="p">:</span> <span class="n">_Pos</span><span class="p">,</span> <span class="n">opname</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
         <span class="n">v</span> <span class="o">=</span> <span class="n">a</span><span class="o">.</span><span class="n">value</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">_Tuple</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_err</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">opname</span><span class="si">}</span><span class="s2">: a parenthesised list is not an argument of </span><span class="si">{</span><span class="n">opname</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">a</span><span class="o">.</span><span class="n">pos</span><span class="p">,</span>
+                            <span class="n">fix</span><span class="o">=</span><span class="s2">"only integ takes a tuple of coordinates, integ(u, (x, y)); "</span>
+                                <span class="s2">"otherwise give one coordinate"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"e"</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_value</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"c"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">):</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">_NameRef</span><span class="p">):</span>
                 <span class="n">user</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ns</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">_MISSING</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"b"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user</span><span class="p">,</span> <span class="p">(</span><span class="n">Basis</span><span class="p">,</span> <span class="n">_LiftBasis</span><span class="p">)):</span>
+                <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"b"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user</span><span class="p">,</span> <span class="p">(</span><span class="n">Basis</span><span class="p">,</span> <span class="n">LiftBasis</span><span class="p">)):</span>
                     <span class="k">return</span> <span class="n">user</span>
                 <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user</span><span class="p">,</span> <span class="n">Coordinate</span><span class="p">):</span>
                     <span class="n">c</span> <span class="o">=</span> <span class="n">user</span>
@@ -1337,7 +1361,7 @@
                 <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"c"</span><span class="p">:</span>
                     <span class="k">return</span> <span class="n">c</span>
                 <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_basis_on</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">a</span><span class="o">.</span><span class="n">pos</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"b"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="n">Basis</span><span class="p">,</span> <span class="n">_LiftBasis</span><span class="p">)):</span>
+            <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"b"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="n">Basis</span><span class="p">,</span> <span class="n">LiftBasis</span><span class="p">)):</span>
                 <span class="k">return</span> <span class="n">v</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">Coordinate</span><span class="p">):</span>
                 <span class="k">return</span> <span class="n">v</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"c"</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_basis_on</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">a</span><span class="o">.</span><span class="n">pos</span><span class="p">)</span>
@@ -1378,6 +1402,10 @@
 <span class="w">        </span><span class="sd">"""Resolve a name (and leave numbers/expressions as they are)."""</span>
         <span class="n">v</span> <span class="o">=</span> <span class="n">a</span><span class="o">.</span><span class="n">value</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">_NameRef</span><span class="p">):</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">_Tuple</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_err</span><span class="p">(</span><span class="s2">"a parenthesised list (a, b) is not a quantity"</span><span class="p">,</span> <span class="n">a</span><span class="o">.</span><span class="n">pos</span><span class="p">,</span>
+                                <span class="n">why</span><span class="o">=</span><span class="s2">"a tuple is only read as the coordinates of an integral"</span><span class="p">,</span>
+                                <span class="n">fix</span><span class="o">=</span><span class="s2">"integ(u, (x, y)) or integ(u, x, y); elsewhere remove the comma"</span><span class="p">)</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">_Str</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_err</span><span class="p">(</span><span class="s2">"a string is only allowed as a trace position ('left'/'right')"</span><span class="p">,</span>
                                 <span class="n">a</span><span class="o">.</span><span class="n">pos</span><span class="p">)</span>
@@ -1387,7 +1415,7 @@
             <span class="n">val</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ns</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">val</span><span class="p">,</span> <span class="p">(</span><span class="n">Expr</span><span class="p">,))</span> <span class="ow">or</span> <span class="n">_is_number</span><span class="p">(</span><span class="n">val</span><span class="p">):</span>
                 <span class="k">return</span> <span class="n">_num</span><span class="p">(</span><span class="n">val</span><span class="p">)</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">val</span><span class="p">,</span> <span class="p">(</span><span class="n">Coordinate</span><span class="p">,</span> <span class="n">CoordinateSystem</span><span class="p">,</span> <span class="n">Basis</span><span class="p">,</span> <span class="n">_LiftBasis</span><span class="p">)):</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">val</span><span class="p">,</span> <span class="p">(</span><span class="n">Coordinate</span><span class="p">,</span> <span class="n">CoordinateSystem</span><span class="p">,</span> <span class="n">Basis</span><span class="p">,</span> <span class="n">LiftBasis</span><span class="p">)):</span>
                 <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_err</span><span class="p">(</span><span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' is a </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">val</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">, not a quantity"</span><span class="p">,</span> <span class="n">a</span><span class="o">.</span><span class="n">pos</span><span class="p">,</span>
                                 <span class="n">fix</span><span class="o">=</span><span class="s2">"coordinates/bases are arguments of integ, lift, diff, "</span>
                                     <span class="s2">"interp; a coordinate as a function is a Field (NCC)"</span><span class="p">)</span>
@@ -1504,7 +1532,13 @@
 
 
 <span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">_LiftBasis</span><span class="p">:</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_Tuple</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``(a, b, ...)`` in an equation: read only as the coordinates of integ."""</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">tuple</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">LiftBasis</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A basis with a derivative level: Dedalus ``basis.derivative_basis(lam)`` (C^(lam))."""</span>
     <span class="n">basis</span><span class="p">:</span> <span class="n">Basis</span>
     <span class="n">lam</span><span class="p">:</span> <span class="nb">int</span>
@@ -1542,7 +1576,7 @@
     <span class="k">return</span> <span class="p">{</span><span class="s2">"dt"</span><span class="p">:</span> <span class="s2">"dt(u)"</span><span class="p">,</span> <span class="s2">"grad"</span><span class="p">:</span> <span class="s2">"grad(u)"</span><span class="p">,</span> <span class="s2">"div"</span><span class="p">:</span> <span class="s2">"div(u)"</span><span class="p">,</span> <span class="s2">"lap"</span><span class="p">:</span> <span class="s2">"lap(u)"</span><span class="p">,</span>
             <span class="s2">"curl"</span><span class="p">:</span> <span class="s2">"curl(u)"</span><span class="p">,</span> <span class="s2">"dot"</span><span class="p">:</span> <span class="s2">"dot(a, b)"</span><span class="p">,</span> <span class="s2">"cross"</span><span class="p">:</span> <span class="s2">"cross(a, b)"</span><span class="p">,</span>
             <span class="s2">"outer"</span><span class="p">:</span> <span class="s2">"outer(a, b)"</span><span class="p">,</span> <span class="s2">"comp"</span><span class="p">:</span> <span class="s2">"comp(u, index)"</span><span class="p">,</span> <span class="s2">"diff"</span><span class="p">:</span> <span class="s2">"diff(u, x)"</span><span class="p">,</span>
-            <span class="s2">"integ"</span><span class="p">:</span> <span class="s2">"integ(u) or integ(u, x, ...)"</span><span class="p">,</span> <span class="s2">"interp"</span><span class="p">:</span> <span class="s2">"interp(u, z, position)"</span><span class="p">,</span>
+            <span class="s2">"integ"</span><span class="p">:</span> <span class="s2">"integ(u), integ(u, x, ...) or integ(u, (x, ...))"</span><span class="p">,</span> <span class="s2">"interp"</span><span class="p">:</span> <span class="s2">"interp(u, z, position)"</span><span class="p">,</span>
             <span class="s2">"lift"</span><span class="p">:</span> <span class="s2">"lift(tau, z, -k) or lift(tau, z, -k, lam=q)"</span><span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">(u)"</span><span class="p">)</span>
 
 
@@ -1630,11 +1664,6 @@
     <span class="k">return</span> <span class="n">back</span> <span class="o">==</span> <span class="n">as_expr</span><span class="p">(</span><span class="n">obj</span><span class="p">),</span> <span class="n">s</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_lift_basis</span><span class="p">(</span><span class="n">basis</span><span class="p">:</span> <span class="n">Basis</span><span class="p">,</span> <span class="n">lam</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_LiftBasis</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Derivative basis marker used by the Dedalus translator (``derivative_basis(lam)``)."""</span>
-    <span class="k">return</span> <span class="n">_LiftBasis</span><span class="p">(</span><span class="n">basis</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">lam</span><span class="p">))</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_names_used</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
     <span class="k">return</span> <span class="p">[</span><span class="n">t</span><span class="o">.</span><span class="n">text</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">_tokenize</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"name"</span><span class="p">]</span>
 </pre></div>
@@ -1669,7 +1698,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

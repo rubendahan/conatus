@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -738,7 +738,8 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">BoundaryConditionError</span><span class="p">,</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">ResolutionError</span><span class="p">,</span> <span class="n">UnsupportedError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">BoundaryConditionError</span><span class="p">,</span> <span class="n">CoordinateError</span><span class="p">,</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">ResolutionError</span><span class="p">,</span>
+                      <span class="n">UnsupportedError</span><span class="p">,</span> <span class="n">scalar_of</span><span class="p">,</span> <span class="n">check_flag</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..ir</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">AnnulusBasis</span><span class="p">,</span> <span class="n">BallBasis</span><span class="p">,</span> <span class="n">CartesianCoordinates</span><span class="p">,</span> <span class="n">Chebyshev</span><span class="p">,</span> <span class="n">ComplexFourier</span><span class="p">,</span>
                   <span class="n">CompoundChebyshev</span><span class="p">,</span> <span class="n">CylindricalCoordinates</span><span class="p">,</span> <span class="n">DiskBasis</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Hermite</span><span class="p">,</span> <span class="n">Laguerre</span><span class="p">,</span>
                   <span class="n">PolarCoordinates</span><span class="p">,</span> <span class="n">RealFourier</span><span class="p">,</span> <span class="n">S2Coordinates</span><span class="p">,</span> <span class="n">ShellBasis</span><span class="p">,</span> <span class="n">SphereBasis</span><span class="p">,</span>
@@ -859,7 +860,7 @@
         <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"periodic(</span><span class="si">{</span><span class="n">length</span><span class="si">!r}</span><span class="s2">): the length must be finite and positive"</span><span class="p">,</span>
                              <span class="n">fix</span><span class="o">=</span><span class="s2">"periodic(2.0) for [0, 2), or periodic((a, b)) with a &lt; b"</span><span class="p">,</span>
                              <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_flag</span>            <span class="c1"># complex="no" was read as True (audit inputs)</span>
+    <span class="c1"># a bool, never a truthy string: complex="no" must not read as True</span>
     <span class="k">return</span> <span class="n">Periodic</span><span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span> <span class="n">check_flag</span><span class="p">(</span><span class="nb">complex</span><span class="p">,</span> <span class="s2">"complex"</span><span class="p">,</span> <span class="s2">"periodic()"</span><span class="p">))</span></div>
 
 
@@ -911,8 +912,7 @@
 <span class="sd">    TypeError for None or a complex number)."""</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">decimal</span>
 
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">_scalar_of</span>
-    <span class="n">v</span> <span class="o">=</span> <span class="n">_scalar_of</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>                 <span class="c1"># a 0-d array is one number; a Decimal is real</span>
+    <span class="n">v</span> <span class="o">=</span> <span class="n">scalar_of</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>                 <span class="c1"># a 0-d array is one number; a Decimal is real</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">type</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"bool_"</span> \
             <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="n">numbers</span><span class="o">.</span><span class="n">Real</span><span class="p">,</span> <span class="n">decimal</span><span class="o">.</span><span class="n">Decimal</span><span class="p">)):</span>
         <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">v</span><span class="si">!r}</span><span class="s2"> is not a real number"</span><span class="p">,</span>
@@ -936,7 +936,6 @@
     <span class="n">ok</span> <span class="o">=</span> <span class="nb">all</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">radii</span><span class="p">)</span> <span class="ow">and</span> <span class="n">radii</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span>
         <span class="n">q</span> <span class="o">&gt;</span> <span class="n">p</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">radii</span><span class="p">,</span> <span class="n">radii</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">strict</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">ok</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoordinateError</span>
         <span class="n">need</span> <span class="o">=</span> <span class="s2">"0 &lt; inner &lt; outer"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">radii</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span> <span class="k">else</span> <span class="s2">"a finite radius &gt; 0"</span>
         <span class="k">raise</span> <span class="n">CoordinateError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">kind</span><span class="si">}{</span><span class="n">radii</span><span class="si">}</span><span class="s2">: need </span><span class="si">{</span><span class="n">need</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">fix</span><span class="o">=</span><span class="n">fix</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
 
@@ -1526,7 +1525,6 @@
             <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"TaylorCouette(length=</span><span class="si">{</span><span class="n">length</span><span class="si">!r}</span><span class="s2">): the axial period must be &gt; 0"</span><span class="p">,</span>
                                  <span class="n">fix</span><span class="o">=</span><span class="s2">"cn.TaylorCouette(inner, outer, length=2*np.pi)"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="mi">0</span> <span class="o">&lt;</span> <span class="nb">float</span><span class="p">(</span><span class="n">inner</span><span class="p">)</span> <span class="o">&lt;</span> <span class="nb">float</span><span class="p">(</span><span class="n">outer</span><span class="p">):</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoordinateError</span>
             <span class="k">raise</span> <span class="n">CoordinateError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"TaylorCouette(inner=</span><span class="si">{</span><span class="n">inner</span><span class="si">}</span><span class="s2">, outer=</span><span class="si">{</span><span class="n">outer</span><span class="si">}</span><span class="s2">): need 0 &lt; inner &lt; outer"</span><span class="p">,</span>
                                   <span class="n">fix</span><span class="o">=</span><span class="s2">"cn.Pipe(radius, length) for a full cylinder (no inner wall)"</span><span class="p">,</span>
                                   <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
@@ -1715,7 +1713,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

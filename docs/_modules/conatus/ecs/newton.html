@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -968,8 +968,8 @@
                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">delta0</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> in [</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">delta_min</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">delta_max</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">], tuned on states "</span>
                    <span class="sa">f</span><span class="s2">"of norm O(1)) and the starting unknowns have norm </span><span class="si">{</span><span class="n">n0</span><span class="si">:</span><span class="s2">.3e</span><span class="si">}</span><span class="s2">; pass "</span>
                    <span class="s2">"radii='relative' (fractions of ‖z0‖) or explicit radii"</span><span class="p">)</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">_warn_user</span>       <span class="c1"># the user's line, whatever the finder above</span>
-            <span class="n">_warn_user</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="n">TrustRadiusWarning</span><span class="p">)</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">warn_user</span>       <span class="c1"># the user's line, whatever the finder above</span>
+            <span class="n">warn_user</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="n">TrustRadiusWarning</span><span class="p">)</span>
             <span class="n">text</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">"; outside [</span><span class="si">{</span><span class="n">lo</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">hi</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">] of the default radii (TrustRadiusWarning)"</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">delta0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">delta_min</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">delta_max</span><span class="p">,</span> <span class="n">text</span>
 
@@ -1098,7 +1098,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -917,7 +917,7 @@ of its Jacobian), and the Swift–Hohenberg coefficients <span class="math notra
 </section>
 <section id="output-as-executed">
 <h2>Output (as executed)<a class="headerlink" href="#output-as-executed" title="Link to this heading">¶</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t10_bifurcations: PASS (exit 0) in 4.7 s | 2026-12-18 | script sha256 6cba9156f3e55076
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t10_bifurcations: PASS (exit 0) in 4.4 s | 2026-12-18 | script sha256 6cba9156f3e55076
 DynamicalSystem: M dx/dt = G(x; p), n = 3, origin: IR: Lorenz (0-D: one constant Fourier mode)
   parameters: r = 0.5
   mass matrix: identity
@@ -957,11 +957,11 @@ Hopf normal form at r = 24.7368421053: ω = 9.62453006372
   check ‖pᴴ(J − iωM)‖: 2.7e-15
   check |pᴴ M q − 1|: 7.3e-17
   check Re h11 imag part: 0.0e+00
-periodic orbit curve: 13 points, r in [22.3351, 24.7352], T in [0.652887, 0.748573]; stop: max_points = 12 reached
+periodic orbit curve: 13 points, r in [23.9281, 24.7352], T in [0.652887, 0.682044]; stop: max_points = 12 reached
   Hopf → cycles at r = 24.7368421053 (ω = 9.624530064, l1 = 0.000265519, subcritical); predictor: amplitude 0.2 (declared), Δr = -1.6370e-03, T = 0.65288682; corrected at fixed r: T = 0.65288682
   periodic orbits of IR: Lorenz (0-D: one constant Fourier mode) in r: orthogonal collocation, ntst = 40, ncol = 4 (Gauss points), integral phase condition
   mesh: uniform, fixed
-  arclength norm: nodes weighted 1/npts (discrete L2 in τ), T and p weight 1
+  arclength norm: node j of variable i weighted (p_unit / u_i)^2 / npts (discrete L2 in τ, each variable in its own units u_i = its largest |u| over the nodes, against p_unit = max(|p|, ds_max)), each the largest met on the curve so far (from the start point, raised at every accepted point, never lowered); T and p weight 1
   resolution of the curve: steps up to ds_max = 1; events are found from sign changes between consecutive points, so two events of one test inside a step (e.g. two folds of cycles closer than the step) leave no sign change and are not reported; lower ds_max to resolve features smaller than the step
   corrector residual: max_i |H_i| / s_i, s_i = Σ_j |H_z,ij| (|z_j| + u_j) row by row (u_j: each state variable's largest |u| over the start nodes, T and p at the start)
   Floquet multipliers from the collocation monodromy (condensation); |μ_triv − 1| (error of the trivial multiplier only) and the Liouville defect (product of all multipliers against exp(T ∫ tr J)) stored on every point; multipliers below 1e-08 x max(1, |μ|max) are unresolved (count stored) and left out of the tests
@@ -1097,7 +1097,7 @@ multipliers).</p></li>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../_static/documentation_options.js?v=8e576371"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -167,9 +167,31 @@ s_s = ex.IVPSolver(plan, "RK443", 1e-2, time_parameter="t", bc_time="stage")  # 
 ```
 
 A time-dependent forcing in the volume equations is evaluated at the stage times by $F$; on a stiff
-operator it can reduce the observed order of RK443 too (measured about 1.8 on
-$u_t = u_{yy} + f(y, t)$ with $N = 8$, independently of `bc_time`): the classical order reduction of
-Runge–Kutta methods on stiff forced problems.
+operator it can reduce the observed order of several schemes, independently of `bc_time`: the
+classical order reduction on stiff forced problems, strongest for Runge–Kutta methods. RK443 is not the only
+one: RKSMR drops to about 1.5, and RK222 and SBDF2 are below 2 at these steps. The table gives
+the observed orders on $u_t - k\,\nabla^2 u + a\,u = f(x, z, t)$ with $k = 1 + z/2$,
+$a = 1 + z^2$, static wall data (Dirichlet at the bottom, Robin at the top), $N = (8, 24)$ on a
+box, and the same problem with $k(r)$, $a(r)$ on the annulus $1 < r < 2$; error at $t = 1$, orders
+from $dt = 1/20 \to 1/40$ and $1/40 \to 1/80$, box and annulus pooled
+(the development test suite, cases BF and AF). 0.5.0 gives the same numbers.
+
+| Scheme | Stated | Observed (forced, stiff) | Scheme | Stated | Observed (forced, stiff) |
+|---|---|---|---|---|---|
+| `SBDF1` | 1 | 1.00–1.01 | `RK111` | 1 | 1.00–1.01 |
+| `SBDF2` | 2 | 1.76–1.89 | `RK222` | 2 | 1.69–1.79 |
+| `SBDF3` | 3 | 3.02–3.03 | `RK443` | 3 | 1.90–2.10 |
+| `SBDF4` | 4 | 3.41–3.78 | `RKSMR` | 2 | 1.41–1.64 |
+| `CNAB1` | 1 | 1.00 | `RKGFY` | 2 | 2.00 |
+| `CNAB2`, `MCNAB2` | 2 | 1.90–1.96 | `CNLF2` | 2 | 1.98–2.00 |
+
+SBDF2, SBDF4 and RK222 approach their order as $dt$ decreases (the second ratio is the larger);
+RK443 stays near 2 and RKSMR does not approach 2 (1.58 then 1.41 on the box). The reduction is a
+property of the scheme on a stiff forced problem, not an error of the implementation: the same
+schemes keep their stated order on the non-stiff tests above. When the time
+accuracy of a forced wall-bounded run matters, measure it by halving $dt$, or use SBDF3, CNLF2 or
+RKGFY, which kept their order here. `sim.solver.effective_order` reports the stated order, not this
+reduced one.
 
 
 ```python
@@ -187,9 +209,11 @@ Either way the choice is printed by `explain()` and written in the *Methods* par
 A coefficient or source of the right-hand side that depends on `t` (an advecting base flow
 `cos(t)*dx(u)`, a forcing `f(y)*sin(t)`) is evaluated at the time of each stage
 ($t_n + c_i\,\Delta t$ for Runge–Kutta schemes) or of each history level (multistep schemes), never
-frozen at the start of the step. Every scheme keeps its order on smooth data: the observed order
-on $u_t + \cos(t)\,u_x = \nu u_{xx}$ (exact solution by characteristics) and on a wall-bounded
-manufactured case is tested for the 13 schemes. `explain()` states it.
+frozen at the start of the step. Every scheme keeps its order on smooth non-stiff data: the
+observed order on $u_t + \cos(t)\,u_x = \nu u_{xx}$ (exact solution by characteristics) and on a
+wall-bounded manufactured case is tested for the 13 schemes. `explain()` states it. On a stiff
+operator (walls, fine radial grids) a time-dependent source reduces the order of several schemes:
+see the forced-order table above.
 
 ### Equations without a time derivative
 
@@ -215,9 +239,26 @@ and `div(u)` kept its initial value.
   $\Delta t$, and costs every scheme its order.
 - **Pressure and taus.** An unknown without time derivative that only acts as a multiplier
   (pressure, tau variables) is determined by a step only as a mean over the step. The value
-  returned with the state is that mean extrapolated to the state's time (second order; first
-  order on the first step after a new state or restart). SBDF schemes and RK111 solve it at the
-  new time. Flow maps (`sim.flowmap`), their tangents and adjoints, and ensembles
+  returned with the state is that mean extrapolated to the state's time (first order on the
+  first step after a new state or restart). SBDF schemes and RK111 solve it at the new time.
+  The observed order of the returned pressure, per scheme, on unsteady Stokes in a periodic
+  channel (manufactured $u = \cos t\,\nabla\times\psi$, $p = \sin t\,\cos x\,z$, $N = (8, 12)$,
+  $dt = 1/20 \to 1/40 \to 1/80$, error at $t = 1$; the development test suite, case B):
+
+
+  | Scheme | Stated order | Pressure order | Scheme | Stated order | Pressure order |
+  |---|---|---|---|---|---|
+  | `SBDF1`, `RK111` | 1 | 1.01–1.02 | `CNAB1` | 1 | 0.98–0.99 |
+  | `SBDF2` | 2 | 1.97–1.99 | `CNAB2`, `MCNAB2` | 2 | 1.98–1.99 |
+  | `SBDF3` | 3 | 3.04–3.08 | `CNLF2` | 2 | 1.95–1.98 |
+  | `SBDF4` | 4 | 3.95–3.98 | `RKGFY` | 2 | 1.97–1.99 |
+  | `RK222` | 2 | 2.00–2.02 | `RKSMR` | 2 | 2.01 |
+  | `RK443` | 3 | 1.88–1.93 | | | |
+
+  The pressure of RK443 is second order, not third: on this problem its velocity is also near 2
+  (1.89–2.03, the forced-order reduction above). Up to 0.5.0 the pressure returned by RK222,
+  RK443, RKSMR and CNAB2 was first order (0.87–1.01 on the same problem) while the velocity kept
+  its order. Flow maps (`sim.flowmap`), their tangents and adjoints, and ensembles
   (`sim.lyapunov`) return the step mean itself, which does not depend on the multipliers of the
   input state, so they add no spurious neutral direction. One exception is stated by
   `explain()`: under CNAB1, CNAB2, CNLF2 and RKGFY a tau unknown that an algebraic equation also
@@ -233,7 +274,13 @@ choose it, and they answer different questions:
 
 - **CFL** (`sim.cfl("u", safety=0.5)`) is the advective stability limit of the current state,
   $\Delta t_{\rm cfl} = \text{safety} / \max \sum_i |u_i|/\Delta x_i$. It limits the step for
-  stability. It does not estimate the temporal error.
+  stability. It does not estimate the temporal error. $\Delta x_i$ is the node spacing of the
+  scale-1 (not dealiased) grid, from `np.gradient` with first-order ends. Dedalus' `CFL` measures
+  on the dealiased grid with second-order ends, which halves the spacing at a Chebyshev wall node,
+  so at the same `safety` `sim.cfl` gives a larger step: 1.5–2.0 times Dedalus' at `dealias=1`
+  and 2.1–3.0 times at Dedalus' default 3/2 (measured on a sheared 2-D flow between walls,
+  $N = (16, 16)$ to $(16, 64)$). To stay at or below the step a Dedalus script takes, divide its
+  `safety` by 3 (for example 0.5 becomes 0.17).
 - **Temporal error**: `EmbeddedError(sim.solver)` compares one step with a lower-order companion
   on the same data (SBDF$q$ against SBDF$q{-}1$, RK443 against RK222, RKSMR or RKGFY against
   RK111; refused for the CN family, which has no companion) and reports the
@@ -243,7 +290,30 @@ choose it, and they answer different questions:
   on its own scale, however small next to the others; an unknown exactly zero at the first
   estimate (the velocity of a conduction state) is left out while it stays at round-off level
   (below 1e-13 of the largest unknown), named in a warning and in `explain()`, and measured once
-  it grows. The ratio does not change when time, the state or any one unknown is rescaled. It adapts `dt` only if you ask, with `adapt=True` and an explicit `tol=` and
+  it grows. The ratio does not change when time, the state or any one unknown is rescaled, nor
+  when a constant is added to an unknown (a temperature in K). The difference is split on the grid
+  into its uniform part (per component) and the rest, and each is compared with the current size
+  of that part, the larger at the start and the end of the step: the rest with the unknown's
+  variation (max - min), the uniform part with its mean or, when larger, its variation; never a
+  past maximum and never another part's size. So 300 K with a 1e-6 K fluctuation that varies in
+  space is measured on 1e-6 K, a decaying mode on its current amplitude, an unknown zero at t0 on
+  the size its first step gives it, and a mean that drifts never sets the scale of the
+  fluctuation. A signal uniform in space riding on the offset (300 + 1e-6 sin t) belongs to the
+  uniform part and is held to `tol` of 300 K only. **`tol` is relative to each unknown's
+  variation, a background that varies in space included** (a conduction profile of 1 K under a
+  1 mK convective fluctuation sets the scale at 1 K). `scales={"T": U}` raises an unknown's scale
+  to U (a floor, for a unit larger than its variation); it cannot lower it below the variation,
+  so to hold the fluctuation alone to `tol`, solve for the perturbation (`T = T_b(z) + theta`, the
+  background a given field). The estimate depends on the state alone: a restart from a checkpoint
+  takes the same steps. Both scales are floored at the rounding of the offset, 4 eps of the mean:
+  a variation at that rounding is a constant (not judged, not warned); where the rounding is above
+  `tol` times the variation it counts as `tol`, never more (no step collapse), and when it is above
+  `tol` times the largest variation since the start (a seed of 1e-13 on a mean of 1, a
+  fluctuation of 1 on 1e12) a `CorrectnessWarning` and `explain()` give the accuracy reached,
+  rounding over that variation. When the estimate stops falling as `dt` falls because the
+  difference has reached the rounding of the unknown's size (an offset under the boundary solve,
+  or fed by a coupled unknown), the step is accepted at that floor and a warning and `explain()`
+  give the accuracy reached (before 0.5.2 such an offset hid the error: 0.57 for `tol = 1e-6`). It adapts `dt` only if you ask, with `adapt=True` and an explicit `tol=` and
   `safety=` (Runge–Kutta schemes): a step whose estimate exceeds `tol` is rejected, the state
   restored and the step retried with a smaller `dt`; an accepted step proposes the next `dt`.
   If `tol` cannot be met at `dt_min` (or after 20 rejections in a row) a `ConvergenceError` is
@@ -295,7 +365,10 @@ Rayleigh–Bénard 256×64 on one CPU core, 1.5 % of one step, so about 0.015 % 
 already makes). Unknowns that stay at round-off size (below `RUN_TAIL_FLOOR = 1e-12` of the largest
 coefficient of the state) are not judged, nor are directions whose tail window holds fewer than
 `RUN_TAIL_MIN_MODES = 3` coefficients (a Chebyshev axis with `N <= 20`: one or two top coefficients
-are not a tail); curved geometries are not checked. `explain()` says which directions were left out.
+are not a tail). On polar and spherical domains the directions are the azimuthal wavenumber $|m|$, the
+radial index, the degree $l$ and the axial $|k_z|$ of a cylinder, and the unknowns are compared with
+each other in their own units (the column scale of the pencil), not in raw coefficients. `explain()`
+says which directions were left out.
 
 When the model is compiled, the principal symbol of each evolution equation is read off its implicit
 terms: a term that is a number times derivatives of the evolved unknown (`dx`, `lap`, ...)

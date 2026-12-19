@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -901,7 +901,7 @@ choice.</p>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CFL(...)</span></code>, <code class="docutils literal notranslate"><span class="pre">compute_timestep()</span></code></p></td>
 <td><p>—</p></td>
-<td><p><strong>unsupported</strong>: Conatus runs with a fixed <code class="docutils literal notranslate"><span class="pre">dt</span></code>; give <code class="docutils literal notranslate"><span class="pre">dt</span></code>, and <code class="docutils literal notranslate"><span class="pre">conatus.expert.CFL</span></code> reports the CFL step</p></td>
+<td><p><strong>unsupported</strong>: Conatus runs with a fixed <code class="docutils literal notranslate"><span class="pre">dt</span></code>; give <code class="docutils literal notranslate"><span class="pre">dt</span></code>, and <code class="docutils literal notranslate"><span class="pre">conatus.expert.CFL</span></code> reports the CFL step. At the same <code class="docutils literal notranslate"><span class="pre">safety</span></code> the Conatus step is 1.5–3 times larger than Dedalus’ (spacing of the non-dealiased grid, first-order ends): divide the script’s <code class="docutils literal notranslate"><span class="pre">safety</span></code> by 3 (<a class="reference internal" href="timesteppers.html"><span class="doc">Simulations and time steppers</span></a>, <em>Choosing the time step</em>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">f['g']</span> <span class="pre">=</span> <span class="pre">...</span></code>, <code class="docutils literal notranslate"><span class="pre">f['g'][i]</span> <span class="pre">+=</span> <span class="pre">...</span></code> with grids from <code class="docutils literal notranslate"><span class="pre">local_grids</span></code></p></td>
 <td><p>grid functions <code class="docutils literal notranslate"><span class="pre">tr.data</span></code>, used by <code class="docutils literal notranslate"><span class="pre">set_state</span></code> / <code class="docutils literal notranslate"><span class="pre">ncc</span></code></p></td>
@@ -922,6 +922,17 @@ choice.</p>
 </tbody>
 </table>
 </div>
+<p><strong>Small NCC coefficients.</strong> Dedalus’ <code class="docutils literal notranslate"><span class="pre">build_solver</span></code> drops the Chebyshev coefficients of a
+non-constant coefficient (NCC) of the left-hand side whose modulus is below <code class="docutils literal notranslate"><span class="pre">ncc_cutoff</span></code>, an
+absolute threshold of <span class="math notranslate nohighlight">\(10^{-6}\)</span> by default. Conatus keeps every coefficient of a resolved NCC
+unless a truncation is declared (<code class="docutils literal notranslate"><span class="pre">discretize(...,</span> <span class="pre">ncc_cutoff=c)</span></code>, which drops coefficients below
+<span class="math notranslate nohighlight">\(c \max|a|\)</span>, a relative threshold). A script that relies on the default is reported
+<strong>translated</strong> and <code class="docutils literal notranslate"><span class="pre">tr.complete</span></code> is true, but the two codes then solve slightly different
+operators: on a diffusion problem with <span class="math notranslate nohighlight">\(K(z) = 0.05\,e^{z}\)</span> (<span class="math notranslate nohighlight">\(16 \times 32\)</span>, 40 SBDF2 steps) the
+fields differ by <span class="math notranslate nohighlight">\(10^{-7}\)</span> relative, and by <span class="math notranslate nohighlight">\(4 \times 10^{-14}\)</span> when Dedalus is run with
+<code class="docutils literal notranslate"><span class="pre">ncc_cutoff=1e-14</span></code>; other smooth NCCs gave <span class="math notranslate nohighlight">\(3 \times 10^{-9}\)</span> to <span class="math notranslate nohighlight">\(7 \times 10^{-7}\)</span>. An explicit
+<code class="docutils literal notranslate"><span class="pre">build_solver(...,</span> <span class="pre">ncc_cutoff=1e-6)</span></code> in the script is reported <strong>approximated</strong> for the same
+reason. To compare the two codes below <span class="math notranslate nohighlight">\(10^{-6}\)</span>, run Dedalus with a small <code class="docutils literal notranslate"><span class="pre">ncc_cutoff</span></code>.</p>
 <p>Scripts that build their problem inside a function (for example <code class="docutils literal notranslate"><span class="pre">rayleigh_benard_evp.py</span></code>) are
 translated with <code class="docutils literal notranslate"><span class="pre">from_dedalus(script,</span> <span class="pre">entry=(&quot;max_growth_rate&quot;,</span> <span class="pre">dict(Rayleigh=1710,</span> <span class="pre">...)))</span></code>.
 <code class="docutils literal notranslate"><span class="pre">overrides={&quot;Nx&quot;:</span> <span class="pre">64}</span></code> replaces top-level assignments (also a name bound by unpacking, <code class="docutils literal notranslate"><span class="pre">Nx,</span> <span class="pre">Nz</span> <span class="pre">=</span> <span class="pre">256,</span> <span class="pre">64</span></code>), and each override is listed in the report; an override that matches no top-level assignment is refused with the names that can be overridden.</p>
@@ -1013,7 +1024,7 @@ check script of <a class="reference internal" href="../tutorials/14_from_dedalus
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../_static/documentation_options.js?v=8e576371"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

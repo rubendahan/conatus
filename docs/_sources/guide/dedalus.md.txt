@@ -124,11 +124,23 @@ choice.
 | `trace`, `div(ez*lift(tau))` of first-order formulations | `div`, `dot`, `dz` | exact identities, listed in the note |
 | `SBDF1-4`, `CNAB1`, `CNAB2`, `MCNAB2`, `CNLF2`, `RK111`, `RK222`, `RK443`, `RKSMR`, `RKGFY` | same schemes, same start-up (lower order first) | time-dependent boundary data: `tr.ivp_solver()` carries them in the explicit part, as the source script does (`bc_time="step"`, said by `explain()`); pass `bc_time="auto"` or `"stage"` to `ivp_solver` for the other conventions ({doc}`timesteppers`); `SBDF2_R`, `RK443_IMEX` are unsupported |
 | `solver.step(dt)` in `while solver.proceed` | `solver.run(n)` with fixed `dt` | the time loop becomes one call |
-| `CFL(...)`, `compute_timestep()` | — | **unsupported**: Conatus runs with a fixed `dt`; give `dt`, and `conatus.expert.CFL` reports the CFL step |
+| `CFL(...)`, `compute_timestep()` | — | **unsupported**: Conatus runs with a fixed `dt`; give `dt`, and `conatus.expert.CFL` reports the CFL step. At the same `safety` the Conatus step is 1.5–3 times larger than Dedalus' (spacing of the non-dealiased grid, first-order ends): divide the script's `safety` by 3 ({doc}`timesteppers`, *Choosing the time step*) |
 | `f['g'] = ...`, `f['g'][i] += ...` with grids from `local_grids` | grid functions `tr.data`, used by `set_state` / `ncc` | NumPy/SciPy whitelist |
 | `fill_random`, `low_pass_filter`, `f['c'] = ...` | — | **unsupported**: the random layout of the source cannot be reproduced; write an explicit initial condition |
 | file handlers, `GlobalFlowProperty` | — | **skipped** (output only, the solution is unchanged): use `conatus.runs` and the Studio |
 | `solve_dense` / `solve_sparse(subproblems[i])` | `eigenvalues(plan, group)` | **approximated**: a subproblem index of the source is not a Conatus group; select the group by wavenumber |
+
+**Small NCC coefficients.** Dedalus' `build_solver` drops the Chebyshev coefficients of a
+non-constant coefficient (NCC) of the left-hand side whose modulus is below `ncc_cutoff`, an
+absolute threshold of $10^{-6}$ by default. Conatus keeps every coefficient of a resolved NCC
+unless a truncation is declared (`discretize(..., ncc_cutoff=c)`, which drops coefficients below
+$c \max|a|$, a relative threshold). A script that relies on the default is reported
+**translated** and `tr.complete` is true, but the two codes then solve slightly different
+operators: on a diffusion problem with $K(z) = 0.05\,e^{z}$ ($16 \times 32$, 40 SBDF2 steps) the
+fields differ by $10^{-7}$ relative, and by $4 \times 10^{-14}$ when Dedalus is run with
+`ncc_cutoff=1e-14`; other smooth NCCs gave $3 \times 10^{-9}$ to $7 \times 10^{-7}$. An explicit
+`build_solver(..., ncc_cutoff=1e-6)` in the script is reported **approximated** for the same
+reason. To compare the two codes below $10^{-6}$, run Dedalus with a small `ncc_cutoff`.
 
 Scripts that build their problem inside a function (for example `rayleigh_benard_evp.py`) are
 translated with `from_dedalus(script, entry=("max_growth_rate", dict(Rayleigh=1710, ...)))`.

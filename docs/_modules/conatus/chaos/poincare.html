@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -939,8 +939,8 @@
                <span class="sa">f</span><span class="s2">"predicted extremum did not confirm (first: member </span><span class="si">{</span><span class="n">b0</span><span class="si">}</span><span class="s2">, step </span><span class="si">{</span><span class="n">n0</span><span class="si">}</span><span class="s2">); crossings may "</span>
                <span class="sa">f</span><span class="s2">"be missing there and a return time doubled: reduce dt"</span><span class="p">)</span>
         <span class="n">notes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CorrectnessWarning</span><span class="p">,</span> <span class="n">_warn_user</span>
-        <span class="n">_warn_user</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="n">CorrectnessWarning</span><span class="p">)</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CorrectnessWarning</span><span class="p">,</span> <span class="n">warn_user</span>
+        <span class="n">warn_user</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="n">CorrectnessWarning</span><span class="p">)</span>
     <span class="n">settings</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">direction</span><span class="o">=</span><span class="n">direction</span><span class="p">,</span> <span class="n">direction_text</span><span class="o">=</span><span class="p">{</span><span class="mi">1</span><span class="p">:</span> <span class="s2">"g increasing through 0"</span><span class="p">,</span>
                                                          <span class="o">-</span><span class="mi">1</span><span class="p">:</span> <span class="s2">"g decreasing through 0"</span><span class="p">,</span>
                                                          <span class="mi">0</span><span class="p">:</span> <span class="s2">"both directions"</span><span class="p">}[</span><span class="n">direction</span><span class="p">],</span>
@@ -980,7 +980,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

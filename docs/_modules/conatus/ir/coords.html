@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -809,7 +809,6 @@
 <span class="w">        </span><span class="sd">"""Coordinate by name (``cs["z"]``) or by index."""</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="p">:</span>
-                <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoordinateError</span>
                 <span class="k">raise</span> <span class="n">CoordinateError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> has no coordinate </span><span class="si">{</span><span class="n">i</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
                                       <span class="n">fix</span><span class="o">=</span><span class="s2">"one of "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="p">))</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">coords</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">i</span><span class="p">)]</span>
@@ -845,7 +844,6 @@
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">names</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">3</span><span class="p">:</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoordinateError</span>
             <span class="k">raise</span> <span class="n">CoordinateError</span><span class="p">(</span><span class="s2">"CartesianCoordinates supports 1 to 3 coordinates"</span><span class="p">,</span>
                                   <span class="n">where</span><span class="o">=</span><span class="sa">f</span><span class="s2">"CartesianCoordinates</span><span class="si">{</span><span class="n">names</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
                                   <span class="n">fix</span><span class="o">=</span><span class="s2">"give 1 to 3 names, e.g. CartesianCoordinates('x', 'y', "</span>
@@ -886,34 +884,6 @@
         <span class="p">])</span></div>
 </div>
 
-
-
-<span class="k">class</span><span class="w"> </span><span class="nc">_Curvilinear</span><span class="p">(</span><span class="n">CoordinateSystem</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Declared-only curvilinear system: interface fixed now, implementation later."""</span>
-
-    <span class="n">curvilinear</span> <span class="o">=</span> <span class="kc">True</span>
-    <span class="n">singularity</span> <span class="o">=</span> <span class="s2">"?"</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">_refuse</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedError</span>
-        <span class="k">raise</span> <span class="n">UnsupportedError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2"> coordinates: </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> is not implemented yet. "</span>
-            <span class="sa">f</span><span class="s2">"Coordinate singularity at </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">singularity</span><span class="si">}</span><span class="s2"> will be handled by regular bases, "</span>
-            <span class="s2">"never by 1/(r+eps)."</span>
-        <span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">scale_factors</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_refuse</span><span class="p">(</span><span class="s2">"scale factors"</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">metric</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_refuse</span><span class="p">(</span><span class="s2">"metric"</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">regularity</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_refuse</span><span class="p">(</span><span class="s2">"regularity conditions"</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">explain</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: curvilinear, singularity at </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">singularity</span><span class="si">}</span><span class="s2">; "</span>
-                <span class="s2">"declared only, not implemented yet"</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="PolarCoordinates">
@@ -1171,7 +1141,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

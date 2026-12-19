@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -844,7 +844,7 @@ its mass, variance, extrema and spectral tail; <code class="docutils literal not
 </section>
 <section id="output-as-executed">
 <h2>Output (as executed)<a class="headerlink" href="#output-as-executed" title="Link to this heading">¶</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t16_particles_dye: PASS (exit 0) in 7.4 s | 2026-12-18 | script sha256 5421cf06aaa42843
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t16_particles_dye: PASS (exit 0) in 16.7 s | 2026-12-18 | script sha256 5421cf06aaa42843
 dt = 0.1   : largest tracer error 6.46e-05
 dt = 0.05  : largest tracer error 8.40e-06
 dt = 0.025 : largest tracer error 1.07e-06
@@ -868,7 +868,7 @@ Gauge: the mean of p is fixed (integ(p) = 0)
 Dealiasing: x: 3/2, y: 3/2 (declared default for products of degree 2)
 Resolution: not chosen yet (simulate/eigenvalues/discretize(N=...))
 (compiler decisions, tau by tau and term by term: m.explain(full=True))
-Dye file &lt;path&gt;/tmparlnu3zs/dye.h5 (HDF5, conatus.analysis/1): every 50 steps (= 0.5 time units), 7 write(s) so far
+Dye file &lt;path&gt;/tmp06u40jnd/dye.h5 (HDF5, conatus.analysis/1): every 50 steps (= 0.5 time units), 7 write(s) so far
   dye c (m.dye): dt(c) - 0.01*lap(c) = -div(c*u); no flux: dy(c) = 0 at the walls; advected by u, same scheme and dt as the flow
   c: grid values of c
   mass: integ(c) (integral of the spectral series)
@@ -876,9 +876,9 @@ Dye file &lt;path&gt;/tmparlnu3zs/dye.h5 (HDF5, conatus.analysis/1): every 50 st
   minimum: min of the grid values of c
   maximum: max of the grid values of c
   tail: largest |coefficient| among the last two modes of each axis, relative to the largest
-  the state at the start (iteration 0, t = 0) written as a row (initial=True, the default of sim.output)
+  the state at the start (iteration 0, t = 0) written as a row (initial=True, the default of sim.output); the multipliers p, tau_u1, tau_c1, tau_c2 in it are as given (the steps compute them; first value at the first step's row)
   scales: sim_time, iteration, write_number, x, y; every array labelled with its dimensions (HDF5 dimension scales)
-  XDMF sidecar (ParaView): &lt;path&gt;/tmparlnu3zs/dye.xmf
+  XDMF sidecar (ParaView): &lt;path&gt;/tmp06u40jnd/dye.xmf
 [[-3.  -1. ]
  [-0.5 -0.5]
  [ 2.   0. ]
@@ -888,8 +888,8 @@ dye mass 0.933219300417, largest relative drift 1.1e-11
 checks passed: order 3 in time, Couette tracers exact, dye mass conserved
 
 [stderr]
-&lt;conatus&gt;/python/conatus/timestep/integrator.py:935: InitialDataWarning: Start: the initial state violates the algebraic rows (boundary conditions, constraints) by 8.07e-07 (relative 3.6e-02); it is kept as given, not projected, and every step imposes the rows at its new time, so the state satisfies them from the first step on; the scheme's implicit part annihilates the wall layer of such data (R(infinity) = 0). The first steps then carry the layer of the mismatch; give initial data that satisfy the boundary conditions and constraints to avoid it.
-  self.step()
+&lt;conatus&gt;/python/conatus/_keywords.py:121: InitialDataWarning: Start: the initial state violates the algebraic rows (boundary conditions, constraints) by 9.59e-02 (relative 3.6e-02); it is kept as given, not projected, and every step imposes the rows at its new time, so the state satisfies them from the first step on; the scheme's implicit part annihilates the wall layer of such data (R(infinity) = 0). The first steps then carry the layer of the mismatch; give initial data that satisfy the boundary conditions and constraints to avoid it.
+  return func(*args, **kw)
 </pre></div>
 </div>
 </section>
@@ -974,7 +974,7 @@ checks passed: order 3 in time, Couette tracers exact, dye mass conserved
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../_static/documentation_options.js?v=8e576371"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

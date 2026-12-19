@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -732,10 +732,10 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">InputTypeError</span><span class="p">,</span> <span class="n">MissingDependencyError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">UnsupportedError</span><span class="p">,</span> <span class="n">check_count</span><span class="p">,</span>
                       <span class="n">did_you_mean</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._explain</span><span class="w"> </span><span class="kn">import</span> <span class="n">full_explain</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">._util</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">atomic_write_json</span><span class="p">,</span> <span class="n">diff_dicts</span><span class="p">,</span> <span class="n">from_jsonable</span><span class="p">,</span> <span class="n">from_typed</span><span class="p">,</span> <span class="n">is_typed_exact</span><span class="p">,</span> <span class="n">jsonable</span><span class="p">,</span> <span class="n">sha256_of</span><span class="p">,</span>
-                    <span class="n">typed_jsonable</span><span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.keys</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">_clockless</span><span class="p">,</span> <span class="n">code_fingerprint</span><span class="p">,</span> <span class="n">describe_parts</span><span class="p">,</span> <span class="n">exact_hash</span><span class="p">,</span> <span class="n">finish_key</span><span class="p">,</span> <span class="n">function_parts</span><span class="p">,</span>
-                   <span class="n">ivp_parts</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.._canonical</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">exact_hash</span><span class="p">,</span> <span class="n">from_jsonable</span><span class="p">,</span> <span class="n">from_typed</span><span class="p">,</span> <span class="n">is_typed_exact</span><span class="p">,</span> <span class="n">jsonable</span><span class="p">,</span> <span class="n">sha256_of</span><span class="p">,</span>
+                          <span class="n">typed_jsonable</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">._util</span><span class="w"> </span><span class="kn">import</span> <span class="n">atomic_write_json</span><span class="p">,</span> <span class="n">diff_dicts</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.keys</span><span class="w"> </span><span class="kn">import</span> <span class="n">_clockless</span><span class="p">,</span> <span class="n">code_fingerprint</span><span class="p">,</span> <span class="n">describe_parts</span><span class="p">,</span> <span class="n">finish_key</span><span class="p">,</span> <span class="n">function_parts</span><span class="p">,</span> <span class="n">ivp_parts</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.run</span><span class="w"> </span><span class="kn">import</span> <span class="n">QUEUE_CAPACITY</span><span class="p">,</span> <span class="n">RegistryReadWarning</span><span class="p">,</span> <span class="n">Run</span><span class="p">,</span> <span class="n">_storable</span><span class="p">,</span> <span class="n">_to_host</span><span class="p">,</span> <span class="n">problem_info</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">Registry</span>
 
@@ -1001,10 +1001,10 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_seed_is_none</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">args</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Whether a None argument may reach a generator constructor of ``fn`` (conservative)."""</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..io._identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">_SEEDED_CONSTRUCTORS</span><span class="p">,</span> <span class="n">_global_names</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">..io._identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">SEEDED_CONSTRUCTORS</span><span class="p">,</span> <span class="n">global_names</span>
     <span class="n">code</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">fn</span><span class="p">,</span> <span class="s2">"__code__"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">(</span><span class="n">code</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span><span class="n">v</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">args</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
-            <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_global_names</span><span class="p">(</span><span class="n">code</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">_SEEDED_CONSTRUCTORS</span><span class="p">))</span>
+            <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">global_names</span><span class="p">(</span><span class="n">code</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">SEEDED_CONSTRUCTORS</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">call_recorded</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">args</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">,</span> <span class="n">kwargs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">cache</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -1826,7 +1826,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -996,9 +996,78 @@ and spherical solvers follow the same rule.</p>
 </pre></div>
 </div>
 <p>A time-dependent forcing in the volume equations is evaluated at the stage times by <span class="math notranslate nohighlight">\(F\)</span>; on a stiff
-operator it can reduce the observed order of RK443 too (measured about 1.8 on
-<span class="math notranslate nohighlight">\(u_t = u_{yy} + f(y, t)\)</span> with <span class="math notranslate nohighlight">\(N = 8\)</span>, independently of <code class="docutils literal notranslate"><span class="pre">bc_time</span></code>): the classical order reduction of
-Runge–Kutta methods on stiff forced problems.</p>
+operator it can reduce the observed order of several schemes, independently of <code class="docutils literal notranslate"><span class="pre">bc_time</span></code>: the
+classical order reduction on stiff forced problems, strongest for Runge–Kutta methods. RK443 is not the only
+one: RKSMR drops to about 1.5, and RK222 and SBDF2 are below 2 at these steps. The table gives
+the observed orders on <span class="math notranslate nohighlight">\(u_t - k\,\nabla^2 u + a\,u = f(x, z, t)\)</span> with <span class="math notranslate nohighlight">\(k = 1 + z/2\)</span>,
+<span class="math notranslate nohighlight">\(a = 1 + z^2\)</span>, static wall data (Dirichlet at the bottom, Robin at the top), <span class="math notranslate nohighlight">\(N = (8, 24)\)</span> on a
+box, and the same problem with <span class="math notranslate nohighlight">\(k(r)\)</span>, <span class="math notranslate nohighlight">\(a(r)\)</span> on the annulus <span class="math notranslate nohighlight">\(1 &lt; r &lt; 2\)</span>; error at <span class="math notranslate nohighlight">\(t = 1\)</span>, orders
+from <span class="math notranslate nohighlight">\(dt = 1/20 \to 1/40\)</span> and <span class="math notranslate nohighlight">\(1/40 \to 1/80\)</span>, box and annulus pooled
+(the development test suite, cases BF and AF). 0.5.0 gives the same numbers.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Scheme</p></th>
+<th class="head"><p>Stated</p></th>
+<th class="head"><p>Observed (forced, stiff)</p></th>
+<th class="head"><p>Scheme</p></th>
+<th class="head"><p>Stated</p></th>
+<th class="head"><p>Observed (forced, stiff)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SBDF1</span></code></p></td>
+<td><p>1</p></td>
+<td><p>1.00–1.01</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RK111</span></code></p></td>
+<td><p>1</p></td>
+<td><p>1.00–1.01</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SBDF2</span></code></p></td>
+<td><p>2</p></td>
+<td><p>1.76–1.89</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RK222</span></code></p></td>
+<td><p>2</p></td>
+<td><p>1.69–1.79</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SBDF3</span></code></p></td>
+<td><p>3</p></td>
+<td><p>3.02–3.03</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RK443</span></code></p></td>
+<td><p>3</p></td>
+<td><p>1.90–2.10</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SBDF4</span></code></p></td>
+<td><p>4</p></td>
+<td><p>3.41–3.78</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RKSMR</span></code></p></td>
+<td><p>2</p></td>
+<td><p>1.41–1.64</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CNAB1</span></code></p></td>
+<td><p>1</p></td>
+<td><p>1.00</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RKGFY</span></code></p></td>
+<td><p>2</p></td>
+<td><p>2.00</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CNAB2</span></code>, <code class="docutils literal notranslate"><span class="pre">MCNAB2</span></code></p></td>
+<td><p>2</p></td>
+<td><p>1.90–1.96</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CNLF2</span></code></p></td>
+<td><p>2</p></td>
+<td><p>1.98–2.00</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>SBDF2, SBDF4 and RK222 approach their order as <span class="math notranslate nohighlight">\(dt\)</span> decreases (the second ratio is the larger);
+RK443 stays near 2 and RKSMR does not approach 2 (1.58 then 1.41 on the box). The reduction is a
+property of the scheme on a stiff forced problem, not an error of the implementation: the same
+schemes keep their stated order on the non-stiff tests above. When the time
+accuracy of a forced wall-bounded run matters, measure it by halving <span class="math notranslate nohighlight">\(dt\)</span>, or use SBDF3, CNLF2 or
+RKGFY, which kept their order here. <code class="docutils literal notranslate"><span class="pre">sim.solver.effective_order</span></code> reports the stated order, not this
+reduced one.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -1013,9 +1082,11 @@ Runge–Kutta methods on stiff forced problems.</p>
 <p>A coefficient or source of the right-hand side that depends on <code class="docutils literal notranslate"><span class="pre">t</span></code> (an advecting base flow
 <code class="docutils literal notranslate"><span class="pre">cos(t)*dx(u)</span></code>, a forcing <code class="docutils literal notranslate"><span class="pre">f(y)*sin(t)</span></code>) is evaluated at the time of each stage
 (<span class="math notranslate nohighlight">\(t_n + c_i\,\Delta t\)</span> for Runge–Kutta schemes) or of each history level (multistep schemes), never
-frozen at the start of the step. Every scheme keeps its order on smooth data: the observed order
-on <span class="math notranslate nohighlight">\(u_t + \cos(t)\,u_x = \nu u_{xx}\)</span> (exact solution by characteristics) and on a wall-bounded
-manufactured case is tested for the 13 schemes. <code class="docutils literal notranslate"><span class="pre">explain()</span></code> states it.</p>
+frozen at the start of the step. Every scheme keeps its order on smooth non-stiff data: the
+observed order on <span class="math notranslate nohighlight">\(u_t + \cos(t)\,u_x = \nu u_{xx}\)</span> (exact solution by characteristics) and on a
+wall-bounded manufactured case is tested for the 13 schemes. <code class="docutils literal notranslate"><span class="pre">explain()</span></code> states it. On a stiff
+operator (walls, fine radial grids) a time-dependent source reduces the order of several schemes:
+see the forced-order table above.</p>
 </section>
 <section id="equations-without-a-time-derivative">
 <h3>Equations without a time derivative<a class="headerlink" href="#equations-without-a-time-derivative" title="Link to this heading">¶</a></h3>
@@ -1024,7 +1095,7 @@ have no time derivative. Every scheme imposes them exactly at the time of the st
 Up to 0.5.0, the Crank–Nicolson multistep schemes and RKGFY carried them through the scheme’s
 history instead: from an initial state that violated them, a wall value flipped sign every step
 and <code class="docutils literal notranslate"><span class="pre">div(u)</span></code> kept its initial value.</p>
-<ul class="simple">
+<ul>
 <li><p><strong>At the start.</strong> Unknowns fixed by such equations and not given (<code class="docutils literal notranslate"><span class="pre">psi</span></code> when only <code class="docutils literal notranslate"><span class="pre">w</span></code> is given)
 are computed from the given ones at <span class="math notranslate nohighlight">\(t_0\)</span>. A given state that violates them (a temperature of 1
 with <span class="math notranslate nohighlight">\(T = 0\)</span> at the walls, a velocity with nonzero divergence) is kept as given, and every step
@@ -1041,16 +1112,80 @@ any projection that holds the rows exactly changes the data in a layer whose wid
 <span class="math notranslate nohighlight">\(\Delta t\)</span>, and costs every scheme its order.</p></li>
 <li><p><strong>Pressure and taus.</strong> An unknown without time derivative that only acts as a multiplier
 (pressure, tau variables) is determined by a step only as a mean over the step. The value
-returned with the state is that mean extrapolated to the state’s time (second order; first
-order on the first step after a new state or restart). SBDF schemes and RK111 solve it at the
-new time. Flow maps (<code class="docutils literal notranslate"><span class="pre">sim.flowmap</span></code>), their tangents and adjoints, and ensembles
+returned with the state is that mean extrapolated to the state’s time (first order on the
+first step after a new state or restart). SBDF schemes and RK111 solve it at the new time.
+The observed order of the returned pressure, per scheme, on unsteady Stokes in a periodic
+channel (manufactured <span class="math notranslate nohighlight">\(u = \cos t\,\nabla\times\psi\)</span>, <span class="math notranslate nohighlight">\(p = \sin t\,\cos x\,z\)</span>, <span class="math notranslate nohighlight">\(N = (8, 12)\)</span>,
+<span class="math notranslate nohighlight">\(dt = 1/20 \to 1/40 \to 1/80\)</span>, error at <span class="math notranslate nohighlight">\(t = 1\)</span>; the development test suite, case B):</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Scheme</p></th>
+<th class="head"><p>Stated order</p></th>
+<th class="head"><p>Pressure order</p></th>
+<th class="head"><p>Scheme</p></th>
+<th class="head"><p>Stated order</p></th>
+<th class="head"><p>Pressure order</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SBDF1</span></code>, <code class="docutils literal notranslate"><span class="pre">RK111</span></code></p></td>
+<td><p>1</p></td>
+<td><p>1.01–1.02</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CNAB1</span></code></p></td>
+<td><p>1</p></td>
+<td><p>0.98–0.99</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SBDF2</span></code></p></td>
+<td><p>2</p></td>
+<td><p>1.97–1.99</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CNAB2</span></code>, <code class="docutils literal notranslate"><span class="pre">MCNAB2</span></code></p></td>
+<td><p>2</p></td>
+<td><p>1.98–1.99</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SBDF3</span></code></p></td>
+<td><p>3</p></td>
+<td><p>3.04–3.08</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CNLF2</span></code></p></td>
+<td><p>2</p></td>
+<td><p>1.95–1.98</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SBDF4</span></code></p></td>
+<td><p>4</p></td>
+<td><p>3.95–3.98</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RKGFY</span></code></p></td>
+<td><p>2</p></td>
+<td><p>1.97–1.99</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">RK222</span></code></p></td>
+<td><p>2</p></td>
+<td><p>2.00–2.02</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RKSMR</span></code></p></td>
+<td><p>2</p></td>
+<td><p>2.01</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RK443</span></code></p></td>
+<td><p>3</p></td>
+<td><p>1.88–1.93</p></td>
+<td><p></p></td>
+<td><p></p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The pressure of RK443 is second order, not third: on this problem its velocity is also near 2
+(1.89–2.03, the forced-order reduction above). Up to 0.5.0 the pressure returned by RK222,
+RK443, RKSMR and CNAB2 was first order (0.87–1.01 on the same problem) while the velocity kept
+its order. Flow maps (<code class="docutils literal notranslate"><span class="pre">sim.flowmap</span></code>), their tangents and adjoints, and ensembles
 (<code class="docutils literal notranslate"><span class="pre">sim.lyapunov</span></code>) return the step mean itself, which does not depend on the multipliers of the
 input state, so they add no spurious neutral direction. One exception is stated by
 <code class="docutils literal notranslate"><span class="pre">explain()</span></code>: under CNAB1, CNAB2, CNLF2 and RKGFY a tau unknown that an algebraic equation also
 ties to the velocity (the first-order form of <code class="docutils literal notranslate"><span class="pre">div(u)</span> <span class="pre">=</span> <span class="pre">0</span></code> in the native Rayleigh–Bénard
 problem) carries an undamped mode of the scheme’s own map. The solution is not affected, but a
 tangent map sees a multiplier of 1, so <code class="docutils literal notranslate"><span class="pre">sim.lyapunov</span></code> refuses RKGFY there; use MCNAB2, SBDF or
-RK443 for tangent dynamics.</p></li>
+RK443 for tangent dynamics.</p>
+</li>
 </ul>
 </section>
 </section>
@@ -1061,7 +1196,13 @@ choose it, and they answer different questions:</p>
 <ul class="simple">
 <li><p><strong>CFL</strong> (<code class="docutils literal notranslate"><span class="pre">sim.cfl(&quot;u&quot;,</span> <span class="pre">safety=0.5)</span></code>) is the advective stability limit of the current state,
 <span class="math notranslate nohighlight">\(\Delta t_{\rm cfl} = \text{safety} / \max \sum_i |u_i|/\Delta x_i\)</span>. It limits the step for
-stability. It does not estimate the temporal error.</p></li>
+stability. It does not estimate the temporal error. <span class="math notranslate nohighlight">\(\Delta x_i\)</span> is the node spacing of the
+scale-1 (not dealiased) grid, from <code class="docutils literal notranslate"><span class="pre">np.gradient</span></code> with first-order ends. Dedalus’ <code class="docutils literal notranslate"><span class="pre">CFL</span></code> measures
+on the dealiased grid with second-order ends, which halves the spacing at a Chebyshev wall node,
+so at the same <code class="docutils literal notranslate"><span class="pre">safety</span></code> <code class="docutils literal notranslate"><span class="pre">sim.cfl</span></code> gives a larger step: 1.5–2.0 times Dedalus’ at <code class="docutils literal notranslate"><span class="pre">dealias=1</span></code>
+and 2.1–3.0 times at Dedalus’ default 3/2 (measured on a sheared 2-D flow between walls,
+<span class="math notranslate nohighlight">\(N = (16, 16)\)</span> to <span class="math notranslate nohighlight">\((16, 64)\)</span>). To stay at or below the step a Dedalus script takes, divide its
+<code class="docutils literal notranslate"><span class="pre">safety</span></code> by 3 (for example 0.5 becomes 0.17).</p></li>
 <li><p><strong>Temporal error</strong>: <code class="docutils literal notranslate"><span class="pre">EmbeddedError(sim.solver)</span></code> compares one step with a lower-order companion
 on the same data (SBDF<span class="math notranslate nohighlight">\(q\)</span> against SBDF<span class="math notranslate nohighlight">\(q{-}1\)</span>, RK443 against RK222, RKSMR or RKGFY against
 RK111; refused for the CN family, which has no companion) and reports the
@@ -1071,7 +1212,30 @@ constraint rows, whose round-off grows as <code class="docutils literal notransl
 on its own scale, however small next to the others; an unknown exactly zero at the first
 estimate (the velocity of a conduction state) is left out while it stays at round-off level
 (below 1e-13 of the largest unknown), named in a warning and in <code class="docutils literal notranslate"><span class="pre">explain()</span></code>, and measured once
-it grows. The ratio does not change when time, the state or any one unknown is rescaled. It adapts <code class="docutils literal notranslate"><span class="pre">dt</span></code> only if you ask, with <code class="docutils literal notranslate"><span class="pre">adapt=True</span></code> and an explicit <code class="docutils literal notranslate"><span class="pre">tol=</span></code> and
+it grows. The ratio does not change when time, the state or any one unknown is rescaled, nor
+when a constant is added to an unknown (a temperature in K). The difference is split on the grid
+into its uniform part (per component) and the rest, and each is compared with the current size
+of that part, the larger at the start and the end of the step: the rest with the unknown’s
+variation (max - min), the uniform part with its mean or, when larger, its variation; never a
+past maximum and never another part’s size. So 300 K with a 1e-6 K fluctuation that varies in
+space is measured on 1e-6 K, a decaying mode on its current amplitude, an unknown zero at t0 on
+the size its first step gives it, and a mean that drifts never sets the scale of the
+fluctuation. A signal uniform in space riding on the offset (300 + 1e-6 sin t) belongs to the
+uniform part and is held to <code class="docutils literal notranslate"><span class="pre">tol</span></code> of 300 K only. <strong><code class="docutils literal notranslate"><span class="pre">tol</span></code> is relative to each unknown’s
+variation, a background that varies in space included</strong> (a conduction profile of 1 K under a
+1 mK convective fluctuation sets the scale at 1 K). <code class="docutils literal notranslate"><span class="pre">scales={&quot;T&quot;:</span> <span class="pre">U}</span></code> raises an unknown’s scale
+to U (a floor, for a unit larger than its variation); it cannot lower it below the variation,
+so to hold the fluctuation alone to <code class="docutils literal notranslate"><span class="pre">tol</span></code>, solve for the perturbation (<code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">=</span> <span class="pre">T_b(z)</span> <span class="pre">+</span> <span class="pre">theta</span></code>, the
+background a given field). The estimate depends on the state alone: a restart from a checkpoint
+takes the same steps. Both scales are floored at the rounding of the offset, 4 eps of the mean:
+a variation at that rounding is a constant (not judged, not warned); where the rounding is above
+<code class="docutils literal notranslate"><span class="pre">tol</span></code> times the variation it counts as <code class="docutils literal notranslate"><span class="pre">tol</span></code>, never more (no step collapse), and when it is above
+<code class="docutils literal notranslate"><span class="pre">tol</span></code> times the largest variation since the start (a seed of 1e-13 on a mean of 1, a
+fluctuation of 1 on 1e12) a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> give the accuracy reached,
+rounding over that variation. When the estimate stops falling as <code class="docutils literal notranslate"><span class="pre">dt</span></code> falls because the
+difference has reached the rounding of the unknown’s size (an offset under the boundary solve,
+or fed by a coupled unknown), the step is accepted at that floor and a warning and <code class="docutils literal notranslate"><span class="pre">explain()</span></code>
+give the accuracy reached (before 0.5.2 such an offset hid the error: 0.57 for <code class="docutils literal notranslate"><span class="pre">tol</span> <span class="pre">=</span> <span class="pre">1e-6</span></code>). It adapts <code class="docutils literal notranslate"><span class="pre">dt</span></code> only if you ask, with <code class="docutils literal notranslate"><span class="pre">adapt=True</span></code> and an explicit <code class="docutils literal notranslate"><span class="pre">tol=</span></code> and
 <code class="docutils literal notranslate"><span class="pre">safety=</span></code> (Runge–Kutta schemes): a step whose estimate exceeds <code class="docutils literal notranslate"><span class="pre">tol</span></code> is rejected, the state
 restored and the step retried with a smaller <code class="docutils literal notranslate"><span class="pre">dt</span></code>; an accepted step proposes the next <code class="docutils literal notranslate"><span class="pre">dt</span></code>.
 If <code class="docutils literal notranslate"><span class="pre">tol</span></code> cannot be met at <code class="docutils literal notranslate"><span class="pre">dt_min</span></code> (or after 20 rejections in a row) a <code class="docutils literal notranslate"><span class="pre">ConvergenceError</span></code> is
@@ -1122,7 +1286,10 @@ Rayleigh–Bénard 256×64 on one CPU core, 1.5 % of one step, so about 0.015 % 
 already makes). Unknowns that stay at round-off size (below <code class="docutils literal notranslate"><span class="pre">RUN_TAIL_FLOOR</span> <span class="pre">=</span> <span class="pre">1e-12</span></code> of the largest
 coefficient of the state) are not judged, nor are directions whose tail window holds fewer than
 <code class="docutils literal notranslate"><span class="pre">RUN_TAIL_MIN_MODES</span> <span class="pre">=</span> <span class="pre">3</span></code> coefficients (a Chebyshev axis with <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">&lt;=</span> <span class="pre">20</span></code>: one or two top coefficients
-are not a tail); curved geometries are not checked. <code class="docutils literal notranslate"><span class="pre">explain()</span></code> says which directions were left out.</p>
+are not a tail). On polar and spherical domains the directions are the azimuthal wavenumber <span class="math notranslate nohighlight">\(|m|\)</span>, the
+radial index, the degree <span class="math notranslate nohighlight">\(l\)</span> and the axial <span class="math notranslate nohighlight">\(|k_z|\)</span> of a cylinder, and the unknowns are compared with
+each other in their own units (the column scale of the pencil), not in raw coefficients. <code class="docutils literal notranslate"><span class="pre">explain()</span></code>
+says which directions were left out.</p>
 <p>When the model is compiled, the principal symbol of each evolution equation is read off its implicit
 terms: a term that is a number times derivatives of the evolved unknown (<code class="docutils literal notranslate"><span class="pre">dx</span></code>, <code class="docutils literal notranslate"><span class="pre">lap</span></code>, …)
 contributes <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">(ik)^p</span></code> along each coordinate. If the leading power gives a growth rate that
@@ -1295,7 +1462,7 @@ out (<code class="docutils literal notranslate"><span class="pre">&quot;auto&quo
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../_static/documentation_options.js?v=8e576371"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

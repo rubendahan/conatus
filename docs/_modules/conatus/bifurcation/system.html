@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -827,6 +827,10 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">identity_mass</span> <span class="o">=</span> <span class="n">M</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_is_identity</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">M</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">notes</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">notes</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">n_G</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="c1"># the equation (and component) of each row, set by ir_system: the spectrum of (J, M) then</span>
+        <span class="c1"># takes its unit as solve_dense does for a model's pencil; None for a system</span>
+        <span class="c1"># built by hand (a bare pencil)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">row_groups</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="c1"># ------------------------------------------------------------------ parameters</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">par</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">values</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
@@ -1419,8 +1423,25 @@
         <span class="n">ds</span><span class="o">.</span><span class="n">_Gp_many</span> <span class="o">=</span> <span class="n">Gp_many</span>
     <span class="n">ds</span><span class="o">.</span><span class="n">solver</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">problem</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">pointwise</span> <span class="o">=</span> <span class="n">solver</span><span class="p">,</span> <span class="n">problem</span><span class="p">,</span> <span class="nb">bool</span><span class="p">(</span><span class="n">pointwise</span><span class="p">)</span>
     <span class="n">ds</span><span class="o">.</span><span class="n">lm</span> <span class="o">=</span> <span class="n">LM</span>
+    <span class="n">ds</span><span class="o">.</span><span class="n">row_groups</span> <span class="o">=</span> <span class="n">_row_groups</span><span class="p">(</span><span class="n">sysm</span><span class="p">,</span> <span class="n">eqs</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">ds</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_row_groups</span><span class="p">(</span><span class="n">sysm</span><span class="p">,</span> <span class="n">eqs</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""One integer per row of the discretized system for each (equation, tensor component): the</span>
+<span class="sd">    rows that share one physical rate (``solvers.evp.pencil_groups`` for a model's EVP).</span>
+<span class="sd">    None when the system does not record which equation a row belongs to."""</span>
+    <span class="n">ro</span><span class="p">,</span> <span class="n">rf</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">sysm</span><span class="p">,</span> <span class="s2">"rows_obj"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">sysm</span><span class="p">,</span> <span class="s2">"rows_flat"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="n">shapes</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">sysm</span><span class="p">,</span> <span class="s2">"eq_shapes"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">ro</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">rf</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">shapes</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">ro</span><span class="p">)</span> <span class="o">!=</span> <span class="n">sysm</span><span class="o">.</span><span class="n">n</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">keys</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">ro</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">fl</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">ro</span><span class="p">,</span> <span class="n">rf</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)):</span>
+        <span class="n">per</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">shapes</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">eqs</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">lhs</span><span class="o">.</span><span class="n">rank</span><span class="p">:]))</span>
+        <span class="n">out</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">keys</span><span class="o">.</span><span class="n">setdefault</span><span class="p">((</span><span class="nb">int</span><span class="p">(</span><span class="n">k</span><span class="p">),</span> <span class="nb">int</span><span class="p">(</span><span class="n">fl</span><span class="p">)</span> <span class="o">//</span> <span class="nb">max</span><span class="p">(</span><span class="n">per</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span> <span class="nb">len</span><span class="p">(</span><span class="n">keys</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">out</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_mass_differs</span><span class="p">(</span><span class="n">M</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">M0</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1467,7 +1488,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

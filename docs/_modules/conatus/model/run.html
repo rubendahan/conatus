@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -1035,8 +1035,17 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_chain</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_t_given</span> <span class="o">=</span> <span class="n">t0</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">set_state</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">t</span><span class="o">=</span><span class="mf">0.0</span> <span class="k">if</span> <span class="n">t0</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">t0</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_reset_properties</span><span class="p">()</span>
         <span class="k">return</span> <span class="bp">self</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_reset_properties</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""A new state (initial, restart): the attached properties forget the last evaluation</span>
+<span class="sd">        of the previous one (0.5.2: their reductions returned it without a word)."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..diagnostics.properties</span><span class="w"> </span><span class="kn">import</span> <span class="n">FlowProperties</span>
+        <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">FlowProperties</span><span class="p">):</span>
+                <span class="n">o</span><span class="o">.</span><span class="n">reset</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_attach</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">out</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Attach an output to the runs of this simulation, noting the step it was attached at."""</span>
@@ -1055,7 +1064,8 @@
 <span class="sd">        already holds the trajectory that the new state would end (a notebook re-run</span>
 <span class="sd">        of ``initial()`` appended a second trajectory to the file of the first, times</span>
 <span class="sd">        0, .1, .2, .3, .1, .2, .3 and no t = 0 row; ``to_xarray`` gave a non-unique time index).</span>
-<span class="sd">        Properties keep only their last evaluation and are not concerned."""</span>
+<span class="sd">        Properties keep only their last evaluation and are not concerned: initial() resets them</span>
+<span class="sd">        (0.5.2, K2)."""</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">..diagnostics.properties</span><span class="w"> </span><span class="kn">import</span> <span class="n">FlowProperties</span>
         <span class="n">it</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">iteration</span><span class="p">)</span>
         <span class="n">used</span> <span class="o">=</span> <span class="p">[]</span>
@@ -1206,6 +1216,8 @@
                 <span class="n">begin</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"begin_run"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">begin</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="n">begin</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"initial_pending"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_start_before_output</span><span class="p">()</span>
             <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">:</span>                 <span class="c1"># the row of the start (output(initial=True))</span>
                 <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="s2">"initial_pending"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
                     <span class="n">o</span><span class="o">.</span><span class="n">write_initial</span><span class="p">()</span>
@@ -1244,6 +1256,24 @@
             <span class="n">check_landed</span><span class="p">(</span><span class="n">until</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="n">t_start</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"run(until=</span><span class="si">{</span><span class="n">until</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span> <span class="k">if</span> <span class="n">out</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">out</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_start_before_output</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The start rule (timestep/algebraic.py, rule 2) before the row of t0 is written, so that</span>
+<span class="sd">        the row holds the algebraic unknowns it computes (``psi`` of ``lap(psi) + w = 0`` when</span>
+<span class="sd">        only ``w`` is given), as ``explain()`` states; the first step then finds it done. Before</span>
+<span class="sd">        (0.5.1) the row held them as given (0). Multipliers (pressure) are computed</span>
+<span class="sd">        by the steps only: their row at t0 is the value given. Dedalus writes the state as given</span>
+<span class="sd">        at t0 for both."""</span>
+        <span class="n">sv</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">solver</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">sv</span><span class="p">,</span> <span class="s2">"_note_rebound"</span><span class="p">):</span>      <span class="c1"># an expert solver without the start rule</span>
+            <span class="k">return</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..timestep</span><span class="w"> </span><span class="kn">import</span> <span class="n">algebraic</span>
+        <span class="n">sv</span><span class="o">.</span><span class="n">_note_rebound</span><span class="p">()</span>                         <span class="c1"># a state bound by the caller is a new start</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">sv</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_start_pending"</span><span class="p">):</span>
+            <span class="k">return</span>
+        <span class="n">algebraic</span><span class="o">.</span><span class="n">start</span><span class="p">(</span><span class="n">sv</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">sv</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_last_X"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">sv</span><span class="o">.</span><span class="n">_last_X</span> <span class="o">=</span> <span class="n">sv</span><span class="o">.</span><span class="n">X</span>                      <span class="c1"># the start's own state: not a rebinding</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_run_arguments</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">until</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">steps</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
                        <span class="n">callback</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">every</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -1532,6 +1562,7 @@
                               <span class="n">why</span><span class="o">=</span><span class="s2">"cn.io.latest(directory) found no complete checkpoint file"</span><span class="p">,</span>
                               <span class="n">fix</span><span class="o">=</span><span class="s2">"start with sim.initial(...) on the first job"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="s2">"docs/site/guide/io.md"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">load_checkpoint</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">allow</span><span class="o">=</span><span class="n">allow</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_reset_properties</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_restarted</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> (iteration </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">iteration</span><span class="si">}</span><span class="s2">, t = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">solver</span><span class="o">.</span><span class="n">t</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">)"</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_chain</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">return</span> <span class="bp">self</span></div>
@@ -2057,7 +2088,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

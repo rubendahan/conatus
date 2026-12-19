@@ -238,7 +238,7 @@
   <a href="./../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="./../install/" data-cn-route="/install">Install</a>
   <a href="./../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -715,17 +715,17 @@ changelog itself is the full record:
 <a class="reference external" href="https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 <section id="known-limitations-of-this-release">
 <h2>Known limitations of this release<a class="headerlink" href="#known-limitations-of-this-release" title="Link to this heading">¶</a></h2>
-<p>From the changelog of 0.5.1:</p>
+<p>From the changelog of 0.5.2:</p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> with a large additive offset (0.5.1 known limitation): fixed, see above.</p></li>
+<li><p>Periodic-orbit continuation in state units 1e-8 now turns a fold of cycles.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">res.mode(i)</span></code> normalisation across resolutions: fixed, see above.</p></li>
 <li><p>Algebraic rows whose right-hand side depends on the unknowns hold at the new time only if the initial state satisfies them. After a restart, MCNAB2 and CNLF2 return first-order multipliers until a step mean is available.</p></li>
-<li><p>On compound Chebyshev intervals the tau entries still gather rounding noise up to about 2e-7 after 800 steps (the solution stays at 5e-15). Compare states on the unknowns with a time derivative.</p></li>
-<li><p>A CFL loop with <code class="docutils literal notranslate"><span class="pre">run(until=)</span></code> must choose a dt that lands on <code class="docutils literal notranslate"><span class="pre">until</span></code>; clipping the last step is planned for 0.5.2.</p></li>
-<li><p>The time-stepped gains and the native <code class="docutils literal notranslate"><span class="pre">h2_norm</span></code> and <code class="docutils literal notranslate"><span class="pre">hinf_norm</span></code> still use the tau pencil and include the work of the tau rows at short horizons or large frequencies.</p></li>
-<li><p>With the Galerkin generator, rounding grows like eps N^4 (H2 coefficient accurate to about 1e-9 at N = 64).</p></li>
-<li><p>Periodic-orbit continuation in state units 1e-8 cannot turn a fold of cycles; it now stops there with its reason.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">cn.time_average</span></code> does not detect long memory (coverage 53 to 78 % for fractional Gaussian noise); <code class="docutils literal notranslate"><span class="pre">SPOD.confidence</span></code> covers the Welch expectation, not S(f).</p></li>
-<li><p>An eigenvector returned by <code class="docutils literal notranslate"><span class="pre">res.mode(i)</span></code> is normalised by its maximum on the grid points, so the same mode computed at two resolutions differs by about 1/N^2 in amplitude.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> can report convergence with a 2 % error when a large additive offset is added to the unknowns.</p></li>
+<li><p>On compound Chebyshev intervals the tau entries gather rounding noise up to about 2e-7 after 800 steps (the solution stays at 5e-15).</p></li>
+<li><p>A CFL loop with <code class="docutils literal notranslate"><span class="pre">run(until=)</span></code> must choose a dt that lands on <code class="docutils literal notranslate"><span class="pre">until</span></code>.</p></li>
+<li><p>The time-stepped gains and the native <code class="docutils literal notranslate"><span class="pre">h2_norm</span></code> and <code class="docutils literal notranslate"><span class="pre">hinf_norm</span></code> use the tau pencil.</p></li>
+<li><p>With the Galerkin generator, rounding grows like eps N^4 where the constraints couple the unknowns (Couette at kx != 0).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cn.time_average</span></code> does not detect long memory; <code class="docutils literal notranslate"><span class="pre">SPOD.confidence</span></code> covers the Welch expectation, not S(f).</p></li>
 </ul>
 </section>
 <section id="wrong-results-fixed">
@@ -736,6 +736,9 @@ value, was lost or dropped, or was spurious or missed. The selection is mechanic
 wrong results described in other words, and it lists a few fixes that were not wrong results. The
 changelog is the complete record. Newest release first.</p>
 <ul class="simple">
+<li><p><strong>0.5.2</strong>: <code class="docutils literal notranslate"><span class="pre">PeriodicNewtonSolver</span></code> accepted a phase condition on an operator whose coefficients pin the phase: the multiplier absorbed the coefficients (mu = -1.1e-4 for a forcing 1e-4 cos(x + 0.4)) and the state came back at the wrong phase, because the drift test allowed 1e3 tol x the terms. It now allows max(tol, rounding) x the terms and says why. Affected: 0.1.0 to 0.5.1.</p></li>
+<li><p><strong>0.5.2</strong>: On a disk, annulus, cylinder, shell or ball, eigenvalues and time-stepper states had no resolution check: an under-resolved answer came back without a warning (rotating-shell onset at Nr = 32: growth rate 18 times the converged one; disk libration at Nr = 32: velocity 11 % off). These plans now have the spectral-tail check, the flags and the warnings of Cartesian plans. Affected: 0.1.0 to 0.5.1.</p></li>
+<li><p><strong>0.5.2</strong>: <code class="docutils literal notranslate"><span class="pre">generalized_eigenvalues(J,</span> <span class="pre">M)</span></code> left out the roots it could not tell from infinite ones (beyond about 1/(n eps) times the slowest rate where M is numerically singular, e.g. 1e17 of J = diag(-1, 1), M = diag(1, 1e-17)) and returned the array without saying so; a count of unstable roots read from it could be wrong. It now warns (<code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code>), and <code class="docutils literal notranslate"><span class="pre">pencil_spectrum(J,</span> <span class="pre">M).count_range(tol)</span></code> gives the range of counts. Affected: 0.1.0 to 0.5.1.</p></li>
 <li><p><strong>0.5.1</strong>: The pressure and every tau variable returned with the state were at the wrong time (about 100 % off with CNAB1, CNAB2, CNLF2, RKGFY; first order with RK222, RK443, RKSMR), and an unknown fixed by a constraint but not given started at 0, which made every scheme first order. The velocity was not affected. Affected: every release up to 0.5.0.</p></li>
 <li><p><strong>0.5.1</strong>: <code class="docutils literal notranslate"><span class="pre">sim.lyapunov</span></code> and flow-map derivatives had spurious neutral directions in the pressure and tau entries (an exponent of +0.024 for a stable state), and after a restart that dropped the multistep history a flow map’s <code class="docutils literal notranslate"><span class="pre">jvp</span></code> differed from the map by 7.4 to 61 %. Affected: every release up to 0.5.0.</p></li>
 <li><p><strong>0.5.1</strong>: <code class="docutils literal notranslate"><span class="pre">sim.run(until=T)</span></code> with a callback that changes dt ended at the wrong time (t = 0.55 for <code class="docutils literal notranslate"><span class="pre">until=1</span></code> when dt was halved). Affected: 0.1.0 to 0.5.0.</p></li>
@@ -837,7 +840,7 @@ changelog is the complete record. Newest release first.</p>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="_static/documentation_options.js?v=8e576371"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.1 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -726,6 +726,7 @@
     <span class="s2">"Basis"</span><span class="p">,</span>
     <span class="s2">"RealFourier"</span><span class="p">,</span>
     <span class="s2">"ComplexFourier"</span><span class="p">,</span>
+    <span class="s2">"FourierBasis"</span><span class="p">,</span>
     <span class="s2">"Jacobi"</span><span class="p">,</span>
     <span class="s2">"Chebyshev"</span><span class="p">,</span>
     <span class="s2">"ChebyshevT"</span><span class="p">,</span> <span class="s2">"ChebyshevU"</span><span class="p">,</span> <span class="s2">"ChebyshevV"</span><span class="p">,</span>
@@ -892,7 +893,8 @@
     <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">f</span><span class="p">)</span> <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">f</span><span class="p">)</span> <span class="o">-</span> <span class="n">x</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-14</span> <span class="k">else</span> <span class="nb">repr</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">_Fourier</span><span class="p">(</span><span class="n">Basis</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">FourierBasis</span><span class="p">(</span><span class="n">Basis</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Common base of RealFourier and ComplexFourier (periodic, uniform grid)."""</span>
     <span class="n">periodic</span> <span class="o">=</span> <span class="kc">True</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">coord</span><span class="p">:</span> <span class="n">Coordinate</span><span class="p">,</span> <span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">bounds</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
@@ -900,12 +902,13 @@
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">coord</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">bounds</span><span class="p">,</span> <span class="n">dealias</span><span class="p">,</span> <span class="n">grid</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">wavenumbers</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The wavenumbers of the basis, as the formula shown by explain()."""</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"k = 2*pi*n/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">length</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span>
 
 
 <div class="viewcode-block" id="RealFourier">
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.RealFourier.html#conatus.expert.RealFourier">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">RealFourier</span><span class="p">(</span><span class="n">_Fourier</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">RealFourier</span><span class="p">(</span><span class="n">FourierBasis</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Real Fourier series (cos/sin pairs) for real-valued data."""</span>
 
     <span class="n">family</span> <span class="o">=</span> <span class="s2">"Fourier (real: cos/sin)"</span>
@@ -922,7 +925,7 @@
 
 <div class="viewcode-block" id="ComplexFourier">
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.ComplexFourier.html#conatus.expert.ComplexFourier">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">ComplexFourier</span><span class="p">(</span><span class="n">_Fourier</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ComplexFourier</span><span class="p">(</span><span class="n">FourierBasis</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Complex Fourier series exp(i k x)."""</span>
 
     <span class="n">family</span> <span class="o">=</span> <span class="s2">"Fourier (complex)"</span>
@@ -1589,7 +1592,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=b9afe91b"></script>
+</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
