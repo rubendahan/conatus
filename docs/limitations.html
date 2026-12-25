@@ -798,6 +798,12 @@ changelog itself is the full record:
 <li><p>A correction is in preparation.</p></li>
 </ul>
 </li>
+<li><p><strong>A run that blows up can be counted as one that decays, in <code class="docutils literal notranslate"><span class="pre">ensemble_fate</span></code> and <code class="docutils literal notranslate"><span class="pre">EdgeTracker</span></code></strong> (measured on 0.5.2; earlier versions were not measured; found after the release). A state that has become NaN is passed to your classifier, and a comparison with NaN is false. With a test such as <code class="docutils literal notranslate"><span class="pre">max(abs(u))</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>, the member that blew up was labelled as decaying. Two related cases give a false assurance: <code class="docutils literal notranslate"><span class="pre">linearize()</span></code> reports a steady residual of zero when a given source or wall value is NaN, and <code class="docutils literal notranslate"><span class="pre">unstable_manifold</span></code> can accept a polynomial degree as exact when the vector field is not defined at one of its test points.</p>
+<ul class="simple">
+<li><p><em>What to do:</em> let the classifier test <code class="docutils literal notranslate"><span class="pre">numpy.isfinite</span></code> first and give a state that is not finite its own label. Check that the data given to <code class="docutils literal notranslate"><span class="pre">linearize()</span></code> and the vector field given to <code class="docutils literal notranslate"><span class="pre">unstable_manifold</span></code> are finite in the range used.</p></li>
+<li><p>A correction is in preparation.</p></li>
+</ul>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> with a large additive offset (0.5.1 known limitation): fixed, see above.</p></li>
 <li><p>Periodic-orbit continuation in state units 1e-8 now turns a fold of cycles.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">res.mode(i)</span></code> normalisation across resolutions: fixed, see above.</p></li>
