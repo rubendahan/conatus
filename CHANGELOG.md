@@ -221,6 +221,12 @@ Steady states, orbits and eigenvalues
     `div(u) = 0`, and read the first item of this list. In 20 runs of Poiseuille flow (Re = 1000 and
     10000, N = 32 and 64, five schemes) this form was right each time; the streamfunction form
     failed in 14.
+  - *Annulus and Taylor-Couette flow:* the same equation in r grows there too (added on 25
+    December), to 1e30 and more with finite values and no error; the only message may be
+    `UnderResolvedWarning`. With radii 0.5 and 1.5 and N = 32 to 96 this was seen for dt from
+    5e-6/nu to 3e-5/nu with RK222 and RK443, and up to 1e-4/nu with CNAB2; at 1e-4/nu and above
+    RK222, RK443 and SBDF2 were right. The disk showed no growth. The velocity-pressure form was
+    right in every run that started, for the same N and dt.
   - *Eigenvalues:* with the default options `eigenvalues()`, `least_stable()` and `critical()` gave
     the right first mode in our tests; the false modes stay in the list, flagged. `optimal_gain` of
     such a model can be wrong without a message (1e265 at Re = 1000, N = 32): use the velocity form.
