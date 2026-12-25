@@ -245,6 +245,14 @@ Steady states, orbits and eigenvalues
   - *What to do:* check with `eigenvalues(N, drift=...)`, drift being 3N/2: it gave a warning in all
     35 cases where `least_stable()` was wrong and silent. Or compare with a run at 3N/2 or more, not
     at N + 2, which repeated the wrong value in 10 of 34 cases.
+  - *Where this check fails too* (added on 25 December): when a slow quantity is carried by a fast
+    flow, for example a scalar 100 times less diffusive than heat in convection. In 112 such solves
+    `eigenvalues(N, drift=...)` was wrong with no warning in 55: at Ra = 1e10 it returned -0.19 for
+    a true growth rate of 69948, and the same value on a finer grid. The only sign is a line in
+    `res.log`, "set-aside mode(s) of larger growth lie beyond SET_ASIDE_FAR"; it calls them tau
+    modes, which can be false. If it is there, the leading mode is not established. No tested remedy
+    yet; solving for the flow without the carried scalar avoids the case when the scalar does not
+    act on the flow.
   - `critical()` gave no wrong value for these flows, but its message that the growth rate keeps one
     sign over the interval can be false for the same reason.
   - A correction is in preparation.

@@ -120,7 +120,8 @@ API reference and the numerical methods.
   smallest. A streamfunction
   equation between no-slip walls can grow at small time steps: write the flow in velocity and
   pressure. On a coarse grid `least_stable()` can return a slower mode without a warning: check with
-  `eigenvalues(N, drift=...)`. `linearize(about=...)` with `period=` can take a travelling wave as
+  `eigenvalues(N, drift=...)`
+  (which misses it too for a slow scalar carried by a fast flow). `linearize(about=...)` with `period=` can take a travelling wave as
   uniform along x: do not use it with a base that varies along a periodic direction. The scheme `CNLF2` returns a
   wrong pressure after a few hundred steps (0.5.1 and 0.5.2): use another scheme. When each happens and how to check a run you already have:
   [changelog, known limitations of 0.5.2](https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md#known-limitations).
