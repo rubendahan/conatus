@@ -179,7 +179,26 @@ Steady states, orbits and eigenvalues
   - *Runs already done:* if x is above 3, look at the velocity spectrum along the walls. Energy that
     rises towards the shortest waves is the sign; the total energy does not show it.
   - Steady solves, periodic boxes, sine/cosine walls, disk, pipe, annulus and ball do not use this term.
-    The spherical shell is still being checked. A correction is in preparation.
+    The spherical shell showed no growth in its test runs. A correction is in preparation.
+- **Diffusion with a coefficient that varies strongly between two walls can grow instead of decaying**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). With `dt(q) - div(mu*grad(q)) = 0`, q = 0 at both walls z = -1, 1 and mu = 1e-4*exp(2*z),
+  every solution decays, but the computed one has a growing mode, of rate 0.34 at N = 24 and 7.8 at
+  N = 48. The profile is smooth and positive; more points make it worse. The run stops on NaN, or
+  ends with finite wrong values (error 6.7e-3 at t = 4 for N = 32, against 5e-6 with the remedy below). Variable viscosity is concerned in
+  the same way.
+  - *When:* the coefficient of the highest derivative varies along a Chebyshev axis and is on the
+    implicit side. Growth was seen for mu = exp(a z) from a = 2, and for 1 + 0.9 tanh(b z) from
+    b = 2.3, where the largest value of mu is about 16 times the smallest. No safe ratio is
+    established yet. A large time step can hide the growth.
+  - *What to do:* divide the equation by mu, so that the highest derivative has a constant
+    coefficient. With `r = 1/mu` and `h = mu'/mu` as given fields: `r*dt(q) - lap(q) - h*dz(q) = 0`. In 100
+    test runs none grew, against 66 as first written. For a velocity,
+    `r*dt(u) - lap(u) - h*dz(u) + r*grad(p) = 0` with `0.01*div(u) = 0`: 3 of 100 still grew, all for a
+    viscosity that varies by a factor 2e4, against 67. (This form is for a term `div(mu*grad(u))`;
+    a full stress tensor has other terms.) Putting only the variable part on the explicit side does
+    not help.
+  - *Runs already done:* repeat one with the divided equation and compare.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
