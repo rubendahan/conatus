@@ -783,6 +783,13 @@ changelog itself is the full record:
 <li><p>A correction is in preparation.</p></li>
 </ul>
 </li>
+<li><p><strong>An adaptive run continued from a checkpoint can miss its tolerance</strong> (measured on 0.5.2; earlier versions were not measured; found after the release). With <code class="docutils literal notranslate"><span class="pre">EmbeddedError(...,</span> <span class="pre">adapt=True)</span></code>, <code class="docutils literal notranslate"><span class="pre">restart()</span></code> and a flow with a pressure between walls, the time step can grow far beyond what the tolerance allows. Rayleigh-Bénard at Ra = 1e5 on 32 x 24 points with tol = 1e-6, continued from a checkpoint, had a relative error in the velocity of 1.2e-3 with RKGFY, 1.1e-4 with RK222, 6.1e-5 with RKSMR and 8.1e-6 with RK443; the same runs without the restart had 1e-9 to 2e-7. A warning is given, but it names only a tau unknown such as <code class="docutils literal notranslate"><span class="pre">tau_p</span></code>, not the velocity.</p>
+<ul class="simple">
+<li><p><em>What to do:</em> there is no tested remedy yet. Compare the time steps after the restart with those before it: a sudden growth is the sign. A run with a constant time step does not meet this case.</p></li>
+<li><p>In a spherical shell the restarted fields were right, with about 9 times more steps. Without a pressure the restart is exact.</p></li>
+<li><p>A correction is in preparation.</p></li>
+</ul>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> with a large additive offset (0.5.1 known limitation): fixed, see above.</p></li>
 <li><p>Periodic-orbit continuation in state units 1e-8 now turns a fold of cycles.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">res.mode(i)</span></code> normalisation across resolutions: fixed, see above.</p></li>
