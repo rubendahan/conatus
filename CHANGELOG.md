@@ -281,6 +281,16 @@ Steady states, orbits and eigenvalues
     steps in the same three flows without this growth.
   - *Runs already done with `CNLF2`:* do not use the pressure, nor what is computed from it.
   - A correction is in preparation.
+- **A diffusivity or viscosity that is zero at a wall, with a value given at that wall** (measured
+  on 0.5.2; earlier versions were not measured; found after the release). For `div(mu*grad(q))` with
+  mu proportional to the distance to the wall, the equation cannot hold a condition such as `q = 0`
+  there, and nothing says so. Between plane walls the run grows without bound. In an annulus (radii
+  1 and 2, mu = r - 1) the slowest decay rate is 40, 31 and 26 % off for N = 24, 48 and 96.
+  - *What to do:* give a zero derivative at that wall instead (`dz(q) = 0`, or `dr(q) = 0`). The
+    decay rates then converge as 1/N^2 (0.95, 0.24 and 0.06 % off in the annulus). This was checked
+    on the rates, not in long runs.
+  - `mu*lap(q)` with the same mu and `q = 0` is right.
+  - A message that refuses such a condition is in preparation.
 
 Unchanged from 0.5.1:
 
