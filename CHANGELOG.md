@@ -324,18 +324,22 @@ Steady states, orbits and eigenvalues
   - With a coefficient that varies strongly between the walls the loss is larger, see the entry on
     variable diffusivity above.
   - A correction is in preparation.
-- **Adaptive time steps switched on during a run, or after a restart, can miss their tolerance**
-  (measured on 0.5.2; earlier versions were not measured; found after the release). When
-  `EmbeddedError(..., adapt=True)` is made on a simulation that has already run, or after
-  `restart()`, and the flow has a pressure between walls, the time step can grow far beyond what the
-  tolerance allows. Rayleigh-Bénard at Ra = 1e5 on 32 x 24 points with tol = 1e-6, continued from a
-  checkpoint, had a relative error in the velocity of 1.2e-3 with RKGFY, 1.1e-4 with RK222, 6.1e-5
-  with RKSMR and 8.1e-6 with RK443; the same runs without the restart had 1e-9 to 2e-7. A warning is
-  given, but it names only a tau unknown such as `tau_p`, not the velocity. In another case, without
-  a checkpoint (temperature offset 300, RK443, 40 constant steps, then adaptive steps), the run
-  stopped on NaN.
-  - *What to do:* there is no tested remedy yet. A sudden growth of the time step is the sign. A run
-    with a constant time step does not meet this case.
+- **Adaptive time steps can miss their tolerance when they start during a run, after a restart, or
+  from a very small perturbation** (measured on 0.5.2; earlier versions were not measured; found
+  after the release). When `EmbeddedError(..., adapt=True)` is made on a simulation that has already
+  run, or after `restart()`, and the flow has a pressure between walls, the time step can grow far
+  beyond what the tolerance allows. Rayleigh-Bénard at Ra = 1e5 on 32 x 24 points with tol = 1e-6,
+  continued from a checkpoint, had a relative error in the velocity of 1.2e-3 with RKGFY, 1.1e-4
+  with RK222, 6.1e-5 with RKSMR and 8.1e-6 with RK443; the same runs without the restart had 1e-9 to
+  2e-7. A warning is given, but it names only a tau unknown such as `tau_p`, not the velocity. In
+  another case, without a checkpoint (temperature offset 300, RK443, 40 constant steps, then
+  adaptive steps), the run stopped on NaN. It also happens from t = 0 when the velocity starts very
+  small: conduction plus a perturbation of 1e-8, with RK443 and tol = 1e-6, gave a velocity 7.2e-3
+  off, this time with a warning that names it. A start from a perturbation of 1e-2 was right.
+  - *What to do:* use a constant time step, no larger than the last one before the checkpoint, and
+    check it against a run at half the step. In the same flow, constant steps with RK222 stayed
+    within 1.8e-6 of the reference over 12000 steps. Only this flow was measured. A sudden growth of
+    the time step is the sign of the fault.
   - In a spherical shell the restarted fields were right, with about 9 times more steps. Without a
     pressure the restart is exact.
   - A correction is in preparation.
@@ -345,8 +349,9 @@ Steady states, orbits and eigenvalues
   wrong without a message from Conatus. This can happen with a formula that is finite everywhere:
   for `lap(u) - log(U - 1)*u = f` on a disk, with U = 1 + exp(-k*r) and N = 48, the interpolated U
   dips below 1, and u was 71 % off for k = 10 and 107 % off for k = 15. On an annulus `1/(U - U0)`
-  with U0 = 1e9 gave errors of 1e-3 to 6e-2. In a box such a coefficient is refused. The sphere, the
-  ball and the shell were not measured.
+  with U0 = 1e9 gave errors of 1e-3 to 6e-2. In a box such a coefficient is refused. In a ball and a
+  shell the cases measured were refused too, without naming the cause. The sphere was not measured.
+  A right-hand side that is not finite gives a solution that is NaN, without a message.
   - *What to do:* NumPy prints `invalid value encountered` or `divide by zero encountered` when the
     model is built. Do not use the result of a run that printed it, and check that each coefficient
     is finite on a fine grid.
