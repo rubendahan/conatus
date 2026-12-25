@@ -244,6 +244,28 @@ Steady states, orbits and eigenvalues
   - `critical()` gave no wrong value for these flows, but its message that the growth rate keeps one
     sign over the interval can be false for the same reason.
   - A correction is in preparation.
+- **Stability about a given base state: `linearize(about=...)` can misread the base** (measured on
+  0.5.2; earlier versions were not measured; found after the release). The base is read at the grid
+  points and at 64 instants per period, and what these miss is not always reported.
+  - *A travelling wave with `period=`,* for example `3*cos(x - 2*pi*t)`, can be taken as uniform
+    along x, with the default options and no warning. `optimal_gain` returned a value in 230 of 450
+    cases and refused the others. The same wave shifted along x gave 1.876 and 0.424, where the two
+    must be equal. `floquet` uses the same operator and was not measured on this case. *What to do:*
+    do not use `period=` with a base that varies along a periodic direction; there is no safe remedy
+    yet.
+  - *Fast oscillations in time:* `floquet` with a base in `cos(2*pi*m*t)`, period 1, was right for m
+    = 1 and 8, refused m = 20 and 40, and returned 11.33 for 5.33 at m = 64 and 128 with no message
+    about the base. *What to do:* keep the frequencies of the base well below 64 per period.
+  - *A base state too sharp for the grid across the walls:* `floquet`, `optimal_gain` and
+    `resolvent` do not report it, and `eigenvalues()` misses the narrowest cases (a spike of width
+    1e-4 on N = 64 gave -3.47 for 23.98). In our cases this needed `base_residual="accept"` or a
+    time-periodic base: the default check of a steady base refuses one that does not solve its
+    equations on the grid, but it is not made for a periodic base. *What to do:* repeat with twice
+    the points, and leave the default check on.
+  - With `base_residual="accept"`, a steady base that varies along x between the grid points only,
+    such as `cos(4*x)` on 4 points, is also taken as uniform. *What to do:* give more points along x
+    than four per wavelength.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 

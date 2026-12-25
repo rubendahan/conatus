@@ -119,7 +119,8 @@ API reference and the numerical methods.
   smallest. A streamfunction
   equation between no-slip walls can grow at small time steps: write the flow in velocity and
   pressure. On a coarse grid `least_stable()` can return a slower mode without a warning: check with
-  `eigenvalues(N, drift=...)`. When each happens and how to check a run you already have:
+  `eigenvalues(N, drift=...)`. `linearize(about=...)` with `period=` can take a travelling wave as
+  uniform along x: do not use it with a base that varies along a periodic direction. When each happens and how to check a run you already have:
   [changelog, known limitations of 0.5.2](https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md#known-limitations).
 - **CPU speed.** The CPU path uses NumPy transforms with compiled banded solves. It suits eigenvalue
   problems, small grids and setting a run up. Large grids can be slow on it.
