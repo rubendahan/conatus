@@ -311,6 +311,18 @@ Steady states, orbits and eigenvalues
   - With a coefficient that varies strongly between the walls the loss is larger, see the entry on
     variable diffusivity above.
   - A correction is in preparation.
+- **An adaptive run continued from a checkpoint can miss its tolerance** (measured on 0.5.2; earlier
+  versions were not measured; found after the release). With `EmbeddedError(..., adapt=True)`,
+  `restart()` and a flow with a pressure between walls, the time step can grow far beyond what the
+  tolerance allows. Rayleigh-Bénard at Ra = 1e5 on 32 x 24 points with tol = 1e-6, continued from a
+  checkpoint, had a relative error in the velocity of 1.2e-3 with RKGFY, 1.1e-4 with RK222, 6.1e-5
+  with RKSMR and 8.1e-6 with RK443; the same runs without the restart had 1e-9 to 2e-7. A warning is
+  given, but it names only a tau unknown such as `tau_p`, not the velocity.
+  - *What to do:* there is no tested remedy yet. Compare the time steps after the restart with those
+    before it: a sudden growth is the sign. A run with a constant time step does not meet this case.
+  - In a spherical shell the restarted fields were right, with about 9 times more steps. Without a
+    pressure the restart is exact.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
