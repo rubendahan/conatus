@@ -195,9 +195,13 @@ Steady states, orbits and eigenvalues
     `UnderResolvedWarning` that may appear names the wrong cause. A mapped domain with a constant
     coefficient did not grow in our tests. `eigenvalues()` sets these modes aside with a warning.
   - *What to do:* divide the equation by mu, so that the highest derivative has a constant
-    coefficient. With `r = 1/mu` and `h = mu'/mu` as given fields: `r*dt(q) - lap(q) - h*dz(q) = 0`. In 100
-    test runs none grew, against 66 as first written. This is for a scalar; the runs had 400 steps,
-    so repeat yours with a second dt.
+    coefficient. With `r = 1/mu` and `h = mu'/mu` as given fields: `r*dt(q) - lap(q) - h*dz(q) = 0`.
+    In 100 test runs none grew, against 66 as first written. This is for a scalar, and it has a
+    limit (added on 25 December after runs of 12000 steps): it loses digits when the smallest mu
+    times dt, divided by the square of the half width, is very small. On N = 32 with RK222 the
+    relative error was about 1e-3 at 1e-10, 1e-2 at 1e-11 and 0.1 to 0.3 at 1e-12, and one run at
+    1e-14 grew; no message says so. Keep that number well above 1e-10, and compare with a run at a
+    larger dt.
   - *For a velocity there is no safe remedy yet* (corrected on 25 December: this note first gave the
     divided form `r*dt(u) - lap(u) - h*dz(u) + r*grad(p) = 0`). For a viscosity that varies by a
     factor 2e4 it blew up in a long run (12000 steps at dt = 1e-4) that looked right over 800 steps.

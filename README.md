@@ -115,7 +115,8 @@ API reference and the numerical methods.
   on a grid that is fine along the walls: write the continuity equation as `0.01*div(u) = 0`,
   or with a smaller factor on very fine grids. Diffusion
   or viscosity that varies strongly between two walls can make a run grow: for a scalar, divide the equation by the
-  coefficient; for a velocity there is no safe remedy yet, keep the largest value below 6 times the
+  coefficient
+  (not at very small time steps); for a velocity there is no safe remedy yet, keep the largest value below 6 times the
   smallest. A streamfunction
   equation between no-slip walls can grow at small time steps: write the flow in velocity and
   pressure. On a coarse grid `least_stable()` can return a slower mode without a warning: check with
