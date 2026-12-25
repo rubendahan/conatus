@@ -187,9 +187,11 @@ Steady states, orbits and eigenvalues
   ends with finite wrong values (error 6.7e-3 at t = 4 for N = 32, against 5e-6 with the remedy below). Variable viscosity is concerned in
   the same way.
   - *When:* the coefficient of the highest derivative varies along a Chebyshev axis and is on the
-    implicit side. Growth was seen for mu = exp(a z) from a = 2, and for 1 + 0.9 tanh(b z) from
-    b = 2.3, where the largest value of mu is about 16 times the smallest. No safe ratio is
-    established yet. A large time step can hide the growth.
+    implicit side. What counts is the ratio of the largest to the smallest value of mu: in 4337 random
+    smooth profiles none of the 2791 with a ratio below 6 grew; growth was seen from 9, and in most
+    profiles above 200. This was measured, not proved. A large time step can hide the growth. The
+    `UnderResolvedWarning` that may appear names the wrong cause. A mapped domain with a constant
+    coefficient did not grow in our tests. `eigenvalues()` sets these modes aside with a warning.
   - *What to do:* divide the equation by mu, so that the highest derivative has a constant
     coefficient. With `r = 1/mu` and `h = mu'/mu` as given fields: `r*dt(q) - lap(q) - h*dz(q) = 0`. In 100
     test runs none grew, against 66 as first written. For a velocity,
