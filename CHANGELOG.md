@@ -234,6 +234,8 @@ Steady states, orbits and eigenvalues
   - *Eigenvalues:* with the default options `eigenvalues()`, `least_stable()` and `critical()` gave
     the right first mode in our tests; the false modes stay in the list, flagged. `optimal_gain` of
     such a model can be wrong without a message (1e265 at Re = 1000, N = 32): use the velocity form.
+    On a `MappedBox` the first mode itself can be false without a message (seen on the
+    development version, not measured on 0.5.2): pass `drift=`.
   - A correction is in preparation.
 - **`least_stable()` can return a slower mode without a warning when the grid is too coarse**
   (0.5.0, 0.5.1 and 0.5.2; earlier versions were not measured; found after the release). When the leading
@@ -366,6 +368,18 @@ Steady states, orbits and eigenvalues
   - *What to do:* let the classifier test `numpy.isfinite` first and give a state that is not finite
     its own label. Check that the data given to `linearize()` and the vector field given to
     `unstable_manifold` are finite in the range used.
+  - A correction is in preparation.
+- **`simulate()` does not warn of a grid that is too coarse on the infinite line, and not always on
+  compound walls or a `MappedBox`** (measured on 0.5.2; earlier versions were not measured; found
+  after the release). The solution is the one of the grid you gave, but nothing says that it is far
+  from the exact one. Errors met without a warning: 0.74 of the variation of u at N = 12 and 0.076
+  at N = 24 for a smooth pulse on the line; 0.34 at N = 128 for a front of width 0.14 on the line;
+  0.10 at 12 + 12 points for a layer of width 0.028 on compound walls; 4 at 32 x 28 points for a
+  front of width 0.023 in a mapped box. The same smooth cases converge to rounding or to the error
+  of the time step on a finer grid.
+  - *What to do:* on these axes repeat the run with 3/2 times the points and compare. `explain()`
+    says that the check is not available on the line and on compound walls; on a `MappedBox` it says
+    nothing.
   - A correction is in preparation.
 
 Unchanged from 0.5.1:
