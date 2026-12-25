@@ -264,9 +264,8 @@ Steady states, orbits and eigenvalues
   - *A travelling wave with `period=`,* for example `3*cos(x - 2*pi*t)`, can be taken as uniform
     along x, with the default options and no warning. `optimal_gain` returned a value in 230 of 450
     cases and refused the others. The same wave shifted along x gave 1.876 and 0.424, where the two
-    must be equal. `floquet` uses the same operator and was not measured on this case. *What to do:*
-    do not use `period=` with a base that varies along a periodic direction; there is no safe remedy
-    yet.
+    must be equal. `floquet` did the same in 60 of 96 cases. *What to do:* do not use `period=` with
+    a base that varies along a periodic direction; there is no safe remedy yet.
   - *Fast oscillations in time:* `floquet` with a base in `cos(2*pi*m*t)`, period 1, was right for m
     = 1 and 8, refused m = 20 and 40, and returned 11.33 for 5.33 at m = 64 and 128 with no message
     about the base. *What to do:* keep the frequencies of the base well below 64 per period.
