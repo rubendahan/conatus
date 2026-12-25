@@ -277,6 +277,15 @@ Steady states, orbits and eigenvalues
     time-periodic base: the default check of a steady base refuses one that does not solve its
     equations on the grid, but it is not made for a periodic base. *What to do:* repeat with twice
     the points, and leave the default check on.
+  - *A wrong velocity beside a strong buoyancy* (added on 25 December): the default check of a
+    steady base compares what is left of its equations with their largest term. In a channel heated
+    from below with the flow U = 1 - y^2 driven by a force, a base velocity wrong by 10 % was
+    refused at Ra = 1e4 and 1e5 but accepted, and called a steady solution by `explain()`, from Ra =
+    1e6; one wrong by 100 % was accepted from Ra = 1e7. The growth rate hardly changed in this case,
+    but the imaginary part of the leading eigenvalue, hence the phase speed, was wrong by the same
+    10 % or 100 %. The right base was accepted everywhere, with its right result. *What to do:* when
+    buoyancy or another term is much larger than the viscous one, check the balance of each velocity
+    component of your base by itself (here force plus viscosity times U'' must be zero).
   - With `base_residual="accept"`, a steady base that varies along x between the grid points only,
     such as `cos(4*x)` on 4 points, is also taken as uniform. *What to do:* give more points along x
     than four per wavelength.
