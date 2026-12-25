@@ -280,12 +280,13 @@ Steady states, orbits and eigenvalues
     than four per wavelength.
   - A correction is in preparation.
 - **`CNLF2` returns a wrong pressure after a few hundred steps** (measured on 0.5.2; 0.5.1 has the
-  same code, 0.5.0 does not; found after the release). In a channel with no-slip or stress-free
-  walls and in convection, in velocity-pressure form, the pressure was off by more than 1e-3 from
-  step 400 to 800, then grew without a message about it. The run stopped with a `NumericalError`
-  between steps 4500 and 4800, whatever the time step. The velocity agreed with RK222 to 1e-6 where
-  it could be compared. In a forced channel only the constant level of the pressure was wrong up to
-  about step 550; after that the whole pressure was.
+  same code, 0.5.0 does not; found after the release; wording corrected on 25 December). In
+  velocity-pressure form between plane walls, the constant level of the pressure grows by a factor
+  of about 1.19 per step, starting from rounding, without a message about it. In our linear tests
+  (channels with no-slip or stress-free walls, and convection below onset) it showed after 400 to
+  800 steps, whatever the time step, and the run stopped with a `NumericalError` after 4300 to 4800
+  steps. Pressure differences are lost too once that level is large. The velocity stayed right in
+  these flows. A flow whose mean pressure is exactly zero at the start and stays so did not show it.
   - *The velocity can be wrong too* (added on 25 December). In an annulus, a disk and a ball, with
     nu = 1e-3, half gap or radius 1, N = 32 and dt = 1e-4, the velocity was wrong by step 400 to
     600; at dt = 1e-2 it was right up to step 2000, with a wrong pressure in the annulus and the
