@@ -210,6 +210,25 @@ Steady states, orbits and eigenvalues
   - *Runs already done:* for a scalar, repeat one with the divided equation and compare. For a
     velocity, compute the ratio; above 6 the run is in doubt.
   - A correction is in preparation.
+- **On a half line, a flow towards the wall that grows with the distance makes the solution
+  explode** (measured on 0.5.2; earlier versions were not measured; found after the release). The
+  equation `dt(q) - nu*lap(q) - c*Z*dy(q) = 0` with `Z = y`, as near a stagnation point, has a
+  growing mode in its matrices that the equation does not have, whatever N. With nu = 0.1, c = 0.5,
+  N = 32, `RK222` and dt = 1e-3, the exact solution stays below 0.4 and the computed one reached 2e8
+  at t = 0.2 and 3e58 at t = 1, without a message about the growth.
+  - The seven schemes we tried failed, with q = 0 or dy(q) = 0 at the wall, and with the term
+    written as `dy(Z*q) - q` or inside `explicit(...)`. A weaker flow takes longer: with c = 0.1 and
+    N = 32 the error was 0.06 at t = 1 and 6e4 at t = 3. A large time step can damp the false mode
+    and hide it. On the development version, `Z*Z*dy(q)` and `(1 + Z)*dy(q)` have the same false
+    growth.
+  - *On the whole line* the same term gives a wrong solution that does not decay, without a warning:
+    with c = 1 and a scale of 1, the error at t = 12 was 1.2 at N = 24 and 0.02 at N = 64, where the
+    exact solution is 1e-10. With c = 0.1 it was right at N = 48.
+  - *What to do:* replace the half line by an interval with a second wall far away, for example
+    `cn.walls(0, 10)` with q = 0 at both ends. For c = 0.1, 0.5 and 2, on (0, 6) and (0, 10) with N
+    = 48 and 64, the error stayed below 1e-6 over 12000 steps. This holds while the solution stays
+    far from the second wall. Diffusion alone on the half line was right over the same time.
+  - A correction is in preparation.
 - **A streamfunction equation between no-slip walls can grow at small time steps** (measured on
   0.5.2; earlier versions were not measured; found after the release). The equation `dt(lap(q)) -
   nu*lap(lap(q)) = ...` with q and dz(q) given at a wall has false growing modes, of rate about nu
