@@ -286,9 +286,15 @@ Steady states, orbits and eigenvalues
   between steps 4500 and 4800, whatever the time step. The velocity agreed with RK222 to 1e-6 where
   it could be compared. In a forced channel only the constant level of the pressure was wrong up to
   about step 550; after that the whole pressure was.
+  - *The velocity can be wrong too* (added on 25 December). In an annulus, a disk and a ball, with
+    nu = 1e-3, half gap or radius 1, N = 32 and dt = 1e-4, the velocity was wrong by step 400 to
+    600; at dt = 1e-2 it was right up to step 2000, with a wrong pressure in the annulus and the
+    disk. These runs stopped between steps 4100 and 4400. The equation `dt(lap(q)) - nu*lap(lap(q))
+    = 0` with q = 0 and dz(dz(q)) = 0 at both walls, which has no pressure, went wrong by step 200.
   - *What to do:* use another scheme, for example `SBDF2` or `RK222`. The 12 other schemes ran 20000
     steps in the same three flows without this growth.
-  - *Runs already done with `CNLF2`:* do not use the pressure, nor what is computed from it.
+  - *Runs already done with `CNLF2`:* do not use the pressure, nor what is computed from it. In an
+    annulus, a disk or a ball, or for a streamfunction equation, repeat the run with another scheme.
   - A correction is in preparation.
 - **A diffusivity or viscosity that is zero at a wall, with a value given at that wall** (measured
   on 0.5.2; earlier versions were not measured; found after the release). For `div(mu*grad(q))` with
