@@ -204,6 +204,25 @@ Steady states, orbits and eigenvalues
     not help.
   - *Runs already done:* repeat one with the divided equation and compare.
   - A correction is in preparation.
+- **A streamfunction equation between no-slip walls can grow at small time steps** (measured on
+  0.5.2; earlier versions were not measured; found after the release). The equation `dt(lap(q)) -
+  nu*lap(lap(q)) = ...` with q and dz(q) given at a wall has false growing modes, of rate about nu
+  N^4 / h^4 (h the half-gap, N the points between the walls). Plane Poiseuille flow at Re = 1000
+  with N = 32 and dt = 0.01 stops on NaN with RK222, RK443 and CNAB2. A run that ends before the
+  overflow returns wrong finite values: with CNAB2, N = 64 and dt = 0.005 the error is 8e-4 at t =
+  0.3 without a message.
+  - *When:* a second-order operator under the time derivative, and both the unknown and its normal
+    derivative given at one or both walls. With CNAB2 the run grows at every time step; with the
+    others when dt is below c h^4 / (nu N^4), c up to 19 for RK222, 13 for RK443, 11 for SBDF3 and
+    6.5 for SBDF2. SBDF2 is therefore not a cure.
+  - *What to do:* write the flow in velocity and pressure, `dt(u) - nu*lap(u) + grad(p) = ...` with
+    `div(u) = 0`, and read the first item of this list. In 20 runs of Poiseuille flow (Re = 1000 and
+    10000, N = 32 and 64, five schemes) this form was right each time; the streamfunction form
+    failed in 14.
+  - *Eigenvalues:* with the default options `eigenvalues()`, `least_stable()` and `critical()` gave
+    the right first mode in our tests; the false modes stay in the list, flagged. `optimal_gain` of
+    such a model can be wrong without a message (1e265 at Re = 1000, N = 32): use the velocity form.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 

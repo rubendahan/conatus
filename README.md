@@ -114,7 +114,9 @@ API reference and the numerical methods.
 - **Known issues in 0.5.2** (the first one also in 0.5.0 and 0.5.1)**.** Time-stepped incompressible flow between plane walls can go wrong
   on a grid that is fine along the walls: write the continuity equation as `0.01*div(u) = 0`. Diffusion
   or viscosity that varies strongly between two walls can make a run grow: divide the equation by the
-  coefficient, and in that form leave `div(u) = 0` as it is. When each happens and how to check a run you already have:
+  coefficient, and in that form leave `div(u) = 0` as it is. A streamfunction
+  equation between no-slip walls can grow at small time steps: write the flow in velocity and
+  pressure. When each happens and how to check a run you already have:
   [changelog, known limitations of 0.5.2](https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md#known-limitations).
 - **CPU speed.** The CPU path uses NumPy transforms with compiled banded solves. It suits eigenvalue
   problems, small grids and setting a run up. Large grids can be slow on it.
