@@ -338,6 +338,18 @@ Steady states, orbits and eigenvalues
   - In a spherical shell the restarted fields were right, with about 9 times more steps. Without a
     pressure the restart is exact.
   - A correction is in preparation.
+- **On a disk or an annulus, a coefficient that is not a number is taken as zero** (measured on
+  0.5.2; earlier versions were not measured; found after the release). When a coefficient evaluates
+  to NaN or infinity at some points, it is dropped instead of being refused, and the solution is
+  wrong without a message from Conatus. This can happen with a formula that is finite everywhere:
+  for `lap(u) - log(U - 1)*u = f` on a disk, with U = 1 + exp(-k*r) and N = 48, the interpolated U
+  dips below 1, and u was 71 % off for k = 10 and 107 % off for k = 15. On an annulus `1/(U - U0)`
+  with U0 = 1e9 gave errors of 1e-3 to 6e-2. In a box such a coefficient is refused. The sphere, the
+  ball and the shell were not measured.
+  - *What to do:* NumPy prints `invalid value encountered` or `divide by zero encountered` when the
+    model is built. Do not use the result of a run that printed it, and check that each coefficient
+    is finite on a fine grid.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
