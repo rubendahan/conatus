@@ -250,9 +250,11 @@ Steady states, orbits and eigenvalues
     `eigenvalues(N, drift=...)` was wrong with no warning in 55: at Ra = 1e10 it returned -0.19 for
     a true growth rate of 69948, and the same value on a finer grid. The only sign is a line in
     `res.log`, "set-aside mode(s) of larger growth lie beyond SET_ASIDE_FAR"; it calls them tau
-    modes, which can be false. If it is there, the leading mode is not established. No tested remedy
-    yet; solving for the flow without the carried scalar avoids the case when the scalar does not
-    act on the flow.
+    modes, which can be false. If it is there, the leading mode is not established.
+  - *What to do then:* run `eigenvalues()` with `spurious="none"` and without `drift`, at N and at
+    3N/2 or 2N, and take the fastest mode of the first run that the second also has within 1 %. On
+    0.5.2 this gave the right mode in all 56 cases of this kind that we tried, and in 6 of 6 for
+    plane Poiseuille flow at Re = 5772 and 10000. With 0.1 % it failed in 2 of 56.
   - `critical()` gave no wrong value for these flows, but its message that the growth rate keeps one
     sign over the interval can be false for the same reason.
   - A correction is in preparation.
