@@ -196,15 +196,15 @@ Steady states, orbits and eigenvalues
     coefficient did not grow in our tests. `eigenvalues()` sets these modes aside with a warning.
   - *What to do:* divide the equation by mu, so that the highest derivative has a constant
     coefficient. With `r = 1/mu` and `h = mu'/mu` as given fields: `r*dt(q) - lap(q) - h*dz(q) = 0`. In 100
-    test runs none grew, against 66 as first written. For a velocity,
-    `r*dt(u) - lap(u) - h*dz(u) + r*grad(p) = 0` with `div(u) = 0` as it is: in this divided form do
-    not put a small factor on div(u) (corrected on 25 December; this note first gave 0.01). For a
-    viscosity that varies by a factor 2e4, none of 9 runs blew up with factor 1, 1 with 0.01, 4 with
-    1e-4 and all with 1e-6. One of the 9 rose slowly (0.1 to 0.3 in 800 steps), not explained yet:
-    the velocity form is less tested than the scalar one, so check it with a second dt and N. (This form is for a term `div(mu*grad(u))`;
-    a full stress tensor has other terms.) Putting only the variable part on the explicit side does
-    not help.
-  - *Runs already done:* repeat one with the divided equation and compare.
+    test runs none grew, against 66 as first written. This is for a scalar; the runs had 400 steps,
+    so repeat yours with a second dt.
+  - *For a velocity there is no safe remedy yet* (corrected on 25 December: this note first gave the
+    divided form `r*dt(u) - lap(u) - h*dz(u) + r*grad(p) = 0`). For a viscosity that varies by a
+    factor 2e4 it blew up in a long run (12000 steps at dt = 1e-4) that looked right over 800 steps.
+    Keep the ratio of the largest to the smallest viscosity below 6, or wait for the correction.
+  - Putting only the variable part on the explicit side does not help.
+  - *Runs already done:* for a scalar, repeat one with the divided equation and compare. For a
+    velocity, compute the ratio; above 6 the run is in doubt.
   - A correction is in preparation.
 - **A streamfunction equation between no-slip walls can grow at small time steps** (measured on
   0.5.2; earlier versions were not measured; found after the release). The equation `dt(lap(q)) -
