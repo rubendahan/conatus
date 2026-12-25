@@ -266,6 +266,17 @@ Steady states, orbits and eigenvalues
     such as `cos(4*x)` on 4 points, is also taken as uniform. *What to do:* give more points along x
     than four per wavelength.
   - A correction is in preparation.
+- **`CNLF2` returns a wrong pressure after a few hundred steps** (measured on 0.5.2; 0.5.1 has the
+  same code, 0.5.0 does not; found after the release). In a channel with no-slip or stress-free
+  walls and in convection, in velocity-pressure form, the pressure was off by more than 1e-3 from
+  step 400 to 800, then grew without a message about it. The run stopped with a `NumericalError` at
+  step 4600 or 4800, whatever the time step. The velocity agreed with RK222 to 1e-6 where it could
+  be compared. In these runs the growing part was in the mode k = 0 of the pressure; the other modes
+  were not checked separately.
+  - *What to do:* use another scheme, for example `SBDF2` or `RK222`. The 12 other schemes ran 20000
+    steps in the same three flows without this growth.
+  - *Runs already done with `CNLF2`:* do not use the pressure, nor what is computed from it.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
