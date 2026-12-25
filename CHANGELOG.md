@@ -173,7 +173,9 @@ Steady states, orbits and eigenvalues
     x = 4.6. Wrong runs were seen from x = 24.
   - *What to do:* write the continuity equation as `0.01*div(u) = 0`. The equations are the same and `u`
     and `p` keep their meaning; at x = 57, 114 and 191 the wall shear then agrees with a run at N = 128
-    to 1e-8. In the ready-made models (`cn.problems.native.channel`, `plane_couette`,
+    to 1e-8. The factor 0.01 is enough up to about x = 400; above, write 2.5/x in its place (added on
+    25 December). In 154 random channels that grow as first written, 57 still grew with 0.01, all above
+    x = 1300, and none with 2.5/x. A factor smaller than needed did no harm in our runs. In the ready-made models (`cn.problems.native.channel`, `plane_couette`,
     `rayleigh_benard`, the Stokes and Ekman layers) the equation cannot be changed: take more points
     between the walls (N^3 > Re k^2 / 3), or write the model out with the changed line.
   - *Runs already done:* if x is above 3, look at the velocity spectrum along the walls. Energy that

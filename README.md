@@ -112,7 +112,8 @@ API reference and the numerical methods.
   the new one, and each change has a line in the
   [changelog](https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md).
 - **Known issues in 0.5.2** (the first one also in 0.5.0 and 0.5.1)**.** Time-stepped incompressible flow between plane walls can go wrong
-  on a grid that is fine along the walls: write the continuity equation as `0.01*div(u) = 0`. Diffusion
+  on a grid that is fine along the walls: write the continuity equation as `0.01*div(u) = 0`,
+  or with a smaller factor on very fine grids. Diffusion
   or viscosity that varies strongly between two walls can make a run grow: divide the equation by the
   coefficient, and in that form leave `div(u) = 0` as it is. A streamfunction
   equation between no-slip walls can grow at small time steps: write the flow in velocity and
