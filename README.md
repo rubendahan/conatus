@@ -116,7 +116,8 @@ API reference and the numerical methods.
   or viscosity that varies strongly between two walls can make a run grow: divide the equation by the
   coefficient, and in that form leave `div(u) = 0` as it is. A streamfunction
   equation between no-slip walls can grow at small time steps: write the flow in velocity and
-  pressure. When each happens and how to check a run you already have:
+  pressure. On a coarse grid `least_stable()` can return a slower mode without a warning: check with
+  `eigenvalues(N, drift=...)`. When each happens and how to check a run you already have:
   [changelog, known limitations of 0.5.2](https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md#known-limitations).
 - **CPU speed.** The CPU path uses NumPy transforms with compiled banded solves. It suits eigenvalue
   problems, small grids and setting a run up. Large grids can be slow on it.

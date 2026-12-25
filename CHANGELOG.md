@@ -223,6 +223,19 @@ Steady states, orbits and eigenvalues
     the right first mode in our tests; the false modes stay in the list, flagged. `optimal_gain` of
     such a model can be wrong without a message (1e265 at Re = 1000, N = 32): use the velocity form.
   - A correction is in preparation.
+- **`least_stable()` can return a slower mode without a warning when the grid is too coarse**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). When the leading
+  mode fails the resolution tests it is set aside, and the next one is returned without a message.
+  In 240 solves of ordinary flows on N = 12 to 48, 78 were right, 127 were refused and about 30 were
+  wrong with no warning. Rayleigh-Benard convection at Ra = 1e7, k = 3.1, N = 16 checked against 24,
+  gave 525.8 for a true growth rate of 2151.4; a rotating case and a Swift-Hohenberg case were
+  called stable while they are unstable.
+  - *What to do:* check with `eigenvalues(N, drift=...)`, drift being 3N/2: it gave a warning in all
+    35 cases where `least_stable()` was wrong and silent. Or compare with a run at 3N/2 or more, not
+    at N + 2, which repeated the wrong value in 10 of 34 cases.
+  - `critical()` gave no wrong value for these flows, but its message that the growth rate keeps one
+    sign over the interval can be false for the same reason.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
