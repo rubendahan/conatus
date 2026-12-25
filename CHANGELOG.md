@@ -163,7 +163,8 @@ Steady states, orbits and eigenvalues
   the run stops on NaN, or ends normally with a wrong answer and an `UnderResolvedWarning` on `p` that
   names the wrong cause (more points along the walls make it worse). Plane Poiseuille flow with
   N = (200, 64): NaN at Re = 3000 and 5000; at Re = 1500 the run ended normally with the mean wall
-  shear 0.9 % too high.
+  shear 0.9 % too high. Rayleigh-Benard convection (Pr = 1) stops on NaN at Ra = 1e7 with N = (384, 96)
+  and at Ra = 1e8 with N = (512, 128); with a small factor on `div(u)`, as below, both run to the end.
   - *When:* compute x = Re k^2 / N^3, with lengths in half-gaps, k the largest wavenumber of the grid
     along the walls (pi Nx / Lx) and N the points between the walls. In dimensional units
     x = L (k L)^2 / (nu N^3), L the half-gap, for `div(u) = 0` and `dt(u)` written with coefficient 1.
