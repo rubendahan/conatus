@@ -291,6 +291,17 @@ Steady states, orbits and eigenvalues
     on the rates, not in long runs.
   - `mu*lap(q)` with the same mu and `q = 0` is right.
   - A message that refuses such a condition is in preparation.
+- **Very small time steps between walls lose digits** (measured on 0.5.2; earlier versions were not
+  measured; found after the release). The solve of the implicit part is less exact than it should be
+  when `nu*dt`, divided by the square of the half width, is very small, `nu` being the smallest
+  diffusivity or viscosity. No message says so. Over 100000 steps of a heat equation and of a
+  channel flow (RK222 and SBDF2, half width 1) the relative error was at most 6e-11 at 1e-6; 2e-8 to
+  1e-7 at 1e-8, 2e-5 to 4.5e-4 at 1e-10 and 2e-3 to 8e-2 at 1e-12 for N = 32. On N = 96 it was
+  smaller: 3e-10 at 1e-8 and 2e-6 at 1e-10.
+  - *What to do:* compute that number for your run. Below 1e-9, repeat with a larger dt and compare.
+  - With a coefficient that varies strongly between the walls the loss is larger, see the entry on
+    variable diffusivity above.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
