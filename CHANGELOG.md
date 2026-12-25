@@ -167,13 +167,15 @@ Steady states, orbits and eigenvalues
   - *When:* compute x = Re k^2 / N^3, with lengths in half-gaps, k the largest wavenumber of the grid
     along the walls (pi Nx / Lx) and N the points between the walls. In dimensional units
     x = L (k L)^2 / (nu N^3), L the half-gap, for `div(u) = 0` and `dt(u)` written with coefficient 1.
-    No growth was found below x = 5; wrong runs were seen from x = 24.
+    With a viscosity that varies, take its smallest value; a viscosity that vanishes somewhere is not
+    covered by this rule. Stay below x = 3: in 400 random channels no growing mode was found below
+    x = 4.6. Wrong runs were seen from x = 24.
   - *What to do:* write the continuity equation as `0.01*div(u) = 0`. The equations are the same and `u`
     and `p` keep their meaning; at x = 57, 114 and 191 the wall shear then agrees with a run at N = 128
     to 1e-8. In the ready-made models (`cn.problems.native.channel`, `plane_couette`,
     `rayleigh_benard`, the Stokes and Ekman layers) the equation cannot be changed: take more points
-    between the walls (N^3 > Re k^2 / 5), or write the model out with the changed line.
-  - *Runs already done:* if x is above 5, look at the velocity spectrum along the walls. Energy that
+    between the walls (N^3 > Re k^2 / 3), or write the model out with the changed line.
+  - *Runs already done:* if x is above 3, look at the velocity spectrum along the walls. Energy that
     rises towards the shortest waves is the sign; the total energy does not show it.
   - Steady solves, periodic boxes, sine/cosine walls, disk, pipe, annulus and ball do not use this term.
     The spherical shell is still being checked. A correction is in preparation.
