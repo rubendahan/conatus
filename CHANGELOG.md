@@ -356,6 +356,17 @@ Steady states, orbits and eigenvalues
     model is built. Do not use the result of a run that printed it, and check that each coefficient
     is finite on a fine grid.
   - A correction is in preparation.
+- **A run that blows up can be counted as one that decays, in `ensemble_fate` and `EdgeTracker`**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). A state that has
+  become NaN is passed to your classifier, and a comparison with NaN is false. With a test such as
+  `max(abs(u)) > 1`, the member that blew up was labelled as decaying. Two related cases give a
+  false assurance: `linearize()` reports a steady residual of zero when a given source or wall value
+  is NaN, and `unstable_manifold` can accept a polynomial degree as exact when the vector field is
+  not defined at one of its test points.
+  - *What to do:* let the classifier test `numpy.isfinite` first and give a state that is not finite
+    its own label. Check that the data given to `linearize()` and the vector field given to
+    `unstable_manifold` are finite in the range used.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
