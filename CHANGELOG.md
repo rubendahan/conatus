@@ -232,7 +232,7 @@ Steady states, orbits and eigenvalues
     such a model can be wrong without a message (1e265 at Re = 1000, N = 32): use the velocity form.
   - A correction is in preparation.
 - **`least_stable()` can return a slower mode without a warning when the grid is too coarse**
-  (measured on 0.5.2; earlier versions were not measured; found after the release). When the leading
+  (0.5.0, 0.5.1 and 0.5.2; earlier versions were not measured; found after the release). When the leading
   mode fails the resolution tests it is set aside, and the next one is returned without a message.
   In 240 solves of ordinary flows on N = 12 to 48, 78 were right, 127 were refused and about 30 were
   wrong with no warning. Rayleigh-Benard convection at Ra = 1e7, k = 3.1, N = 16 checked against 24,
