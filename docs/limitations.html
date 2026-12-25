@@ -792,6 +792,12 @@ changelog itself is the full record:
 <li><p>A correction is in preparation.</p></li>
 </ul>
 </li>
+<li><p><strong>On a disk or an annulus, a coefficient that is not a number is taken as zero</strong> (measured on 0.5.2; earlier versions were not measured; found after the release). When a coefficient evaluates to NaN or infinity at some points, it is dropped instead of being refused, and the solution is wrong without a message from Conatus. This can happen with a formula that is finite everywhere: for <code class="docutils literal notranslate"><span class="pre">lap(u)</span> <span class="pre">-</span> <span class="pre">log(U</span> <span class="pre">-</span> <span class="pre">1)*u</span> <span class="pre">=</span> <span class="pre">f</span></code> on a disk, with U = 1 + exp(-k*r) and N = 48, the interpolated U dips below 1, and u was 71 % off for k = 10 and 107 % off for k = 15. On an annulus <code class="docutils literal notranslate"><span class="pre">1/(U</span> <span class="pre">-</span> <span class="pre">U0)</span></code> with U0 = 1e9 gave errors of 1e-3 to 6e-2. In a box such a coefficient is refused. The sphere, the ball and the shell were not measured.</p>
+<ul class="simple">
+<li><p><em>What to do:</em> NumPy prints <code class="docutils literal notranslate"><span class="pre">invalid</span> <span class="pre">value</span> <span class="pre">encountered</span></code> or <code class="docutils literal notranslate"><span class="pre">divide</span> <span class="pre">by</span> <span class="pre">zero</span> <span class="pre">encountered</span></code> when the model is built. Do not use the result of a run that printed it, and check that each coefficient is finite on a fine grid.</p></li>
+<li><p>A correction is in preparation.</p></li>
+</ul>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> with a large additive offset (0.5.1 known limitation): fixed, see above.</p></li>
 <li><p>Periodic-orbit continuation in state units 1e-8 now turns a fold of cycles.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">res.mode(i)</span></code> normalisation across resolutions: fixed, see above.</p></li>
