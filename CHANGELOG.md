@@ -189,14 +189,17 @@ Steady states, orbits and eigenvalues
   - *When:* the coefficient of the highest derivative varies along a Chebyshev axis and is on the
     implicit side. What counts is the ratio of the largest to the smallest value of mu: in 4337 random
     smooth profiles none of the 2791 with a ratio below 6 grew; growth was seen from 9, and in most
-    profiles above 200. This was measured, not proved. A large time step can hide the growth. The
+    profiles above 200. A profile chosen to be unfavourable grew at 6.7. This was measured, not proved. A large time step can hide the growth. The
     `UnderResolvedWarning` that may appear names the wrong cause. A mapped domain with a constant
     coefficient did not grow in our tests. `eigenvalues()` sets these modes aside with a warning.
   - *What to do:* divide the equation by mu, so that the highest derivative has a constant
     coefficient. With `r = 1/mu` and `h = mu'/mu` as given fields: `r*dt(q) - lap(q) - h*dz(q) = 0`. In 100
     test runs none grew, against 66 as first written. For a velocity,
-    `r*dt(u) - lap(u) - h*dz(u) + r*grad(p) = 0` with `0.01*div(u) = 0`: 3 of 100 still grew, all for a
-    viscosity that varies by a factor 2e4, against 67. (This form is for a term `div(mu*grad(u))`;
+    `r*dt(u) - lap(u) - h*dz(u) + r*grad(p) = 0` with `div(u) = 0` as it is: in this divided form do
+    not put a small factor on div(u) (corrected on 25 December; this note first gave 0.01). For a
+    viscosity that varies by a factor 2e4, none of 9 runs blew up with factor 1, 1 with 0.01, 4 with
+    1e-4 and all with 1e-6. One of the 9 rose slowly (0.1 to 0.3 in 800 steps), not explained yet:
+    the velocity form is less tested than the scalar one, so check it with a second dt and N. (This form is for a term `div(mu*grad(u))`;
     a full stress tensor has other terms.) Putting only the variable part on the explicit side does
     not help.
   - *Runs already done:* repeat one with the divided equation and compare.
