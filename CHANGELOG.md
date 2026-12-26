@@ -931,7 +931,8 @@ Steady states, orbits and eigenvalues
     accepted, and the last one is ignored. The remedy below is right there too, bit for bit, in the four cases.
   - *Not affected:* zero (`u=0` at a wall); initial data given as one function, which are refused, except on a
     `MappedBox`; and a domain with one coordinate, `Box(z=walls(0, 1))` or `Box(x=periodic(L))`: a vector has
-    one component there, and `W=lambda z: z + 1` is right.
+    one component there, and `W=lambda z: z + 1` is right for a given field (with an interior wall,
+    `cn.walls(-1, 0, 1)`, it can be refused: give a list of one value).
   - *What to do:* give one value per component, each with the shape of the others: `0*` in front of the same
     expression, not a bare `0`.
 
