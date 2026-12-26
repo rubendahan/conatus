@@ -1067,6 +1067,46 @@ Steady states, orbits and eigenvalues
     two or three values of N; here the answer changes each time.
 
   - *Not covered by these remedies:* chains of five or more almost equal modes can still be missed.
+- **Implicit solves can lose digits, or all of them, when unknowns are written in very small or very large
+  units** (measured on 0.5.2; 0.5.0, 0.5.1 and the GPU were not run; found after the release). The
+  elimination in use treats the boundary rows apart from the rest; one with full row pivoting solves the same
+  systems much better. No message says so. The solves of adjoints are hit much harder than those of a run.
+  - *When:* the unknowns of a model are in units many powers of ten apart from those in which its equations have
+    ordinary coefficients, for example `1e-9*grad(p)` where `grad(p)` would do with another unit of p. In our
+    failing models the units went from 1e-9 to 1e9; the mildest had one unknown in units of 1e-5 and another in
+    units of 1e4. The limit is not known.
+  - *Which functions:* adjoints first: `sim.flowmap(T).vjp(...)` and `vjp_physical`, and `sim.nlop(...)`, whose
+    gradient uses them. The other kind of solve is the one of every implicit time step: `sim.run`, ensembles,
+    `flowmap(T)` and its `jvp`, `lyapunov`. This was read in the code; what we measured is the solve that they
+    share, not these functions from end to end.
+  - *What we measured:* 291 implicit systems from 55 random models (stratified flow, Cahn-Hilliard, diffusion
+    written with its flux, chains of coupled scalars, flow in an annulus), each solved for several right-hand sides
+    and compared with an elimination in higher precision. A failure is an error above 1e-6 that is also more than
+    10 times the one of a solve with full row pivoting. *These systems were chosen because they fail in our
+    development version: the counts are not a frequency.*
+
+    | 0.5.2 | solved | refused with an error | run solves that fail | adjoint solves that fail |
+    |---|---|---|---|---|
+    | units as drawn, 1e-9 to 1e9 | 225 | 66 | 80, from 17 models | 176, from 32 models |
+    | every unit set to 1 | 273 | 18 | 0 | 0 |
+
+    None of these failures gave a warning. The worst errors were 6.6e-4 for a solve of a run (stratified flow, 2.6e-5
+    with full pivoting) and 1e5 for an adjoint solve (chain of five scalars, 6e-4 with full pivoting): nothing is left
+    of that answer. With every unit set to 1 the largest errors were 6e-9 and 3e-7.
+  - *Ordinary time steps:* with the right-hand side of a real step from a smooth state, none of the 225 solved
+    systems failed. The 80 failures of the run solves came from random right-hand sides, or from
+    right-hand sides made for a random or a smooth solution. We did not follow the error over many steps.
+  - All the systems refused, in both rows, are flows in an annulus (`RankError`). The few annulus systems that were
+    solved did not fail. No disk, ball or shell was in this set.
+  - *What to do:* write the equations so that no coefficient is there only because of the unit of an unknown. This is
+    what "every unit set to 1" means in the table: the same models and the same physical coefficients, with
+    `grad(p)` in place of `1e-9*grad(p)`, and `T*ez` with `N2*u@ez` in place of `1e5*T*ez` with
+    `(N2/1e5)*u@ez`. The values of the unknown then change by that factor, in the boundary and initial data too.
+  - *Results already made:* look for such factors in the equations. All our failures had one; we cannot
+    exclude others. If there are some, rewrite the model as above, repeat the calculation (for an adjoint, one gradient at the same
+    state is enough to begin with) and compare after converting the units. More points or another time step do not
+    test this.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
