@@ -1210,6 +1210,13 @@ Steady states, orbits and eigenvalues
     `eigenvalues()` calls, at p and at 0.999 p: it was right in all 60 solves. A change of the time unit is not
     a remedy: `sensitivity()` still stopped in 16 of 72 solves.
   - *Not covered by these remedies:* chains of five or more almost equal modes can still be missed.
+- **`critical()` can return a wrong threshold with `verified=True`** (0.5.2; earlier versions were not measured). In 400 random
+  models with one to six slow scalars beside a fast one, 6 thresholds were wrong by 0.0003 to 0.17 % without a warning, the
+  accuracy given being 1e-8 (slow rates of 8e-4 to 2e-2); 4 more were off within a much coarser accuracy that a warning gave, and
+  24 solves stopped with an error. *How to see it:* solve again with `eigenvalues()` at 0.9999 and 1.0001 times the threshold.
+  If the leading growth rate does not change sign, the threshold is wrong; if it does, it is right to 0.01 %, no better.
+  *What to do:* with `P = m.parametric(N, over="g")`, find by bisection where the real part of `r.values[r.order()[0]]`, `r = P.solve(g=...)`,
+  changes sign: right to 1e-6 in all 400 models.
 
 Unchanged from 0.5.1:
 
