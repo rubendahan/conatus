@@ -967,6 +967,35 @@ Steady states, orbits and eigenvalues
       two sizes of N.
   - `mu*lap(q)` with the same mu and `q = 0` is right.
   - A message that refuses such a condition is in preparation.
+- **A steady equation whose diffusivity vanishes like the square of the distance to a wall, with a value given at
+  that wall** (measured on 0.5.2; earlier versions were not measured; found after the release). Take
+  `-div(mu*grad(q)) + c*q = f` in `solve`, with mu equal to the square of the distance and c above zero. At the
+  wall only `c*q = f` is left: the equation itself gives the value there, `q = f/c`. Another value, such as
+  `q = 0`, is accepted, and the answer is wrong. The only message is an `UnderResolvedWarning`, given in all 104
+  runs with `q = 0`; more points do not cure it. This entry is about `solve`; for runs in time see the entry on a
+  diffusivity that is zero at a wall.
+  - *How wrong:* 26 problems with a known solution, with `q = 0`: 20 on a line, with a drift term `b*z*dz(q)`
+    added and c from 0.1 to 6; 3 between plane walls with a source that depends on x; 3 in an annulus (radii 1 and 2,
+    `mu = (r - 1)**2`). Errors are in percent of the largest value of the solution.
+    - Near the wall 55 to 95 % on 128 points, hardly less than on 16.
+    - Farther than 0.2 from the wall, on 128 points: 0.2 to 57 % on the line, 0.01 % between plane walls and at
+      most 0.002 % in the annulus.
+  - *What to do:* give `dz(dz(q)) = 0` at that wall, or `lap(q) = 0` in an annulus. It leaves the solution as it
+    is.
+    - Between plane walls the error was at rounding level, in the annulus at most 0.03 % on 16 points.
+    - On the line it was at most 0.05 % away from the wall on 128 points, in all 20 cases. Near the wall it is
+      large only where the solution itself is steep there, like z to a small power: 5.6 % for the power 0.03.
+    - The value of the equation, `q = f/c`, is right too, and exact to rounding between plane walls and in the
+      annulus. Where the solution is steep at the wall it is the worse choice: 2.8 % away from the wall on 128
+      points for the power 0.03, against less than 0.05 % with the zero second derivative.
+  - *If c is below zero,* as in `-div(z**2*grad(q)) - q = 1`: no condition at this wall helps. The equation has no
+    bounded solution, or many. For `c = -1` the value in the middle was 0.10, 2.35, -0.47 and 0.65 on 16, 32, 64 and
+    128 points with `q = 0`, and as erratic with `dz(q) = 0` and `dz(dz(q)) = 0`. For `c = -0.1` and `-0.2` the
+    answers settle, but on a solution that is not bounded at the wall. Check the sign of c.
+  - *With the next version:* a value that is not that of the equation is planned to be refused, with the value to give,
+    and a warning to be given when c is below zero.
+  - *Results already made:* a steady result with such a diffusivity and a value given at that wall must be done again,
+    unless that value is `f/c`.
 
 Unchanged from 0.5.1:
 
