@@ -332,21 +332,6 @@ Steady states, orbits and eigenvalues
   - *Runs already done with `CNLF2`:* do not use the pressure, nor what is computed from it. In an
     annulus, a disk or a ball, or for a streamfunction equation, repeat the run with another scheme.
   - A correction is in preparation.
-- **A diffusivity or viscosity that is zero at a wall, with a value given at that wall** (measured
-  on 0.5.2; earlier versions were not measured; found after the release). For `div(mu*grad(q))` with
-  mu proportional to the distance to the wall, the equation cannot hold a condition such as `q = 0`
-  there, and nothing says so. Between plane walls the run grows without bound. In an annulus (radii
-  1 and 2, mu = r - 1) the slowest decay rate is 40, 31 and 26 % off for N = 24, 48 and 96.
-  - *What to do:* give a zero derivative at that wall instead (`dz(q) = 0`, or `dr(q) = 0`). The
-    decay rates then converge as 1/N^2 (0.95, 0.24 and 0.06 % off in the annulus). This was checked
-    on the rates, not in long runs.
-  - *This advice holds only without a drift* (added on 26 December). With a term such as `c*dz(q)` whose flow enters
-    through that wall, at twice the slope of mu there or more, a zero derivative gave wrong runs without a message,
-    and `q = 0` was right. With a flow that leaves through that wall at 12 times the slope or more, a zero
-    derivative was wrong too, with a warning. This was measured between plane walls with mu proportional to the
-    distance; other cases are being measured.
-  - `mu*lap(q)` with the same mu and `q = 0` is right.
-  - A message that refuses such a condition is in preparation.
 - **Very small time steps between walls lose digits, or make a solution grow** (measured on 0.5.2; earlier versions were not
   measured; found after the release). The solve of the implicit part is less exact than it should be
   when `nu*dt`, divided by the square of the half width, is very small, `nu` being the smallest
@@ -949,6 +934,39 @@ Steady states, orbits and eigenvalues
     list to write.
   - *Results already made:* a result with one value given for a vector must be done again, unless you meant the
     same value in every component.
+- **A diffusivity or viscosity that is zero at a wall, with a value given at that wall** (measured on 0.5.2;
+  earlier versions were not measured; found after the release). For `div(mu*grad(q))` with mu proportional to
+  the distance to the wall, the equation cannot hold a condition such as `q = 0` there, and nothing says so.
+  Between plane walls the run grows without bound. In an annulus (radii 1 and 2, mu = r - 1) the slowest decay
+  rate is 40, 31 and 26 % off for N = 24, 48 and 96. This is without a drift, a term such as `c*dz(q)`: a drift
+  changes it, see below.
+  - *What to do:* (corrected on 26 December: the first version advised `dz(q) = 0` in every case.) The condition
+    to give depends on the drift at that wall. Take the speed of the drift normal to the wall and the slope of
+    mu there (both have the unit of a speed). The figures are errors against the steady solution after 12000
+    steps with `RK222` and `SBDF2`, on 24 and 64 points, between plane walls (one direction) and in the annulus.
+    - *No drift, or a drift that leaves the domain by that wall at up to 9 times the slope of mu:* give a zero
+      second derivative, `dz(dz(q)) = 0`, or `lap(q) = 0` in an annulus. The error was at most 0.08 % on 24
+      points and 0.04 % on 64. `dz(q) = 0` did not grow either, but it was up to 9 % off on 24 points and 1.6 %
+      on 64.
+    - *A drift that leaves faster than that, between plane walls:* no condition is safe on a fine grid. At 12
+      and 20 times the slope the runs were right to 0.02 % on 24 points with `dz(dz(q)) = 0`; on 64 points three
+      of the four runs were wrong (0.5 %, 21 % and without bound). In the annulus the same runs stayed right.
+    - *A drift that enters by that wall at twice the slope of mu or more:* the value is needed and `q = 0` is
+      right (error at most 0.03 %). Do not give a derivative there (measured between plane walls): `dz(q) = 0` and `dz(dz(q)) = 0` let the wall
+      value drift away, and no message says so.
+    - *A drift that enters more slowly:* at 1.5 times the slope `q = 0` was 0.4 % off on 24 points and 0.02 % on
+      64. At half the slope it was 7 % off or worse, and neither derivative is reliable.
+    - *mu that vanishes with a zero slope, such as the square of the distance:* no condition is safe. Between
+      plane walls, `dz(q) = 0`, `dz(dz(q)) = 0` and `q = 0` each made some of the runs grow without bound, on 24
+      or on 64 points; in the annulus `q = 0` did.
+    - *Where no condition is safe,* add a small constant to mu. With 8*V/N**2 times the height of the domain (V
+      the speed of the drift; 8/N**2 when V was below 1), `q = 0` for a drift that enters and `dz(q) = 0` for
+      one that leaves, all runs on 64 points stayed within 0.04 % of the solution of the changed equation; on 24
+      points two of 40 grew. The constant also moves the solution itself: on 64 points by 1 to 2 % when V is at
+      least 1, up to 9 % for a slower drift that leaves, and by a third for a slower one that enters. Compare
+      two sizes of N.
+  - `mu*lap(q)` with the same mu and `q = 0` is right.
+  - A message that refuses such a condition is in preparation.
 
 Unchanged from 0.5.1:
 
