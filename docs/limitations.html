@@ -833,6 +833,31 @@ changelog itself is the full record:
 <li><p>A correction is in preparation.</p></li>
 </ul>
 </li>
+<li><p><strong>A given factor in an explicit or nonlinear term is wrong on a line or a half line</strong> (measured on 0.5.2; earlier versions were not measured; found after the release). On <code class="docutils literal notranslate"><span class="pre">cn.line</span></code> and <code class="docutils literal notranslate"><span class="pre">cn.half_line</span></code>, a function given with <code class="docutils literal notranslate"><span class="pre">m.given</span></code> that does not decay far away, such as Z = y, is replaced by another function when it stands in an <code class="docutils literal notranslate"><span class="pre">explicit(...)</span></code> term. A nonlinear term with such a factor goes through the same code. Example: <code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">nu*lap(q)</span> <span class="pre">=</span> <span class="pre">explicit(c*Z*dy(q))</span></code> with Z = y, nu = 0.1, abs(c) = 0.5 and RK222. After 3000 steps the error was between 1.6 % and 8 % on the half line and between 1e-4 and 3e-3 on the line. It was about the same with 32 and 64 modes, and no message named the cause.</p>
+<ul class="simple">
+<li><p><em>What to do:</em> do not use such a factor in an explicit or nonlinear term on these two axes. More modes do not help.</p></li>
+<li><p>Writing the term on the implicit side is not a general way out: see the entry on a flow towards the wall of a half line.</p></li>
+<li><p>A correction is in preparation.</p></li>
+</ul>
+</li>
+<li><p><strong>A coefficient such as 1 + exp(-y) on a half line can be accepted and give a false growth</strong> (measured on 0.5.2; earlier versions were not measured; found after the release). On an unbounded axis a varying coefficient must be a polynomial, and others are refused. With enough modes this test lets some others pass. Example: <code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">nu*div(mu*grad(q))</span> <span class="pre">=</span> <span class="pre">0</span></code> with mu = 1 + exp(-y), nu = 0.1, <code class="docutils literal notranslate"><span class="pre">cn.half_line(0,</span> <span class="pre">scale=0.5)</span></code> and dt = 1e-3. N = 32 is refused, as it should be. N = 48 and 64 are accepted, with false growth rates of 6.7 and 13.9, and with q = 0 at the wall the solution, which should decay, reached 32 and 8e11 after 3000 steps. No message named the coefficient. With 1 + exp(-y/2), N = 32 is accepted too.</p>
+<ul class="simple">
+<li><p><em>What to do:</em> on a line or a half line use only polynomial coefficients. Do not raise N to get another one accepted.</p></li>
+<li><p>A correction is in preparation.</p></li>
+</ul>
+</li>
+<li><p><strong>A strong flow through the walls grows without a warning when the grid is too coarse</strong> (measured on 0.5.2; earlier versions were not measured; found after the release). With a flow that enters by one wall and leaves by the other, the solution has a thin layer at one of them. On a grid that does not hold this layer the computed problem has a false growing mode. Example: <code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">lap(q)</span> <span class="pre">-</span> <span class="pre">P*dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> between z = -0.5 and 0.5, q = 0 at both walls, P = 1000, N = 16, SBDF2, dt = 1.9e-5. The solution can only decay from its start (at most 1.2), but it was above 3 after 100 steps and above 1e30 after 400, without any warning. No growing case with N up to 20 was warned. With 24 points or more almost all of them were.</p>
+<ul class="simple">
+<li><p><em>What to do:</em> take N above 4*sqrt(U*H/nu), with U the velocity through the walls and H the distance between them. No false growth was found above this limit for U*H/nu up to 1e4, with a value or a flux imposed at each wall. Compare with a larger N to know the error.</p></li>
+<li><p>The next release warns in these cases. The growth itself is not removed yet.</p></li>
+</ul>
+</li>
+<li><p><strong>Initial data that do not fit a wall value are not reported on curved geometries when the field has a very large constant</strong> (measured on 0.5.1 and 0.5.2; found after the release). On a disk, an annulus, a pipe and a ball, and in 0.5.2 a shell, the check of the initial data compares the misfit at the wall with the whole size of the field. With a temperature of 1e10 plus a variation of order 1, wall data off by 1 gave no <code class="docutils literal notranslate"><span class="pre">InitialDataWarning</span></code> and no damped start. With CNAB2 the error on 0.5.2 was then 3e-3 to 4e-3, against 3e-5 to 4e-5 without the constant. With a constant of 1e5 the warning was given.</p>
+<ul class="simple">
+<li><p><em>What to do:</em> solve for the deviation from the large constant, or give initial data that satisfy the wall conditions.</p></li>
+<li><p>A correction is in preparation.</p></li>
+</ul>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> with a large additive offset (0.5.1 known limitation): fixed, see above.</p></li>
 <li><p>Periodic-orbit continuation in state units 1e-8 now turns a fold of cycles.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">res.mode(i)</span></code> normalisation across resolutions: fixed, see above.</p></li>
