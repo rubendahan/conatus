@@ -482,6 +482,10 @@ Steady states, orbits and eigenvalues
   - *What to do:* take N above 4*sqrt(U*H/nu), with U the velocity through the walls and H the
     distance between them. No false growth was found above this limit for U*H/nu up to 1e4, with a
     value or a flux imposed at each wall. Compare with a larger N to know the error.
+  - *This limit is for a constant nu.* When nu varies strongly between the walls and the term is written
+    `div(nu*grad(q))`, more points can make the false growth worse: in one model its rate went from 1.3e5 at
+    N = 16 to 1.8e7 at N = 96. See the entry on a coefficient that varies strongly between two walls. Its
+    remedy was not run together with a strong flow.
   - The next release warns in these cases. The growth itself is not removed yet.
 - **Initial data that do not fit a wall value are not reported on curved geometries when the field
   has a very large constant** (measured on 0.5.1 and 0.5.2; found after the release). On a disk, an
