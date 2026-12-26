@@ -574,9 +574,10 @@ Steady states, orbits and eigenvalues
     one of order 1e-3 it was up to 1.4 % off. What to do: write the problem with q = p / P, P the typical value
     of p, and divide the result by P.
   - *Folds with a small parameter:* `PseudoArclength` with `dp_fd="auto"`, and `NLBVPContinuation`, which uses
-    the same step. With a parameter of order 1e-6, `PseudoArclength` missed a fold. What to do: with
-    `PseudoArclength`, give `dp_fd` as a number, about 1e-6 of the typical value of the parameter, or the analytic
-    derivative `dGdp`. With `NLBVPContinuation`, write the problem with q = p / P.
+    the same step. With a parameter of order 1e-6, `PseudoArclength` missed a fold; no wrong result was measured
+    with `NLBVPContinuation`. What to do: with `PseudoArclength`, give `dp_fd` as a number, about 1e-6 of the typical
+    value of the parameter, or the analytic derivative `dGdp`. With `NLBVPContinuation`, write the problem with
+    q = p / P, so that `ds`, the state and the parameter are all of order 1.
   - *Equations with small terms:* `PseudoArclength` without `scale=` compares the residual with the tolerance as
     it is. With an equation multiplied by 1e-6, points were up to 4.7e-4 off the branch for a tolerance of 1e-9. What
     to do: give `scale=`, a function that returns the size of the terms, for example `scale=lambda x, p: 1e-6`.
