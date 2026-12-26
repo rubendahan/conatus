@@ -940,6 +940,54 @@ changelog itself is the full record:
 <li><p><em>Results already made:</em> a result on one of these three domains with <code class="docutils literal notranslate"><span class="pre">integ(...)</span></code> in an equation must be done again, unless the equation only sets the integral to zero.</p></li>
 </ul>
 </li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">continue_equilibria</span></code>: false events on curves with a continuous symmetry or a conserved quantity</strong> (measured on 0.5.2; earlier versions were not measured). When the equations can be rotated or shifted without changing and the state itself is moved by it (a pattern, not the state at rest), or when they keep a quantity constant, one eigenvalue is zero all along the branch. Its computed sign is rounding, and the tests for events read that sign. Events are then reported with <code class="docutils literal notranslate"><span class="pre">converged=True</span></code> where nothing crosses, and true ones can be missed. The curve can also go round the circle of equilibria at a fixed parameter.</p>
+<ul class="simple">
+<li><p><em>Measured, in our families:</em> 1717 runs with known crossings (circles of equilibria, some with a kept quantity, other rates from 1e-11 to 1e12; some curves were run with several tolerances). 799 runs (47 %) had at least one false converged event, 2234 false events in all; the share depends on the equations (none of 30 to 39 of 40 in the families of a second, independent set). Of 3464 true crossings, 2030 were located, 763 came as not converged and 671 had no event. (Two opposite crossings in one step can also hide each other; this happens without a symmetry too.) 0.5.2 gives no warning that names this.</p></li>
+<li><p><em>Example:</em> x^2 + y^2 = p is a circle of equilibria, and z crosses at p = 1.5.</p><div class="highlight-python notranslate"><div class="highlight"><pre>import numpy as np
+import conatus.expert as C
+from conatus.bifurcation import continue_equilibria
+
+p0, angle = 0.5, 0.7
+x0, y0 = np.sqrt(p0) * np.cos(angle), np.sqrt(p0) * np.sin(angle)
+PULL = 0.0                                    # 1.0: the remedy
+
+def rhs(X, P):
+    x, y, z, p = X["x"], X["y"], X["z"], P["p"]
+    g = p - x * x - y * y
+    phase = PULL * (x0 * y - y0 * x) / (x0 * x0 + y0 * y0)     # 0 at the start phase
+    return [g * x + phase * y, g * y - phase * x, (p - 1.5) * z - z ** 3]
+
+system = C.ir_system(C.ode_problem(["x", "y", "z"], {"p": p0}, rhs), ["p"])
+settings = C.ContinuationSettings(ds=0.1, ds_min=1e-9, ds_max=0.1, tolerance=1e-10, max_points=100)
+curve = continue_equilibria(system, np.array([x0, y0, 0.0]), "p", settings, marginal_tol=1e-9, bounds=(0.2, 3.0))
+for e in curve.events:
+    print(e.kind, round(float(e.point.z[-1]), 4), e.converged)
+print("smallest |eigenvalue|, largest over the curve:",
+      max(abs(q.data["eigenvalues"]).min() for q in curve.points))
+</pre></div></div><p>0.5.2 prints branch points at 0.5271 (not converged), 1.4893 and 2.1506 (both converged). None is at 1.5. With <code class="docutils literal notranslate"><span class="pre">PULL</span> <span class="pre">=</span> <span class="pre">1.0</span></code> it prints one branch point, at 1.5.</p></li>
+<li><p><em>How to recognise it:</em> the last line above. An eigenvalue that stays near the corrector tolerance at every point (6e-11 here; 1.6 with the remedy) is the sign. At a true crossing an eigenvalue is small near one point only.</p></li>
+<li><p><em>What to do:</em> remove the free direction, then run again.</p>
+<ul class="simple">
+<li><p>A rotation: the <code class="docutils literal notranslate"><span class="pre">phase</span></code> term above. It is zero at the phase of the start point and turns the zero eigenvalue into a decay rate. Give it the size of the other rates of your problem.</p></li>
+<li><p><strong>Several pairs that turn together: the term goes on every pair, with one common phase.</strong> Measure <code class="docutils literal notranslate"><span class="pre">phase</span></code> on one pair (x, y) that stays away from zero along the branch, and add <code class="docutils literal notranslate"><span class="pre">phase</span> <span class="pre">*</span> <span class="pre">y_k</span></code> and <code class="docutils literal notranslate"><span class="pre">-phase</span> <span class="pre">*</span> <span class="pre">x_k</span></code> to the equations of each pair (x_k, y_k). With the term on x, y only, 40 of 40 crossings of two coupled pairs were missed without a message; with the term on both pairs, 40 of 40 were located. This is for pairs that turn by the same angle. If a pair turns m times as fast (the m-th Fourier mode of a pattern, for example), multiply its two terms by m, and by -1 if it turns the other way (the -1 was derived, not run). With the plain term on a pair that turns twice as fast, 30 of 30 crossings were missed and 23 of 30 curves had a false converged event; with the factor 2, 27 were located and 3 came as not converged.</p></li>
+<li><p><strong>After the run, evaluate your own right side, without the term, at the points of the curve.</strong> If it is not zero, the state has started to turn: those points are rotating states, not equilibria of your equations. The curve does not say so (right side 1.14 at points reported as converged, in a test where the turning rate changes with p).</p></li>
+<li><p>Measure <code class="docutils literal notranslate"><span class="pre">phase</span></code> as said, on one such pair. A phase measured along the whole start pattern can give one false event, where the pattern has changed so much that its overlap with the start pattern changes sign (15 of 20 curves in a test made for this; 0 of 20 with one pair). In doubt, restart from the last point before the event, with that point as the new start pattern: the 15 false events were gone and 80 of 80 true ones were found again.</p></li>
+<li><p>A quantity that is kept, x + y = C: add <code class="docutils literal notranslate"><span class="pre">-(x</span> <span class="pre">+</span> <span class="pre">y</span> <span class="pre">-</span> <span class="pre">C)</span></code> to one of the two equations (30 of 30 crossings located). For another quantity, choose an equation whose unknown increases it: for x - y = C, add <code class="docutils literal notranslate"><span class="pre">-(x</span> <span class="pre">-</span> <span class="pre">y</span> <span class="pre">-</span> <span class="pre">C)</span></code> to the x equation. In the y equation it makes the kept direction grow, and the number of unstable directions is one too high. A state z that never changes: <code class="docutils literal notranslate"><span class="pre">dz/dt</span> <span class="pre">=</span> <span class="pre">-(z</span> <span class="pre">-</span> <span class="pre">z0)</span></code>.</p></li>
+<li><p>Or solve without the free direction, here on the line y = 0 with the unknowns x and z. <strong>This shows only the crossings inside the subspace.</strong> Those that break its symmetry are missed without a message: 40 of 40 with two coupled pairs, 18 of 60 on a PDE (40 curves in the even subspace).</p></li>
+</ul>
+</li>
+<li><p><em>How far this was checked:</em> the same 1717 runs (one rotating pair, or states that never change).</p><table class="docutils align-default">
+<thead>
+<tr><th><p></p></th><th><p>runs with a false converged event</p></th><th><p>false converged events</p></th><th><p>crossings located</p></th><th><p>not converged</p></th><th><p>no event</p></th></tr>
+</thead>
+<tbody>
+<tr><td><p>as given</p></td><td><p>799</p></td><td><p>2234</p></td><td><p>2030</p></td><td><p>763</p></td><td><p>671</p></td></tr>
+<tr><td><p>with the added term</p></td><td><p>27</p></td><td><p>27</p></td><td><p>2443</p></td><td><p>671</p></td><td><p>350</p></td></tr>
+<tr><td><p>without the free direction</p></td><td><p>21</p></td><td><p>21</p></td><td><p>2441</p></td><td><p>676</p></td><td><p>347</p></td></tr>
+</tbody>
+</table><p>What is left is comparable with curves that have no symmetry: of 820 of them on 0.5.2, 11 had a false converged event, and 223 of 2021 crossings had no event. The second set: two coupled pairs and a kept sum, with the counts above, and one PDE (Swift-Hohenberg, periodic, 16 Fourier modes; 39 curves, 27 crossings). There the term along the shift, on every mode, <code class="docutils literal notranslate"><span class="pre">-(v0</span> <span class="pre">.</span> <span class="pre">u)</span> <span class="pre">/</span> <span class="pre">(v0</span> <span class="pre">.</span> <span class="pre">v0)</span> <span class="pre">*</span> <span class="pre">du/dx</span></code> with v0 = du/dx of the start pattern, gave no false event; 23 crossings were located and 4 (two double crossings) came as not converged. This phase is measured along the whole start pattern: restart as said above if an event is in doubt.</p></li>
+</ul>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> with a large additive offset (0.5.1 known limitation): fixed, see above.</p></li>
 <li><p>Periodic-orbit continuation in state units 1e-8 now turns a fold of cycles.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">res.mode(i)</span></code> normalisation across resolutions: fixed, see above.</p></li>
