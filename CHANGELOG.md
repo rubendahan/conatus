@@ -541,6 +541,14 @@ Steady states, orbits and eigenvalues
     any warning. Here more points help: with N = 32 and 48, `div(rho*grad(u))/rho` had the right growth rates up to
     9e6. `lap(u) + dot(grad(rho), grad(u))/rho` was false at N = 32 from 1.6e5, and at 48 from 1.2e6. Give L = ln(rho) and write `lap(u) + dot(grad(L), grad(u))`: right over
     12000 steps at 3000, 1.6e5 and 9e6, with N = 16 and 32. A shell whose density varies with latitude was not measured.
+  - *The form `lap(rho)/rho*u` on a sphere:* rho = exp(-D/2*cos(theta)), axisymmetric, 24 and 48 points in
+    latitude, compared with an independent code. A steady solve was right up to a ratio of 1.6e5, off by 3e-5
+    (24 points) and 1.5e-6 (48 points) at 3.3e6 without a warning, and wrong by 30 % and more from 4.9e8, with
+    an `UnderResolvedWarning`; 48 points were no better than 24 there. Runs were right up to 3000; one blew up
+    at 2.2e4 (24 points) and one at 1.6e5 (48 points); at 3.3e6 one was off by 8e-4 without a
+    warning. False growing modes are in `values` from 2.2e4 with 24
+    points and from 1.6e5 with 48, at 3.3e6 with 48 without a warning. Compute lap(rho)/rho outside Conatus and give it as one known field with
+    `m.given`: right in all 54 cases, up to a ratio of 5.8e14.
   - *Runs already done:* compute the ratio of the densities. Above 20 the run is in doubt; repeat it in the form above
     and compare.
   - A correction is in preparation.
