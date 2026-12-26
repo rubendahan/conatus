@@ -491,6 +491,30 @@ Steady states, orbits and eigenvalues
   - *What to do:* solve for the deviation from the large constant, or give initial data that satisfy
     the wall conditions.
   - A correction is in preparation.
+- **A product of two varying coefficients, as in div(rho*grad(u))/rho, can give a false growth**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). This is the
+  usual form of diffusion in a stratified gas (a star, an atmosphere). Each product is cut to N
+  modes before the next one, and this makes a false growing mode when rho varies strongly. Example:
+  `dt(u) - div(rho*grad(u))/rho = f` with u given at the walls and rho exponential. With a ratio of
+  20 between the largest and the smallest density the growth rates were right; with a ratio of 148
+  there was a false growing mode between two flat walls, on a disk and on an annulus. With N = 32,
+  SBDF2 and dt = 1e-3, 200 steps multiplied the solution by 1e30 on the disk and by 1e167 on the
+  annulus. Between flat walls the runs at dt = 1e-3 to 1e-5 looked right, and one at 1e-6 grew. On
+  two joined intervals, a run with a ratio of 3000 grew by 3e30 without any warning. In the other
+  examples given here an `UnderResolvedWarning` came, but its advice to raise N makes the growth
+  faster. `lap(u) + dz(rho)/rho*dz(u)` had a false mode from a ratio of 3000 at N = 32. A shell
+  refuses the first form.
+  - *What to do:* give the logarithmic derivative as one known field. Between flat walls: g = d(ln
+    rho)/dz with `m.given`, and `dt(u) - lap(u) - g*dz(u) = f`. On a disk or an annulus: L = ln(rho)
+    with `m.given`, and `dt(u) - lap(u) - dot(grad(L), grad(u)) = f`. Compute g or L outside
+    Conatus.
+  - This was checked over 12000 steps against an independent code, for one scalar with given values
+    at the walls, N = 32 and 64, dt from 1e-5 to 0.1: right for an exponential density up to a ratio
+    of 5e8, and for a polytrope (index 1.5) at a ratio of 148 with N = 64. The polytrope with N =
+    32, or with a larger ratio, was refused as not resolved. A flow with a pressure was not tested.
+  - *Runs already done:* compute the ratio of the densities. Above 20 the run is in doubt; repeat it
+    in the form above and compare.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
