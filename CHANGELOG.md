@@ -1143,6 +1143,27 @@ Steady states, orbits and eigenvalues
       two sizes of N.
   - `mu*lap(q)` with the same mu and `q = 0` is right.
   - A message that refuses such a condition is in preparation.
+- **`cn.half_line`: a shear flow with vorticity and heat can grow without bound** (measured on 0.5.2; older
+  versions were not run; found after the release). In a stable, stratified shear flow written with the
+  vorticity, a false mode grows when `nu` is small, and no message says that it is false. The equations were
+  `dt(w) + Y*dx(w) - nu*lap(w) - b*dx(T) = 0`, `w - lap(q) = 0`, `dt(T) + Y*dx(T) - nu*lap(T) + dx(q) = 0`,
+  with `Y = y`, wavenumber 1 along x, and q, w and T zero at the wall.
+  - *What we measured:* with nu = 0.002 and b = 1 the solution decays at the rate 0.058; on the half line the
+    largest rate is +0.121, the same with 32, 64 and 96 modes. A run falls until t = 50, as it should, then grows:
+    with 64 modes the largest T is 1e9 at t = 300, where it should be 6e-9.
+  - *Messages:* in the run, one about the initial data and none about this growth. `eigenvalues()` gives the false rate, with a warning that the
+    mode is under-resolved; more modes do not cure it.
+  - *Other cases:* also seen with nu = 0.01 (+0.09 for -0.14) and with b = 0.3 (+0.05 for -0.10). With nu = 0.05,
+    and with b = 0, nothing grew, but the slowest rate was still wrong: -0.02 to -0.04 for -0.33 with nu = 0.05,
+    and -0.004 for -0.149 with b = 0 and nu = 0.002. Do not trust a decay rate there either.
+  - *What to do:* use a finite interval, `y=cn.walls(0, L)`, with the same conditions at both ends, and compare
+    two lengths and two resolutions. With L = 20, on 96 and 128 modes, T decays to 6e-9 at t = 300, at the
+    right rate.
+  - *One equation is not a cure in 0.5.2:* with `lap(q)` in place of `w`, some cases still grow: +0.05 with
+    b = 0.3, and +0.10 with b = 1 and `scale=0.2`.
+  - *Results already made:* on a half line, with a shear that grows with the distance and a small viscosity,
+    repeat the run on a finite interval. A run that has not begun to grow can still hold this mode.
+  - A correction is in preparation; it will come after 0.5.3.
 
 Unchanged from 0.5.1:
 
