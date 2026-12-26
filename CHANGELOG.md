@@ -1143,40 +1143,6 @@ Steady states, orbits and eigenvalues
     error in all 28 cases, so it gave no wrong value. `method="hill"` does not use these conditions, but it has
     another fault: see the entry on `method="hill"`.
   - A correction is in preparation.
-- **Floquet exponents by `method="hill"` can miss the leading exponent when lengths are large numbers** (measured
-  on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that you write
-  yourself for `conatus.growth.floquet_exponents` with a vorticity and a streamfunction, `w + q*lap(psi) = 0`, and
-  psi and its normal derivative given at the walls. The exponents are computed correctly, but the check of their
-  residual then sets right ones aside. The ones returned are true exponents, but the leading one may not be among
-  them, and there is no message. A flow can look much more stable than it is.
-  - *An ordinary case:* a wave of wavenumber k = 1/H in a channel 1000 m deep (walls at y = -H and H, H = 500 m) at
-    U0 = 0.1 m/s, in metres and seconds:
-    `dt(w) + 1j*k*U*w - 2j*k*(U0/H^2)*psi - nu*lap(w) = 0` and `w + lap(psi) = 0`, with
-    U = U0*(1 - (y/H)^2) + U0*(y/H)*cos(2*pi*t/P), P = H/U0 = 5000 s, nu = 0.001*U0*H, N = 48, `Nh=8`,
-    `targets=[0.0]`, `n_modes=3`, `tol=1e-12`. The leading exponent times P is -0.042 - 0.346i. Conatus gave
-    -0.278 - 0.642i, without a message (the same with N = 32; with N = 64, -0.097 - 0.498i). At 1 m/s, and at 0.1 m/s
-    in 300 m, the same channel was right. At depths of 2 km to 1000 km at 0.1 m/s, and 5 km to 1000 km at 1 m/s,
-    Conatus stopped with an error ("no Floquet exponent with a residual below 1e-08").
-  - *With a period of 1* and walls at y = -H and H (U0 = H): right up to H = 3.2e4. At H = 5.6e4 the leading
-    exponent was -0.295 - 0.428i instead of -0.042 - 0.346i, and at H = 1e5 it was -1.176 - 0.667i. From H = 1.8e5
-    Conatus stopped with the same error. For a uniform flow U = H*cos(2*pi*t), the second and third exponents were
-    missing at H = 5.6e4, and the leading one was right.
-  - *The number of exponents returned is no sign:* with 3 asked, the wrong answers came with 1, 2, 3, 4 or 9 exponents.
-  - *What was right:* the same two flows written with `cn.Model` in velocity and pressure, with both methods, for H
-    up to 1e7 with a period of 1, and for depths of 1 km to 1000 km in metres and seconds.
-  - *What to do:* there are two remedies, both run on 0.5.2.
-    Write the problem with the half-height as the unit of length, H/U0 as the unit of time and q = 1; the same
-    channel then gives -0.042 - 0.346i. Keep q near 1 there: with H = 1 and q = 1e-8, one exponent came back for the
-    three asked.
-    Or use `method="monodromy"` (here `steps=200, scheme="RK443"`). In metres and seconds it agreed with the
-    half-height units to about 1e-8 (exponents times P) for depths of 1 km to 100 km, and
-    stopped with an error at 300 km and 1000 km.
-  - *Results already made:* look at `fl.details["dropped (residual >= 1e-08)"]`, the number of candidates set aside.
-    In our cases it was 2 or more in every wrong answer, and 0 only where the exponents were right.
-    If it is not 0, compute again with one of the two remedies.
-  - *Not tested:* a `cn.Model` in vorticity and streamfunction (Conatus refused the channel written that way, because
-    its base flow multiplies psi), other pairs of unknowns of very different sizes, and other geometries.
-  - A correction is in preparation.
 - **The leading eigenvalue can be wrong when a model has slow modes beside much faster ones** (measured on
   0.5.2; earlier versions were not measured; found after the release). Examples: a dissolved scalar that
   diffuses millions of times more slowly than heat, or rates written in 1/s for a geophysical layer. There are
@@ -1217,6 +1183,43 @@ Steady states, orbits and eigenvalues
   If the leading growth rate does not change sign, the threshold is wrong; if it does, it is right to 0.01 %, no better.
   *What to do:* with `P = m.parametric(N, over="g")`, find by bisection where the real part of `r.values[r.order()[0]]`, `r = P.solve(g=...)`,
   changes sign: right to 1e-6 in all 400 models.
+- **Floquet exponents by `method="hill"` can miss the leading exponent when lengths are large numbers**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that
+  you write yourself for `conatus.growth.floquet_exponents` with a vorticity and a streamfunction,
+  `w + q*lap(psi) = 0`, and psi and its normal derivative given at the walls. The exponents are computed
+  correctly, but the check of their residual then sets right ones aside. The ones returned are true exponents,
+  but the leading one may not be among them, and there is no message. A flow can look much more stable than it
+  is.
+  - *An ordinary case:* a wave of wavenumber k = 1/H in a channel 1000 m deep (walls at y = -H and H, H = 500 m)
+    at U0 = 0.1 m/s, in metres and seconds: `dt(w) + 1j*k*U*w - 2j*k*(U0/H^2)*psi - nu*lap(w) = 0` and
+    `w + lap(psi) = 0`, with U = U0*(1 - (y/H)^2) + U0*(y/H)*cos(2*pi*t/P), P = H/U0 = 5000 s, nu = 0.001*U0*H,
+    N = 48, `Nh=8`, `targets=[0.0]`, `n_modes=3`, `tol=1e-12`. The leading exponent times P is -0.042 - 0.346i.
+    Conatus gave -0.278 - 0.642i, without a message (the same with N = 32; with N = 64, -0.097 - 0.498i). At 1
+    m/s, and at 0.1 m/s in 300 m, the same channel was right. At depths of 2 km to 1000 km at 0.1 m/s, and 5 km
+    to 1000 km at 1 m/s, Conatus stopped with an error ("no Floquet exponent with a residual below 1e-08").
+  - *With a period of 1* and walls at y = -H and H (U0 = H): right up to H = 3.2e4. At H = 5.6e4 the leading
+    exponent was -0.295 - 0.428i instead of -0.042 - 0.346i, and at H = 1e5 it was -1.176 - 0.667i. From H =
+    1.8e5 Conatus stopped with the same error. For a uniform flow U = H*cos(2*pi*t), the second and third
+    exponents were missing at H = 5.6e4, and the leading one was right.
+  - *The number of exponents returned is no sign:* with 3 asked, the wrong answers came with 1, 2, 3, 4 or 9
+    exponents.
+  - *What was right:* the same two flows written with `cn.Model` in velocity and pressure, with both methods,
+    for H up to 1e7 with a period of 1, and for depths of 1 km to 1000 km in metres and seconds.
+  - *What to do:* there are two remedies, both run on 0.5.2. Write the problem with the half-height as the unit
+    of length, H/U0 as the unit of time and q = 1; the same channel then gives -0.042 - 0.346i. Keep q near 1
+    there: with H = 1 and q = 1e-8, one exponent came back for the three asked. Or use `method="monodromy"`
+    (here `steps=200, scheme="RK443"`). In metres and seconds it agreed with the half-height units to about 1e-8
+    (exponents times P) for depths of 1 km to 100 km, and stopped with an error at 300 km and 1000 km.
+  - *Results already made:* look at `fl.details["dropped (residual >= 1e-08)"]`, the number of candidates set
+    aside. If it is not 0, compute again with one of the two remedies. With a target of 0 it was above 0 in
+    every wrong answer we measured. With a target far from the leading exponent, 0 proves nothing: with a target
+    of -3, in the same code, 54 of the 55 answers that missed the leading exponent had 0. Compute those again,
+    with a target near 0 or with `method="monodromy"`. (An earlier version of this note said that 0 came only
+    with right exponents.)
+  - *Not tested:* a `cn.Model` in vorticity and streamfunction (Conatus refused the channel written that way,
+    because its base flow multiplies psi), other pairs of unknowns of very different sizes, and other
+    geometries.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
