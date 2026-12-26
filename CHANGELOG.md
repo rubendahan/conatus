@@ -492,28 +492,49 @@ Steady states, orbits and eigenvalues
     the wall conditions.
   - A correction is in preparation.
 - **A product of two varying coefficients, as in div(rho*grad(u))/rho, can give a false growth**
-  (measured on 0.5.2; earlier versions were not measured; found after the release). This is the
-  usual form of diffusion in a stratified gas (a star, an atmosphere). Each product is cut to N
-  modes before the next one, and this makes a false growing mode when rho varies strongly. Example:
-  `dt(u) - div(rho*grad(u))/rho = f` with u given at the walls and rho exponential. With a ratio of
-  20 between the largest and the smallest density the growth rates were right; with a ratio of 148
-  there was a false growing mode between two flat walls, on a disk and on an annulus. With N = 32,
-  SBDF2 and dt = 1e-3, 200 steps multiplied the solution by 1e30 on the disk and by 1e167 on the
-  annulus. Between flat walls the runs at dt = 1e-3 to 1e-5 looked right, and one at 1e-6 grew. On
-  two joined intervals, a run with a ratio of 3000 grew by 3e30 without any warning. In the other
-  examples given here an `UnderResolvedWarning` came, but its advice to raise N makes the growth
-  faster. `lap(u) + dz(rho)/rho*dz(u)` had a false mode from a ratio of 3000 at N = 32. A shell
-  refuses the first form.
-  - *What to do:* give the logarithmic derivative as one known field. Between flat walls: g = d(ln
-    rho)/dz with `m.given`, and `dt(u) - lap(u) - g*dz(u) = f`. On a disk or an annulus: L = ln(rho)
-    with `m.given`, and `dt(u) - lap(u) - dot(grad(L), grad(u)) = f`. Compute g or L outside
-    Conatus.
-  - This was checked over 12000 steps against an independent code, for one scalar with given values
-    at the walls, N = 32 and 64, dt from 1e-5 to 0.1: right for an exponential density up to a ratio
-    of 5e8, and for a polytrope (index 1.5) at a ratio of 148 with N = 64. The polytrope with N =
-    32, or with a larger ratio, was refused as not resolved. A flow with a pressure was not tested.
-  - *Runs already done:* compute the ratio of the densities. Above 20 the run is in doubt; repeat it
-    in the form above and compare.
+  (measured on 0.5.2; earlier versions were not measured; found after the release; pipe, ball, sphere,
+  pressure and eigenvalues added on 26 December). This is the usual form of diffusion in a stratified gas (a
+  star, an atmosphere). Each product is cut to N modes before the next one, and this makes a false
+  growing mode when rho varies strongly. The ratio below is the largest density over the smallest.
+  - *Where:* `div(rho*grad(u))/rho`, u given at the walls, rho exponential: right at a ratio of 20, false growing mode at
+    148, between two flat walls and on a disk, an annulus, a pipe and a ball. More points make it worse. A
+    shell refuses this form. `lap(u) + dz(rho)/rho*dz(u)` had a false mode from a ratio of 3000 at N = 32.
+  - *Runs:* whether it shows depends on N and dt. With SBDF2, dt = 1e-3 and N = 32, 200 steps multiplied the
+    solution by 1e30 on a disk and a pipe, 1e28 on a ball and 1e167 on an annulus. On the pipe and the ball,
+    N = 64 at the same dt looked right, and dt = 1e-4 gave more than 1e96. Between flat walls the runs at
+    dt = 1e-3 to 1e-5 looked right, and one at 1e-6 grew. On two joined intervals, a run with a ratio of 3000
+    grew by 3e30 without any warning. Often an `UnderResolvedWarning` comes, but its advice to raise N makes
+    the growth faster.
+  - *A flow with a pressure:* convection between two plates, ratio 148, with `div(rho*grad(u))/rho` and
+    `div(rho*grad(S))/rho`. RK222 runs at dt = 1e-3 and 1e-4 were right with N = 32 and 64. At 1e-6 with
+    N = 32, and at 1e-7 with N = 32 and 64, RK222 stopped on values that are not finite within 100 steps; SBDF2
+    did the same with N = 32 within 400. The error message advises a smaller dt, which does not help here.
+  - *Eigenvalues:* at a ratio of 148 with N = 32 and 64, `eigenvalues()` still ranked the right modes first,
+    with and without `drift=`, for this flow and for one scalar between flat walls and on a disk, a pipe and a
+    ball. So did `least_stable()` and `critical()` for the flow. The false modes are flagged and ranked
+    last, but without `drift=` they are still in `values`: do not take the largest of `values` yourself. On a
+    disk, a pipe and a ball a `CorrectnessWarning` names the false mode.
+  - *What to do:* give the logarithm of the density, or its derivative, as one known field computed outside Conatus.
+    - Flat walls: g = d(ln rho)/dz with `m.given`, and `dt(u) - lap(u) - g*dz(u) = f`.
+    - Disk, annulus, pipe: L = ln(rho) with `m.given`, and `dt(u) - lap(u) - dot(grad(L), grad(u)) = f`.
+    - Ball, where this last form is refused: L = ln(rho) and K, the Laplacian of L, both with `m.given`, and
+      `dt(u) - lap(u) - 0.5*lap(L*u) + 0.5*L*lap(u) + 0.5*K*u = f`.
+  - *How far this was checked:* 12000 steps against an independent code, for one scalar with given values at the walls.
+    - Flat walls, disk, annulus, dt from 1e-5 to 0.1: right for an exponential density up to a ratio of 5e8 (N = 32 and
+      64), and for a polytrope of index 1.5 at 148 with N = 64. The polytrope with N = 32, or with a larger ratio, was refused.
+    - Pipe, dt = 1e-5 and 1e-3: right for the exponential at 148 and 3000 (N = 32), and for the polytrope at 148 (N = 64 and
+      128) and 3000 (N = 128; N = 64 is refused).
+    - Ball, same dt: right for the exponential at 148 and 3000 (N = 32), and for the polytrope at 148 with N = 128 (N = 64 is
+      refused). At 3000 the polytrope is refused at N = 64 and 128.
+    - The flow with a pressure, exponential density, d(ln rho)/dz given as a number in every equation: growth rates right at
+      N = 24 to 64, and 3000 steps without a false growth at dt = 1e-7 to 1e-3.
+  - *Density that varies with latitude on the surface of a sphere:* rho = exp(a*cos(theta)) was right up to a ratio of
+    2.2e4. From 1.6e5 there were false growing modes. With 16 points, SBDF2 and dt = 1e-4 the solution grew to 1e91 without
+    any warning. Here more points help: with N = 32 and 48, `div(rho*grad(u))/rho` had the right growth rates up to
+    9e6. `lap(u) + dot(grad(rho), grad(u))/rho` was false at N = 32 from 1.6e5, and at 48 from 1.2e6. Give L = ln(rho) and write `lap(u) + dot(grad(L), grad(u))`: right over
+    12000 steps at 3000, 1.6e5 and 9e6, with N = 16 and 32. A shell whose density varies with latitude was not measured.
+  - *Runs already done:* compute the ratio of the densities. Above 20 the run is in doubt; repeat it in the form above
+    and compare.
   - A correction is in preparation.
 
 Unchanged from 0.5.1:
