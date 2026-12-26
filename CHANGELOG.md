@@ -688,7 +688,8 @@ Steady states, orbits and eigenvalues
       the equations of each pair (x_k, y_k). With the term on x, y only, 40 of 40 crossings of two coupled pairs
       were missed without a message; with the term on both pairs, 40 of 40 were located. This is for pairs that
       turn by the same angle. If a pair turns m times as fast (the m-th Fourier mode of a pattern, for example),
-      multiply its two terms by m, and by -1 if it turns the other way (the -1 was derived, not run). With the
+      multiply its two terms by m, and by -1 if it turns the other way (run on 26 December: with -1, 40 of 40
+      crossings of two pairs that turn opposite ways were located; with +1, none, and 9 false events). With the
       plain term on a pair that turns twice as fast, 30 of 30 crossings were missed and 23 of 30 curves had a
       false converged event; with the factor 2, 27 were located and 3 came as not converged.
     - **After the run, evaluate your own right side, without the term, at the points of the curve.** If it is
