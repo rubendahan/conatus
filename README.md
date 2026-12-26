@@ -123,7 +123,8 @@ API reference and the numerical methods.
   `eigenvalues(N, drift=...)`
   (which misses it too for a slow scalar carried by a fast flow). `linearize(about=...)` with `period=` can take a travelling wave as
   uniform along x: do not use it with a base that varies along a periodic direction. The scheme `CNLF2` returns a
-  wrong pressure after a few hundred steps (0.5.1 and 0.5.2): use another scheme. When each happens and how to check a run you already have:
+  wrong pressure after a few hundred steps (0.5.1 and 0.5.2): use another scheme. On a sphere, a shell or a ball, `integ(...)` in an equation is too small by
+  sqrt(2); in a shell, an implicit product such as `div(V*q)` or `div(a*grad(q))` is wrong when V or a varies along r. When each happens and how to check a run you already have:
   [changelog, known limitations of 0.5.2](https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md#known-limitations).
 - **CPU speed.** The CPU path uses NumPy transforms with compiled banded solves. It suits eigenvalue
   problems, small grids and setting a run up. Large grids can be slow on it.
