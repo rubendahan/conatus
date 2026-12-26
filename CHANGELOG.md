@@ -718,6 +718,65 @@ Steady states, orbits and eigenvalues
     There the term along the shift, on every mode, `-(v0 . u) / (v0 . v0) * du/dx` with v0 = du/dx of the start
     pattern, gave no false event; 23 crossings were located and 4 (two double crossings) came as not converged.
     This phase is measured along the whole start pattern: restart as said above if an event is in doubt.
+- **Spherical shell: products with a flow along phi or theta, and a flow given as a function of r alone**
+  (measured on 0.5.2; older versions were not run; found after the release). Two faults of a `Shell`, both silent;
+  more points do not help. The entry on radial products is about flows along r; this one is about the other
+  directions.
+  - **Products in implicit terms.** V is a given flow, along phi only (zonal) or along theta and r (meridional).
+    The four products below are wrong in eigenvalues, `solve` and runs. Relative error of the term at l = 0, 1
+    and 2, first for the zonal flow `r*sin(theta)`, then for the meridional flow
+    `(x*z, y*z, -(x**2 + y**2))`:
+    - `curl(V*q)`: 20, 24 and 17 %; then 17, 19 and 14 %.
+    - `lap(V*q)`: 5, 12 and 18 %; then 12, 29 and 10 %.
+    - `div(outer(u, V))`: right at l = 0, then 12 and 9 % at l = 1 and 2; right, then 8 and 9 %.
+    - `div(q*grad(a))` with a function a(r): 33, 35 and 29 %.
+    - In a run of `dt(b) - nu*lap(b) = curl(V*q)` with a solid rotation, the largest value of b along theta was
+      0.1378 instead of 0.2576, and along r 0.3266 instead of 0.3828.
+  - *Right for these flows:* `div(V*q)`, `V@grad(q)`, `div(outer(V, u))`, `curl(cross(V, u))`, `V@grad(u)` and
+    `u@grad(V)`.
+  - *What to do, in `solve`, `eigenvalues` and runs:* write the product out.
+    - `curl(V*q)`: `q*cV + cross(grad(q), V)`, with cV the curl of V, given by hand. For the solid rotation
+      `V = w*r*sin(theta)` along phi, its components are `0`, `-2*w*sin(theta)` and `2*w*cos(theta)`.
+    - `div(outer(u, V))`: `V*div(u) + u@grad(V)`.
+    - `div(q*grad(a))`: `grad(a)@grad(q) + la*q`, with la the Laplacian of a, given by hand as a function of r
+      (6 for `a = 1 + r**2`). With `q*lap(a)` the model was refused at 32 radial modes ("not resolved").
+    - `lap(V*q)` in the equation of another unknown: no way was found in `solve` and `eigenvalues`. The product
+      written out with `q*lap(V)` is refused, and so is the implicit form when q has a condition at the walls.
+  - *In runs only,* the whole term can also be put in `explicit(...)`, `lap(V*q)` included. `solve` and
+    `eigenvalues` refuse `explicit(...)`, and their message leads back to the wrong form: do not follow it, write
+    the product out.
+    - In the equation of another unknown, `explicit(lap(V*q))` was stable up to the largest step tried, 0.1.
+    - Where the term acts back on q it can be unstable. With `explicit(c*(V@lap(V*q)))`, nu = 0.3 and `c*V**2` up to
+      `0.75*nu`, SBDF2 was unstable at steps of 0.1 and 1e-2 with 16 and 32 radial modes, and at 1e-3 with 32;
+      RK443 was stable from 1e-4 to 0.1. With `c*V**2` up to `3.8*nu` both were unstable at 0.1, 1e-2 and 1e-3.
+      No smaller step was tried in the unstable cases. An unstable run stops with a `NumericalError`.
+  - **A flow given as a function of r alone.** `m.given(rank=1, W=lambda r: [2*r, 0*r, 0*r])` is taken as zero:
+    the parts along phi and theta are lost. With `s*q = nu*lap(q) - W@grad(q)` at m = 1 and l = 1 the mode does
+    not turn, and in a run its phase at t = 0.2 is 0 instead of 0.4000.
+    - Such a flow has no value at the poles. The flow meant is most often a solid rotation, with the factor
+      sin(theta). Write it as a function of theta and r:
+      `m.given(rank=1, W=lambda theta, r: np.stack(np.broadcast_arrays(2*r*np.sin(theta), 0*r*theta, 0*r)))`.
+      Then the rate is -3.6213 - 2.0000i and the phase 0.4000, both right.
+    - Adding theta without the factor sin(theta) is not enough: a run gives the phase 0.4223, without a message.
+      `eigenvalues` only warns that the mode is not resolved.
+  - *How far this was checked:* with 16 and 32 radial modes and flows of size 1 and 10.
+    - The three products written out, in runs of 12000 steps of 1e-3 against fields known in advance, as implicit
+      terms, SBDF2 and RK443 (not every combination): right to 7e-13, for both flows.
+    - The same in `solve`, against fields with l = 0 to 4: right to 5e-14 in all 28 cases.
+    - The same in `eigenvalues`, against matrices written without Conatus, for the five leading rates at m = 0, 1
+      and 2 (at l = 0 to 4 for `div(q*grad(a))`). At size 1 right to 5e-6 in all 10 cases. At size 10 the
+      resolution decides, and a `ResolutionWarning` was given in every case that was off:
+      `curl(V*q)` right to 8e-8; `div(q*grad(a))` 40 % off with 16 radial modes, right to 4e-6 with 32;
+      `div(outer(u, V))` with the zonal flow off by 1e-4 with 12 modes in theta, right to 3e-8 with 20, and with
+      the meridional flow off by 10 % with 12, 0.5 % with 20 and 2e-5 with 28.
+    - `explicit(...)`: right to 2e-12 for the solid rotation, for the four products. For the meridional flow only
+      the terms were compared, right to 2e-12, without a long run.
+    - `div(outer(u, V))` in the equation of u itself was run in time at size 1 only: at size 10 that equation has
+      growing solutions of its own.
+  - *Results already made:* a result in a shell with one of the four products in an implicit term, or with a flow
+    along phi or theta given as a function of r alone, must be done again.
+  - *With the next version:* 0.5.3 corrects these products, and refuses a flow along phi or theta given without
+    theta.
 
 Unchanged from 0.5.1:
 
