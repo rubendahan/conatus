@@ -1116,31 +1116,6 @@ Steady states, orbits and eigenvalues
   - *Results already made:* on a half line, with a shear that grows with the distance and a small viscosity,
     repeat the run on a finite interval. A run that has not begun to grow can still hold this mode.
   - A correction is in preparation; it will come after 0.5.3.
-- **The leading eigenvalue can be wrong when a model has slow modes beside much faster ones** (measured on
-  0.5.2; earlier versions were not measured; found after the release). Examples: a dissolved scalar that
-  diffuses millions of times more slowly than heat, or rates written in 1/s for a geophysical layer. There are
-  three cases.
-  - *A slow mode is dropped by the resolution test.* With `drift=` and `drift_tol=1e-6`, `eigenvalues()` or
-    `least_stable()` can leave out the leading mode and report the next one. In a model of two dissolved scalars
-    at N = 24 the growth rate was 0.35 % off, without a warning. In 40 copies of a two-equation model close to
-    onset, equal up to rounding, 10 of 240 answers were wrong: -1.1e-2 in place of -7.4e-12. `eigenvalues()`
-    warned in its 4 wrong answers; `least_stable()` was silent in its 6. *What to do:* use `drift_tol=1e-4`. The
-    answers of both models were then all right (246 of 246, at N = 24, 32 and 48, with both functions).
-  - *`least_stable()` is wrong when the growth rate is tiny in the units of the model.* In a family of 909
-    models, 54 of the 127 with a rate near 1e-20 were wrong, by 1 % to a factor of 3 million, all without a
-    warning. None of the 782 with a rate of 1e-16 or more was wrong; sizes in between were not tried. *What to
-    do:* call `eigenvalues()` at the same N: it was right in all 909. For a layer of the Earth's mantle in
-    metres and seconds (rate 2.2e-21 per second) it is not enough: `least_stable()` was 2.6 to 34 times too
-    large without a warning in three of four solves (the fourth stopped with an error), and `eigenvalues()` was
-    wrong in the same three, but with a warning. For such a layer, write the equations without dimensions
-    (lengths in layer depths, times in thermal diffusion times): that form of the same model was right in all 72
-    solves (N = 24, 32 and 48, with and without inertia, both functions).
-  - *The rate is lost in rounding.* Salt fingers with a diffusivity ratio of 1.5e-8 and the two scalars in very
-    different units gave -1.8e-6 (N = 24), -1.0e-5 (N = 32) and -2.5e-6 (N = 48) in place of -1.3e-6, mostly
-    without a warning. No value of `drift_tol` helped. *How to see it:* solve at two or three values of N; here
-    the answer changes each time. *What to do:* write the equations without dimensions, with the scalars and the
-    pressure scaled to order one: the same model was then right in all 36 solves.
-  - *Not covered by these remedies:* chains of five or more almost equal modes can still be missed.
 - **`optimal_gain` with a vorticity and a streamfunction can be far too small when lengths are large numbers**
   (measured on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that
   you write yourself for `conatus.growth.optimal_gain`, with the streamfunction in an equation without a time
@@ -1202,6 +1177,39 @@ Steady states, orbits and eigenvalues
   - *Not tested:* a `cn.Model` in vorticity and streamfunction (Conatus refused the channel written that way, because
     its base flow multiplies psi), other pairs of unknowns of very different sizes, and other geometries.
   - A correction is in preparation.
+- **The leading eigenvalue can be wrong when a model has slow modes beside much faster ones** (measured on
+  0.5.2; earlier versions were not measured; found after the release). Examples: a dissolved scalar that
+  diffuses millions of times more slowly than heat, or rates written in 1/s for a geophysical layer. There are
+  four cases.
+  - *A slow mode is dropped by the resolution test.* With `drift=` and `drift_tol=1e-6`, `eigenvalues()` or
+    `least_stable()` can leave out the leading mode and report the next one. In a model of two dissolved scalars
+    at N = 24 the growth rate was 0.35 % off, without a warning. In 40 copies of a two-equation model close to
+    onset, equal up to rounding, 10 of 240 answers were wrong: -1.1e-2 in place of -7.4e-12. `eigenvalues()`
+    warned in its 4 wrong answers; `least_stable()` was silent in its 6. *What to do:* use `drift_tol=1e-4`. The
+    answers of both models were then all right (246 of 246, at N = 24, 32 and 48, with both functions).
+  - *`least_stable()` is wrong when the growth rate is tiny in the units of the model.* In a family of 909
+    models, 54 of the 127 with a rate near 1e-20 were wrong, by 1 % to a factor of 3 million, all without a
+    warning. None of the 782 with a rate of 1e-16 or more was wrong; sizes in between were not tried. *What to
+    do:* call `eigenvalues()` at the same N: it was right in all 909. For a layer of the Earth's mantle in
+    metres and seconds (rate 2.2e-21 per second) it is not enough: `least_stable()` was 2.6 to 34 times too
+    large without a warning in three of four solves (the fourth stopped with an error), and `eigenvalues()` was
+    wrong in the same three, but with a warning. For such a layer, write the equations without dimensions
+    (lengths in layer depths, times in thermal diffusion times): that form of the same model was right in all 72
+    solves (N = 24, 32 and 48, with and without inertia, both functions).
+  - *The rate is lost in rounding.* Salt fingers with a diffusivity ratio of 1.5e-8 and the two scalars in very
+    different units gave -1.8e-6 (N = 24), -1.0e-5 (N = 32) and -2.5e-6 (N = 48) in place of -1.3e-6, mostly
+    without a warning. No value of `drift_tol` helped. *How to see it:* solve at two or three values of N; here
+    the answer changes each time. *What to do:* write the equations without dimensions, with the scalars and the
+    pressure scaled to order one: the same model was then right in all 36 solves.
+  - *`sensitivity()` fails, or is a few percent off, for slow modes.* It can stop and say that the eigenvalue
+    has a multiplicity (156, for example) that it does not have. We saw this for rates of 1e-12 and below in
+    models in plain units, not at 1e-8 or above, and already at 3e-9 with six scalars in very different units.
+    For the same six scalars with a parameter that multiplies every diffusivity, and rates of 6e-24 and 6e-25,
+    the slope was 2 to 8 % off in 4 of 6 solves without a warning, although the growth rate was right; the other
+    two stopped. *What to do:* for a parameter that acts on the leading mode, take the difference of two
+    `eigenvalues()` calls, at p and at 0.999 p: it was right in all 60 solves. A change of the time unit is not
+    a remedy: `sensitivity()` still stopped in 16 of 72 solves.
+  - *Not covered by these remedies:* chains of five or more almost equal modes can still be missed.
 
 Unchanged from 0.5.1:
 
