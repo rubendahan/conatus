@@ -1107,6 +1107,35 @@ Steady states, orbits and eigenvalues
     state is enough to begin with) and compare after converting the units. More points or another time step do not
     test this.
   - A correction is in preparation.
+- **A run does not warn that an unknown is under-resolved when another unknown is about 1e12 times larger**
+  (measured on 0.5.2; 0.5.0 and 0.5.1 were not run; found after the release). The resolution check of a run
+  leaves out any unknown whose largest coefficient is below 1e-12 of the largest one of the state, as if it were
+  rounding. It compares raw numbers, so the units chosen for the unknowns decide, even when the two have
+  nothing to do with each other. `sim.explain()` does not name the unknown left out: it says "none so far". The
+  computed values are not changed by this; only the warning is lost.
+  - *When:* time runs in boxes, with walls or periodic, that hold a very small unknown beside a large one, for example
+    a concentration of 1e-10 beside a temperature of 300, or one of 1e-8 beside a quantity of 1e5. By the code, disks,
+    balls and other curved domains compare in the units of the equations instead; we did not measure them here.
+  - *What we measured:* a scalar c carried by a steady flow that gathers it into a front,
+    `dt(c) - 1e-3*lap(c) = -sin(2*pi*z)*dz(c)` on (0, 1), with SBDF2 and dt = 1e-3 to t = 1, beside a second scalar with its
+    own diffusion equation; c is zero at one wall and has its full size at the other. The error is the largest difference from a run at N = 256, over the size of c.
+
+    | second scalar | N = 24, c wrong by 8.0 % | N = 32, c wrong by 7.3 % |
+    |---|---|---|
+    | none, or 1e11 times larger than c | warned | warned |
+    | 1e12 or 1e13 times larger | no warning | no warning |
+    | 300, with c of size 1e-10 | no warning | no warning |
+    | 1e5, with c of size 1e-8 | no warning | no warning |
+    | the same two, with c written in a unit of its own size | warned | warned |
+
+  - *What to do:* write each unknown in a unit of its own size, so that the numbers of all of them are of comparable
+    size (for example c in units of 1e-10), in the equations, the initial data and the boundary data. The warning
+    then comes back. It does not make the run right: raise N until it stays silent. N = 256 was right and silent here.
+  - With few modes there is no warning in any case: at N = 16 the error was 6.9 % and c was not judged, even alone.
+    0.5.2 does not judge a direction between walls with up to about 20 modes; with c alone, `sim.explain()` said so.
+  - *Results already made:* if the unknowns of a run differ by a factor of 1e12 or more, silence says nothing about the small
+    ones. Look at the spectrum of each of them, or repeat the run with more modes and compare.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
