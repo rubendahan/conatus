@@ -365,9 +365,11 @@ Steady states, orbits and eigenvalues
   beyond what the tolerance allows. Rayleigh-Bénard at Ra = 1e5 on 32 x 24 points with tol = 1e-6,
   continued from a checkpoint, had a relative error in the velocity of 1.2e-3 with RKGFY, 1.1e-4
   with RK222, 6.1e-5 with RKSMR and 8.1e-6 with RK443; the same runs without the restart had 1e-9 to
-  2e-7. A warning is given, but it names only a tau unknown such as `tau_p`, not the velocity. In
-  another case, without a checkpoint (temperature offset 300, RK443, 40 constant steps, then
-  adaptive steps), the run stopped on NaN. It also happens from t = 0 when the velocity starts very
+  2e-7. These errors depend on rounding: in a nearly identical setting the same restart with RK222
+  was only 5e-7 off. A warning is given, but it names only a tau unknown such as `tau_p`, not the
+  velocity. In another case, without a checkpoint (temperature offset 300, RK443, 40 constant steps,
+  then adaptive steps), one run stopped on NaN and a repeat ended 5.9e-3 off. It also happens from
+  t = 0 when the velocity starts very
   small: conduction plus a perturbation of 1e-8, with RK443 and tol = 1e-6, gave a velocity 7.2e-3
   off, this time with a warning that names it. A start from a perturbation of 1e-2 was right.
   - *What to do:* use a constant time step, no larger than the last one before the checkpoint, and
