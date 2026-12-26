@@ -592,6 +592,34 @@ Steady states, orbits and eigenvalues
   - *What to do for the last four:* write the problem in units where the state is of order 1. The same faulty
     inputs were then refused.
   - A correction is in preparation.
+- **Sphere, shell and ball: `integ(...)` in an equation is too small by a factor sqrt(2)**
+  (measured on 0.5.2; older versions were not run; found after the release). On a `Sphere`, a `Shell` or a `Ball`,
+  an integral written in an equation is 0.7071 times the right one. There is no message, and more points do not
+  help. Eigenvalues, `solve` and runs are all affected. A disk, an annulus and a pipe are right.
+  - *Size of the error,* with nu = 0.3 and 20 radial modes. The shell is 0.5 < r < 1.5; the ball and the sphere
+    have radius 1.
+    - `integ(q) = 5` with q constant gives q = 0.5627 instead of 0.3979 on the sphere, 0.5194 instead of
+      0.3673 in the shell, 1.6881 instead of 1.1937 in the ball.
+    - `nu*lap(q) + 1 - integ(q) = 0`, zero at the walls: the largest grid value is 0.12215 instead of 0.09424
+      in the shell, 0.33312 instead of 0.28608 in the ball. `solve` and `simulate` give the same wrong value.
+    - `s*q = nu*lap(q) - integ(q)`: the slowest rate at l = 0 (the mean over the sphere) is -8.918 instead of
+      -10.048 in the shell, -4.634 instead of -5.241 in the ball.
+  - *Not affected:* the pressure level `integ(p) = 0`. A buoyant flow marched 200 steps, in the shell and in the
+    ball, was the same with the integral corrected (relative differences up to 2e-12). A condition
+    `integ(q) = c` with c not zero is affected, as in the first example.
+  - *Refused, so never wrong,* in a shell and a ball: `sim.evaluate("integ(q)")`, the integral of `properties()`,
+    `integ(q*q)` on the right side, `explicit(integ(q))`, and `a*integ(q)` with a given a(r).
+  - *What to do:* write `1.4142135623730951*integ(q)`, on a sphere, a shell or a ball only. On a disk, an annulus
+    or a pipe this factor makes a right result wrong.
+  - *With the next version:* **remove the factor when you move to 0.5.3.** The integral is right there, and with
+    the factor the result would be wrong again.
+  - *How far this was checked:* with the factor, all the cases above are right to the digits given. Runs of 12000
+    steps of 1e-3 were compared with an independent solution, for one scalar, with SBDF2 and RK443, nu = 0.05
+    and 0.3. The largest relative error was 4.5e-9 in the shell with 16 radial modes and 1.1e-13 with 32, 2.7e-13
+    in the ball (16 and 32), and 7.5e-12 on the sphere (8 and 16 modes in theta). Without the factor, the same
+    runs with nu = 0.05 were off by 39 % in the shell, 33 % in the ball and 3 % on the sphere.
+  - *Results already made:* a result on one of these three domains with `integ(...)` in an equation must be done
+    again, unless the equation only sets the integral to zero.
 
 Unchanged from 0.5.1:
 
