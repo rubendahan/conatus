@@ -1218,6 +1218,27 @@ print("smallest |eigenvalue|, largest over the curve:",
 <li><p>A correction is in preparation.</p></li>
 </ul>
 </li>
+<li><p><strong>A run does not warn that an unknown is under-resolved when another unknown is about 1e12 times larger</strong> (measured on 0.5.2; 0.5.0 and 0.5.1 were not run; found after the release). The resolution check of a run leaves out any unknown whose largest coefficient is below 1e-12 of the largest one of the state, as if it were rounding. It compares raw numbers, so the units chosen for the unknowns decide, even when the two have nothing to do with each other. <code class="docutils literal notranslate"><span class="pre">sim.explain()</span></code> does not name the unknown left out: it says "none so far". The computed values are not changed by this; only the warning is lost.</p>
+<ul class="simple">
+<li><p><em>When:</em> time runs in boxes, with walls or periodic, that hold a very small unknown beside a large one, for example a concentration of 1e-10 beside a temperature of 300, or one of 1e-8 beside a quantity of 1e5. By the code, disks, balls and other curved domains compare in the units of the equations instead; we did not measure them here.</p></li>
+<li><p><em>What we measured:</em> a scalar c carried by a steady flow that gathers it into a front, <code class="docutils literal notranslate"><span class="pre">dt(c)</span> <span class="pre">-</span> <span class="pre">1e-3*lap(c)</span> <span class="pre">=</span> <span class="pre">-sin(2*pi*z)*dz(c)</span></code> on (0, 1), with SBDF2 and dt = 1e-3 to t = 1, beside a second scalar with its own diffusion equation; c is zero at one wall and has its full size at the other. The error is the largest difference from a run at N = 256, over the size of c.</p><table class="docutils align-default">
+<thead>
+<tr><th><p>second scalar</p></th><th><p>N = 24, c wrong by 8.0 %</p></th><th><p>N = 32, c wrong by 7.3 %</p></th></tr>
+</thead>
+<tbody>
+<tr><td><p>none, or 1e11 times larger than c</p></td><td><p>warned</p></td><td><p>warned</p></td></tr>
+<tr><td><p>1e12 or 1e13 times larger</p></td><td><p>no warning</p></td><td><p>no warning</p></td></tr>
+<tr><td><p>300, with c of size 1e-10</p></td><td><p>no warning</p></td><td><p>no warning</p></td></tr>
+<tr><td><p>1e5, with c of size 1e-8</p></td><td><p>no warning</p></td><td><p>no warning</p></td></tr>
+<tr><td><p>the same two, with c written in a unit of its own size</p></td><td><p>warned</p></td><td><p>warned</p></td></tr>
+</tbody>
+</table></li>
+<li><p><em>What to do:</em> write each unknown in a unit of its own size, so that the numbers of all of them are of comparable size (for example c in units of 1e-10), in the equations, the initial data and the boundary data. The warning then comes back. It does not make the run right: raise N until it stays silent. N = 256 was right and silent here.</p></li>
+<li><p>With few modes there is no warning in any case: at N = 16 the error was 6.9 % and c was not judged, even alone. 0.5.2 does not judge a direction between walls with up to about 20 modes; with c alone, <code class="docutils literal notranslate"><span class="pre">sim.explain()</span></code> said so.</p></li>
+<li><p><em>Results already made:</em> if the unknowns of a run differ by a factor of 1e12 or more, silence says nothing about the small ones. Look at the spectrum of each of them, or repeat the run with more modes and compare.</p></li>
+<li><p>A correction is in preparation.</p></li>
+</ul>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> with a large additive offset (0.5.1 known limitation): fixed for a constant and for U = c z + u, see above; not when the background is itself an unknown, see its entry on this page.</p></li>
 <li><p>Periodic-orbit continuation in state units 1e-8 now turns a fold of cycles.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">res.mode(i)</span></code> normalisation across resolutions: fixed, see above.</p></li>
