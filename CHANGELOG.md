@@ -230,33 +230,6 @@ Steady states, orbits and eigenvalues
     = 48 and 64, the error stayed below 1e-6 over 12000 steps. This holds while the solution stays
     far from the second wall. Diffusion alone on the half line was right over the same time.
   - A correction is in preparation.
-- **A streamfunction equation between no-slip walls can grow at small time steps** (measured on
-  0.5.2; earlier versions were not measured; found after the release). The equation `dt(lap(q)) -
-  nu*lap(lap(q)) = ...` with q and dz(q) given at a wall has false growing modes, of rate about nu
-  N^4 / h^4 (h the half-gap, N the points between the walls). Plane Poiseuille flow at Re = 1000
-  with N = 32 and dt = 0.01 stops on NaN with RK222, RK443 and CNAB2. A run that ends before the
-  overflow returns wrong finite values: with CNAB2, N = 64 and dt = 0.005 the error is 8e-4 at t =
-  0.3 without a message.
-  - *When:* a second-order operator under the time derivative, and both the unknown and its normal
-    derivative given at one or both walls. With CNAB2 the run grows at every time step; with the
-    others when dt is below c h^4 / (nu N^4), c up to 19 for RK222, 13 for RK443, 11 for SBDF3 and
-    6.5 for SBDF2. SBDF2 is therefore not a cure.
-  - *What to do:* write the flow in velocity and pressure, `dt(u) - nu*lap(u) + grad(p) = ...` with
-    `div(u) = 0`, and read the first item of this list. In 20 runs of Poiseuille flow (Re = 1000 and
-    10000, N = 32 and 64, five schemes) this form was right each time; the streamfunction form
-    failed in 14.
-  - *Annulus and Taylor-Couette flow:* the same equation in r grows there too (added on 25
-    December), to 1e30 and more with finite values and no error; the only message may be
-    `UnderResolvedWarning`. With radii 0.5 and 1.5 and N = 32 to 96 this was seen for dt from
-    5e-6/nu to 3e-5/nu with RK222 and RK443, and up to 1e-4/nu with CNAB2; at 1e-4/nu and above
-    RK222, RK443 and SBDF2 were right. The disk showed no growth. The velocity-pressure form was
-    right in every run that started, for the same N and dt.
-  - *Eigenvalues:* with the default options `eigenvalues()`, `least_stable()` and `critical()` gave
-    the right first mode in our tests; the false modes stay in the list, flagged. `optimal_gain` of
-    such a model can be wrong without a message (1e265 at Re = 1000, N = 32): use the velocity form.
-    On a `MappedBox` the first mode itself can be false without a message (seen on the
-    development version, not measured on 0.5.2): pass `drift=`.
-  - A correction is in preparation.
 - **`least_stable()` can return a slower mode without a warning when the grid is too coarse**
   (0.5.0, 0.5.1 and 0.5.2; earlier versions were not measured; found after the release). When the leading
   mode fails the resolution tests it is set aside, and the next one is returned without a message.
@@ -1028,6 +1001,47 @@ Steady states, orbits and eigenvalues
       two sizes of N.
   - `mu*lap(q)` with the same mu and `q = 0` is right.
   - A message that refuses such a condition is in preparation.
+- **A streamfunction equation between no-slip walls can grow at small time steps** (measured on 0.5.2; earlier
+  versions were not measured; found after the release). The equation `dt(lap(q)) - nu*lap(lap(q)) = ...` with q
+  and dz(q) given at a wall has false growing modes, of rate about nu N^4 / h^4 (h the half-gap, N the points
+  between the walls). Plane Poiseuille flow at Re = 1000 with N = 32 and dt = 0.01 stops on NaN with RK222,
+  RK443 and CNAB2. A run that ends before the overflow returns wrong finite values: with CNAB2, N = 64 and dt =
+  0.005 the error is 8e-4 at t = 0.3 without a message.
+  - *When:* a second-order operator under the time derivative, and both the unknown and its normal derivative
+    given at one or both walls. With CNAB2 the run grows at every time step; with the others when dt is below c
+    h^4 / (nu N^4), c up to 19 for RK222, 13 for RK443, 11 for SBDF3 and 6.5 for SBDF2. SBDF2 is therefore not a
+    cure.
+  - *What to do:* write the flow in velocity and pressure, `dt(u) - nu*lap(u) + grad(p) = ...` with
+    `div(u) = 0`, and read the first item of this list. In 20 runs of Poiseuille flow (Re = 1000 and 10000, N =
+    32 and 64, five schemes) this form was right each time; the streamfunction form failed in 14.
+  - *Annulus and Taylor-Couette flow:* the same equation in r grows there too (added on 25 December), to 1e30
+    and more with finite values and no error; the only message may be `UnderResolvedWarning`. With radii 0.5 and
+    1.5 and N = 32 to 96 this was seen for dt from 5e-6/nu to 3e-5/nu with RK222 and RK443, and up to 1e-4/nu
+    with CNAB2; at 1e-4/nu and above RK222, RK443 and SBDF2 were right. The disk showed no growth. The
+    velocity-pressure form was right in every run that started, for the same N and dt.
+  - *Vorticity and streamfunction between two circles* (added on 26 December): written with the expert layer as
+    `dt(w) - lap(w) = 0`, `w - lap(q) = 0`, with q and dr(q) given on both circles by `add_bc`, the same flow
+    has false growing modes too. `cn.Model` refuses this form. Measured with an outer radius and a viscosity of
+    1.
+    - At a ratio of the radii of 0.1, 16 modes and a step of 2.2e-3 (a tenth of the decay time), `CNAB2`
+      followed the exact decay at first and reached 1e296 about 3000 steps later, without a warning.
+    - At 0.1 `RK222` and `RK443` also failed at 6.7e-4 on coarse grids, and `CNAB2` failed at 0.3 (24 and 48
+      modes) and 0.5 (48). These runs stopped on non-finite values or gave an `UnderResolvedWarning`. Many runs
+      at smaller steps did not start: the system was refused as singular.
+    - *One equation of order 4 is not a cure in 0.5.2.* At a ratio of 0.1, `dt(lap(q)) - lap(lap(q)) = 0` fails
+      at larger steps than given above, up to 2.2e-3 with all four schemes (16 and 24 modes). At 2.2e-5 with 16
+      modes it reached 5e29 after 4000 steps, without a warning.
+    - *What to do:* write the flow in velocity and pressure. In 144 runs of up to 13000 steps (ratios 0.1 to
+      0.7, 16 to 48 modes, `RK222`, `RK443`, `SBDF2`, `CNAB2`, steps from a thousandth to a tenth of the decay
+      time) 140 followed the exact decay, within 5e-3 at the largest step. The other 4 were refused at the
+      start. At a hundred-thousandth of the decay time all were refused. This was checked on the slowest mode
+      with one wave around the circle.
+  - *Eigenvalues:* with the default options `eigenvalues()`, `least_stable()` and `critical()` gave the right
+    first mode in our tests; the false modes stay in the list, flagged. `optimal_gain` of such a model can be
+    wrong without a message (1e265 at Re = 1000, N = 32): use the velocity form. On a `MappedBox` the first mode
+    itself can be false without a message (seen on the development version, not measured on 0.5.2): pass
+    `drift=`.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
