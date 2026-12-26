@@ -777,6 +777,53 @@ Steady states, orbits and eigenvalues
     along phi or theta given as a function of r alone, must be done again.
   - *With the next version:* 0.5.3 corrects these products, and refuses a flow along phi or theta given without
     theta.
+- **A beam with a viscous damping can blow up at small time steps** (measured on 0.5.2; older versions were not
+  run). No run that grew was silent: each gave an `UnderResolvedWarning` or stopped with a `NumericalError`.
+  Eigenvalue problems return the right leading mode. The equations are `dt(q) - c*lap(q) - v = 0` and
+  `dt(v) + lap(lap(q)) = 0`, or the same with `- c*dt(lap(q))` in the second one. For c > 0 the solutions decay,
+  but the discrete equations have modes that grow.
+  - *Where it happens:* between two clamped walls (`q = 0`, `dz(q) = 0`), on one interval, for every c tried
+    from 1e-6 to 5 and with 16 to 64 modes.
+    - The growth rate is proportional to c and rises with the resolution. With walls at -1 and 1 and `c = 1`:
+      2.8e3 with 16 modes, 1.8e4 with 24, 1.1e6 with 64.
+    - In runs of 12000 steps between clamped walls, the smallest c with a growth was 0.01, at steps of 1e-4
+      (`CNAB2`) and 1e-5 (`RK222`).
+    - `CNAB2` also failed at 1e-3 for `c = 0.1` and at 1e-2 for `c = 1`. `SBDF2` and `RK443` failed for c from
+      0.1 on, at steps of 1e-4 or less.
+    - With hinged walls (`q = 0`, `dz(dz(q)) = 0`) only `RK222` failed, at a step of 1e-6 with 24 modes, for
+      `c = 1e-6` and also without damping.
+  - *The warning speaks of resolution, but more modes do not cure it.* A smaller step does not either.
+  - *What to do:* use `RK443`, `SBDF2` or `RK222`, not `CNAB2`, with a step of 1e-3 to 1e-2. This is for half
+    the distance between the walls equal to 1 and a coefficient of 1 in front of `lap(lap(q))`.
+    - Prefer `RK443`, or a step of 1e-3. At 1e-2 the solution was off after 12000 steps by up to 16 % with
+      `SBDF2`, 7 % with `RK222` and 0.3 % with `RK443`; at 1e-3 by less than 0.05 % with all three.
+  - *In eigenvalue problems* the growing modes are in `values`, without a warning from 32 modes on: use the mode
+    that is returned first, not the largest real part of `values`.
+  - *How far this was checked:* the remedy in 360 runs of 12000 steps, none grew: c from 1e-4 to 5, 24, 48 and
+    64 modes, clamped and hinged walls, both ways of writing the damping. The growth in runs with 24 and 48
+    modes.
+  - *With the next version:* a correction is planned for 0.5.3.
+- **Fourth-order diffusion between two circles can blow up at small time steps** (measured on 0.5.2; older
+  versions were not run). On `cn.Annulus`, `dt(q) + lap(lap(q)) = 0` with `q = 0` and `dr(q) = 0` on both
+  circles only has solutions that decay. When the inner radius is small, the discrete equation has modes that
+  grow. It can be silent.
+  - *Where it happens:* at ratios of the radii of 0.1 and 0.2 with `RK222`, `SBDF2` and `CNAB2`, and at 0.3 with
+    `CNAB2` only. None at 0.4 and 0.5.
+    - The step at which it starts depends on the resolution. Outer radius 1, coefficient 1, ratio 0.1 (decay
+      time of the slowest mode: 1.2e-3), 16 radial modes: `RK222` was wrong at a step of 1.2e-5, `CNAB2` at
+      3.6e-5. With 48 modes both were still right at 1.2e-5.
+    - In that `RK222` run the amplitude was 1e93 after 200 steps, without a warning. With smaller steps the runs
+      stop with a `NumericalError` (non-finite state), often after an `UnderResolvedWarning`.
+  - *A smaller step makes it worse,* so do not reduce the step to check a result: change the number of radial
+    modes.
+  - *What to do:* use `SBDF2` with a step between a thirtieth and a tenth of the decay time of the slowest mode.
+    `RK222` held at a tenth, and failed once at a thirtieth (ratio 0.05, 16 modes). Do not use `CNAB2` here.
+  - *How far this was checked:*
+    - The fault: ratios 0.1 to 0.5, 16 to 48 radial modes, clamped circles, two decay times.
+    - The remedy: runs of 12000 steps with a steady source, ratios 0.05 to 0.5, 16 to 48 modes, clamped and
+      stress-free walls. `SBDF2` stayed on the steady solution in all 80 runs, with an error below 5e-5 from 24
+      modes on.
+  - *With the next version:* a correction is planned for 0.5.3.
 
 Unchanged from 0.5.1:
 
