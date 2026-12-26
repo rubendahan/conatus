@@ -996,6 +996,30 @@ Steady states, orbits and eigenvalues
     and a warning to be given when c is below zero.
   - *Results already made:* a steady result with such a diffusivity and a value given at that wall must be done again,
     unless that value is `f/c`.
+- **`optimal_gain` with a vorticity and a streamfunction can be far too small when lengths are large numbers**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that
+  you write yourself for `conatus.growth.optimal_gain`, with the streamfunction in an equation without a time
+  derivative, `w + q*lap(psi) = 0`, and psi and its normal derivative given at the walls. What counts is q
+  divided by the square of the length, q/H^2 for walls at y = -H and H. When it is about 1e-11 or less, Conatus
+  takes some initial states for forbidden, and the gain is the largest over those that are left. With q = 1 this
+  happens when lengths are of the order of 1e6, for example a layer of 1000 km written in metres.
+  - *How wrong:* a wave of wavenumber k = 1/H in a channel, `dt(w) + 1j*k*U*w - 2j*k*(q/H)*psi - nu*lap(w) = 0`,
+    with U = H*(1 - (y/H)^2) + y*cos(2*pi*t), nu = 0.001*H^2, t0 = 0, T = 5, 1000 steps of RK443,
+    `fields=("w",)` and N = 32. The gain is 1.44703 whatever q and H. With q/H^2 = 1e-10 it was right to 1e-8.
+    With 1e-11 it was 1.4443 (0.2 % too small), and with 1e-12, for q = 1e-12 and H = 1 as for q = 1 and H =
+    1e6, it was 0.330, both without a message. With H = 1e7 it was about 5e-11 instead of 1.447, with only a
+    message on an ill-conditioned matrix, which does not say that the gain is wrong. N = 48 fails at the same
+    ratios. Over a shorter time, `T=0.5`, the gain was 1.4 % too small at 1e-11 and 20 % at 1e-12.
+  - *What to do:* write the problem in units where q/H^2 is near 1, for example with the half-height as the unit
+    of length. The same flow with q = 1 and H = 1 gives 1.44703. Every ratio we tried from 1e-10 to 1 gave the
+    right gain, to 1e-7 or better.
+  - *Results already made:* compute q/H^2. At 1e-10 or more, our cases were right; at 1e-11 or less, compute the
+    gain again in other units.
+  - *How to check your own case:* the gain is a ratio of energies, so it must not change with the unit of
+    length. Divide all lengths by the half-height: the base velocity is divided by it, the viscosity by its
+    square, and the wavenumber is multiplied by it. Then compare the two gains.
+  - `floquet` uses the same conditions on the state; we have not tested it for this fault.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
