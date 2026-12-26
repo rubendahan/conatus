@@ -536,6 +536,34 @@ Steady states, orbits and eigenvalues
   - *Runs already done:* compute the ratio of the densities. Above 20 the run is in doubt; repeat it in the form above
     and compare.
   - A correction is in preparation.
+- **Spherical shell: the divergence of a radial product is wrong in implicit terms**
+  (measured on 0.5.2; the same lines are in the source since spherical domains were added, older versions were
+  not run; found after the release). In a `Shell`, an implicit term such as `div(V*q)` with a given radial flow V, or
+  `div(a*grad(q))` with a given a(r), loses the 2/r part of the divergence. There is no message, and more points do
+  not help. Eigenvalues, `solve` and runs are all affected. Boxes, disks, annuli, pipes and the surface of a
+  sphere are right; a ball is right too, but refuses a radial flow given this way.
+  - *Wrong at every degree tried (l = 0, 1, 2; l = 0 is the mean over the sphere):* `div(V*q)`, `lap(V*q)`,
+    `div(q*grad(a))`, `div(outer(V, u))`, `div(outer(u, V))`; and `curl(cross(V, u))` at l = 1 and 2.
+  - *Wrong at l = 0:* `div(a*grad(q))`, also written `lap(q) + div((a-1)*grad(q))`; `div(a*u)`, `grad(div(a*u))`,
+    `lap(a*u)`. At l = 0 and l = 1: `div(a*grad(u))` for a vector, a variable viscosity.
+  - *Right in every case measured:* `a*lap(q) + grad(a)@grad(q)`, `a*lap(u) + grad(a)@grad(u)`, `lap(a*q)`,
+    `V@grad(q)`, `V@grad(u)`, `u@grad(V)`, and any of the forms above inside `explicit(...)`. The usual
+    `nu*lap(u)`, `div(u) = 0` and `V@grad(q)` are not affected.
+  - *Size of the error:* for `nu*lap(q) + nu*div((a-1)*grad(q))` with a = 1 + e*r**2 and q = 0 on both walls of the shell
+    0.5 < r < 1.5, the slowest rate at l = 0 is off by 0.3 % for e = 0.01 and by 12 % for e = 1; with no flux at
+    the outer wall, by 1 % and 63 %. For a flow V = w*r with nu = 0.05 and a uniform source, the mean profile has a peak
+    of 2.385 instead of 1.687 at w = 0.1, and of 1.136 instead of 0.580 at w = 0.5.
+  - *What to do:* write the product out.
+    - Diffusion: `nu*a*lap(q) + nu*(grad(a)@grad(q))`.
+    - Flow: `V@grad(q) + dv*q`, with dv the divergence of V, given as a function or a number
+      (dV/dr + 2*V/r; it is 3*w for V = w*r).
+    - Or keep the form and put the whole term in `explicit(...)`. For a diffusion this limits the time step: with
+      nu = 0.05, a = 1 + r**2 and 32 radial modes, dt = 1e-3 was unstable (the run stopped with a
+      `NumericalError`); RK443 was stable at 3e-4 and SBDF2 at 1e-4.
+  - *How far this was checked:* 12000 steps of 1e-3 with SBDF2 and RK443 against an independent solution, for one scalar.
+    The products written out were right to 1e-6 with 16 radial modes and to 6e-10 with 32.
+  - *Runs already done:* a run in a shell with one of the wrong forms must be done again.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
