@@ -340,6 +340,11 @@ Steady states, orbits and eigenvalues
   - *What to do:* give a zero derivative at that wall instead (`dz(q) = 0`, or `dr(q) = 0`). The
     decay rates then converge as 1/N^2 (0.95, 0.24 and 0.06 % off in the annulus). This was checked
     on the rates, not in long runs.
+  - *This advice holds only without a drift* (added on 26 December). With a term such as `c*dz(q)` whose flow enters
+    through that wall, at twice the slope of mu there or more, a zero derivative gave wrong runs without a message,
+    and `q = 0` was right. With a flow that leaves through that wall at 12 times the slope or more, a zero
+    derivative was wrong too, with a warning. This was measured between plane walls with mu proportional to the
+    distance; other cases are being measured.
   - `mu*lap(q)` with the same mu and `q = 0` is right.
   - A message that refuses such a condition is in preparation.
 - **Very small time steps between walls lose digits, or make a solution grow** (measured on 0.5.2; earlier versions were not
