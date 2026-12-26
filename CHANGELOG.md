@@ -1240,6 +1240,39 @@ Steady states, orbits and eigenvalues
     the 220 that fail for runs and in all 66 for gradients, but also in 142 and 282 cases right to 1e-6: it is a
     reason to doubt, not a proof. A smaller one is not a guarantee.
   - A correction is in preparation. It removes most of these losses and warns of most of those left, not of all.
+- **`explicit(...)` written in one equation can also change a term of another equation, without a warning**
+  (measured on 0.5.2; 0.5.0 and 0.5.1 were not run; found after the release). The equations solved are the right
+  ones. What changes is the time scheme: a term that you left to the implicit part is stepped explicitly, so a
+  run that should be stable at any time step can grow.
+  - *When:* a linear term marked `explicit(...)` in one equation stands, unmarked, in another equation that has
+    no mark of its own. A number, a parameter or a given field in front of it makes no difference: with
+    `explicit(a)` in one equation, `a`, `-K*a` and `f*a` in the other were taken as marked too, whichever
+    equation comes first.
+  - *How to see it:* `model.explain()` and `sim.explain()` list the terms taken as explicit, with their
+    equation. For the model below: `linear terms explicit by your explicit(...): a [eq0], -K*a [eq1]`. A term
+    that you did not mark should not be there.
+  - *What we measured:* `dt(a) - lap(a) - K*b = explicit(a)` and `dt(b) - lap(b) = -K*a` on (0, 1), both zero at
+    the walls, N = 24, from a = sin(pi z) and b = 0. The exact solution never exceeds 1.
+
+    | | SBDF1 | SBDF2 | CNAB2 | RK443 |
+    |---|---|---|---|---|
+    | K = 1e4, dt = 1e-3, 20 steps, as written: largest coefficient | 2e39 | 3e38 | 4e36 | 3e102 |
+    | the same with either workaround | below 1 | below 1 | below 1 | below 1 |
+    | K = 100, dt = 1e-3, t = 0.1, as written: error | 7e-3 | 3e-3 | 3e-3 | 4e-5 |
+    | the same with either workaround | 6e-2 | 6e-3 | 1e-3 | 4e-5 |
+
+    With the workaround the first run is stable, not accurate: K*dt = 10 is too large a step to follow the
+    oscillation. Where the step is small enough for both, the two forms differ by the error of the time scheme,
+    in either direction.
+  - *What to do:* mark as implicit another term of the second equation, one that is implicit anyway:
+    `dt(b) - implicit(lap(b)) = -K*a`. Or write the marked term with a given field equal to 1, `explicit(one*a)`
+    with `m.given(one=lambda z: 1 + 0*z)`. We ran both; each term then goes where it was written. Do not mark
+    the term itself: `implicit(-K*a)` beside `explicit(a)` is refused, with a message about "whole terms".
+  - *The same message on a right model:* `explicit(a)` in two equations, or twice in one equation, is refused in
+    0.5.2 too, as if the mark did not cover a whole term. Nothing is computed in that case.
+  - *Results already made:* a run that stayed bounded and does not change when the time step is halved is not in
+    question. If a run grew, or needed a smaller step than expected, look at that line of `explain()`.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
