@@ -318,7 +318,10 @@ Steady states, orbits and eigenvalues
     1e-8. At 1e-9 and below the solution grew without bound. SBDF2 and CNAB2 grew too, and a smooth
     start does not help. No message names the cause.
   - *What to do:* compute that number for your run. For this streamfunction equation keep it at 1e-6
-    or more. For the others, below 1e-9, repeat with a larger dt and compare.
+    or more. For the others, below 1e-9, repeat with a larger dt and compare. This lowers the risk and does
+    not remove it: among 188 random models chosen because they lose digits, 37 of 820 solves still had an
+    error above 1e-6 with that number at 1e-6 or more, most of them with a magnetic field, and 99 of 1356 at
+    1e-9 or more. See the entry "Implicit solves can lose digits".
   - With a coefficient that varies strongly between the walls the loss is larger, see the entry on
     variable diffusivity above.
   - A correction is in preparation.
@@ -1180,68 +1183,63 @@ Steady states, orbits and eigenvalues
     because its base flow multiplies psi), other pairs of unknowns of very different sizes, and other
     geometries.
   - A correction is in preparation.
-- **Implicit solves can lose digits, or all of them, when unknowns are written in very small or very large
-  units** (measured on 0.5.2; 0.5.0, 0.5.1 and the GPU were not run; found after the release). The elimination
-  in use treats the boundary rows apart from the rest; one with full row pivoting solves the same systems much
-  better. No message says so. The solves of adjoints are hit much harder than those of a run.
-  - *When:* the unknowns of a model are in units many powers of ten apart from those in which its equations have
-    ordinary coefficients, for example `1e-9*grad(p)` where `grad(p)` would do with another unit of p. In our
-    failing models the units went from 1e-9 to 1e9; the mildest had one unknown in units of 1e-5 and another in
-    units of 1e4. The limit is not known.
-  - *Which functions:* adjoints first: `sim.flowmap(T).vjp(...)` and `vjp_physical`, and `sim.nlop(...)`, whose
-    gradient uses them. The other kind of solve is the one of every implicit time step: `sim.run`, ensembles,
-    `flowmap(T)` and its `jvp`, `lyapunov`. This was read in the code; what we measured is the solve that they
-    share, not these functions from end to end.
-  - *What we measured:* 291 implicit systems from 55 random models (stratified flow, Cahn-Hilliard, diffusion
-    written with its flux, chains of coupled scalars, flow in an annulus), each solved for several right-hand
-    sides and compared with an elimination in higher precision. A failure is an error above 1e-6 that is also
-    more than 10 times the one of a solve with full row pivoting. *These systems were chosen because they fail
-    in our development version: the counts are not a frequency.*
+- **Implicit solves can lose digits, or all of them, without a message, when the time step is very small or when
+  unknowns are in very small or very large units** (measured on 0.5.2 on the CPU; 0.5.0, 0.5.1 and the GPU were
+  not run; found after the release). The elimination in use treats the boundary rows apart from the rest; one
+  with row pivoting over the whole system solves nearly all of these systems. *Earlier versions of this entry
+  gave "every unit set to 1" as the remedy. That is wrong: it lowers the losses and does not remove them.*
+  - *Which functions:* the solve of every implicit time step (`sim.run`, ensembles, `flowmap(T)` and its `jvp`,
+    `lyapunov`) and its transpose, which is hit harder by extreme units (`flowmap(T).vjp`, `vjp_physical`, the
+    gradient of `sim.nlop`).
+  - *What we measured:* 188 random models, each with up to ten implicit systems at random time steps, against an
+    elimination in higher precision. A failure is an error above 1e-6 that is also more than 10 times the one of
+    a solve with full row pivoting. *The models were chosen because they fail in one of our versions: the counts
+    are not a frequency.*
 
-    | 0.5.2 | solved | refused with an error | run solves that fail | adjoint solves that fail |
-    |---|---|---|---|---|
-    | units as drawn, 1e-9 to 1e9 | 225 | 66 | 80, from 17 models | 176, from 32 models |
-    | every unit set to 1 | 273 | 18 | 0 | 0 |
-
-    None of these failures gave a warning. The worst errors were 6.6e-4 for a solve of a run (stratified flow,
-    2.6e-5 with full pivoting) and 1e5 for an adjoint solve (chain of five scalars, 6e-4 with full pivoting):
-    nothing is left of that answer. With every unit set to 1 the largest errors were 6e-9 and 3e-7.
-  - *Ordinary time steps:* an earlier version of this entry said that no solve failed on the right-hand side of
-    a time step. That holds for the 225 systems above, not in general. In a second sample, 4744 systems from 451
-    random models, 897 solves of 183 models fail on such a right-hand side, made from a random smooth state,
-    with the same definition of a failure. Median error 5.2e-5, above 1e-3 in 166, no right digit in 23. *This
-    sample is chosen too: only systems whose equations have coefficients of very different sizes, and that our
-    development version solves by another elimination. The counts are not a frequency.*
-
-    | 0.5.2, second sample | systems (models) | fail on a time step (models) | median and largest error |
+    | 0.5.2 | models | run solves that fail | adjoint solves that fail |
     |---|---|---|---|
-    | unknowns in units from 1e-9 to 1e9 | 3901 (368) | 786 (154) | 7e-5, no right digit |
-    | no unit factor in the equations | 843 (83) | 111 (29) | 4e-6, 0.11 |
+    | moderate units: factors from 1e-3 to 1e3 | 30 | 153 of 300, in all 30 models | 23, in 8 models |
+    | other kinds of models, factors up to 1e9 | 158 | 1059 of 1506 | 991, in 146 models |
+    | the same 188 models, every factor 1 | 188 | 357 of 1852, in 109 models | 119, in 49 models |
 
-    The two rows are different models, not the same ones written twice.
-  - *Without any unit factor:* the 29 models are 17 of a scalar with a strong linear reaction (rate 3e4 to 6e5),
-    10 of a rotating flow (rotation rate 1e4 to 6e4) and 2 chains of five coupled scalars, with 12 to 32 modes
-    between the walls. What sets the failures apart is a very small diffusion per time step. For the reaction
-    models that we could trace (14), between walls 2 apart, every failure had `nu*dt` below about 1.5e-11, or
-    `nu` below about 4e-12 times the reaction rate where `rate*dt` is large; 56 of their 66 solves below these
-    values failed. (With the scheme RK222; the step in the matrix is 0.29 `dt`.) This looks like the entry "Very
-    small time steps between walls lose digits", met here on a single step. With extreme units solves fail at
-    larger values too: up to `nu*dt` of a few 1e-6 in stratified flow.
-  - All the systems refused, in both rows, are flows in an annulus (`RankError`). The few annulus systems that
-    were solved did not fail. No disk, ball or shell was in this set.
-  - *What to do:* write the equations so that no coefficient is there only because of the unit of an unknown.
-    This is what "every unit set to 1" means in the table: the same models and the same physical coefficients,
-    with `grad(p)` in place of `1e-9*grad(p)`, and `T*ez` with `N2*u@ez` in place of `1e5*T*ez` with
-    `(N2/1e5)*u@ez`. The values of the unknown then change by that factor, in the boundary and initial data too.
-  - *Results already made:* two things to look for. First, factors in the equations that are there only because
-    of a unit: if there are some, rewrite the model as above, repeat the calculation (for an adjoint, one
-    gradient at the same state is enough to begin with) and compare after converting the units. More points or
-    another time step do not test this. Second, a very small diffusion per time step, `nu*dt/h^2` with h the
-    distance between the walls and nu the smallest diffusivity: an earlier version of this entry said that all
-    our failures had a unit factor, and that is wrong. There, repeat a part of the run with a larger time step,
-    if the flow allows it, and compare. Nothing in the output of 0.5.2 tells a result that lost digits from a
-    right one.
-  - A correction is in preparation.
+    None gave a warning. In the last row the median error of the failures is 3e-5; 61 are above 1e-3, and some
+    keep no right digit. The development version solves these 1852 systems without a failed run solve; 2 adjoint
+    solves of one model still fail.
+  - *Which models:* reaction and diffusion, fourth derivatives, variable diffusivity, magnetic field, rotation,
+    stratification, chains of scalars, an interval in pieces, a half line: with or without factors. An annulus
+    and a disk: only with factors. A pipe gave no wrong answer.
+  - *With every factor 1*, failures go with small values of `nu*dt/a^2` (nu the smallest diffusivity, a half the
+    distance between the walls, a^4 for a fourth derivative): 320 of 1032 solves fail below 1e-6, and 37 of 820,
+    in 17 models, at or above it, most of them with a magnetic field, the worst with no right digit.
+  - *What to do for a run:* **0.5.2 has no complete remedy.** Write the equations so that no coefficient is
+    there only because of the unit of an unknown (`grad(p)`, not `1e-9*grad(p)`), and avoid very small time
+    steps: failures become rarer. On the same models a larger time step left failures at each of the seven sizes
+    that we tried, and `ordering="variable-major"` did no better.
+  - *What to do for a gradient or a flow map:* `FlowMap(sim.solver, steps, solves="superlu")` (from
+    `conatus.adjoint`) solves with another factorisation. It helps much and is not a complete remedy. On 176 of
+    these models (every factor 1, five steps each, 880 maps; not for an annulus, a disk or a pipe, where 0.5.2
+    has no flow map), `vjp` fails in 66 maps with the default and 19 with `"superlu"` (up to 4e-2), `jvp` in 220
+    and 37 (up to 0.4). Over one step it is 53 and 2, 60 and 0. The default runs of five steps fail in the same
+    220 cases; in 39 of them the error is larger than the solution.
+  - *How to see it in 0.5.2:* compare the two factorisations on your model, at your time step.
+
+    ```python
+    import numpy as np
+    from conatus.adjoint import FlowMap
+
+    s, r = sim.solver, np.random.default_rng(0)
+    n, z = s.system.n, np.issubdtype(s.system.dtype, np.complexfloating)
+    v = r.standard_normal(n) + (1j * r.standard_normal(n) if z else 0)
+    a, b = (FlowMap(s, 5, t0=s.t, solves=k) for k in ("banded", "superlu"))
+    for name in ("jvp", "vjp"):          # runs, gradients
+        p, q = getattr(a, name)(s.X, v), getattr(b, name)(s.X, v)
+        print(name, abs(p - q).max() / abs(q).max())
+    ```
+
+    We ran these lines on the 880 cases above, each at a zero state. A difference above 1e-8 was found in 217 of
+    the 220 that fail for runs and in all 66 for gradients, but also in 142 and 282 cases right to 1e-6: it is a
+    reason to doubt, not a proof. A smaller one is not a guarantee.
+  - A correction is in preparation. It removes most of these losses and warns of most of those left, not of all.
 
 Unchanged from 0.5.1:
 
