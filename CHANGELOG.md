@@ -908,24 +908,33 @@ Steady states, orbits and eigenvalues
     list to write.
   - *Results already made:* a result with one value given for a vector must be done again, unless you meant the
     same value in every component.
-- **`cn.half_line`: an equation written with a second unknown can grow without bound** (measured on 0.5.2; older
-  versions were not run; found after the release). With `w - lap(q) = 0` and a coefficient that multiplies `w`
-  and grows with the distance, the discrete problem can have growing modes that the equation does not have. No
-  message says so.
+- **`cn.half_line`: an equation with a second unknown, or a slope condition, can grow without bound** (corrected
+  on 26 December: the interval advised at first, L = 20, was too short; measured on 0.5.2; older versions were
+  not run; found after the release). With `w - lap(q) = 0` and a coefficient that multiplies `w` and grows with
+  the distance, the discrete problem can have growing modes that the equation does not have. No message says so.
   - *Example.* `dt(q) - nu*(0.1 + Y**2)*w - 12*nu*dy(q) = 0`, `w - lap(q) = 0`, `q = 0` at the wall, `Y = y`, nu
     = 0.1, `scale=0.5`. The solution decays. The largest rate is +3.6 with 16 modes and +3.8 with 32. After
     12000 steps of 1e-3 from `y*exp(-y^2)` the largest value is 5e18 with 32 modes; the right one is 8.5e-4.
     With 64 modes it is wrong by seven times the answer.
-  - *What to do.* Use a finite interval, `cn.walls(0, L)`, with L well beyond the solution, and compare two
-    resolutions. With L = 20 and 192 modes, the example is right to 1e-7 of the answer after 12000 steps, and so
-    are the same equation without the drift and with a drift of the other sign (`+ nu*dy(q)`) to about 1e-8, in
-    one equation or two. With 64 modes on L = 40 the example is lost there too, with a warning that it is
-    under-resolved.
+  - *What to do.* Use a finite interval, `cn.walls(0, L)`, and compare two resolutions and two lengths. The
+    length matters most here, because this diffusion carries the solution far. For 0 < y < 10 after 12000 steps,
+    L = 20 is 21 % of the answer off, and L = 40 (256 modes) 3 %. For the same equation without the drift these
+    are 10 % and 1 %, and with a drift of the other sign (`+ nu*dy(q)`) 17 % and 1.4 %. With 64 modes on L = 40
+    the example is lost there too, with a warning that it is under-resolved.
   - *Writing one equation is not enough in 0.5.2.* On the half line, `dt(q) - nu*(0.1 + Y**2)*lap(q) = 0` alone
     is wrong by 47 % after the same run with 64 modes, a fault of its own, corrected for 0.5.3.
-  - *With the next version:* a correction of the form with two unknowns is planned for 0.5.3. With this
-    coefficient both still converge slowly on a half line (10 % off with 64 modes): the finite interval stays
-    the better choice.
+  - *With the slope, or a mixed condition, one equation grows too.* `dt(q) - nu*(1 + Y**2)*lap(q) = 0` with
+    `dy(q) = 0` at the wall, from `exp(-y^2)`: after the same run the answer is wrong by 1.1 with 32 modes and
+    by 1.3 with 64, for a solution whose largest value is 0.51. With `q - 0.5*dy(q) = 0`, from
+    `(0.5 + y)*exp(-y^2)`: wrong by 0.51 and 0.72, for 0.20. More modes make it worse, and no message names it.
+    On `cn.walls(0, 40)` with 192 modes, the same condition at the wall and `dy(q) = 0` (with the mixed
+    condition `q = 0`) at the far end, the two are right to 0.3 % and 1 %; with L = 20 they are 3 % and 13 %
+    off.
+  - *Right in the same test* with 64 modes, to 2e-6 of the answer: `nu*lap(q)`, alone and with a flow of 0.5 or
+    1 away from the wall, and `nu*(1 + Y)*lap(q)`, with both conditions. `nu*div((1 + Y**2)*grad(q))` does not
+    grow but is 5 % and 9 % off with 64 modes.
+  - *With the next version:* a correction is in preparation. With this coefficient both still converge slowly on
+    a half line (10 % off with 64 modes): the finite interval stays the better choice.
 
 Unchanged from 0.5.1:
 
