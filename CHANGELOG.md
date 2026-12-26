@@ -907,30 +907,6 @@ Steady states, orbits and eigenvalues
     list to write.
   - *Results already made:* a result with one value given for a vector must be done again, unless you meant the
     same value in every component.
-- **`optimal_gain` with a vorticity and a streamfunction can be far too small when lengths are large numbers**
-  (measured on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that
-  you write yourself for `conatus.growth.optimal_gain`, with the streamfunction in an equation without a time
-  derivative, `w + q*lap(psi) = 0`, and psi and its normal derivative given at the walls. What counts is q
-  divided by the square of the length, q/H^2 for walls at y = -H and H. When it is about 1e-11 or less, Conatus
-  takes some initial states for forbidden, and the gain is the largest over those that are left. With q = 1 this
-  happens when lengths are of the order of 1e6, for example a layer of 1000 km written in metres.
-  - *How wrong:* a wave of wavenumber k = 1/H in a channel, `dt(w) + 1j*k*U*w - 2j*k*(q/H)*psi - nu*lap(w) = 0`,
-    with U = H*(1 - (y/H)^2) + y*cos(2*pi*t), nu = 0.001*H^2, t0 = 0, T = 5, 1000 steps of RK443,
-    `fields=("w",)` and N = 32. The gain is 1.44703 whatever q and H. With q/H^2 = 1e-10 it was right to 1e-8.
-    With 1e-11 it was 1.4443 (0.2 % too small), and with 1e-12, for q = 1e-12 and H = 1 as for q = 1 and H =
-    1e6, it was 0.330, both without a message. With H = 1e7 it was about 5e-11 instead of 1.447, with only a
-    message on an ill-conditioned matrix, which does not say that the gain is wrong. N = 48 fails at the same
-    ratios. Over a shorter time, `T=0.5`, the gain was 1.4 % too small at 1e-11 and 20 % at 1e-12.
-  - *What to do:* write the problem in units where q/H^2 is near 1, for example with the half-height as the unit
-    of length. The same flow with q = 1 and H = 1 gives 1.44703. Every ratio we tried from 1e-10 to 1 gave the
-    right gain, to 1e-7 or better.
-  - *Results already made:* compute q/H^2. At 1e-10 or more, our cases were right; at 1e-11 or less, compute the
-    gain again in other units.
-  - *How to check your own case:* the gain is a ratio of energies, so it must not change with the unit of
-    length. Divide all lengths by the half-height: the base velocity is divided by it, the viscosity by its
-    square, and the wavenumber is multiplied by it. Then compare the two gains.
-  - `floquet` uses the same conditions on the state; we have not tested it for this fault.
-  - A correction is in preparation.
 - **A streamfunction equation between no-slip walls can grow at small time steps** (measured on 0.5.2; earlier
   versions were not measured; found after the release). The equation `dt(lap(q)) - nu*lap(lap(q)) = ...` with q
   and dz(q) given at a wall has false growing modes, of rate about nu N^4 / h^4 (h the half-gap, N the points
@@ -1165,6 +1141,67 @@ Steady states, orbits and eigenvalues
     the answer changes each time. *What to do:* write the equations without dimensions, with the scalars and the
     pressure scaled to order one: the same model was then right in all 36 solves.
   - *Not covered by these remedies:* chains of five or more almost equal modes can still be missed.
+- **`optimal_gain` with a vorticity and a streamfunction can be far too small when lengths are large numbers**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that
+  you write yourself for `conatus.growth.optimal_gain`, with the streamfunction in an equation without a time
+  derivative, `w + q*lap(psi) = 0`, and psi and its normal derivative given at the walls. What counts is q
+  divided by the square of the length, q/H^2 for walls at y = -H and H. When it is about 1e-11 or less, Conatus
+  takes some initial states for forbidden, and the gain is the largest over those that are left. With q = 1 this
+  happens when lengths are of the order of 1e6, for example a layer of 1000 km written in metres.
+  - *How wrong:* a wave of wavenumber k = 1/H in a channel, `dt(w) + 1j*k*U*w - 2j*k*(q/H)*psi - nu*lap(w) = 0`,
+    with U = H*(1 - (y/H)^2) + y*cos(2*pi*t), nu = 0.001*H^2, t0 = 0, T = 5, 1000 steps of RK443,
+    `fields=("w",)` and N = 32. The gain is 1.44703 whatever q and H. With q/H^2 = 1e-10 it was right to 1e-8.
+    With 1e-11 it was 1.4443 (0.2 % too small), and with 1e-12, for q = 1e-12 and H = 1 as for q = 1 and H =
+    1e6, it was 0.330, both without a message. With H = 1e7 it was about 5e-11 instead of 1.447, with only a
+    message on an ill-conditioned matrix, which does not say that the gain is wrong. N = 48 fails at the same
+    ratios. Over a shorter time, `T=0.5`, the gain was 1.4 % too small at 1e-11 and 20 % at 1e-12.
+  - *What to do:* write the problem in units where q/H^2 is near 1, for example with the half-height as the unit
+    of length. The same flow with q = 1 and H = 1 gives 1.44703. Every ratio we tried from 1e-10 to 1 gave the
+    right gain, to 1e-7 or better.
+  - *Results already made:* compute q/H^2. At 1e-10 or more, our cases were right; at 1e-11 or less, compute the
+    gain again in other units.
+  - *How to check your own case:* the gain is a ratio of energies, so it must not change with the unit of
+    length. Divide all lengths by the half-height: the base velocity is divided by it, the viscosity by its
+    square, and the wavenumber is multiplied by it. Then compare the two gains.
+  - `floquet_exponents` with `method="monodromy"` uses the same conditions on the state. We tested it on two
+    flows with N = 32 and 48: it was right for q/H^2 from 1e-9 to 1, and from 1e-10 to 1e-13 it stopped with an
+    error in all 28 cases, so it gave no wrong value. `method="hill"` does not use these conditions, but it has
+    another fault: see the entry on `method="hill"`.
+  - A correction is in preparation.
+- **Floquet exponents by `method="hill"` can miss the leading exponent when lengths are large numbers** (measured
+  on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that you write
+  yourself for `conatus.growth.floquet_exponents` with a vorticity and a streamfunction, `w + q*lap(psi) = 0`, and
+  psi and its normal derivative given at the walls. The exponents are computed correctly, but the check of their
+  residual then sets right ones aside. The ones returned are true exponents, but the leading one may not be among
+  them, and there is no message. A flow can look much more stable than it is.
+  - *An ordinary case:* a wave of wavenumber k = 1/H in a channel 1000 m deep (walls at y = -H and H, H = 500 m) at
+    U0 = 0.1 m/s, in metres and seconds:
+    `dt(w) + 1j*k*U*w - 2j*k*(U0/H^2)*psi - nu*lap(w) = 0` and `w + lap(psi) = 0`, with
+    U = U0*(1 - (y/H)^2) + U0*(y/H)*cos(2*pi*t/P), P = H/U0 = 5000 s, nu = 0.001*U0*H, N = 48, `Nh=8`,
+    `targets=[0.0]`, `n_modes=3`, `tol=1e-12`. The leading exponent times P is -0.042 - 0.346i. Conatus gave
+    -0.278 - 0.642i, without a message (the same with N = 32; with N = 64, -0.097 - 0.498i). At 1 m/s, and at 0.1 m/s
+    in 300 m, the same channel was right. At depths of 2 km to 1000 km at 0.1 m/s, and 5 km to 1000 km at 1 m/s,
+    Conatus stopped with an error ("no Floquet exponent with a residual below 1e-08").
+  - *With a period of 1* and walls at y = -H and H (U0 = H): right up to H = 3.2e4. At H = 5.6e4 the leading
+    exponent was -0.295 - 0.428i instead of -0.042 - 0.346i, and at H = 1e5 it was -1.176 - 0.667i. From H = 1.8e5
+    Conatus stopped with the same error. For a uniform flow U = H*cos(2*pi*t), the second and third exponents were
+    missing at H = 5.6e4, and the leading one was right.
+  - *The number of exponents returned is no sign:* with 3 asked, the wrong answers came with 1, 2, 3, 4 or 9 exponents.
+  - *What was right:* the same two flows written with `cn.Model` in velocity and pressure, with both methods, for H
+    up to 1e7 with a period of 1, and for depths of 1 km to 1000 km in metres and seconds.
+  - *What to do:* there are two remedies, both run on 0.5.2.
+    Write the problem with the half-height as the unit of length, H/U0 as the unit of time and q = 1; the same
+    channel then gives -0.042 - 0.346i. Keep q near 1 there: with H = 1 and q = 1e-8, one exponent came back for the
+    three asked.
+    Or use `method="monodromy"` (here `steps=200, scheme="RK443"`). In metres and seconds it agreed with the
+    half-height units to about 1e-8 (exponents times P) for depths of 1 km to 100 km, and
+    stopped with an error at 300 km and 1000 km.
+  - *Results already made:* look at `fl.details["dropped (residual >= 1e-08)"]`, the number of candidates set aside.
+    In our cases it was 2 or more in every wrong answer, and 0 only where the exponents were right.
+    If it is not 0, compute again with one of the two remedies.
+  - *Not tested:* a `cn.Model` in vorticity and streamfunction (Conatus refused the channel written that way, because
+    its base flow multiplies psi), other pairs of unknowns of very different sizes, and other geometries.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
