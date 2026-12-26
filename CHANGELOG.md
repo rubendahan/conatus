@@ -530,6 +530,22 @@ Steady states, orbits and eigenvalues
       refused). At 3000 the polytrope is refused at N = 64 and 128.
     - The flow with a pressure, exponential density, d(ln rho)/dz given as a number in every equation: growth rates right at
       N = 24 to 64, and 3000 steps without a false growth at dt = 1e-7 to 1e-3.
+  - *A box with a bottom that varies:* on a `MappedBox`, the same false growing modes, with a flat bottom and with a bottom
+    0.02*cos(x). Exponential coefficients of z alone, u = 0 at the walls, N = 24, 32 and 48 (24 and 32 over the hill).
+    - `div(a*grad(u))/a`, and `a*dz(b*dz(u))` with b = 1/a: a false growing mode at a ratio of 148, the smallest that was
+      measured, and at almost every larger one, up to 1e6. `a*dz(b*u)`: right up to a ratio of 1e4, and wrong from 3e4 at
+      N = 24.
+    - Whether a run shows it depends on dt. SBDF2, N = 24, 500 steps, flat bottom: `lap(u) + a*dz(b*dz(u))/4` at a ratio of
+      148 gave 4e158 instead of 2e-3 at dt = 1e-3. `div(a*grad(u))/a` at a ratio of 3000 looked right at dt = 1e-3,
+      stopped on values that are not finite at 1e-4, and gave 5e24 instead of 0.95 at 1e-5. `a*dz(b*u)` at a ratio of 1e5
+      looked right at 1e-3 and gave 3e168 at 1e-4. The runs that ended said nothing.
+    - *What to do:* give the derivative as one known field computed outside Conatus. With g = d(ln a)/dz (`m.given`), write
+      `lap(u) + g*dz(u)` for `div(a*grad(u))/a`, `dz(dz(u)) - g*dz(u)` for `a*dz(b*dz(u))`, and `dz(u) - g*u` for
+      `a*dz(b*u)`. `dz(a)/a*u` was right as it is, up to a ratio of 1e6.
+    - *How far this was checked:* exponential a only, so g was a constant; a profile whose g varies with z was not run on this
+      domain. Growth rates right for ratios from 148 to 1e6, on both bottoms. Runs of 12000 steps, SBDF2, N = 24 and 32:
+      with a flat bottom, dt = 1e-5 to 1e-2, 96 runs agreed with an independent code up to the time error of the scheme.
+      Over the hill, dt = 1e-5 and 1e-3, 48 runs showed no false growth; there was no independent code to compare them with.
   - *Density that varies with latitude on the surface of a sphere:* rho = exp(a*cos(theta)) was right up to a ratio of
     2.2e4. From 1.6e5 there were false growing modes. With 16 points, SBDF2 and dt = 1e-4 the solution grew to 1e91 without
     any warning. Here more points help: with N = 32 and 48, `div(rho*grad(u))/rho` had the right growth rates up to
