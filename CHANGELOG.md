@@ -415,6 +415,36 @@ Steady states, orbits and eigenvalues
     compound walls, and for `solve()`, `explain()` says that the check is not available or that the
     solution is not judged; for a run in a `MappedBox` it says nothing.
   - A correction is in preparation.
+- **A boundary condition with a varying coefficient can make a diffusion grow** (measured on 0.5.2;
+  earlier versions were not measured; found after the release). With constant diffusion, `dt(q) -
+  lap(q) = 0` between z = -1 and 1, the condition `mu*dz(q) = 0` with mu = exp(2*z) is the same as
+  `dz(q) = 0`, but the computed problem has a false growing mode. With RK222 and dt = 1e-5 the run
+  stopped with a `NumericalError` for N = 16, 24, 32 and 48. A larger dt can hide it: at dt = 1e-3
+  the runs with N = 24 to 65 were right. With a stronger variation (a factor 1000 between the walls,
+  N = 32, dt = 1e-5) the run ended normally with values of 1e230. The `UnderResolvedWarning` that
+  may appear names the wrong cause: more points do not help. mu = 1 + 0.5*sin(3*z) and 1 + 0.1*z
+  were right. The same happens on a half line: `dt(q) + nu*lap(lap(q)) = 0` with q = 0 and `(1 +
+  y**2)*dy(q) = 0` reached 4e147 with N = 8 and dt = 1e-3, without a message about the growth.
+  - *What to do:* when the right-hand side is zero, divide the condition by its coefficient and
+    write `dz(q) = 0`. All the runs with constant diffusion written so were right over 12000 steps,
+    at dt = 1e-3 and 1e-5.
+  - This does not help when the diffusivity itself varies: see the entry on variable diffusivity
+    above.
+  - A correction is in preparation.
+- **`NewtonSolver` can announce convergence while one component of a vector is wrong** (measured on
+  0.5.2; earlier versions were not measured; found after the release). The test of convergence looks
+  at all the components of a vector together. When a force on one component is very large, the error
+  of another component is hidden behind it: `converged` is True and there is no warning. Example: a
+  vector u on [-1, 1] with -u_x'' + u_x**2 = 2 and -u_y'' = 2*B, N = 32; u_x does not depend on B
+  and is of order 1. With tol = 1e-8 the error of u_x was 1.5e-7 at B = 1e6, 0.074 at B = 1e8 and
+  0.72 from B = 1e10. With tol = 1e-6 it was 0.074 at B = 1e6 already. A stricter tol only moves the
+  limit (0.074 at B = 1e12 with tol = 1e-12), and damping = 0.5 makes the error larger.
+  - *What to do:* write the components as separate scalar unknowns with their own equations, or
+    remove a large force that does not change the component you want. In this example both gave an
+    error below 1e-14 for every B up to 1e12. A flow with a pressure was not tested.
+  - *Solutions already computed:* evaluate the residual of each component by itself. In every case
+    measured, the residual of u_x followed its error.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
