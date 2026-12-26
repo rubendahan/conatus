@@ -889,7 +889,9 @@ Steady states, orbits and eigenvalues
     the first component only.
   - *Also copied:* a number (`W=2.0`), a list of one value, a velocity given at a wall as one function
     (`m.at("top", u=lambda x: np.sin(x))`), and a base state of `linearize` (`about={"u": lambda y: 1 - y*y}`).
-  - *Not affected:* initial data given as one function, which are refused, and zero (`u=0` at a wall).
+  - *Not affected:* initial data given as one function, which are refused, and zero (`u=0` at a wall). A
+    `MappedBox` is not in this table: there one function can be accepted for initial data too, and be read
+    wrongly. Give one value per component on it as well.
   - *What to do:* give one value per component, each with the shape of the others: `0*` in front of the same
     expression, not a bare `0`.
 
