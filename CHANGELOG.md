@@ -445,6 +445,52 @@ Steady states, orbits and eigenvalues
   - *Solutions already computed:* evaluate the residual of each component by itself. In every case
     measured, the residual of u_x followed its error.
   - A correction is in preparation.
+- **A given factor in an explicit or nonlinear term is wrong on a line or a half line** (measured on
+  0.5.2; earlier versions were not measured; found after the release). On `cn.line` and
+  `cn.half_line`, a function given with `m.given` that does not decay far away, such as Z = y, is
+  replaced by another function when it stands in an `explicit(...)` term. A nonlinear term with such
+  a factor goes through the same code. Example: `dt(q) - nu*lap(q) = explicit(c*Z*dy(q))` with Z =
+  y, nu = 0.1, abs(c) = 0.5 and RK222. After 3000 steps the error was between 1.6 % and 8 % on the
+  half line and between 1e-4 and 3e-3 on the line. It was about the same with 32 and 64 modes, and
+  no message named the cause.
+  - *What to do:* do not use such a factor in an explicit or nonlinear term on these two axes. More
+    modes do not help.
+  - Writing the term on the implicit side is not a general way out: see the entry on a flow towards
+    the wall of a half line.
+  - A correction is in preparation.
+- **A coefficient such as 1 + exp(-y) on a half line can be accepted and give a false growth**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). On an unbounded
+  axis a varying coefficient must be a polynomial, and others are refused. With enough modes this
+  test lets some others pass. Example: `dt(q) - nu*div(mu*grad(q)) = 0` with mu = 1 + exp(-y), nu =
+  0.1, `cn.half_line(0, scale=0.5)` and dt = 1e-3. N = 32 is refused, as it should be. N = 48 and 64
+  are accepted, with false growth rates of 6.7 and 13.9, and with q = 0 at the wall the solution,
+  which should decay, reached 32 and 8e11 after 3000 steps. No message named the coefficient. With 1
+  + exp(-y/2), N = 32 is accepted too.
+  - *What to do:* on a line or a half line use only polynomial coefficients. Do not raise N to get
+    another one accepted.
+  - A correction is in preparation.
+- **A strong flow through the walls grows without a warning when the grid is too coarse** (measured
+  on 0.5.2; earlier versions were not measured; found after the release). With a flow that enters by
+  one wall and leaves by the other, the solution has a thin layer at one of them. On a grid that
+  does not hold this layer the computed problem has a false growing mode. Example: `dt(q) - lap(q) -
+  P*dz(q) = 0` between z = -0.5 and 0.5, q = 0 at both walls, P = 1000, N = 16, SBDF2, dt = 1.9e-5.
+  The solution can only decay from its start (at most 1.2), but it was above 3 after 100 steps and
+  above 1e30 after 400, without any warning. No growing case with N up to 20 was warned. With 24
+  points or more almost all of them were.
+  - *What to do:* take N above 4*sqrt(U*H/nu), with U the velocity through the walls and H the
+    distance between them. No false growth was found above this limit for U*H/nu up to 1e4, with a
+    value or a flux imposed at each wall. Compare with a larger N to know the error.
+  - The next release warns in these cases. The growth itself is not removed yet.
+- **Initial data that do not fit a wall value are not reported on curved geometries when the field
+  has a very large constant** (measured on 0.5.1 and 0.5.2; found after the release). On a disk, an
+  annulus, a pipe and a ball, and in 0.5.2 a shell, the check of the initial data compares the
+  misfit at the wall with the whole size of the field. With a temperature of 1e10 plus a variation
+  of order 1, wall data off by 1 gave no `InitialDataWarning` and no damped start. With CNAB2 the
+  error on 0.5.2 was then 3e-3 to 4e-3, against 3e-5 to 4e-5 without the constant. With a constant
+  of 1e5 the warning was given.
+  - *What to do:* solve for the deviation from the large constant, or give initial data that satisfy
+    the wall conditions.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
