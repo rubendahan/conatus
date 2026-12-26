@@ -873,46 +873,6 @@ Steady states, orbits and eigenvalues
     was at most 1.6 times tol, or the solver refused or said "not converged".
   - *With the next version:* the correction is in the code of 0.5.3; none of the same 42 solves was silently
     wrong with it (12 were refused).
-- **One value given for a vector is copied into every component** (measured on 0.5.2; older versions were not
-  run; found after the release). `m.given(rank=1, W=lambda theta, r: r*np.sin(theta))` in a shell is not a flow
-  along phi: it is the vector with `r*np.sin(theta)` along phi, along theta and along r. No message says so, and
-  more points do not help. If you gave one component per value, you are not affected.
-  - *On each kind of domain,* one function given for `W` in `dt(q) - nu*lap(q) = -explicit(W@grad(q))`, and in
-    implicit terms, 40 steps. "Copied" means equal, bit for bit, to the run with the same value in every
-    component:
-
-    | Domain | Explicit terms | Implicit terms |
-    |---|---|---|
-    | `Box`, periodic and `walls` | copied | copied |
-    | `Box`, joined `walls(0, 0.5, 1)` | copied | copied |
-    | `Box`, all periodic; `Box` with `half_line` | copied | not measured |
-    | `Box`, `walls` with `basis="sincos"` | refused (parity) | refused (parity) |
-    | `Disk`, `Annulus`, `Sphere`, `Shell` | copied | copied |
-    | `Pipe`, `Ball` | copied | not measured |
-
-    It is never the first component alone. In these runs q differed by 8 to 76 % from the one with the value in
-    the first component only.
-  - *Also copied:* a number (`W=2.0`), a list of one value, a velocity given at a wall as one function
-    (`m.at("top", u=lambda x: np.sin(x))`), and a base state of `linearize` (`about={"u": lambda y: 1 - y*y}`).
-  - *Not affected:* initial data given as one function, which are refused, and zero (`u=0` at a wall). A
-    `MappedBox` is not in this table: there one function can be accepted for initial data too, and be read
-    wrongly. Give one value per component on it as well.
-  - *What to do:* give one value per component, each with the shape of the others: `0*` in front of the same
-    expression, not a bare `0`.
-
-    ```python
-    m.given(rank=1, W=lambda theta, r: [r*np.sin(theta), 0*r*np.sin(theta), 0*r*np.sin(theta)])
-    ```
-
-    The order is that of the coordinates (`phi, theta, r` in a shell). With a bare `0`, 0.5.2 stops with an
-    error on joined walls, a disk, an annulus, a pipe, a sphere, a shell and a ball.
-  - *How far this was checked:* on 0.5.2, this form gives the same run, bit for bit, as an array written out
-    component by component, for each component in turn, on the ten domains above where the value is copied
-    (explicit terms).
-  - *With the next version:* 0.5.3 is planned to refuse one value for a vector, with a message that shows the
-    list to write.
-  - *Results already made:* a result with one value given for a vector must be done again, unless you meant the
-    same value in every component.
 - **`cn.half_line`: an equation with a second unknown, or a slope condition, can grow without bound** (corrected
   on 26 December: the interval advised at first, L = 20, was too short; measured on 0.5.2; older versions were
   not run; found after the release). With `w - lap(q) = 0` and a coefficient that multiplies `w` and grows with
@@ -940,6 +900,53 @@ Steady states, orbits and eigenvalues
     grow but is 5 % and 9 % off with 64 modes.
   - *With the next version:* a correction is in preparation. With this coefficient both still converge slowly on
     a half line (10 % off with 64 modes): the finite interval stays the better choice.
+- **One value given for a vector is copied into every component** (measured on 0.5.2; older versions were not
+  run; found after the release). `m.given(rank=1, W=lambda theta, r: r*np.sin(theta))` in a shell is not a flow
+  along phi: it is the vector with `r*np.sin(theta)` along phi, along theta and along r. No message says so, and
+  more points do not help. If you gave one component per value, you are not affected.
+  - *On each kind of domain,* one function given for `W` in `dt(q) - nu*lap(q) = -explicit(W@grad(q))`, and in
+    implicit terms, 40 steps. "Copied" means equal, bit for bit, to the run with the same value in every
+    component:
+
+    | Domain | Explicit terms | Implicit terms |
+    |---|---|---|
+    | `Box`, periodic and `walls` | copied | copied |
+    | `Box`, joined `walls(0, 0.5, 1)` | copied | copied |
+    | `Box`, all periodic; `Box` with `half_line` | copied | not measured |
+    | `Box`, `walls` with `basis="sincos"` | refused (parity) | refused (parity) |
+    | `Disk`, `Annulus`, `Sphere`, `Shell` | copied | copied |
+    | `Pipe`, `Ball` | copied | not measured |
+
+    It is never the first component alone. In these runs q differed by 8 to 76 % from the one with the value in
+    the first component only.
+  - *Also copied:* a number (`W=2.0`), a list of one value, a velocity given at a wall as one function
+    (`m.at("top", u=lambda x: np.sin(x))`), and a base state of `linearize` (`about={"u": lambda y: 1 - y*y}`).
+  - *On a `MappedBox` (added on 26 December 2026)* the error is another one. For one function given for a
+    vector, the first component takes the value at the first grid point in x, the second component the value at
+    the second point, and neither varies with x any more. No error is raised. This holds for a given field, a
+    forcing in `solve`, a velocity at a wall **and initial data**, which are refused on the other domains. In
+    our runs on a box periodic in x, the result differed from the one with the value in the first component only
+    by 8 % for a given `W`, and by 63 to 69 % for the three others. A list with one component too many is
+    accepted, and the last one is ignored. The remedy below is right there too, bit for bit, in the four cases.
+  - *Not affected:* zero (`u=0` at a wall); initial data given as one function, which are refused, except on a
+    `MappedBox`; and a domain with one coordinate, `Box(z=walls(0, 1))` or `Box(x=periodic(L))`: a vector has
+    one component there, and `W=lambda z: z + 1` is right.
+  - *What to do:* give one value per component, each with the shape of the others: `0*` in front of the same
+    expression, not a bare `0`.
+
+    ```python
+    m.given(rank=1, W=lambda theta, r: [r*np.sin(theta), 0*r*np.sin(theta), 0*r*np.sin(theta)])
+    ```
+
+    The order is that of the coordinates (`phi, theta, r` in a shell). With a bare `0`, 0.5.2 stops with an
+    error on joined walls, a mapped box, a disk, an annulus, a pipe, a sphere, a shell and a ball.
+  - *How far this was checked:* on 0.5.2, this form gives the same run, bit for bit, as an array written out
+    component by component, for each component in turn, on the ten domains above where the value is copied
+    (explicit terms).
+  - *With the next version:* 0.5.3 is planned to refuse one value for a vector, with a message that shows the
+    list to write.
+  - *Results already made:* a result with one value given for a vector must be done again, unless you meant the
+    same value in every component.
 
 Unchanged from 0.5.1:
 
