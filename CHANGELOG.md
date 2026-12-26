@@ -152,7 +152,8 @@ Steady states, orbits and eigenvalues
 
 ### Known limitations fixed
 
-- `NewtonSolver` with a large additive offset (0.5.1 known limitation): fixed, see above.
+- `NewtonSolver` with a large additive offset (0.5.1 known limitation): fixed for a constant and for U = c z + u, see
+  above; not when the background is itself an unknown, see its entry in the known issues.
 - Periodic-orbit continuation in state units 1e-8 now turns a fold of cycles.
 - `res.mode(i)` normalisation across resolutions: fixed, see above.
 
@@ -840,6 +841,81 @@ Steady states, orbits and eigenvalues
       bottom: 24 runs within 2e-8 of an independent code. Over the hill: 24 runs within 2e-8 of runs of Conatus with
       64 modes in z and twice the points in x.
   - *With the next version:* a correction is planned for 0.5.3.
+- **`NewtonSolver` can announce convergence on a wrong answer when a large background is itself an unknown**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). The corrections of 0.5.2 for
+  a large constant (T = T0 + theta) and for a background (U = c z + u) do not cover this writing: U = u + B,
+  where B varies in space, is much larger than u, and is a second unknown with its own equation (`B - k*W = 0`),
+  while the nonlinear terms hold U - B. The last Newton step is compared with the size of U, background
+  included, so an error of the size of u can pass: `converged` is True and there is no warning. Example: u''
+  - 0.5 exp(u) = F on [-1, 1] with u = 0.3 sin(2z + 0.4) and B = c sin(2z), N = 56, started with u 0.1 off in
+  the middle. The solver stopped after one iteration. With tol = 1e-4 the error of u was 0.2 % of u with damping
+  = 1 and 20 % with damping = 0.4, for every c from 1e4 to 1e8 (smaller c were not measured). With tol = 1e-8 it
+  was the same from c = 1e7. Over three equations of this kind, 40 of 42 solves were wrong by more than 10 times
+  tol, up to 20 %.
+  - *What to do:* solve for the deviation u itself, with its own wall values, and add B afterwards. The same
+    three problems then met tol (error at most the tolerance). A smaller tol is not a remedy: it only moves the
+    limit.
+  - *Solutions already computed:* solve again for u from the same start, and compare with U - B.
+  - With the background written as given data (`U - k*W`, no unknown B), no solve was silently wrong: the error
+    was at most 1.6 times tol, or the solver refused or said "not converged".
+  - *With the next version:* the correction is in the code of 0.5.3; none of the same 42 solves was silently
+    wrong with it (12 were refused).
+- **One value given for a vector is copied into every component** (measured on 0.5.2; older versions were not
+  run; found after the release). `m.given(rank=1, W=lambda theta, r: r*np.sin(theta))` in a shell is not a flow
+  along phi: it is the vector with `r*np.sin(theta)` along phi, along theta and along r. No message says so, and
+  more points do not help. If you gave one component per value, you are not affected.
+  - *On each kind of domain,* one function given for `W` in `dt(q) - nu*lap(q) = -explicit(W@grad(q))`, and in
+    implicit terms, 40 steps. "Copied" means equal, bit for bit, to the run with the same value in every
+    component:
+
+    | Domain | Explicit terms | Implicit terms |
+    |---|---|---|
+    | `Box`, periodic and `walls` | copied | copied |
+    | `Box`, joined `walls(0, 0.5, 1)` | copied | copied |
+    | `Box`, all periodic; `Box` with `half_line` | copied | not measured |
+    | `Box`, `walls` with `basis="sincos"` | refused (parity) | refused (parity) |
+    | `Disk`, `Annulus`, `Sphere`, `Shell` | copied | copied |
+    | `Pipe`, `Ball` | copied | not measured |
+
+    It is never the first component alone. In these runs q differed by 8 to 76 % from the one with the value in
+    the first component only.
+  - *Also copied:* a number (`W=2.0`), a list of one value, a velocity given at a wall as one function
+    (`m.at("top", u=lambda x: np.sin(x))`), and a base state of `linearize` (`about={"u": lambda y: 1 - y*y}`).
+  - *Not affected:* initial data given as one function, which are refused, and zero (`u=0` at a wall).
+  - *What to do:* give one value per component, each with the shape of the others: `0*` in front of the same
+    expression, not a bare `0`.
+
+    ```python
+    m.given(rank=1, W=lambda theta, r: [r*np.sin(theta), 0*r*np.sin(theta), 0*r*np.sin(theta)])
+    ```
+
+    The order is that of the coordinates (`phi, theta, r` in a shell). With a bare `0`, 0.5.2 stops with an
+    error on joined walls, a disk, an annulus, a pipe, a sphere, a shell and a ball.
+  - *How far this was checked:* on 0.5.2, this form gives the same run, bit for bit, as an array written out
+    component by component, for each component in turn, on the ten domains above where the value is copied
+    (explicit terms).
+  - *With the next version:* 0.5.3 is planned to refuse one value for a vector, with a message that shows the
+    list to write.
+  - *Results already made:* a result with one value given for a vector must be done again, unless you meant the
+    same value in every component.
+- **`cn.half_line`: an equation written with a second unknown can grow without bound** (measured on 0.5.2; older
+  versions were not run; found after the release). With `w - lap(q) = 0` and a coefficient that multiplies `w`
+  and grows with the distance, the discrete problem can have growing modes that the equation does not have. No
+  message says so.
+  - *Example.* `dt(q) - nu*(0.1 + Y**2)*w - 12*nu*dy(q) = 0`, `w - lap(q) = 0`, `q = 0` at the wall, `Y = y`, nu
+    = 0.1, `scale=0.5`. The solution decays. The largest rate is +3.6 with 16 modes and +3.8 with 32. After
+    12000 steps of 1e-3 from `y*exp(-y^2)` the largest value is 5e18 with 32 modes; the right one is 8.5e-4.
+    With 64 modes it is wrong by seven times the answer.
+  - *What to do.* Use a finite interval, `cn.walls(0, L)`, with L well beyond the solution, and compare two
+    resolutions. With L = 20 and 192 modes, the example is right to 1e-7 of the answer after 12000 steps, and so
+    are the same equation without the drift and with a drift of the other sign (`+ nu*dy(q)`) to about 1e-8, in
+    one equation or two. With 64 modes on L = 40 the example is lost there too, with a warning that it is
+    under-resolved.
+  - *Writing one equation is not enough in 0.5.2.* On the half line, `dt(q) - nu*(0.1 + Y**2)*lap(q) = 0` alone
+    is wrong by 47 % after the same run with 64 modes, a fault of its own, corrected for 0.5.3.
+  - *With the next version:* a correction of the form with two unknowns is planned for 0.5.3. With this
+    coefficient both still converge slowly on a half line (10 % off with 64 modes): the finite interval stays
+    the better choice.
 
 Unchanged from 0.5.1:
 
