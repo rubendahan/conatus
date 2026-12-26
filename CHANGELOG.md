@@ -564,6 +564,31 @@ Steady states, orbits and eigenvalues
     The products written out were right to 1e-6 with 16 radial modes and to 6e-10 with 32.
   - *Runs already done:* a run in a shell with one of the wrong forms must be done again.
   - A correction is in preparation.
+- **Seven decisions depend on the units of your variables, without a message** (measured on 0.5.2; earlier
+  versions were not measured; found after the release). They are right when the state, the parameter and the
+  equations are of order 1. They were wrong at 1e-6 or at 1e6, the sizes measured for each one below; sizes in
+  between are not safe either.
+  - *Parameter derivatives:* `matrix_derivative`, and `parameter_sensitivity` which uses it. The difference
+    step is not smaller than `rel_h` (1e-3 by default in `matrix_derivative`) whatever the parameter. With a
+    parameter of order 1e-6 the derivative was wrong by 100 % (a sensitivity of -0.307 came out as 4.7e-4); with
+    one of order 1e-3 it was up to 1.4 % off. What to do: write the problem with q = p / P, P the typical value
+    of p, and divide the result by P.
+  - *Folds with a small parameter:* `PseudoArclength` with `dp_fd="auto"`, and `NLBVPContinuation`, which uses
+    the same step. With a parameter of order 1e-6, `PseudoArclength` missed a fold. What to do: with
+    `PseudoArclength`, give `dp_fd` as a number, about 1e-6 of the typical value of the parameter, or the analytic
+    derivative `dGdp`. With `NLBVPContinuation`, write the problem with q = p / P.
+  - *Equations with small terms:* `PseudoArclength` without `scale=` compares the residual with the tolerance as
+    it is. With an equation multiplied by 1e-6, points were up to 4.7e-4 off the branch for a tolerance of 1e-9. What
+    to do: give `scale=`, a function that returns the size of the terms, for example `scale=lambda x, p: 1e-6`.
+  - *Declared degree:* `unstable_manifold` and `ecs_system` check the degree of the vector field at states of
+    order 1 only. With a state of order 1e6, a term of higher degree was accepted.
+  - *Invariant subspace:* the check of `restrict_system` has the same limit.
+  - *Complex start:* `PseudoArclength` and `KrylovArclength` started from a complex state of order 1e-6 drop a
+    small imaginary part instead of refusing it.
+  - *Declared translation:* `ShootingRPO` with a state of order 1e6 accepted an equation without this symmetry.
+  - *What to do for the last four:* write the problem in units where the state is of order 1. The same faulty
+    inputs were then refused.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
