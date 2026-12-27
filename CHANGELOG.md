@@ -1273,6 +1273,41 @@ Steady states, orbits and eigenvalues
   - *Results already made:* a run that stayed bounded and does not change when the time step is halved is not in
     question. If a run grew, or needed a smaller step than expected, look at that line of `explain()`.
   - A correction is in preparation.
+- **With a strong drift between two walls, `eigenvalues(method="shift-invert")` and `parametric(...).solve()`
+  can return wrong eigenvalues without a warning** (measured on 0.5.2; earlier versions were not run). With a
+  drift across the walls the eigenvalues of the matrix move by a large amount when its entries are rounded to
+  double precision. `eigenvalues(N)` checks this and says "is ill-conditioned". These two calls do not make the
+  check, and do not say so.
+  - *When:* advection across the walls, `U*dz(u)`, with diffusion `nu` on a length L, and U L/nu of about 80 or
+    more. Constant coefficients are enough. With `eigenvalues(N)`, nu = 1 and nu = 0.01 gave errors of similar
+    size at the same U L/nu.
+  - *What we measured:* `s*u - nu*lap(u) + U*dz(u) - G*u = 0`, u = 0 at z = 0 and 1, nu = 1. The exact leading
+    eigenvalue is G - U^2/(4 nu) - nu pi^2. Relative error of the first value returned, N = 64 and 128:
+
+    | U L/nu | 60 | 80 | 100 | 133 | says something |
+    |---|---|---|---|---|---|
+    | `eigenvalues(N, method="shift-invert", ...)` | below 3e-7 | 2e-4 to 10 % | 4 % | 6 % to 17 % | no |
+    | `parametric(N, over=...).solve(...)` | below 4e-6 | 1 % | 6 % to 9 % | 22 % | no |
+    | `eigenvalues(N)` | below 9e-6 | 1 % to 2 % | 8 % to 10 % | 21 % to 23 % | warning |
+    | `eigenvalues(N, drift=3*N//2, drift_tol=1e-6)` | | | | | stops with an error |
+    | `least_stable()`, `track()`, `critical()` | | | | | stop with an error |
+
+    The target of the first line was 1 above the exact value.
+  - *Too few modes:* `eigenvalues(N)` too was silent at U L/nu = 80 with N = 32 (24 % off) and at 133 with N =
+    40 (52 % off). With N = 64 or more it warned in every case with an error above 1e-6. With `drift_tol=1e-2`,
+    from 80 on, it returned another mode, far from the leading one, with a warning.
+  - *How to see it:* call `eigenvalues(N)` without `method=` and read the warning, or `accuracy_note` of its
+    result. That note is empty after the two silent calls, which does not mean that the value is right. Two
+    values of N can agree on a wrong value: at U L/nu = 100 `shift-invert` gave -2405 and -2408 at N = 64 and
+    128, for -2510. Reversing the drift does not show it either.
+  - *What to do:* remove the drift by a change of variable. With u = exp(U z/(2 nu)) w the equation becomes
+    `s*w - nu*lap(w) + U**2/(4*nu)*w - G*w = 0`, with w = 0 at the walls and the same eigenvalues. Every call of
+    the table was then right to 3e-15 at the four values of U L/nu, `least_stable()`, `track()` and `critical()`
+    included. A condition on the slope of u becomes one on w and dz(w) (not run). Fewer modes do not help. A
+    shorter domain does, but it is another problem, with other eigenvalues.
+  - *Results already made:* for values from one of the two silent calls with a drift, run `eigenvalues(N)` once
+    on the same model.
+  - A correction is in preparation.
 
 Unchanged from 0.5.1:
 
