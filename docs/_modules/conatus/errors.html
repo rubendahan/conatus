@@ -236,7 +236,7 @@
   <a href="../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -1222,9 +1222,10 @@
 <div class="viewcode-block" id="BaseStateWarning">
 <a class="viewcode-back" href="../../api/_generated/_stubs/conatus.expert.BaseStateWarning.html#conatus.expert.BaseStateWarning">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">BaseStateWarning</span><span class="p">(</span><span class="n">CorrectnessWarning</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""A linearization about a base state that is not a steady solution: its steady residual</span>
-<span class="sd">    exceeds ``BASE_RESIDUAL_TOL`` and ``base_residual='accept'`` was not given, so the modes are</span>
-<span class="sd">    not the normal modes of a flow that exists. Since 0.3 this is refused; the class stays importable."""</span></div>
+<span class="w">    </span><span class="sd">"""A linearization about a time-periodic base state that does not solve the time-dependent equations</span>
+<span class="sd">    of the model: its residual exceeds ``BASE_RESIDUAL_TOL`` and ``base_residual='accept'`` was not</span>
+<span class="sd">    given, so the exponents and gains are those of a flow held by a force. A steady base that is not</span>
+<span class="sd">    a steady solution is refused (since 0.3)."""</span></div>
 
 
 
@@ -1356,6 +1357,31 @@
     <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">require_finite</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">cause</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">fix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+                   <span class="n">error</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="ne">Exception</span><span class="p">]</span> <span class="o">=</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">doc</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Refuse ``values`` (NumPy or CuPy) that hold a NaN or an inf: what is not finite, how many</span>
+<span class="sd">    values and where the first one is, and the likely cause.</span>
+
+<span class="sd">    A comparison with NaN is false, so a test of size, tolerance or convergence takes one of its</span>
+<span class="sd">    branches whatever the data: a term is dropped, a step accepted, a member given a verdict. Data</span>
+<span class="sd">    are therefore checked where they enter, once, and not in the comparisons."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">._arrays</span><span class="w"> </span><span class="kn">import</span> <span class="n">array_module</span><span class="p">,</span> <span class="n">host_array</span>
+    <span class="n">xp</span> <span class="o">=</span> <span class="n">array_module</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">xp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
+    <span class="n">ok</span> <span class="o">=</span> <span class="n">xp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">bool</span><span class="p">(</span><span class="n">ok</span><span class="o">.</span><span class="n">all</span><span class="p">()):</span>
+        <span class="k">return</span>
+    <span class="n">bad</span> <span class="o">=</span> <span class="o">~</span><span class="n">host_array</span><span class="p">(</span><span class="n">ok</span><span class="p">)</span>
+    <span class="n">nan</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">host_array</span><span class="p">(</span><span class="n">a</span><span class="p">))))</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">bad</span><span class="p">))</span>
+    <span class="n">at</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">unravel_index</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">bad</span><span class="p">)),</span> <span class="n">bad</span><span class="o">.</span><span class="n">shape</span><span class="p">))</span>
+    <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">", the first at index </span><span class="si">{</span><span class="n">at</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">at</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">at</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">at</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="k">raise</span> <span class="n">error</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> non-finite value(s) of </span><span class="si">{</span><span class="n">bad</span><span class="o">.</span><span class="n">size</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">nan</span><span class="si">}</span><span class="s2"> NaN, </span><span class="si">{</span><span class="n">n</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">nan</span><span class="si">}</span><span class="s2"> infinite)</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">why</span><span class="o">=</span><span class="n">cause</span><span class="p">,</span> <span class="n">fix</span><span class="o">=</span><span class="n">fix</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">doc</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">warn_user</span><span class="p">(</span><span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">category</span><span class="p">:</span> <span class="nb">type</span><span class="p">[</span><span class="ne">Warning</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""``warnings.warn`` attributed to the first caller outside the ``conatus`` package (the</span>
 <span class="sd">    user's line), whatever the call depth (the renaming wrappers of ``conatus._deprecation`` add</span>
@@ -1462,7 +1488,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

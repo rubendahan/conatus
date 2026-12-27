@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -771,6 +771,19 @@ full Newton steps) and the iteration budget (default 50) have declared defaults;
 both explicitly (1 and 20). All three are printed with the result. <code class="docutils literal notranslate"><span class="pre">sol.explain()</span></code> lists the residual of every iteration and the <strong>observed</strong> order of
 convergence <span class="math notranslate nohighlight">\(q_k = \log(r_{k+1}/r_k)/\log(r_k/r_{k-1})\)</span>, about 2 here, consistent with local
 quadratic convergence of Newton’s method. Non-convergence raises <code class="docutils literal notranslate"><span class="pre">NewtonNotConverged</span></code> with the history of the iterations.</p>
+<p><code class="docutils literal notranslate"><span class="pre">sol.accuracy[&quot;u&quot;].error</span></code> is the absolute error of <code class="docutils literal notranslate"><span class="pre">u</span></code>, estimated from the last step and from rounding. It does not include too few
+modes: compare with a second solve at 1.5 N. A vector has one entry per component, <code class="docutils literal notranslate"><span class="pre">sol.accuracy[&quot;u[x]&quot;]</span></code>. A warning is given when
+the error of an unknown in the nonlinear terms is above what <code class="docutils literal notranslate"><span class="pre">tol</span></code> asks for; for an unknown that enters every equation
+linearly, read its entry.
+Each component is held to <code class="docutils literal notranslate"><span class="pre">tol</span></code> of its own size: one that is almost zero (<span class="math notranslate nohighlight">\(10^{-12}\)</span> beside terms of size 1, whose rounding is
+<span class="math notranslate nohighlight">\(10^{-16}\)</span>) cannot reach <code class="docutils literal notranslate"><span class="pre">tol</span> <span class="pre">=</span> <span class="pre">1e-8</span></code> and the solve is refused. Set it to exactly 0, write its equation without the large terms that
+cancel, or loosen <code class="docutils literal notranslate"><span class="pre">tol</span></code> to the accuracy stated with <code class="docutils literal notranslate"><span class="pre">require_convergence=False</span></code>.</p>
+<p>Two warnings can come with a right answer. Both say that terms cancel, and the printed error still holds:</p>
+<ul class="simple">
+<li><p>a difference that is zero at the solution, <code class="docutils literal notranslate"><span class="pre">u</span> <span class="pre">-</span> <span class="pre">s</span></code> when the solution is <code class="docutils literal notranslate"><span class="pre">s</span></code> (“whether it is zero cannot be judged”). Solve for
+<code class="docutils literal notranslate"><span class="pre">v</span> <span class="pre">=</span> <span class="pre">u</span> <span class="pre">-</span> <span class="pre">s</span></code>, or compare the printed error with the accuracy you need;</p></li>
+<li><p>terms that cancel whatever the unknowns are, such as <code class="docutils literal notranslate"><span class="pre">(u</span> <span class="pre">-</span> <span class="pre">s)*(u</span> <span class="pre">+</span> <span class="pre">s)</span> <span class="pre">-</span> <span class="pre">u*u</span> <span class="pre">+</span> <span class="pre">s*s</span></code>. Remove them from the equation.</p></li>
+</ul>
 <!-- written by docs/site/tutorial_media_render.py from the captured data; do not edit -->
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default" id="t04-newton">
@@ -852,7 +865,7 @@ agrees with the root of <span class="math notranslate nohighlight">\(a\tanh a = 
 </section>
 <section id="output-as-executed">
 <h2>Output (as executed)<a class="headerlink" href="#output-as-executed" title="Link to this heading">¶</a></h2>
-<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t04_bratu: PASS (exit 0) in 5.0 s | 2026-12-18 | script sha256 997fc91ce53266ca
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t04_bratu: PASS (exit 0) in 8.8 s | 2026-12-27 | script sha256 997fc91ce53266ca
 Model 'Bratu': Box(x=walls(-1, 1)) (Cartesian box)
 Unknowns: u (scalar); parameters: lam = 0.3
 Equations as written:
@@ -871,6 +884,10 @@ Newton on NLBVP 'Newton step of Bratu': converged in 4 iteration(s)
   k= 3  |F|=8.715e-15  |F|/scale=1.336e-14  |dx|=2.540e-15  worst: equation [0] lift(tau_u1, x, -1) + lam*exp(u) + dx(dx(u)) + lift(tau_u2, 
   k= 4  |F|=1.110e-16  |F|/scale=1.702e-16  |dx|=-  worst: equation [0] lift(tau_u1, x, -1) + lam*exp(u) + dx(dx(u)) + lift(tau_u2, 
   observed orders: 1.98
+  accuracy u: error about 8.7e-16 (absolute, discrete equations); the equations change over 3.8e+00, variation 8.7e-02, last step 5.7e-17
+  accuracy tau_u1: error about 6.6e-34 (absolute, discrete equations); the equations change over not measured, variation 0.0e+00, last step 0.0e+00
+  accuracy tau_u2: error about 1.1e-17 (absolute, discrete equations); the equations change over not measured, variation 3.3e-18, last step 1.1e-17
+  note: tolerance tol = 1e-13 is below the rounding of the residual (2.2e-13 x the terms of the equations: equation [1] u(x=-1) = 0: rounding floor 3.8e-14 = 2.2e-13 x its own terms; equation [2] u(x=1) = 0: rounding floor 3.8e-14 = 2.2e-13 x its own terms): the last Newton step decides; loosen tol if it does not converge
   note: trivial-state check: max |u| = 8.665e-02 vs 1e-08 x the guess (0.000e+00)
   note: resolution check: largest spectral tail 1.8e-20 (u along x, N = 64), below SOLVE_TAIL_TOL = 0.0001; a tail is a necessary sign of convergence, not a proof
 Pseudo-arclength branch: 7 points, p in [0.3, 0.87704], stop: max_points = 6 reached
@@ -972,7 +989,7 @@ OK: lam_c within 1.1e-16 of the closed form 0.87845767978129
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

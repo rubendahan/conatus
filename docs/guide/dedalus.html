@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -796,7 +796,10 @@ interpreter walks it statement by statement. It understands:</p>
 </table>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">tr.complete</span></code> is true only when a problem was translated with no line unsupported and none
-approximated. A time loop whose body changes the simulation (writes field data, calls a mutating
+approximated. It becomes false after a boundary-value solve whose data do not satisfy the
+compatibility condition of a gauge constant (<code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">tau_p</span></code>), and <code class="docutils literal notranslate"><span class="pre">tr.explain()</span></code> gives the constant. For a
+script written in first order it stays true, and only <code class="docutils literal notranslate"><span class="pre">sol.explain()</span></code> names the constant; the cases
+that nothing shows are listed in <a class="reference internal" href="resolution.html#data-that-do-not-fit-a-gauge-constant"><span class="std std-ref">Resolution</span></a>. A time loop whose body changes the simulation (writes field data, calls a mutating
 method, stops on a condition) is unsupported, because <code class="docutils literal notranslate"><span class="pre">solver.run(n)</span></code> cannot reproduce it.
 <code class="docutils literal notranslate"><span class="pre">tr.ivp_solver()</span></code>, <code class="docutils literal notranslate"><span class="pre">tr.discretize()</span></code>, <code class="docutils literal notranslate"><span class="pre">tr.initial_state()</span></code> and <code class="docutils literal notranslate"><span class="pre">tr.ncc()</span></code> raise
 <code class="docutils literal notranslate"><span class="pre">UnsupportedError</span></code> when a line is unsupported, and name the lines. With <code class="docutils literal notranslate"><span class="pre">allow_incomplete=True</span></code>
@@ -941,8 +944,9 @@ translated with <code class="docutils literal notranslate"><span class="pre">fro
 <h2>Checking a translation<a class="headerlink" href="#checking-a-translation" title="Link to this heading">¶</a></h2>
 <p>The translator is tested on every official Dedalus 3 example, read unmodified. Seven of them were
 also run in both forms on a reduced case (smaller sizes, a short time, a deterministic initial
-condition, a fixed <code class="docutils literal notranslate"><span class="pre">dt</span></code>): KdV–Burgers, Rayleigh–Bénard, the 2D shear flow, the Poisson problem, the
-Rayleigh–Bénard eigenvalue problem, the pipe-flow eigenvalues and the disk libration. The two
+condition, a fixed <code class="docutils literal notranslate"><span class="pre">dt</span></code>): KdV–Burgers (100 steps), Rayleigh–Bénard and the 2D shear flow (50 steps each),
+the Poisson problem, the Rayleigh–Bénard eigenvalue problem, the pipe-flow eigenvalues and the disk
+libration (20 steps). These runs compare the steps of the two codes, not their behaviour at long times. The two
 results agree to rounding, except the disk libration at its reduced radial resolution (<code class="docutils literal notranslate"><span class="pre">Nr</span> <span class="pre">=</span> <span class="pre">32</span></code>):
 its Ekman-layer base flow is not resolved there and each code interpolates it on its own radial
 grid; the harness also runs it at <code class="docutils literal notranslate"><span class="pre">Nr</span> <span class="pre">=</span> <span class="pre">96</span></code> and with a thicker layer (<code class="docutils literal notranslate"><span class="pre">Ekman</span> <span class="pre">=</span> <span class="pre">0.125</span></code>). The annulus example is translated and
@@ -1024,7 +1028,7 @@ check script of <a class="reference internal" href="../tutorials/14_from_dedalus
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

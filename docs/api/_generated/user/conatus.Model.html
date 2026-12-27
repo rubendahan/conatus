@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -1040,8 +1040,10 @@ modes (<code class="docutils literal notranslate"><span class="pre">eigenvalues<
 <p><code class="docutils literal notranslate"><span class="pre">base_residual</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;check&quot;</span></code> (default) evaluates the steady equations and boundary
 conditions at a steady base when the problem is compiled and prints the residual in
 <code class="docutils literal notranslate"><span class="pre">explain()</span></code>; above <code class="docutils literal notranslate"><span class="pre">conatus.tolerances.BASE_RESIDUAL_TOL</span></code> the base is not a steady
-solution (refused). <code class="docutils literal notranslate"><span class="pre">&quot;accept&quot;</span></code>
-declares a base that knowingly is not one (a frozen or forced profile).</p>
+solution (refused). With <code class="docutils literal notranslate"><span class="pre">period=</span></code> the time-dependent equations are evaluated (dU/dt
+included, boundary conditions left out), and a base above the tolerance gives a
+<code class="docutils literal notranslate"><span class="pre">BaseStateWarning</span></code>. <code class="docutils literal notranslate"><span class="pre">&quot;accept&quot;</span></code> declares a base that knowingly is not a solution (a
+frozen or forced profile).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1059,7 +1061,9 @@ declares a base that knowingly is not one (a frozen or forced profile).</p>
 <span class="sig-name descname"><span class="pre">eigenvalues</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">N</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">dealias</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drift</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/model/model.html#Model.eigenvalues"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.Model.eigenvalues" title="Link to this definition">¶</a></dt>
 <dd><p>Eigenvalues of an EVP model (<code class="docutils literal notranslate"><span class="pre">m.eigenvalue(&quot;c&quot;,</span> <span class="pre">growth=&quot;imag&quot;)</span></code>); <code class="docutils literal notranslate"><span class="pre">drift=N2</span></code> keeps only the modes
 found again at resolution N2 (conatus.eigenvalues(drift_plan=)); a mode that moves is not
-converged by this test (a tau mode, or a physical mode N does not resolve) and is set aside.</p>
+converged by this test (a tau mode, or a physical mode N does not resolve) and is set aside.
+<code class="docutils literal notranslate"><span class="pre">res.values</span></code> is in the order of the solver, tau modes included without <code class="docutils literal notranslate"><span class="pre">drift=</span></code>: the
+least stable mode is <code class="docutils literal notranslate"><span class="pre">res.values[res.order()[0]]</span></code>, not the largest of <code class="docutils literal notranslate"><span class="pre">res.values</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">k</span></code>: the wavenumber of the periodic direction(s) (one number, a tuple in coordinate
 order or a dict by name), as in <code class="docutils literal notranslate"><span class="pre">lin.eigenvalues(N,</span> <span class="pre">k=)</span></code>: each wavenumber is its own
 group of modes. Required on a model with a periodic direction: otherwise
@@ -1197,7 +1201,7 @@ as <code class="docutils literal notranslate"><span class="pre">eigenvalues(drif
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

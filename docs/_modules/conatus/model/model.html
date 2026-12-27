@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -729,6 +729,7 @@
                       <span class="n">check_count</span><span class="p">,</span> <span class="n">did_you_mean</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.compiler</span><span class="w"> </span><span class="kn">import</span> <span class="n">Compiled</span><span class="p">,</span> <span class="n">compile_model</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_DEALIAS</span><span class="p">,</span> <span class="n">Geometry</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.._calls</span><span class="w"> </span><span class="kn">import</span> <span class="n">one_session</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._keywords</span><span class="w"> </span><span class="kn">import</span> <span class="n">keyword_hint</span><span class="p">,</span> <span class="n">keyword_names</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..ir</span><span class="w"> </span><span class="kn">import</span> <span class="n">pointwise</span>
 
@@ -840,6 +841,50 @@
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">))</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">numbers</span><span class="o">.</span><span class="n">Integral</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">n</span><span class="p">):</span>
         <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="nb">sum</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
     <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="c1">#: Smallest size of a piece of the wall axis on the coarser grid of :func:`coarser_size`.</span>
+<span class="n">COARSER_MIN</span> <span class="o">=</span> <span class="mi">8</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">coarser_size</span><span class="p">(</span><span class="n">N</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">geometry</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The resolution ``N`` with about 2/3 of the coefficients across the walls (each piece), the other axes unchanged:</span>
+<span class="sd">    the grid of the extra solve that judges a far mode without ``drift=``</span>
+<span class="sd">    (:func:`~conatus.solvers.spurious.faster_modes`). None when there is none (no wall axis, or already COARSER_MIN)."""</span>
+    <span class="n">wall</span><span class="p">,</span> <span class="n">names</span> <span class="o">=</span> <span class="n">geometry</span><span class="o">.</span><span class="n">bounded_coord</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="n">geometry</span><span class="o">.</span><span class="n">coord_names</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">wall</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">cut</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">cut</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">n</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">))</span> <span class="k">else</span> <span class="nb">max</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="nb">int</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">//</span> <span class="mi">3</span><span class="p">,</span> <span class="n">COARSER_MIN</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">smaller</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+        <span class="n">total</span><span class="p">,</span> <span class="n">small</span> <span class="o">=</span> <span class="n">_size_total</span><span class="p">(</span><span class="n">n</span><span class="p">),</span> <span class="n">cut</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">total</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_size_total</span><span class="p">(</span><span class="n">small</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">total</span> <span class="k">else</span> <span class="n">small</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">smaller</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
+        <span class="n">small</span> <span class="o">=</span> <span class="n">smaller</span><span class="p">(</span><span class="n">N</span><span class="p">[</span><span class="n">wall</span><span class="p">])</span> <span class="k">if</span> <span class="n">wall</span> <span class="ow">in</span> <span class="n">N</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">small</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">{</span><span class="o">**</span><span class="n">N</span><span class="p">,</span> <span class="n">wall</span><span class="p">:</span> <span class="n">small</span><span class="p">}</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">))</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">N</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">small</span><span class="p">,</span> <span class="n">at</span> <span class="o">=</span> <span class="n">smaller</span><span class="p">(</span><span class="n">N</span><span class="p">[</span><span class="n">names</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">wall</span><span class="p">)]),</span> <span class="n">names</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">wall</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">small</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">small</span> <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="n">at</span> <span class="k">else</span> <span class="n">n</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">N</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">quietly</span><span class="p">(</span><span class="n">owner</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">build</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``build()`` without its warnings and without its lines in ``owner.notes``: the coarser grid of</span>
+<span class="sd">    :func:`coarser_size` only judges a mode, nothing of it is returned."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+    <span class="n">notes</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">owner</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="n">kept</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">notes</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">notes</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">build</span><span class="p">()</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">kept</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">notes</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">kept</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_check_drift_finer</span><span class="p">(</span><span class="n">N</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">drift</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -1036,7 +1081,7 @@
     <span class="k">return</span> <span class="n">k</span><span class="p">,</span> <span class="n">n_modes</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_negative_k_refusal</span><span class="p">(</span><span class="n">want</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_negative_k_refusal</span><span class="p">(</span><span class="n">want</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">names</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The refusal of a negative wavenumber whose opposite has a group (``k=-pi`` was</span>
 <span class="sd">    "no group" here while ``parametric`` took it). The groups of a real Fourier axis hold k &gt;= 0</span>
 <span class="sd">    only; nothing is substituted, since the modes at -k are the conjugates of those at k only</span>
@@ -1044,15 +1089,15 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">v</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">want</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
         <span class="k">return</span>
     <span class="n">flipped</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="p">:</span> <span class="nb">abs</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">want</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
-    <span class="k">for</span> <span class="n">ks</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">:</span>
-        <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">ks</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="o">-</span> <span class="n">v</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mf">1e-12</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">v</span><span class="p">))</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">flipped</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
-            <span class="k">raise</span> <span class="n">ResolutionError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"k = </span><span class="si">{</span><span class="nb">dict</span><span class="p">(</span><span class="n">want</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: the groups of a real periodic axis hold k &gt;= 0 only"</span><span class="p">,</span>
-                <span class="n">why</span><span class="o">=</span><span class="s2">"a real field's Fourier coefficients at -k are the conjugates of those at k, "</span>
-                    <span class="s2">"so one group stands for both; for a real operator the modes at -k are the "</span>
-                    <span class="s2">"complex conjugates of the modes at k, and for a complex one they differ"</span><span class="p">,</span>
-                <span class="n">fix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"k=</span><span class="si">{</span><span class="nb">dict</span><span class="p">(</span><span class="n">flipped</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> (and conjugate the eigenvalues if the operator is real), "</span>
-                    <span class="s2">"or parametric(...), which takes any real k"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">..solvers.plan_evp</span><span class="w"> </span><span class="kn">import</span> <span class="n">groups_of_k</span>
+    <span class="k">if</span> <span class="n">groups_of_k</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="n">names</span><span class="p">,</span> <span class="n">flipped</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">ResolutionError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"k = </span><span class="si">{</span><span class="nb">dict</span><span class="p">(</span><span class="n">want</span><span class="p">)</span><span class="si">!r}</span><span class="s2">: the groups of a real periodic axis hold k &gt;= 0 only"</span><span class="p">,</span>
+            <span class="n">why</span><span class="o">=</span><span class="s2">"a real field's Fourier coefficients at -k are the conjugates of those at k, "</span>
+                <span class="s2">"so one group stands for both; for a real operator the modes at -k are the "</span>
+                <span class="s2">"complex conjugates of the modes at k, and for a complex one they differ"</span><span class="p">,</span>
+            <span class="n">fix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"k=</span><span class="si">{</span><span class="nb">dict</span><span class="p">(</span><span class="n">flipped</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> (and conjugate the eigenvalues if the operator is real), "</span>
+                <span class="s2">"or parametric(...), which takes any real k"</span><span class="p">,</span> <span class="n">doc</span><span class="o">=</span><span class="n">_DOC</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_select_group</span><span class="p">(</span><span class="n">plan</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">fourier</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">k</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">which</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
@@ -1064,12 +1109,11 @@
     <span class="k">if</span> <span class="n">k</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">want</span> <span class="o">=</span> <span class="n">_k_map</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">fourier</span><span class="p">)</span>
         <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span><span class="o">.</span><span class="n">coord</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">plan</span><span class="o">.</span><span class="n">layout</span><span class="o">.</span><span class="n">fdirs</span><span class="p">]</span>
-        <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">:</span>
-            <span class="n">ks</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="p">(</span><span class="n">it</span><span class="o">.</span><span class="n">k</span> <span class="k">for</span> <span class="n">it</span> <span class="ow">in</span> <span class="n">g</span><span class="p">),</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
-            <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">ks</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="o">-</span> <span class="n">v</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mf">1e-12</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">v</span><span class="p">))</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">want</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
-                <span class="k">return</span> <span class="n">g</span>
-        <span class="n">avail</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">it</span><span class="o">.</span><span class="n">k</span><span class="p">),</span> <span class="mi">10</span><span class="p">)</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">groups</span> <span class="k">for</span> <span class="n">it</span> <span class="ow">in</span> <span class="n">g</span><span class="p">})</span>
-        <span class="n">_negative_k_refusal</span><span class="p">(</span><span class="n">want</span><span class="p">,</span> <span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="p">(</span><span class="n">it</span><span class="o">.</span><span class="n">k</span> <span class="k">for</span> <span class="n">it</span> <span class="ow">in</span> <span class="n">g</span><span class="p">),</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">])</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..solvers.plan_evp</span><span class="w"> </span><span class="kn">import</span> <span class="n">groups_of_k</span>
+        <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">groups_of_k</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="n">names</span><span class="p">,</span> <span class="n">want</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">g</span>
+        <span class="n">avail</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="nb">float</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">float</span><span class="p">(</span><span class="n">it</span><span class="o">.</span><span class="n">k</span><span class="p">)</span><span class="si">:</span><span class="s2">.10g</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">groups</span> <span class="k">for</span> <span class="n">it</span> <span class="ow">in</span> <span class="n">g</span><span class="p">})</span>
+        <span class="n">_negative_k_refusal</span><span class="p">(</span><span class="n">want</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">names</span><span class="p">)</span>
         <span class="k">raise</span> <span class="n">ResolutionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"no group with k = </span><span class="si">{</span><span class="n">k</span><span class="si">!r}</span><span class="s2"> at this resolution"</span><span class="p">,</span>
                               <span class="n">why</span><span class="o">=</span><span class="s2">"the wavenumbers of a periodic axis of length L are 2 pi n / L, "</span>
                                   <span class="s2">"|n| below half its size"</span><span class="p">,</span>
@@ -1731,6 +1775,7 @@
 
 <div class="viewcode-block" id="Model.solve">
 <a class="viewcode-back" href="../../../api/_generated/user/conatus.Model.html#conatus.Model.solve">[docs]</a>
+    <span class="nd">@one_session</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">solve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">N</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">dealias</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">:</span> <span class="n">Any</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Solution of a linear boundary-value model (LBVP: no dt(), linear in the unknowns) at</span>
 <span class="sd">        resolution ``N``: the ``LBVPSolution`` of ``discretize(N).solve()``, given fields as data</span>
@@ -1759,19 +1804,24 @@
 <span class="sd">        ``base_residual``: ``"check"`` (default) evaluates the steady equations and boundary</span>
 <span class="sd">        conditions at a steady base when the problem is compiled and prints the residual in</span>
 <span class="sd">        ``explain()``; above ``conatus.tolerances.BASE_RESIDUAL_TOL`` the base is not a steady</span>
-<span class="sd">        solution (refused). ``"accept"``</span>
-<span class="sd">        declares a base that knowingly is not one (a frozen or forced profile)."""</span>
+<span class="sd">        solution (refused). With ``period=`` the time-dependent equations are evaluated (dU/dt</span>
+<span class="sd">        included, boundary conditions left out), and a base above the tolerance gives a</span>
+<span class="sd">        ``BaseStateWarning``. ``"accept"`` declares a base that knowingly is not a solution (a</span>
+<span class="sd">        frozen or forced profile)."""</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">.run</span><span class="w"> </span><span class="kn">import</span> <span class="n">Linearization</span>
         <span class="k">return</span> <span class="n">Linearization</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">about</span><span class="p">,</span> <span class="n">eigenvalue</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">base_residual</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Model.eigenvalues">
 <a class="viewcode-back" href="../../../api/_generated/user/conatus.Model.html#conatus.Model.eigenvalues">[docs]</a>
+    <span class="nd">@one_session</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">eigenvalues</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">N</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">dealias</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">drift</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">k</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
                     <span class="n">n_modes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">:</span> <span class="n">Any</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Eigenvalues of an EVP model (``m.eigenvalue("c", growth="imag")``); ``drift=N2`` keeps only the modes</span>
 <span class="sd">        found again at resolution N2 (conatus.eigenvalues(drift_plan=)); a mode that moves is not</span>
 <span class="sd">        converged by this test (a tau mode, or a physical mode N does not resolve) and is set aside.</span>
+<span class="sd">        ``res.values`` is in the order of the solver, tau modes included without ``drift=``: the</span>
+<span class="sd">        least stable mode is ``res.values[res.order()[0]]``, not the largest of ``res.values``.</span>
 
 <span class="sd">        ``k``: the wavenumber of the periodic direction(s) (one number, a tuple in coordinate</span>
 <span class="sd">        order or a dict by name), as in ``lin.eigenvalues(N, k=)``: each wavenumber is its own</span>
@@ -1780,7 +1830,7 @@
 <span class="sd">        modes of ``method="shift-invert"`` (the former meaning of an integer ``k`` on a model</span>
 <span class="sd">        without a periodic direction, refused since 0.3).</span>
 <span class="sd">        ``m=``, ``kz=``, ``ell=``: the group of a curvilinear geometry (disk, pipe, sphere)."""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">..solvers.plan_evp</span><span class="w"> </span><span class="kn">import</span> <span class="n">eigenvalues</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..solvers.plan_evp</span><span class="w"> </span><span class="kn">import</span> <span class="n">group_eigenvalues</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">eig</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="s2">"eigenvalues(): no eigenvalue declared"</span><span class="p">,</span>
                               <span class="n">fix</span><span class="o">=</span><span class="s2">"m.eigenvalue('s', growth='real') before the equations, or m.linearize(about=...)"</span>
@@ -1829,9 +1879,12 @@
         <span class="n">plan</span><span class="o">.</span><span class="n">problem</span><span class="o">.</span><span class="n">growth</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">eig_growth</span>      <span class="c1"># ordering of the result</span>
         <span class="k">if</span> <span class="n">drift</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">kw</span><span class="p">[</span><span class="s2">"drift_plan"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">discretize</span><span class="p">(</span><span class="n">drift</span><span class="p">,</span> <span class="n">dealias</span><span class="p">,</span> <span class="o">**</span><span class="n">dkw</span><span class="p">)</span>
+        <span class="n">small</span> <span class="o">=</span> <span class="n">coarser_size</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">small</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">kw</span><span class="p">[</span><span class="s2">"coarser"</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">quietly</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">discretize</span><span class="p">(</span><span class="n">small</span><span class="p">,</span> <span class="n">dealias</span><span class="p">,</span> <span class="o">**</span><span class="n">dkw</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">n_modes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">kw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"method"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"shift-invert"</span><span class="p">:</span>
             <span class="n">kw</span><span class="p">[</span><span class="s2">"n_modes"</span><span class="p">]</span> <span class="o">=</span> <span class="n">n_modes</span>                 <span class="c1"># (a v0.1 count with 'dense': warned, unused)</span>
-        <span class="k">return</span> <span class="n">eigenvalues</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">g</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">group_eigenvalues</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">g</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Model.parametric">
@@ -1887,6 +1940,9 @@
         <span class="n">P</span> <span class="o">=</span> <span class="n">pencil</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">drift</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">P</span><span class="o">.</span><span class="n">set_drift</span><span class="p">(</span><span class="n">pencil</span><span class="p">(</span><span class="n">drift</span><span class="p">),</span> <span class="n">drift_tol</span><span class="o">=</span><span class="n">drift_tol</span><span class="p">)</span>
+        <span class="n">small</span> <span class="o">=</span> <span class="n">coarser_size</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">geometry</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">small</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">P</span><span class="o">.</span><span class="n">_coarser</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">quietly</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">pencil</span><span class="p">(</span><span class="n">small</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">P</span></div>
 </div>
 
@@ -1922,7 +1978,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -842,7 +842,7 @@
         <span class="n">ell</span> <span class="o">=</span> <span class="mf">0.3719</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">L</span>                   <span class="c1"># generic shift for the single-mode check</span>
         <span class="n">err</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">ops</span><span class="o">.</span><span class="n">translate</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">ell</span><span class="p">)</span> <span class="o">-</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">k1</span> <span class="o">*</span> <span class="n">ell</span><span class="p">)</span> <span class="o">*</span> <span class="n">p</span>
                                                       <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">k1</span> <span class="o">*</span> <span class="n">ell</span><span class="p">)</span> <span class="o">*</span> <span class="n">Tp</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">k1</span><span class="p">))</span>
-        <span class="k">if</span> <span class="n">err</span> <span class="o">&gt;</span> <span class="mf">1e-10</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">err</span> <span class="o">&lt;=</span> <span class="mf">1e-10</span><span class="p">:</span>                      <span class="c1"># NaN too</span>
             <span class="k">raise</span> <span class="n">SymmetryError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"FirstFourierModeSlice: the template is not a pure first-mode "</span>
                                 <span class="sa">f</span><span class="s2">"state (single-mode identity violated by </span><span class="si">{</span><span class="n">err</span><span class="si">:</span><span class="s2">.1e</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
                                 <span class="n">fix</span><span class="o">=</span><span class="s2">"use a template holding only the wavenumber 2π/L"</span><span class="p">)</span>
@@ -996,7 +996,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

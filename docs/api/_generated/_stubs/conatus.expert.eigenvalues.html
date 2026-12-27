@@ -4,7 +4,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-<meta name="description" content="Eigenvalues sigma of (L + sigma M) x = 0 in one group of plan."><link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="conatus.expert.ParametricEVP" href="conatus.expert.ParametricEVP.html"><link rel="prev" title="conatus.expert.solve_sparse" href="conatus.expert.solve_sparse.html">
+<meta name="description" content="Eigenvalues sigma of (L + sigma M) x = 0 in one group of plan. res.values is in the order of the solver, flagged modes included; the least stable mode is..."><link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="conatus.expert.ParametricEVP" href="conatus.expert.ParametricEVP.html"><link rel="prev" title="conatus.expert.solve_sparse" href="conatus.expert.solve_sparse.html">
         <link rel="prefetch" href="../../../_static/logo.svg" as="image">
         <link rel="prefetch" href="../../../_static/logo-dark.svg" as="image">
 
@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -713,7 +713,9 @@
 <dl class="py function">
 <dt class="sig sig-object py" id="conatus.expert.eigenvalues">
 <span class="sig-prename descclassname"><span class="pre">conatus.expert.</span></span><span class="sig-name descname"><span class="pre">eigenvalues</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">plan</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">group</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">reduced</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_modes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">left</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drift_plan</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drift_tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">REQUIRED</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spurious</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'tail'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">region</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/solvers/plan_evp.html#eigenvalues"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.expert.eigenvalues" title="Link to this definition">¶</a></dt>
-<dd><p>Eigenvalues sigma of (L + sigma M) x = 0 in one group of <code class="docutils literal notranslate"><span class="pre">plan</span></code>.</p>
+<dd><p>Eigenvalues sigma of (L + sigma M) x = 0 in one group of <code class="docutils literal notranslate"><span class="pre">plan</span></code>. <code class="docutils literal notranslate"><span class="pre">res.values</span></code> is in the
+order of the solver, flagged modes included; the least stable mode is
+<code class="docutils literal notranslate"><span class="pre">res.values[res.order()[0]]</span></code>.</p>
 <p>The rank report runs first (refuses ill-posed systems). <code class="docutils literal notranslate"><span class="pre">method</span></code> is ‘dense’
 (all modes, QZ) or ‘shift-invert’ (<code class="docutils literal notranslate"><span class="pre">n_modes</span></code> modes nearest <code class="docutils literal notranslate"><span class="pre">target</span></code>, default
 <code class="docutils literal notranslate"><span class="pre">DEFAULT_N_MODES</span></code>; <code class="docutils literal notranslate"><span class="pre">k</span></code> is its deprecated name: <code class="docutils literal notranslate"><span class="pre">k</span></code> is a wavenumber
@@ -822,7 +824,7 @@ have been replaced without a word) is refused, as are <code class="docutils lite
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

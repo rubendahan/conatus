@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -717,6 +717,9 @@
 (<code class="docutils literal notranslate"><span class="pre">k=</span></code> is the deprecated former name of <code class="docutils literal notranslate"><span class="pre">n_modes</span></code>: k is a wavenumber everywhere else).</p>
 <p>Works for singular, non-symmetric M (no M-inner product assumed): the
 standard problem  -(L + s M)^{-1} M x = nu x  has nu = 1 / (sigma - s).</p>
+<p>The start vector is fixed (<code class="xref py py-func docutils literal notranslate"><span class="pre">start_vector()</span></code>), so two identical
+calls return the same bits; the modes are sorted by distance to <code class="docutils literal notranslate"><span class="pre">target</span></code>, and at equal
+distance (a conjugate pair about a real target) the larger imaginary part comes first.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -802,7 +805,7 @@ standard problem  -(L + s M)^{-1} M x = nu x  has nu = 1 / (sigma - s).</p>
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -50,7 +50,12 @@ of degree `>= N`, over the largest one). Two levels (`cn.tolerances.explain()`):
 Values that are not finite (`np.log(x - 1)`) are refused as well. `initial(..., check=False)`
 silences both levels and `explain()` says so. A callable that returns different values on each call
 (random noise) is checked for finiteness only; arrays and numbers are not checked beyond
-finiteness, nor curved geometries and sine/cosine axes (said by `explain()`).
+finiteness, nor are mapped boxes and sine/cosine axes (said by `explain()`). Each direction of a box is
+also sampled densely along two lines, so that a feature narrower than the grid spacing is warned. On a disk,
+annulus, pipe, sphere, shell or ball the data are compared with their projection on the basis, between
+the grid points: a difference above `1e-6` of their variation is warned, never refused. The random
+generators a callable holds are put back after the check, and the run starts from the first values of each
+callable, so its start does not depend on the check.
 
 ## Schemes
 
@@ -67,6 +72,9 @@ are explicit ({doc}`equations`).
 | `RK111`, `RK222`, `RK443` | Runge–Kutta (`"rk"`) | L-stable SDIRK / explicit RK | 1, 2, 3 | Ascher, Ruuth & Spiteri 1997 |
 | `RKSMR` | Runge–Kutta (`"rk"`) | CN per stage (order 2) / Wray RK3 (order 3) | 2 | Spalart, Moser & Rogers 1991 |
 | `RKGFY` | Runge–Kutta (`"rk"`) | Crank–Nicolson / Heun | 2 | — |
+
+With `CNAB1`, `CNAB2`, `CNLF2` and `RKGFY` the returned pressure keeps the fast modes of the start; for a
+pressure drag use `SBDF2`, or `RK222` after 20 steps (see "Pressure and taus" below).
 
 Their names are listed by `conatus.expert.SCHEMES`. Each scheme is implemented from its paper.
 The tests check the order conditions exactly and measure the observed orders (heat equation,
@@ -193,6 +201,23 @@ accuracy of a forced wall-bounded run matters, measure it by halving $dt$, or us
 RKGFY, which kept their order here. `sim.solver.effective_order` reports the stated order, not this
 reduced one.
 
+**A derivative at a wall that moves.** With time-dependent Dirichlet data (`u = g(t)` at a wall), the
+derivative of `u` at that wall, a flux or the unknown `w` of a first-order form `w - dz(u) = 0`, can
+converge more slowly than `u`. The order depends on the problem and is irregular at larger steps.
+Measured on four problems (two forced with a variable coefficient, two heat equations driven by the
+walls alone), for the smallest steps used, `dt = 1/160` to `1/1280`:
+
+| Scheme | Stated order | Observed order of the wall flux |
+|---|---|---|
+| `RK222` | 2 | 1.5 on one problem, 1.7 to 2 on the others |
+| `RK443` | 3 | 1.4 to 1.7 on the forced ones, 2.3 to 2.5 on the others |
+| `RKSMR` | 2 | 0.9 to 1.9 on three problems, 1.9 to 2 on one |
+| `RKGFY` | 2 | 1.7 to 2 |
+| `SBDF1` to `SBDF4`, `RK111`, `CNAB1`, `CNAB2`, `MCNAB2`, `CNLF2` | 1 to 4 | the stated order or above |
+
+The orders on the two forced problems are checked by our tests, and `explain()` recalls them for
+`RK222`, `RK443` and `RKSMR` with such data. When a wall flux or a stress is the result of the run,
+use SBDF3 or CNLF2, or measure the order by halving `dt`.
 
 ```python
 import numpy as np
@@ -241,6 +266,18 @@ and `div(u)` kept its initial value.
   (pressure, tau variables) is determined by a step only as a mean over the step. The value
   returned with the state is that mean extrapolated to the state's time (first order on the
   first step after a new state or restart). SBDF schemes and RK111 solve it at the new time.
+  It can be read as the instantaneous pressure of the returned state from the second step on when the
+  start is already a solution of the flow (a restart). After any other start, even a smooth one that
+  satisfies the walls, it is up to 100 % off or more until the fast viscous modes of the start have
+  died: about 10 steps with RK222, RK443, RKSMR and MCNAB2 (below 1 % in most cases after 10 steps,
+  0.3 % after 20), but as long as `CNAB2`, `RKGFY` and `CNLF2` keep these modes, which can be more
+  than 1000 steps when `nu dt` is large (measured on Stokes flow in a channel and a disk,
+  `nu dt = 1e-3`, half gap 1). The velocity is not concerned. To read the pressure early, use SBDF2,
+  whose pressure is that of the state at every step.
+  Assigning `sim.solver.X = ...` is a new state: the pressure of the next step is first order, and
+  assigning at every step keeps it first order all along (0.3 to 1 % off at `dt = 1e-3` on a decaying
+  channel flow; the velocity is unchanged for one-step schemes). To filter or nudge a running
+  state, write in place, `sim.solver.X[...] = ...`, which continues the run.
   The observed order of the returned pressure, per scheme, on unsteady Stokes in a periodic
   channel (manufactured $u = \cos t\,\nabla\times\psi$, $p = \sin t\,\cos x\,z$, $N = (8, 12)$,
   $dt = 1/20 \to 1/40 \to 1/80$, error at $t = 1$; the development test suite, case B):
@@ -260,7 +297,9 @@ and `div(u)` kept its initial value.
   RK443, RKSMR and CNAB2 was first order (0.87–1.01 on the same problem) while the velocity kept
   its order. Flow maps (`sim.flowmap`), their tangents and adjoints, and ensembles
   (`sim.lyapunov`) return the step mean itself, which does not depend on the multipliers of the
-  input state, so they add no spurious neutral direction. One exception is stated by
+  input state, so they add no spurious neutral direction. Combinations that a gauge or a
+  boundary condition fixes by itself (the pressure level) are not extrapolated: they keep the value of
+  the solve. One exception is stated by
   `explain()`: under CNAB1, CNAB2, CNLF2 and RKGFY a tau unknown that an algebraic equation also
   ties to the velocity (the first-order form of `div(u) = 0` in the native Rayleigh–Bénard
   problem) carries an undamped mode of the scheme's own map. The solution is not affected, but a
@@ -299,7 +338,20 @@ choose it, and they answer different questions:
   space is measured on 1e-6 K, a decaying mode on its current amplitude, an unknown zero at t0 on
   the size its first step gives it, and a mean that drifts never sets the scale of the
   fluctuation. A signal uniform in space riding on the offset (300 + 1e-6 sin t) belongs to the
-  uniform part and is held to `tol` of 300 K only. **`tol` is relative to each unknown's
+  uniform part and is held to `tol` of 300 K only. When a step accepted that way was wrong by more
+  than `tol` of the motion of the mean (or of the unknown's variation in space, if larger), a
+  `CorrectnessWarning` and `explain()` give the ratio, measured by redoing some of the steps in
+  two halves (up to 0.5.2 nothing was said: such a signal could come out wrong by more than its
+  size). It is judged once the mean has turned twice, a whole swing: before, the motion seen may
+  only be its beginning. **A motion that never turns, a relaxation or a slow growth, is therefore
+  never warned**, and a signal whose steps, unbounded, skip whole periods may not be (seen with
+  `RKGFY`; set `dt_max=`); `explain()` lists it as provisional, with the difference from the
+  companion, an upper bound of the step's error in practice (up to thousands of times too large). The
+  checkpoints carry what the watch has seen. `dt` is not reduced for it: from rest, a first-order
+  companion differs from the step by as much as the mean has moved, at any `dt`. Remove the offset (`u = 300 + v`, `v` the unknown) to have the
+  signal held to `tol`, or declare the size that matters with `scales=`. A step whose difference
+  from the companion is below about 2e-12 of the offset, or a motion below about 2e-10 of it, is within its rounding: no warning, `explain()` lists
+  it, and the signal can still be lost. **`tol` is relative to each unknown's
   variation, a background that varies in space included** (a conduction profile of 1 K under a
   1 mK convective fluctuation sets the scale at 1 K). `scales={"T": U}` raises an unknown's scale
   to U (a floor, for a unit larger than its variation); it cannot lower it below the variation,
@@ -312,12 +364,22 @@ choose it, and they answer different questions:
   fluctuation of 1 on 1e12) a `CorrectnessWarning` and `explain()` give the accuracy reached,
   rounding over that variation. When the estimate stops falling as `dt` falls because the
   difference has reached the rounding of the unknown's size (an offset under the boundary solve,
-  or fed by a coupled unknown), the step is accepted at that floor and a warning and `explain()`
-  give the accuracy reached (before 0.5.2 such an offset hid the error: 0.57 for `tol = 1e-6`). It adapts `dt` only if you ask, with `adapt=True` and an explicit `tol=` and
+  or fed by a coupled unknown), that unknown alone is held to the accuracy it reaches, which a
+  warning and `explain()` give; the others keep `tol`. An unknown that is no larger than the
+  rounding of the step does not set the step: the constant of the pressure gauge, or a velocity at
+  rest, which a `CorrectnessWarning` then names, since a flow that grows from it has grown from
+  rounding. That rounding is measured, by redoing the step from a state moved by a few eps, and only
+  when an estimate is above `tol`. What helps after such a warning: solve for the difference from a
+  large constant (`T = 300 + theta`; before 0.5.2 such an offset hid the error: 0.57 for `tol = 1e-6`), or start
+  from a larger perturbation. From the same start, `dt_max=` at a tenth of the largest `dt` of the run
+  lowers the error at most to the rounding of the steps, which grows with their number. When several unknowns
+  carry a constant, subtract them all: a smaller `dt_max=` can then make the error larger. It adapts `dt` only if you ask, with `adapt=True` and an explicit `tol=` and
   `safety=` (Runge–Kutta schemes): a step whose estimate exceeds `tol` is rejected, the state
   restored and the step retried with a smaller `dt`; an accepted step proposes the next `dt`.
   If `tol` cannot be met at `dt_min` (or after 20 rejections in a row) a `ConvergenceError` is
-  raised, so no step above `tol` is kept.
+  raised, so no step above `tol` is kept. A source or a coefficient you supply must depend only
+  on the state and the time: a rejected step, and a step measured for the warning above, call it
+  again, so one that draws at random or counts its calls changes the answer.
 
 ```python
 import numpy as np
@@ -362,10 +424,35 @@ run itself is not modified. Kuramoto–Sivashinsky on `L = 22` with `N = 8` (whe
 staying below 3) warns at `t = 1` with a tail of 0.76; at `N = 64` it does not. Cost: about 6 ms for
 Rayleigh–Bénard 256×64 on one CPU core, 1.5 % of one step, so about 0.015 % at the default cadence
 (on the GPU the small envelopes return in one transfer, at the synchronisation the finite check
-already makes). Unknowns that stay at round-off size (below `RUN_TAIL_FLOOR = 1e-12` of the largest
-coefficient of the state) are not judged, nor are directions whose tail window holds fewer than
-`RUN_TAIL_MIN_MODES = 3` coefficients (a Chebyshev axis with `N <= 20`: one or two top coefficients
-are not a tail). On polar and spherical domains the directions are the azimuthal wavenumber $|m|$, the
+already makes). An unknown whose large tail cannot be told from rounding is not warned but
+named by `explain()` as "not judged": below `RUN_TAIL_FLOOR` of an unknown its equations couple it to, in the units of the equations;
+at most `RUN_SOLVE_ROUNDING` times what the implicit solves of the run leave in it by rounding (one solve is measured, times the number of steps made; a restart from a checkpoint goes on counting); or no larger
+than the rounding of its own right-hand side. The size of an unknown that its equations do not contain plays no part (up to 0.5.2 it did: a
+concentration of 1e-10 beside a temperature of 300 was not judged, and nothing said so). A field that should be exactly zero can still be
+warned, when a term cancels inside itself, when its forcing is zero at the time of the check, or after `initial()` or a restart (above all when the step had been cut by 10 or more before the checkpoint): compare its size with
+the terms of its equation, or two values of N. The level of the solves grows
+with the number of steps, so a small unknown that is right and under-resolved may be named instead of warned: below about 1e-12 of the larger unknown in a ball,
+a disk or on the half line (3000 to 10000 steps), and at 3e-11 and 2e-10 of it on a `MappedBox` (1000 steps). When `explain()` names an unknown that matters, run it again in a
+larger `N`, or alone if its equation holds no other. Such unknowns
+are not judged, nor are directions with too few modes to have a tail: a Chebyshev axis
+with `N < 8` (up to 0.5.2 `N <= 20`), a Fourier axis with `N < 6`. On an axis whose last 10 % hold fewer
+than 3 coefficients (a Chebyshev axis with `N <= 20`) a large tail still warns, but a small one does not
+show that the run is resolved: `explain()` then says "not judged" for it.
+
+Every axis is measured: a compound axis piece by piece, the whole line and the half line by the index of
+their Hermite and Laguerre functions, a mapped box along `x` and its mapped coordinate. Up to 0.5.2 a run on
+these axes was not checked at all.
+
+The tail is one coefficient, not an error bound. At a wall every Chebyshev polynomial is ±1, so
+the missing coefficients add up, and the error of a thin wall layer can be 10 to 100 times the tail.
+A Chebyshev, Legendre, Hermite or Laguerre direction (a bounded axis or a piece of one, the line, the half
+line, the radius of an annulus or a shell) is therefore also measured by its *wall tail*, an estimate of that sum from the last half of the coefficients;
+above `RUN_WALL_TAIL_TOL = 1e-3` a second warning says that a thin layer or a fine structure may be
+under-resolved. It is calibrated on wall layers and fronts, not a bound either: an algebraic
+singularity at a wall (a square root, `y log y`) can be 3e-3 to 8e-3 off without a warning, a wave
+just resolved (`sin(30 z)` on `N = 48`) warns although it is right, and the radius of a disk or a ball has no such check.
+
+On polar and spherical domains the directions are the azimuthal wavenumber $|m|$, the
 radial index, the degree $l$ and the axial $|k_z|$ of a cylinder, and the unknowns are compared with
 each other in their own units (the column scale of the pencil), not in raw coefficients. `explain()`
 says which directions were left out.
@@ -385,6 +472,33 @@ Lower-order terms of the destabilising sign are physics and are not reported (th
 Kuramoto–Sivashinsky is dominated by `+lap(lap(u))`); a term whose symbol is not read (non-constant
 coefficient, `grad`/`div`/`curl`, another unknown) of the leading order skips the check for that
 equation.
+
+## Small diffusion per step
+
+At each new time step the solver factorizes one system per group of modes, and checks each
+factorization: how much worse conditioned the system becomes once the wall conditions are set apart,
+and the error of two solves whose solution is known. A system that would lose digits (small diffusivity times time step, or a
+coefficient that nearly vanishes) is factorized whole, with row pivoting. Its solution is then close to
+that of a dense solver, at a higher cost for those groups. The pressure is less precise when the viscosity varies
+strongly: up to 4.4e-7 off after 10000 steps for a viscosity that varies by 1e4. At constant viscosity it is less precise too
+in a ball with 96 radial modes: 4e-5 off after 2000 steps with free slip at `nu dt = 1e-11` (4e-7 with a dense solver), and
+2e-7 off with no slip at `nu dt = 1e-6` (1e-9 with a dense solver). The velocity is as right as with a dense solver. `sim.explain()` says how many groups
+are concerned. There is nothing to choose.
+
+In a run of many small steps the rounding of the solves adds up in proportion to the number of steps. Measured with a
+steady state plus a decaying mode of size 1, 32 radial modes, diffusivity 1e-3 and `dt = 1e-7`: after 12000 steps the
+error is 4.7e-9 in a disk (about 4e-13 per step), 2.1e-10 in a ball and 1.1e-10 in an annulus. For a run of
+$10^6$ such steps in a disk, expect about 4e-7 if the growth stays linear (not measured).
+
+A system can also be ill conditioned itself, with a very small time step or a coefficient that varies by a factor 1e6: rounding
+alone then moves its solution, whatever the elimination. `sim.explain()` names the group and gives the figure
+from 1e-10; from 1e-6 a `CorrectnessWarning` does, once per solver unless the error becomes ten times larger, and
+not at all when a warning about the rounding of a coefficient has already named the cause. If the error exceeds 1e-6 and the residual shows that the
+conditioning is not the reason, the run stops with a `NumericalError` that names the group.
+
+Equations or unknowns in units of wildly different size cost speed on the CPU, not accuracy: the fast factorization then loses
+digits, which the check sees, and the groups concerned are factorized whole. The GPU has no such second
+factorization and may refuse them ({doc}`gpu`): give equations and unknowns comparable sizes there.
 
 ## Restarting exactly
 

@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -819,7 +819,9 @@ expert layer is there when you want to do it by hand (<a class="reference intern
 </section>
 <section id="spurious-modes-in-eigenvalue-problems">
 <h2>Spurious modes in eigenvalue problems<a class="headerlink" href="#spurious-modes-in-eigenvalue-problems" title="Link to this heading">¶</a></h2>
-<p>Truncation creates a few spurious eigenvalues (very large, sometimes unstable). Conatus does not
+<p>Truncation creates a few spurious eigenvalues (very large, sometimes unstable). The growing ones of
+fourth-order equations such as <code class="docutils literal notranslate"><span class="pre">dt(lap(q))</span> <span class="pre">-</span> <span class="pre">lap(lap(q))</span> <span class="pre">=</span> <span class="pre">...</span></code> are avoided on a <code class="docutils literal notranslate"><span class="pre">Box</span></code> by the
+placement of the taus (<a class="reference internal" href="taus.html"><span class="doc">Tau terms by hand</span></a>). For the others, Conatus does not
 filter them with a hidden threshold. <code class="docutils literal notranslate"><span class="pre">m.eigenvalues(N=64,</span> <span class="pre">drift=96,</span> <span class="pre">drift_tol=1e-6)</span></code> solves the problem again
 at 96 modes and keeps only the eigenvalues found at both resolutions within the drift tolerance
 (yours, required: it decides which modes are returned); the result says how many were removed. A physical filter is allowed, but it is yours and it is logged:
@@ -916,6 +918,177 @@ a steady solution (drift <span class="math notranslate nohighlight">\(4\times10^
 while no-slip does not even admit it), Stokes decay rates match their Bessel closed forms to
 <span class="math notranslate nohighlight">\(2\times10^{-12}\)</span> (disk, pipe, ball), <span class="math notranslate nohighlight">\(8\times10^{-13}\)</span> (annulus) and <span class="math notranslate nohighlight">\(10^{-10}\)</span> (shell). The rank report flags the rigid rotations (groups <span class="math notranslate nohighlight">\(\ell=1\)</span> or
 <span class="math notranslate nohighlight">\(m=0\)</span>): a physical kernel, angular momentum is conserved with stress-free walls.</p>
+</section>
+<section id="the-divergence-tau-of-incompressible-flow">
+<h2>The divergence tau of incompressible flow<a class="headerlink" href="#the-divergence-tau-of-incompressible-flow" title="Link to this heading">¶</a></h2>
+<p>Between two walls the continuity equation of an incompressible model receives the last velocity
+tau. It stands in the last wall mode only, so its coefficient <span class="math notranslate nohighlight">\(c\)</span> is a choice of the
+discretization, not of the problem. Viscosity damps its feedback on the momentum equation while</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[ \frac{S}{c} = \frac{1}{c}\,\frac{b\,L\,(kL)^2}{V N^3} \lesssim 4, \]</div>
+</div>
+<p>with <span class="math notranslate nohighlight">\(L\)</span> half the distance between the walls, <span class="math notranslate nohighlight">\(N\)</span> the wall modes, <span class="math notranslate nohighlight">\(k\)</span> a horizontal wavenumber, and
+<span class="math notranslate nohighlight">\(b\)</span>, <span class="math notranslate nohighlight">\(V\)</span> the factors of <code class="docutils literal notranslate"><span class="pre">div(u)</span></code> and <code class="docutils literal notranslate"><span class="pre">lap(u)</span></code> as written. In a model without dimensions
+<span class="math notranslate nohighlight">\(S = Re\,k^2/N^3\)</span>. Conatus keeps <span class="math notranslate nohighlight">\(c = 1\)</span> while <span class="math notranslate nohighlight">\(S \le 2.5\)</span> at the largest wavenumber of the grid and
+takes <span class="math notranslate nohighlight">\(c(k) = 1 + S(k)/2.5\)</span> otherwise; <code class="docutils literal notranslate"><span class="pre">explain(full=True)</span></code> gives the
+value. The bound is measured, not derived: in 400
+random channels between flat walls (<span class="math notranslate nohighlight">\(N\)</span> = 12 to 65) the lowest growing mode is at 4.7 for <span class="math notranslate nohighlight">\(N\)</span> = 12 and at 6.5 for <span class="math notranslate nohighlight">\(N \ge 17\)</span>.</p>
+<p>The viscosity may be written with any function of parameters and given fields (<code class="docutils literal notranslate"><span class="pre">sqrt(Pr/Ra)</span></code>, <code class="docutils literal notranslate"><span class="pre">nu*rho</span></code>): it is
+evaluated at the values of the run. When it cannot be, or when there is none, <span class="math notranslate nohighlight">\(c\)</span> stays 1 and a
+<code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> says so.</p>
+<p>The total viscosity counts, implicit and explicit together. An explicit viscous term with a factor that varies
+in time or holds an unknown has no value beforehand: <span class="math notranslate nohighlight">\(c\)</span> then allows for a total down to 1/100 of the implicit
+viscosity. The <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> that follows names the term and, if your total falls lower, the factor <span class="math notranslate nohighlight">\(f\)</span>
+to write in <code class="docutils literal notranslate"><span class="pre">f*div(u)</span> <span class="pre">=</span> <span class="pre">0</span></code>.</p>
+<p>A viscosity that varies counts by its smallest value on the grid. This was measured with a zero or a small
+value inside the channel (<span class="math notranslate nohighlight">\(2z^2\)</span>, <span class="math notranslate nohighlight">\(2(z-0.5)^2\)</span>). A viscosity that is zero at a wall is the subject of the next section.</p>
+<p>Up to version 0.5.2 some smooth positive coefficients, <span class="math notranslate nohighlight">\(e^{2z}\)</span> for one, gave growing modes to the implicit
+diffusion <code class="docutils literal notranslate"><span class="pre">div(mu*grad(q))</span></code> itself, of a scalar as of a velocity, whatever <span class="math notranslate nohighlight">\(c\)</span>. The whole product with the
+coefficient is now used, and none was found in 4337 random smooth profiles. A coefficient very small at a wall
+is another matter: it has to be resolved there.</p>
+<p>Two cases keep <span class="math notranslate nohighlight">\(c = 1\)</span> whatever <span class="math notranslate nohighlight">\(S\)</span>: the spherical shell, and a problem whose taus you write
+yourself (IR, translated Dedalus script; the ready problems of <code class="docutils literal notranslate"><span class="pre">cn.problems</span></code> have the coefficient). There, check a long run against one with more wall modes.</p>
+</section>
+<section id="a-diffusion-coefficient-that-is-zero-at-a-wall">
+<h2>A diffusion coefficient that is zero at a wall<a class="headerlink" href="#a-diffusion-coefficient-that-is-zero-at-a-wall" title="Link to this heading">¶</a></h2>
+<p>Whether you can give the value of <span class="math notranslate nohighlight">\(q\)</span> at a wall where its diffusion vanishes depends on the form of the
+equation. Take <span class="math notranslate nohighlight">\(s\)</span>, the distance to the wall:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Equation</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">=</span> <span class="pre">0</span></code> at the wall</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">div(mu*grad(q))</span> <span class="pre">=</span> <span class="pre">0</span></code>, <span class="math notranslate nohighlight">\(\mu = s\)</span></p></td>
+<td><p>refused: no solution of finite dissipation takes a given value</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">mu*lap(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>, <span class="math notranslate nohighlight">\(\mu = s\)</span></p></td>
+<td><p>accepted, and spectrally accurate</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">mu*lap(q)</span> <span class="pre">-</span> <span class="pre">p*dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>, <span class="math notranslate nohighlight">\(\mu = s\)</span>, <span class="math notranslate nohighlight">\(0 &lt; p &lt; 1/2\)</span></p></td>
+<td><p>warning with the size of the error to expect: right, but it converges slowly</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same, <span class="math notranslate nohighlight">\(p &lt; 0\)</span> (the drift enters)</p></td>
+<td><p>no growing mode between flat walls if <span class="math notranslate nohighlight">\(N\)</span> resolves the wall where the drift leaves; on a curved wall a warning from about <span class="math notranslate nohighlight">\(p = -10\)</span> on: modes grow, see below</p></td>
+</tr>
+<tr class="row-even"><td><p>the same, <span class="math notranslate nohighlight">\(1/2 \le p &lt; 1\)</span></p></td>
+<td><p>refused: the equation holds the value, polynomials do not reach it</p></td>
+</tr>
+<tr class="row-odd"><td><p>either form, <span class="math notranslate nohighlight">\(\mu = s^2\)</span></p></td>
+<td><p>warning: the equation itself gives the wall value</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">mu*lap(q)</span> <span class="pre">-</span> <span class="pre">p*dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>, <span class="math notranslate nohighlight">\(\mu = s\)</span>, <span class="math notranslate nohighlight">\(p \ge 1\)</span></p></td>
+<td><p>refused, like the first line (<span class="math notranslate nohighlight">\(p = 1\)</span>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">div(mu*grad(q))</span> <span class="pre">=</span> <span class="pre">0</span></code>, <span class="math notranslate nohighlight">\(\mu = s^{1.5}\)</span></p></td>
+<td><p>warning: growing modes are possible (powers 0.7 to 2, not integer); below 0.7 the warning of a slow convergence</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>In the first case the answer is wrong at every resolution, and between flat walls the discrete problem has modes
+that grow like <span class="math notranslate nohighlight">\(N^2\)</span>. Write <code class="docutils literal notranslate"><span class="pre">dz(dz(q))</span> <span class="pre">=</span> <span class="pre">0</span></code> at that wall instead, or <code class="docutils literal notranslate"><span class="pre">lap(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> on an annulus, a shell, a disk or a ball.
+<code class="docutils literal notranslate"><span class="pre">dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> gives the same solution, but its error falls only like <span class="math notranslate nohighlight">\(1/N^2\)</span>: 3 % with <span class="math notranslate nohighlight">\(N = 24\)</span> where the second derivative
+gives 0.01 %. With <span class="math notranslate nohighlight">\(\mu = s^2\)</span> the condition
+is right only if the initial state and the sources agree with it at the wall.</p>
+<p>With the drift <span class="math notranslate nohighlight">\(p\)</span> the solution varies like <span class="math notranslate nohighlight">\(s^{1-p}\)</span> near the wall. For <span class="math notranslate nohighlight">\(p &lt; 1/2\)</span> the error is about
+<span class="math notranslate nohighlight">\(4 N^{-2(1-p)} / (1 - 2p)\)</span> of the answer (a rough figure): 2 % at <span class="math notranslate nohighlight">\(p = 1/4\)</span> and 40 % at <span class="math notranslate nohighlight">\(p = 0.45\)</span> with <span class="math notranslate nohighlight">\(N = 64\)</span>. Two
+numbers of modes look converged long before the answer is. For <span class="math notranslate nohighlight">\(p \ge 1/2\)</span> the discrete problem gives another solution,
+or modes that grow. A coordinate where the solution is smooth cures both: with <span class="math notranslate nohighlight">\(s = x^2/4\)</span>, <span class="math notranslate nohighlight">\(s q'' + q'/2\)</span> is <span class="math notranslate nohighlight">\(q_{xx}\)</span>.</p>
+<p>The conditions on a derivative alone, with <span class="math notranslate nohighlight">\(\mu = s\)</span> and the same drift <span class="math notranslate nohighlight">\(p\)</span> (positive: it leaves the domain):</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">dz(dz(q))</span> <span class="pre">=</span> <span class="pre">0</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><span class="math notranslate nohighlight">\(1/2 \le p \le 10\)</span></p></td>
+<td><p>right, error like <span class="math notranslate nohighlight">\(1/N^2\)</span></p></td>
+<td><p>right</p></td>
+</tr>
+<tr class="row-odd"><td><p><span class="math notranslate nohighlight">\(10 &lt; p &lt; 20\)</span></p></td>
+<td><p>warned: modes may grow, from an N that depends on <span class="math notranslate nohighlight">\(p\)</span></p></td>
+<td><p>right</p></td>
+</tr>
+<tr class="row-even"><td><p><span class="math notranslate nohighlight">\(p \ge 20\)</span></p></td>
+<td><p>refused: modes that grow like <span class="math notranslate nohighlight">\(N^2\)</span></p></td>
+<td><p>right</p></td>
+</tr>
+<tr class="row-odd"><td><p><span class="math notranslate nohighlight">\(p &lt; 0\)</span>: the drift enters, the equation needs the value</p></td>
+<td><p>another problem, where the wall value follows the source: give the value (on a curved wall read the limit below first)</p></td>
+<td><p>refused or warned</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>For another profile <span class="math notranslate nohighlight">\(p\)</span> is replaced by <span class="math notranslate nohighlight">\(D = s\,b/\mu(s)\)</span> at the distance that <span class="math notranslate nohighlight">\(N\)</span> modes see, <span class="math notranslate nohighlight">\(s\)</span> from <span class="math notranslate nohighlight">\(8/N^2\)</span> to <span class="math notranslate nohighlight">\(20/N^2\)</span> of the
+interval, with <span class="math notranslate nohighlight">\(b\)</span> the drift. With <span class="math notranslate nohighlight">\(\mu = s^2\)</span> this is <span class="math notranslate nohighlight">\(b N^2/20\)</span>: a drift of <span class="math notranslate nohighlight">\(10^{-9}\)</span>, the residual of a velocity solver, is
+harmless, <span class="math notranslate nohighlight">\(b = 1\)</span> is refused from <span class="math notranslate nohighlight">\(N = 24\)</span> on. With <span class="math notranslate nohighlight">\(\mu = d + s\)</span> or a constant <span class="math notranslate nohighlight">\(d\)</span>, small but above zero, more modes help, and a warning
+gives their number.</p>
+<p><code class="docutils literal notranslate"><span class="pre">dz(dz(q))</span> <span class="pre">=</span> <span class="pre">0</span></code> leaves the solution as the equation makes it, which needs no condition where the drift leaves. On a curved wall,
+where the library has no second radial derivative at a point, <code class="docutils literal notranslate"><span class="pre">lap(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> does the same. With <span class="math notranslate nohighlight">\(\mu = s^2\)</span> and a weak drift the approach to the steady state is slow (time <span class="math notranslate nohighlight">\(1/b\)</span> and more): nothing grew in runs of
+12000 steps, but the slowest were still far from that state. If the
+coefficient of <code class="docutils literal notranslate"><span class="pre">dt(q)</span></code> vanishes at the wall as well, the equation itself says <span class="math notranslate nohighlight">\(q' = 0\)</span> there: with <span class="math notranslate nohighlight">\(p &lt; 0\)</span> the condition
+<code class="docutils literal notranslate"><span class="pre">dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> then fixes nothing, and it is refused (from <span class="math notranslate nohighlight">\(p = -1.65\)</span> down) or warned (from <span class="math notranslate nohighlight">\(-1\)</span>).</p>
+<p>If the equation of <span class="math notranslate nohighlight">\(q\)</span> also holds the wall derivative of another unknown <span class="math notranslate nohighlight">\(w\)</span>, the verdict is the same as without it, unless
+<span class="math notranslate nohighlight">\(q\)</span> comes back through <span class="math notranslate nohighlight">\(w\)</span> with as many derivatives as in its own drift: <code class="docutils literal notranslate"><span class="pre">lap(q)</span></code> in the equation of <span class="math notranslate nohighlight">\(w\)</span>, or a <span class="math notranslate nohighlight">\(w\)</span> that has
+no diffusion. A warning then says that this was not decided: compare the largest rate for two numbers of modes. A scalar
+unknown that stands for a flux or a gradient, <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">-</span> <span class="pre">mu*dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>, is replaced by its definition before the check.</p>
+<p>A flux <code class="docutils literal notranslate"><span class="pre">mu*dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> with <span class="math notranslate nohighlight">\(\mu = 0\)</span> at the wall is no condition: every smooth <span class="math notranslate nohighlight">\(q\)</span> meets it, and only its rounding is left in the
+discrete problem. A <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> names the wall, and a run is refused (<code class="docutils literal notranslate"><span class="pre">RankError</span></code>) when this rounding can move the
+solution. It is refused even where the largest rate happens to be right: with <span class="math notranslate nohighlight">\(\mu = \sin z\)</span> and 24 modes this rate was 80,
+and -1.35, the right one, with the same <span class="math notranslate nohighlight">\(\mu\)</span> written <span class="math notranslate nohighlight">\(2 \sin(z/2) \cos(z/2)\)</span>. Write <code class="docutils literal notranslate"><span class="pre">dz(dz(q))</span> <span class="pre">=</span> <span class="pre">0</span></code>
+(without a drift, or with one that leaves the domain there); <code class="docutils literal notranslate"><span class="pre">dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> does not grow either but is less accurate, up to 9 % off
+on 24 points. Where the drift enters, give the value of <code class="docutils literal notranslate"><span class="pre">q</span></code>; on a curved
+wall (an annulus, a disk, a pipe, a shell, a ball) a strong drift that enters also needs a coefficient above zero
+there, see the limit below. On a curved wall, write <code class="docutils literal notranslate"><span class="pre">lap(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> in place of <code class="docutils literal notranslate"><span class="pre">dz(dz(q))</span> <span class="pre">=</span> <span class="pre">0</span></code>.</p>
+<p>The other cure is a coefficient <span class="math notranslate nohighlight">\(d\)</span> above zero at the wall, large enough for the grid: <span class="math notranslate nohighlight">\(N^2 d / (b L) \ge 8\)</span>, with <span class="math notranslate nohighlight">\(b\)</span> the drift
+that leaves and <span class="math notranslate nohighlight">\(L\)</span> the distance between the walls. With <span class="math notranslate nohighlight">\(\mu = d + s\)</span> a value imposed there was then within 0.3 % after
+12000 steps (<span class="math notranslate nohighlight">\(b\)</span> from 1 to 40), with four times less it was 2 to 90 % off. This is the error against the equation with <span class="math notranslate nohighlight">\(d\)</span>.
+The constant also moves the solution itself: with <span class="math notranslate nohighlight">\(N^2 d / (b L) = 8\)</span> and <span class="math notranslate nohighlight">\(N = 64\)</span> by about 1 % for <span class="math notranslate nohighlight">\(b = 12\)</span>, by up to a third for a
+weak drift that enters. Compare two values of <span class="math notranslate nohighlight">\(d\)</span>.</p>
+<p>A value is the right condition where the drift enters. On a curved wall (an annulus, a disk, a pipe, a shell, a ball) the discrete problem can still have modes
+that grow there, when the coefficient at the wall is zero or small. The equation has none: its rates are negative. With <span class="math notranslate nohighlight">\(d\)</span> the coefficient at the wall, <span class="math notranslate nohighlight">\(b\)</span> the
+speed of the drift across it and <span class="math notranslate nohighlight">\(L\)</span> the distance between the walls (the radius of a disk, a pipe or a ball), a warning comes while <span class="math notranslate nohighlight">\(N^2 d / (b L) &lt; 1.25\)</span> (2.5 where
+another unknown may change the drift):</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(d &gt; 0\)</span>: more modes cure it, from about <span class="math notranslate nohighlight">\(\sqrt{1.25\,b L/d}\)</span> on, and so does a larger <span class="math notranslate nohighlight">\(d\)</span>. The warning gives both numbers. For <span class="math notranslate nohighlight">\(b = 1\)</span> and
+<span class="math notranslate nohighlight">\(L = 1\)</span> the limit is <span class="math notranslate nohighlight">\(d = 3 \cdot 10^{-4}\)</span> with <span class="math notranslate nohighlight">\(N = 64\)</span>; for <span class="math notranslate nohighlight">\(b = 30\)</span> it is <span class="math notranslate nohighlight">\(9 \cdot 10^{-3}\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(d = 0\)</span>: more modes never cure it. This is a fault of the discretisation, not a layer that your grid should resolve. With <span class="math notranslate nohighlight">\(\mu = s\)</span> it takes a strong drift (<span class="math notranslate nohighlight">\(b\)</span> above about 10), with <span class="math notranslate nohighlight">\(\mu = s^2\)</span> or <span class="math notranslate nohighlight">\(s^3\)</span> any drift is enough
+once <span class="math notranslate nohighlight">\(N\)</span> is large. Add a constant of about <span class="math notranslate nohighlight">\(b L/N^2\)</span> to the coefficient. It moves the solution in proportion: for <span class="math notranslate nohighlight">\(\mu = s^2\)</span> and <span class="math notranslate nohighlight">\(b = 1\)</span> by 2 %
+with <span class="math notranslate nohighlight">\(N = 24\)</span> and 0.3 % with <span class="math notranslate nohighlight">\(N = 64\)</span>.</p></li>
+</ul>
+<p>This was measured with <span class="math notranslate nohighlight">\(N\)</span> up to 96. Above, the limits follow from the scaling and were not measured (above 64 in a shell and a ball). A run may be right with an implicit step; the rates are not.</p>
+<p>Between flat walls look at the other wall, where the drift leaves. If the coefficient <span class="math notranslate nohighlight">\(d\)</span> there is too small for the grid, modes grow as well, and <strong>the build says
+nothing</strong>. With <span class="math notranslate nohighlight">\(\mu = 0.0068\)</span> everywhere, <span class="math notranslate nohighlight">\(b = 10.1\)</span> and <span class="math notranslate nohighlight">\(N = 24\)</span> the largest rate was 3351 instead of -236. In 994 cases (one interval with a value at both
+ends, <span class="math notranslate nohighlight">\(N\)</span> from 12 to 96, <span class="math notranslate nohighlight">\(b\)</span> from 0.01 to 100) growth without a message at the build came only with <span class="math notranslate nohighlight">\(N^2 d / (b L)\)</span> below 1.8. Above it nothing grew when the drift enters where the
+coefficient is zero. For a constant coefficient we measured what speaks later: every run that grew warned at its start that it was under-resolved, and <code class="docutils literal notranslate"><span class="pre">eigenvalues()</span></code> warns.
+Raise <span class="math notranslate nohighlight">\(N\)</span> until both are quiet.</p>
+<p>On a half line (<code class="docutils literal notranslate"><span class="pre">cn.half_line</span></code>) a value imposed adds no growing mode, and the limit is <span class="math notranslate nohighlight">\(p = 1\)</span>: the value is refused from there on (so for the
+first row), and warned for <span class="math notranslate nohighlight">\(0 &lt; p &lt; 1\)</span>, where the error falls only like <span class="math notranslate nohighlight">\(N^{-(1-p)}\)</span>: 23 % at <span class="math notranslate nohighlight">\(p = 0.6\)</span> with <span class="math notranslate nohighlight">\(N = 32\)</span>.</p>
+<p>A coefficient that is small there without being zero needs a grid that resolves its layer. With <span class="math notranslate nohighlight">\(d\)</span> the distance
+over which it doubles and <span class="math notranslate nohighlight">\(L\)</span> the distance between the walls, Conatus warns when <span class="math notranslate nohighlight">\(N^2 d / L &lt; 2\)</span> and gives the
+number of modes to use. Over 4031 random profiles between flat walls no growing mode was found above 1.63. The warning can also come
+where nothing grows. A coefficient that is thin inside the domain is not looked at.</p>
+<p>A factor on the whole equation, or on the condition, does not change the verdict.</p>
+<p>The check reads the coefficients at the values of the run, in <code class="docutils literal notranslate"><span class="pre">simulate</span></code>, <code class="docutils literal notranslate"><span class="pre">solve</span></code> and <code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code>, and at each
+point of a parametric pencil: between two flat
+or mapped walls, at the walls of an annulus or a shell, and at the outer wall of a disk or a ball (never at
+<span class="math notranslate nohighlight">\(r = 0\)</span>). A condition that
+mixes the value and the derivative, such as <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">-</span> <span class="pre">dz(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>, gives warnings, not a refusal. On a joined
+interval, <code class="docutils literal notranslate"><span class="pre">cn.walls(a,</span> <span class="pre">c,</span> <span class="pre">b)</span></code>, <span class="math notranslate nohighlight">\(N\)</span> and <span class="math notranslate nohighlight">\(L\)</span> are those of each piece, and a small or zero coefficient at an
+interface gives a warning too. On mapped and curved domains it reads coefficients given as functions, not as
+arrays. It does not see a coefficient that depends on time or on an unknown, nor equations of order above two,
+nor nonlinear or coupled steady problems: compare two numbers of modes there. A steady linear problem gets the
+refusals and the warnings of a slow convergence and of a power that is not an integer, not the others, and
+no refusal when all its conditions are at the degenerate wall
+(Lane-Emden, <code class="docutils literal notranslate"><span class="pre">f</span> <span class="pre">=</span> <span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">dr(f)</span> <span class="pre">=</span> <span class="pre">0</span></code> at <code class="docutils literal notranslate"><span class="pre">r</span> <span class="pre">=</span> <span class="pre">0</span></code>), where the value chooses the smooth solution.</p>
 </section>
 <section id="interfaces-half-lines-and-the-whole-line">
 <h2>Interfaces, half lines and the whole line<a class="headerlink" href="#interfaces-half-lines-and-the-whole-line" title="Link to this heading">¶</a></h2>
@@ -1047,6 +1220,8 @@ is refused: declare the wall value as a function of the other coordinates.</p>
 <li><a class="reference internal" href="#when-the-rule-cannot-decide">When the rule cannot decide</a></li>
 <li><a class="reference internal" href="#spurious-modes-in-eigenvalue-problems">Spurious modes in eigenvalue problems</a></li>
 <li><a class="reference internal" href="#free-slip-walls-in-the-native-layer">Free-slip walls in the native layer</a></li>
+<li><a class="reference internal" href="#the-divergence-tau-of-incompressible-flow">The divergence tau of incompressible flow</a></li>
+<li><a class="reference internal" href="#a-diffusion-coefficient-that-is-zero-at-a-wall">A diffusion coefficient that is zero at a wall</a></li>
 <li><a class="reference internal" href="#interfaces-half-lines-and-the-whole-line">Interfaces, half lines and the whole line</a></li>
 <li><a class="reference internal" href="#boundary-values-that-depend-on-time">Boundary values that depend on time</a></li>
 </ul>
@@ -1060,7 +1235,7 @@ is refused: declare the wall value as a function of the other coordinates.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

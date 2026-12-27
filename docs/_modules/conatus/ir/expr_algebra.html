@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -724,6 +724,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.expr_base</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">ABS_AT_ZERO</span><span class="p">,</span> <span class="n">NONDIFFERENTIABLE_FIX</span><span class="p">,</span> <span class="n">NONPOLY</span><span class="p">,</span> <span class="n">_RENAMED</span><span class="p">,</span> <span class="n">Constant</span><span class="p">,</span> <span class="n">Expr</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span>
                         <span class="n">Parameter</span><span class="p">,</span> <span class="n">Zero</span><span class="p">,</span> <span class="n">_combine_degrees</span><span class="p">,</span> <span class="n">_num_key</span><span class="p">,</span> <span class="n">_num_str</span><span class="p">,</span> <span class="n">_result_dtype</span><span class="p">,</span> <span class="n">sig_str</span><span class="p">,</span>
                         <span class="n">_union_domains</span><span class="p">,</span> <span class="n">as_expr</span><span class="p">,</span> <span class="n">install_builders</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.._calls</span><span class="w"> </span><span class="kn">import</span> <span class="n">sourced</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">EquationError</span><span class="p">,</span> <span class="n">InputTypeError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">TensorError</span><span class="p">,</span> <span class="n">UnsupportedError</span><span class="p">,</span> <span class="n">check_real</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Add"</span><span class="p">,</span> <span class="s2">"add"</span><span class="p">,</span> <span class="s2">"Mul"</span><span class="p">,</span> <span class="s2">"mul"</span><span class="p">,</span> <span class="s2">"neg"</span><span class="p">,</span> <span class="s2">"Dot"</span><span class="p">,</span> <span class="s2">"dot"</span><span class="p">,</span> <span class="s2">"Cross"</span><span class="p">,</span> <span class="s2">"cartesian_cross_table"</span><span class="p">,</span> <span class="s2">"cross"</span><span class="p">,</span>
@@ -1057,10 +1058,12 @@
 <span class="w">    </span><span class="sd">"""a x b for two vectors of the same 3D coordinate system."""</span>
     <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">as_expr</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="n">as_expr</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">a</span><span class="o">.</span><span class="n">rank</span> <span class="o">!=</span> <span class="mi">1</span> <span class="ow">or</span> <span class="n">b</span><span class="o">.</span><span class="n">rank</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"cross needs two vectors (rank 1)"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="s2">"cross needs two vectors (rank 1)"</span><span class="p">)</span>
     <span class="n">_check_cs</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">a</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">dim</span> <span class="o">!=</span> <span class="mi">3</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"cross product: 3D vectors only (2D: use skew conventions of curl)"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">InputTypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"cross(</span><span class="si">{</span><span class="n">a</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">b</span><span class="si">}</span><span class="s2">): vectors with three components only"</span><span class="p">,</span>
+                             <span class="n">why</span><span class="o">=</span><span class="s2">"in a plane and on the surface of a sphere the product has one component, along the normal"</span><span class="p">,</span>
+                             <span class="n">fix</span><span class="o">=</span><span class="s2">"write that component as a scalar: a@b2, with b2 the vector b turned by 90 degrees"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">a</span><span class="o">.</span><span class="n">is_zero</span><span class="p">()</span> <span class="ow">or</span> <span class="n">b</span><span class="o">.</span><span class="n">is_zero</span><span class="p">():</span>
         <span class="k">return</span> <span class="n">Zero</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">tensorsig</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">Cross</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span></div>
@@ -1423,16 +1426,33 @@
 <span class="sd">    cell run again with a new lambda) may each have their own ``g``; the nodes differ (their key</span>
 <span class="sd">    enters the hash), and every printed form shows ``g``. ``value_at_zero`` is part of the</span>
 <span class="sd">    identity: the same f declared again with another f(0) used to take the same key and</span>
-<span class="sd">    overwrite the f(0) that the symmetry checks of the first model read."""</span>
+<span class="sd">    overwrite the f(0) that the symmetry checks of the first model read. "The same function" is</span>
+<span class="sd">    the same object (``_same_callable``)."""</span>
     <span class="n">key</span><span class="p">,</span> <span class="n">i</span> <span class="o">=</span> <span class="n">name</span><span class="p">,</span> <span class="mi">1</span>
     <span class="k">while</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">_USED_KEYS</span> <span class="ow">or</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">_BUILTIN_FUNCS</span><span class="p">:</span>
         <span class="n">r</span> <span class="o">=</span> <span class="n">_USER_REG</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-        <span class="k">if</span> <span class="p">(</span><span class="n">r</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">f</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">derivative</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">parity</span><span class="p">)</span> <span class="o">==</span> <span class="n">entry</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">name</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">r</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_same_callable</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">f</span><span class="p">,</span> <span class="n">entry</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="ow">and</span> <span class="n">_same_callable</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">derivative</span><span class="p">,</span> <span class="n">entry</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+                <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">parity</span> <span class="o">==</span> <span class="n">entry</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">name</span>
                 <span class="ow">and</span> <span class="n">_same_value</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">value_at_zero</span><span class="p">,</span> <span class="n">value_at_zero</span><span class="p">)):</span>
             <span class="k">return</span> <span class="n">key</span>
         <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">__</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">"</span>
     <span class="k">return</span> <span class="n">key</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_same_callable</span><span class="p">(</span><span class="n">a</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">b</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The same object, or the same method of the same object (``obj.f`` is a new object at each</span>
+<span class="sd">    access). Not ``==``: two objects with an ``__eq__`` may be equal today and hold different</span>
+<span class="sd">    values tomorrow, and the second model then ran the function of the first."""</span>
+    <span class="k">if</span> <span class="n">a</span> <span class="ow">is</span> <span class="n">b</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="n">me</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="s2">"__self__"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">me</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">me</span> <span class="ow">is</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="s2">"__self__"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">fa</span><span class="p">,</span> <span class="n">fb</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="s2">"__func__"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="s2">"__func__"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">fa</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">fb</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">fa</span> <span class="ow">is</span> <span class="n">fb</span>
+    <span class="k">return</span> <span class="nb">type</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">type</span><span class="p">(</span><span class="n">b</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="s2">"__name__"</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="o">==</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="s2">"__name__"</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_declare</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">f</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">derivative</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">parity</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -1541,8 +1561,10 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">numpy_func</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""The NumPy function evaluating it pointwise."""</span>
-        <span class="k">return</span> <span class="n">_FUNCS</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">func</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+<span class="w">        </span><span class="sd">"""The NumPy function evaluating it pointwise; a user function goes through the session or</span>
+<span class="sd">        the record in use (``conatus._calls``: one version of it per computation)."""</span>
+        <span class="n">f</span> <span class="o">=</span> <span class="n">_FUNCS</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">func</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">sourced</span><span class="p">(</span><span class="n">f</span><span class="p">)</span> <span class="k">if</span> <span class="n">is_user_function</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">func</span><span class="p">)</span> <span class="k">else</span> <span class="n">f</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">parity_kind</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1733,7 +1755,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

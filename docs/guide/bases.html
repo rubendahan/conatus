@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -1015,7 +1015,28 @@ modes instead.</p>
 it of the order of the width of the solution. On the half line an
 equation of order <span class="math notranslate nohighlight">\(q\)</span> is written in the derivative basis <span class="math notranslate nohighlight">\(L^{(q)}_n e^{-y/2}\)</span> (bidiagonal
 derivative and conversions, the Laguerre analogue of the ultraspherical method) and takes <span class="math notranslate nohighlight">\(q/2\)</span>
-conditions at its wall. On a compound interval, for each unknown of order <span class="math notranslate nohighlight">\(q\)</span> the value and the
+conditions at its wall. The tau terms are the functions of these conditions (Galerkin’s method): with
+<code class="docutils literal notranslate"><span class="pre">A</span></code> the operator of the problem, no growth rate exceeds the largest
+<span class="math notranslate nohighlight">\(\langle q, Aq\rangle/\langle q, q\rangle\)</span> over the functions that meet the conditions, also when a coefficient grows
+with the coordinate (<code class="docutils literal notranslate"><span class="pre">y*dy(q)</span></code>). An equation written as several has the rates of
+the one equation when the second unknown is defined alone or times a number (<code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">-</span> <span class="pre">lap(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> beside <code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">y*w</span> <span class="pre">=</span> <span class="pre">0</span></code>): its
+conditions act where the rate is given. The bound can be above zero where the condition leaves the value free
+(<code class="docutils literal notranslate"><span class="pre">dy(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">-</span> <span class="pre">a*dy(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>) and the flow leaves the wall, or the diffusion grows from it without being in the form
+<code class="docutils literal notranslate"><span class="pre">div(mu*grad(q))</span></code>. Growing modes that are not of the equation are found there, and a warning gives their rate: use a finite interval
+<code class="docutils literal notranslate"><span class="pre">cn.walls(0,</span> <span class="pre">L)</span></code> instead, and compare two lengths as well as two resolutions: a diffusion that grows like <span class="math notranslate nohighlight">\(y^2\)</span> carries the solution
+far (<code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">0.1*(1</span> <span class="pre">+</span> <span class="pre">Y**2)*lap(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> at t = 12: 3 to 13 % off with L = 20, 0.3 to 1 % with L = 40). The same is said, with any
+condition, of a flow that grows with the distance (<code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">lap(q)</span> <span class="pre">+</span> <span class="pre">y*dy(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>): it carries the solution past the last functions, and a
+run is wrong from then on, warned or not. The warning is common with <code class="docutils literal notranslate"><span class="pre">dy(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> and a flow off the wall, and often without consequence: in a survey of 800 models
+of second order 59 were warned, 43 of them with this condition, 39 so slowly that a run of 12 time units (of the diffusion and a unit length)
+does not show it. Compare the time given in the message with that of your run. With a damping term the message can name a mode that only decays more slowly than every solution must. An equation with an
+explicit term that holds an integral of the unknown or its value at a point is not judged (an implicit one is refused on a half line), and data that depend on time are judged at one instant, the start. The check reads equations of second order, each for its own unknown: a false growth in an equation of
+fourth order is not said, so compare <code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code> at two resolutions there. No warning does not mean no false growth. One that comes from the
+coupling of two unknowns is not seen either, and more modes do not remove it: vorticity and heat in a stable stratified shear flow
+(<code class="docutils literal notranslate"><span class="pre">dt(w)</span> <span class="pre">+</span> <span class="pre">Y*dx(w)</span> <span class="pre">-</span> <span class="pre">nu*lap(w)</span> <span class="pre">-</span> <span class="pre">dx(T)</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">-</span> <span class="pre">lap(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">dt(T)</span> <span class="pre">+</span> <span class="pre">Y*dx(T)</span> <span class="pre">-</span> <span class="pre">nu*lap(T)</span> <span class="pre">+</span> <span class="pre">dx(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>) grow at the rate 0.126 at nu = 0.002, where the
+solution decays at 0.058. Use <code class="docutils literal notranslate"><span class="pre">cn.walls(0,</span> <span class="pre">L)</span></code> there. This bounds the growth, not the error: with a coefficient that
+grows, the rates converge slowly in <span class="math notranslate nohighlight">\(N\)</span>, the first ones first; compare two resolutions
+(<code class="docutils literal notranslate"><span class="pre">eigenvalues(N,</span> <span class="pre">drift=N2)</span></code>). In the IR a level chosen by hand, <code class="docutils literal notranslate"><span class="pre">lift(tau,</span> <span class="pre">b,</span> <span class="pre">-1,</span> <span class="pre">lam=q)</span></code>, is kept, with
+a warning. On a compound interval, for each unknown of order <span class="math notranslate nohighlight">\(q\)</span> the value and the
 derivatives up to <span class="math notranslate nohighlight">\(q-1\)</span> are continuous at every interface (the fluxes replace the highest
 derivatives where a coefficient jumps: <a class="reference internal" href="compound_intervals.html"><span class="doc">Compound intervals and interfaces</span></a>); each piece receives <span class="math notranslate nohighlight">\(q\)</span> tau terms in
 its last modes, and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> lists every one of them.</p>
@@ -1060,7 +1081,7 @@ its last modes, and <code class="docutils literal notranslate"><span class="pre"
 </pre></div>
 </div>
 <div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>E_0..4 = [1. 3. 5. 7. 9.]  max error (n &lt; 20): 2.8e-14
-half line, t = 0.5: max error 5.1e-08
+half line, t = 0.5: max error 5.3e-08
               walls(-1, 1): max error 1.3e-07
  walls(-1, -0.15, 0.15, 1): max error 2.5e-14
 </pre></div>
@@ -1081,12 +1102,35 @@ accurate (each piece spends <span class="math notranslate nohighlight">\(q\)</sp
 bounded but non-decaying solution on an infinite interval; Hermite and Laguerre for decaying ones.</p>
 <p>What is refused, with what to write instead: a constant along an unbounded axis (a constant
 source, tau or gauge: write the problem for the decaying deviation from the far field), a
-non-polynomial coefficient on an unbounded axis (<code class="docutils literal notranslate"><span class="pre">tanh(x)</span></code>: make the term explicit or use a mapped
-basis), a condition on <code class="docutils literal notranslate"><span class="pre">cn.line</span></code> (no boundary), one integer for a compound axis
+non-polynomial coefficient on an unbounded axis (<code class="docutils literal notranslate"><span class="pre">tanh(x)</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">+</span> <span class="pre">exp(-y)</span></code>: see below; a large constant is best written as its own term, since its rounding can hide the rest of the
+coefficient, which is then said by a warning), a condition on <code class="docutils literal notranslate"><span class="pre">cn.line</span></code> (no boundary), one integer for a compound axis
 (<code class="docutils literal notranslate"><span class="pre">N_x=(24,</span> <span class="pre">24)</span></code>: one size per piece), incompressible flow on these axes (the gauge/divergence tau
 recipe is derived for <code class="docutils literal notranslate"><span class="pre">walls(a,</span> <span class="pre">b)</span></code> only: use the IR), symmetry subspaces along them, and the
 fused GPU kernel (<code class="docutils literal notranslate"><span class="pre">f_backend=&quot;fused&quot;</span></code>: the evaluator runs on the GPU instead, transforms by dense
 matrices on the device).</p>
+<p>A coefficient such as <code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">=</span> <span class="pre">1</span> <span class="pre">+</span> <span class="pre">exp(-y)</span></code> on a line or a half line is refused at every resolution: the polynomial that
+its first coefficients make is wrong far away, where it can make a diffusion negative. Two ways to write the problem:
+a finite interval that ends beyond the solution, <code class="docutils literal notranslate"><span class="pre">cn.walls(0,</span> <span class="pre">L)</span></code>, for runs, <code class="docutils literal notranslate"><span class="pre">solve</span></code> and <code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code>; or, in a run,
+an implicit constant and an explicit remainder,
+<code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">K*lap(q)</span> <span class="pre">=</span> <span class="pre">explicit(div((mu</span> <span class="pre">-</span> <span class="pre">K)*grad(q)))</span></code>. Take <code class="docutils literal notranslate"><span class="pre">K</span></code> at least as large as the largest value of <code class="docutils literal notranslate"><span class="pre">mu</span></code>: with
+a smaller one the step is limited, and above the limit the run grows. Any other term (<code class="docutils literal notranslate"><span class="pre">mu*q</span></code>, <code class="docutils literal notranslate"><span class="pre">mu*dy(q)</span></code>) goes whole into
+<code class="docutils literal notranslate"><span class="pre">explicit(...)</span></code>. A coefficient in a condition needs the finite interval.</p>
+<p>Compare the eigenvalues of a line or a half line at two resolutions: the higher rates can be wrong while their modes look
+resolved. For the inflow <code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">0.1*lap(q)</span> <span class="pre">-</span> <span class="pre">0.5*y*dy(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">=</span> <span class="pre">0</span></code> at the wall of <code class="docutils literal notranslate"><span class="pre">half_line(0,</span> <span class="pre">scale=.25)</span></code>, the second
+rate is -2 and comes out as -2.0125 at N = 128 (the first one is right to 3e-8), with a tail of 1e-19 and no warning;
+<code class="docutils literal notranslate"><span class="pre">eigenvalues(128,</span> <span class="pre">drift=192,</span> <span class="pre">drift_tol=1e-4)</span></code> removes it.</p>
+<p>In an <code class="docutils literal notranslate"><span class="pre">explicit(...)</span></code> or nonlinear term the coefficient need not be a polynomial: <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">tanh(y)</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">+</span> <span class="pre">exp(-y)</span></code> or a
+constant are multiplied by their values on the grid, and only the product is expanded. What is still held by its series
+on the functions of the axis must decay, and is refused otherwise: <code class="docutils literal notranslate"><span class="pre">dy(Z)</span></code> of given data (give the derivative as data),
+a source that does not decay (<code class="docutils literal notranslate"><span class="pre">cos(y)</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>: right at the points of the grid, but not its derivatives; a rough source
+that decays, or that the expert layer gives by its values at the points (<code class="docutils literal notranslate"><span class="pre">FieldData</span></code>), has a warning only; one that moves with
+the time is judged over the times of each <code class="docutils literal notranslate"><span class="pre">run</span></code>, and has a warning only when the solver is advanced step by step),
+<code class="docutils literal notranslate"><span class="pre">exp(q)</span></code> as a term of its own, and <code class="docutils literal notranslate"><span class="pre">Z*q(y=0)</span></code> or <code class="docutils literal notranslate"><span class="pre">Z*integ(q)</span></code>, which decay only if <code class="docutils literal notranslate"><span class="pre">Z</span></code> does. Such a number is
+judged with both signs and several sizes, since it is not known when the simulation is built: <code class="docutils literal notranslate"><span class="pre">exp(-y)*exp(-y*q(y=0))</span></code>
+grows for <code class="docutils literal notranslate"><span class="pre">q(y=0)</span> <span class="pre">&lt;</span> <span class="pre">-1</span></code> and is refused. The adjoint (<code class="docutils literal notranslate"><span class="pre">FlowMap</span></code>) and batches of runs hold every factor by its series: there
+<code class="docutils literal notranslate"><span class="pre">y</span></code> or a constant profile is refused, <code class="docutils literal notranslate"><span class="pre">exp(-y**2)</span></code> is accepted.
+A simulation reads the given functions once, when it is built, for the explicit terms as for the implicit ones: after a
+change in what a function reads, call <code class="docutils literal notranslate"><span class="pre">simulate()</span></code> again.</p>
 </section>
 </section>
 
@@ -1163,7 +1207,7 @@ matrices on the device).</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

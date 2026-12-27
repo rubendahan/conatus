@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -1147,14 +1147,18 @@
 <span class="sd">    any NCC); a missing harmonic is zero. Harmonic m of L is L(U := U_m) - L(U := 0); linearity</span>
 <span class="sd">    in U is checked (L(2U_m) - L(0) = 2 (L(U_m) - L(0))) and a non-linear dependence is refused</span>
 <span class="sd">    (:func:`harmonic_matrices`). The diagonal block of harmonic n is L_0 + (μ + i n ω) M.</span>
-<span class="sd">    An IVP plan works too: M X' + L X = 0 is the same pencil.</span>
+<span class="sd">    An IVP plan works too: M X' + L X = 0 is the same pencil. The base flow is sampled off the grid</span>
+<span class="sd">    and an UnderResolvedWarning says when the grid does not represent it.</span>
 <span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">..resolution</span><span class="w"> </span><span class="kn">import</span> <span class="n">base_at_phases</span><span class="p">,</span> <span class="n">base_state_probe</span>
     <span class="n">Mm</span><span class="p">,</span> <span class="n">L0z</span><span class="p">,</span> <span class="n">blocks</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">harmonic_matrices</span><span class="p">(</span><span class="n">build</span><span class="p">,</span> <span class="n">base</span><span class="p">,</span> <span class="n">group</span><span class="o">=</span><span class="n">group</span><span class="p">,</span> <span class="n">linearity_tol</span><span class="o">=</span><span class="n">linearity_tol</span><span class="p">)</span>
     <span class="n">fields</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">base</span><span class="p">)</span>
+    <span class="n">probed</span> <span class="o">=</span> <span class="n">base_state_probe</span><span class="p">(</span><span class="n">build</span><span class="p">({</span><span class="n">f</span><span class="p">:</span> <span class="p">(</span><span class="k">lambda</span> <span class="o">*</span><span class="n">X</span><span class="p">:</span> <span class="mf">0.0</span> <span class="o">*</span> <span class="n">X</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">}),</span> <span class="n">base_at_phases</span><span class="p">(</span><span class="n">base</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">hill_from_blocks</span><span class="p">(</span><span class="n">Mm</span><span class="p">,</span> <span class="n">L0z</span><span class="p">,</span> <span class="n">blocks</span><span class="p">,</span> <span class="n">Nh</span><span class="o">=</span><span class="n">Nh</span><span class="p">,</span> <span class="n">omega</span><span class="o">=</span><span class="n">omega</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">label</span><span class="p">,</span>
                             <span class="n">note</span><span class="o">=</span><span class="p">(</span><span class="s2">"Blocks from the discretized plan (EVP convention (L + σM)x = 0); "</span>
                                   <span class="sa">f</span><span class="s2">"base-flow harmonics of </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">f</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">fields</span><span class="p">)</span><span class="si">}</span><span class="s2"> "</span>
-                                  <span class="s2">"entered as NCC, linearity checked."</span><span class="p">))</span></div>
+                                  <span class="s2">"entered as NCC, linearity checked."</span>
+                                  <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" </span><span class="si">{</span><span class="n">probed</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}{</span><span class="n">probed</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span><span class="si">}</span><span class="s2">."</span> <span class="k">if</span> <span class="n">probed</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)))</span></div>
 
 
 
@@ -1228,7 +1232,7 @@
     <span class="n">B</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">kron</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">K</span><span class="p">),</span> <span class="n">hill</span><span class="o">.</span><span class="n">mass</span><span class="p">)</span>
     <span class="c1"># balanced pencil (hunt): the exponents in their own unit beside O(1) tau rows</span>
     <span class="c1"># lost digits in SI units; same balancing as solvers.evp.solve_dense</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..solvers.evp</span><span class="w"> </span><span class="kn">import</span> <span class="n">balance_pencil</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.._kernels.pencil</span><span class="w"> </span><span class="kn">import</span> <span class="n">balance_pencil</span>
     <span class="n">Ae</span><span class="p">,</span> <span class="n">Be</span><span class="p">,</span> <span class="n">mu</span><span class="p">,</span> <span class="n">_dc</span><span class="p">,</span> <span class="n">_r</span> <span class="o">=</span> <span class="n">balance_pencil</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">A</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">B</span><span class="p">))</span>
     <span class="k">with</span> <span class="n">np</span><span class="o">.</span><span class="n">errstate</span><span class="p">(</span><span class="n">divide</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="n">invalid</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">):</span>
         <span class="n">w</span> <span class="o">=</span> <span class="n">mu</span> <span class="o">*</span> <span class="n">sla</span><span class="o">.</span><span class="n">eigvals</span><span class="p">(</span><span class="n">Ae</span><span class="p">,</span> <span class="o">-</span><span class="n">Be</span><span class="p">)</span>
@@ -1276,7 +1280,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

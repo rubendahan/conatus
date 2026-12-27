@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -719,7 +719,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">scipy.linalg</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sla</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">scipy.optimize</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">so</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConvergenceError</span><span class="p">,</span> <span class="n">OptionError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConatusError</span><span class="p">,</span> <span class="n">ConvergenceError</span><span class="p">,</span> <span class="n">CorrectnessWarning</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">_warn_user</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.statespace</span><span class="w"> </span><span class="kn">import</span> <span class="n">StateSpace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._deprecation</span><span class="w"> </span><span class="kn">import</span> <span class="n">renames</span>
 
@@ -755,6 +755,19 @@
 <span class="n">ENERGY_BOUND_TOL</span> <span class="o">=</span> <span class="mf">1e-6</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">has_equations</span><span class="p">(</span><span class="n">desc</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``desc`` holds the operators of its equations, from which the energy-method bound is</span>
+<span class="sd">    taken. False for a problem given by its matrices alone: it has no bound, and nothing to correct."""</span>
+    <span class="k">return</span> <span class="nb">hasattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">desc</span><span class="p">,</span> <span class="s2">"system"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">"A"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">energy_bound_missing</span><span class="p">(</span><span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The sentence of a growth that could not be compared with the energy-method bound."""</span>
+    <span class="n">why</span> <span class="o">=</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span> <span class="ow">or</span> <span class="p">[</span><span class="s2">"no message"</span><span class="p">])[</span><span class="mi">0</span><span class="p">][:</span><span class="mi">160</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"energy bound not computed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">): G(t) at "</span>
+            <span class="s2">"short times may include the spurious growth of the tau generator, and was not checked for it"</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">energy_bound_check</span><span class="p">(</span><span class="n">ss</span><span class="p">:</span> <span class="n">StateSpace</span><span class="p">,</span> <span class="n">g</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">t</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compare G(t) of a tau generator with the energy-method bound exp(2 ω t), ω the Galerkin</span>
 <span class="sd">    numerical abscissa of the descriptor (computed once per state space): no admissible state of</span>
@@ -764,19 +777,23 @@
 <span class="sd">    t = 2.7e-6 at N = 96, where G &lt;= 1 for all t). Above the bound by more than</span>
 <span class="sd">    ENERGY_BOUND_TOL: a CorrectnessWarning, the sentence returned. "" for a Galerkin generator</span>
 <span class="sd">    (the bound holds by construction), when the bound holds, or when it cannot be computed (the</span>
-<span class="sd">    reason in ``ss.energy_bound_note``). Lot wrote the first version (0.5.1)."""</span>
+<span class="sd">    reason in ``ss.energy_bound_note``, warned once per state space; a state space given by its matrix</span>
+<span class="sd">    alone, ``descriptor`` None or missing, has no bound and no warning). Lot wrote the first version (0.5.1)."""</span>
     <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="s2">"generator"</span><span class="p">,</span> <span class="s2">"tau"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"tau"</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">""</span>
     <span class="n">om</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="s2">"_galerkin_omega"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">om</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">has_equations</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">ss</span><span class="p">,</span> <span class="s2">"descriptor"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)):</span>
+        <span class="n">ss</span><span class="o">.</span><span class="n">energy_bound_note</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"no energy bound: this state space is given by its matrix, without equations to take "</span>
+                                <span class="s2">"one from"</span><span class="p">)</span>
+        <span class="n">ss</span><span class="o">.</span><span class="n">_galerkin_omega</span> <span class="o">=</span> <span class="n">om</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span>
     <span class="k">if</span> <span class="n">om</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">om</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span>
         <span class="n">ss</span><span class="o">.</span><span class="n">energy_bound_note</span> <span class="o">=</span> <span class="s2">""</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">om</span> <span class="o">=</span> <span class="n">galerkin_numerical_abscissa</span><span class="p">(</span><span class="n">ss</span><span class="o">.</span><span class="n">descriptor</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- a check that cannot run is said, not fatal</span>
-            <span class="n">ss</span><span class="o">.</span><span class="n">energy_bound_note</span> <span class="o">=</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"energy bound not computed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">): G(t) "</span>
-                                    <span class="s2">"at short times may include the spurious growth of the tau "</span>
-                                    <span class="s2">"generator"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">ConatusError</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">LinAlgError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>     <span class="c1"># said, not fatal</span>
+            <span class="n">ss</span><span class="o">.</span><span class="n">energy_bound_note</span> <span class="o">=</span> <span class="n">energy_bound_missing</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span>
+            <span class="n">_warn_user</span><span class="p">(</span><span class="n">ss</span><span class="o">.</span><span class="n">energy_bound_note</span><span class="p">,</span> <span class="n">CorrectnessWarning</span><span class="p">)</span>
         <span class="n">ss</span><span class="o">.</span><span class="n">_galerkin_omega</span> <span class="o">=</span> <span class="n">om</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">om</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">t</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">""</span>
@@ -788,7 +805,6 @@
            <span class="s2">"state of the problem grows that fast; the excess is the short-time growth of the "</span>
            <span class="s2">"tau generator (its numerical range lies far in the right half plane), not physics. "</span>
            <span class="s2">"Use state_space(desc) (generator='galerkin', energy-consistent)"</span><span class="p">)</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CorrectnessWarning</span><span class="p">,</span> <span class="n">_warn_user</span>
     <span class="n">_warn_user</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="n">CorrectnessWarning</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">msg</span>
 
@@ -918,7 +934,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

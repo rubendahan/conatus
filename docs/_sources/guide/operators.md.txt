@@ -43,9 +43,41 @@ resolve it. To accept it as it is, declare it: `ncc_cutoff=1e-6` drops its coeff
 $10^{-6}\max|a_k|$, `ncc_tail_tol=1e-6` keeps them all; `plan.explain()` reports either. The
 native calls take the same arguments (`m.simulate(N, ..., ncc_cutoff=1e-6)`, `m.eigenvalues`,
 `m.solve`, `lin.eigenvalues`). Coefficient data (`FieldData(..., "coeff")`) is used as given and
-is not refused. A tail below `conatus.tolerances.NCC_ROUNDING` ($10^3$) times the machine epsilon times the
-scale of the data is the rounding of the coefficient's own computation, not under-resolution, and
-is accepted.
+is not refused. The rounding of a coefficient that differentiates its data (`U''` of a linear `U` is
+numerically zero) is not under-resolution and is accepted; `plan.explain()` says so. That rounding is
+measured: the coefficient is evaluated again with every intermediate value changed by about one unit in
+the last place, so `dz(dz(U))`, `lap(U)` and `div(grad(U))` get the same answer, in any units and on a
+domain of any height. What a Python function loses inside itself, `(1e10 + f(z)) - 1e10`, cannot be
+measured: return `f(z)`. A rounding above $10^{-6}$ of the coefficient, or of its response to a
+smooth change of its data by a tenth (`ROUNDING_SMALL`), excuses a tail only when
+each term of the coefficient is a polynomial of its data and their derivatives; for a quotient, a logarithm or another
+function the coefficient is then refused, resolved or not: give its values as data of their own. A component of a vector or tensor coefficient below
+`conatus.tolerances.NCC_ROUNDING` ($10^3$) times the machine epsilon times the largest component is zero to
+rounding, and is not judged either.
+
+**A coefficient with a large constant part.** The tail is relative to the variation of the
+coefficient, so `U0 + f` is judged as `f` is. The sampled values of `U0 + f` carry the rounding of
+`U0`, about $10^{-16}\,U_0$, which can exceed $10^{-8}$ of the variation: whether `N` resolves `f` can
+then not be read from the coefficients. Such a coefficient is accepted with an `UnderResolvedWarning`
+("the resolution ... cannot be judged"); a tail above that rounding is refused as usual. Write the
+constant as its own term, `U0*dx(u) + U*dx(u)` with `U` the variation alone, and the check works
+again and the digits come back. Only a constant is set apart: under another large part (a rotation
+`Om*r` carrying a thin layer, `1e9*(z - 1/2) + f`) the tail is relative to that part, and `f` is resolved
+only to $10^{-8}$ of it.
+
+**Derivatives of steep data.** A derivative of given data is known to the rounding of their largest
+value, everywhere: in `dz(rho)/rho` with $\rho=e^{-28z}$ that rounding is multiplied by $1/\rho=10^{12}$ at
+the top. With a density ratio above $10^9$, write `dz(log(rho))` or give the ratio as data
+(`m.given(H=...)`); on a disk, annulus, ball or shell, where the data are held as radial coefficients, give it
+as data from a ratio of about $10^4$. A plan with variable coefficients is judged once, at the first `solve` or
+at `m.simulate`: its first group is assembled twice more with the coefficients changed by their rounding, and a
+`CorrectnessWarning` names the unknown, the error estimated and the term when the answer moves by more than
+$10^{-8}$ of its size. The error is an estimate, not a bound: 3 to 250 times the true one in
+six cases on annuli and shells, but 3 and 10 times too small in two cases on a mapped box, and a third there,
+$2\times10^{-4}$ off, was not warned. It counts rounding only, not what `N` leaves unresolved. For a time-stepped run it is that of $10^4$ steps.
+With a single group the first solve then takes about 2.5 times as long (3.5 at most in 129 box
+problems, at most 0.3 s more at `N = 128`) and 5 to 7 times when the warning is raised; with more groups it
+is a share of them. Later solves cost nothing more. Eigenvalue problems and Newton iterations are not judged.
 
 **Residual digits and coefficient digits.** A Newton or eigenvalue residual of $10^{-12}$ next to
 an accepted NCC tail of $10^{-9}$ is not a contradiction: the residual measures how well the

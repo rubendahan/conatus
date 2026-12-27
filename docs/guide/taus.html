@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -767,6 +767,92 @@ symmetry subspace, <code class="docutils literal notranslate"><span class="pre">
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">lift(tau,</span> <span class="pre">basis,</span> <span class="pre">n,</span> <span class="pre">lam=q)</span></code> can also lift into the ultraspherical basis <span class="math notranslate nohighlight">\(C^{(q)}\)</span> of an order-<span class="math notranslate nohighlight">\(q\)</span>
 equation, which puts the taus in its last <span class="math notranslate nohighlight">\(q\)</span> rows. Curvilinear geometries use this form.</p>
+<section id="fourth-order-equations-in-time-use-lam-2">
+<h3>Fourth-order equations in time: use <code class="docutils literal notranslate"><span class="pre">lam=2</span></code><a class="headerlink" href="#fourth-order-equations-in-time-use-lam-2" title="Link to this heading">¶</a></h3>
+<p>In an equation such as <code class="docutils literal notranslate"><span class="pre">dt(lap(q))</span> <span class="pre">-</span> <span class="pre">lap(lap(q))</span> <span class="pre">=</span> <span class="pre">...</span></code> (a streamfunction, a wall-normal velocity),
+taus lifted into the last Chebyshev modes create false modes that grow, at a rate of about
+<span class="math notranslate nohighlight">\(\nu N^4/h^4\)</span> (<span class="math notranslate nohighlight">\(h\)</span>: half the distance between the walls), although every solution decays. With a small time step
+the run overflows, and it can be wrong before it does. With <code class="docutils literal notranslate"><span class="pre">lift(tau,</span> <span class="pre">basis,</span> <span class="pre">-k,</span> <span class="pre">lam=2)</span></code> they are absent: Charalambides and Waleffe
+(<a class="reference external" href="https://doi.org/10.1137/070704228">2008</a>) prove it for <span class="math notranslate nohighlight">\(D^4u = s\,D^2u\)</span> with clamped walls, and
+it was measured on the other cases (a wavenumber, advection, a varying viscosity, stress-free walls,
+an interval in pieces).
+At the same <span class="math notranslate nohighlight">\(N\)</span> the eigenvalues are as accurate as with Chebyshev lifts down to errors of about 1e-10, and 10 to 130 times less below.
+On an interval in several pieces a rate that is not yet converged is less accurate at the same <span class="math notranslate nohighlight">\(N\)</span>: 5 to 40 times for a
+clamped mode (errors above 1e-10), up to 400 times for plane Poiseuille flow at Re = 3000 (3.7e-8 against 9.8e-11 with 40 modes per piece).
+Take a few more modes per piece: 16 were enough for 1e-6 for a clamped streamfunction. The check of the selected mode takes this into
+account: for an equation of order 4 or more in pieces it speaks from a spectral tail of 1e-14 instead of 1e-10
+(<code class="docutils literal notranslate"><span class="pre">conatus.tolerances.UNRESOLVED_TAIL_TOL_PIECES</span></code>).</p>
+<p>The native layer and <code class="docutils literal notranslate"><span class="pre">add_bc</span></code> make this choice themselves for an equation of order 4 or more whose
+time derivative (or eigenvalue term) contains second derivatives across the walls, or acts on another
+unknown than the one of highest order (<code class="docutils literal notranslate"><span class="pre">dt(w)</span> <span class="pre">-</span> <span class="pre">lap(lap(q))</span></code> with <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">=</span> <span class="pre">lap(q)</span></code>), or stands in another equation
+(<code class="docutils literal notranslate"><span class="pre">dt(lap(q))</span> <span class="pre">-</span> <span class="pre">g</span> <span class="pre">=</span> <span class="pre">0</span></code> with <code class="docutils literal notranslate"><span class="pre">g</span> <span class="pre">-</span> <span class="pre">lap(lap(q))</span> <span class="pre">=</span> <span class="pre">0</span></code>); <code class="docutils literal notranslate"><span class="pre">explain()</span></code> says it. <code class="docutils literal notranslate"><span class="pre">add_bc</span></code> reads the equations added before it.
+A beam (<code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">v</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">dt(v)</span> <span class="pre">+</span> <span class="pre">lap(lap(q))</span> <span class="pre">=</span> <span class="pre">0</span></code>) takes <code class="docutils literal notranslate"><span class="pre">lam=1</span></code>: <code class="docutils literal notranslate"><span class="pre">v</span></code> is the rate of <code class="docutils literal notranslate"><span class="pre">q</span></code> itself. <code class="docutils literal notranslate"><span class="pre">lam=2</span></code> gives it growing modes
+with a free end or in pieces, Chebyshev lifts as soon as it has a viscous damping (<code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">c*lap(q)</span> <span class="pre">-</span> <span class="pre">v</span> <span class="pre">=</span> <span class="pre">0</span></code>), or another
+damping in pieces. A few growing modes are left whatever the lifts. A <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> gives the sizes from which they are
+common: a damped beam from 64 modes per piece, or from 32 when a piece is thinner than a tenth of the interval, and an undamped
+one with such a piece from 48. Below these sizes a few are possible without a warning (seen from 24 modes per piece). A plate
+between two circles has some too, from 12 radial modes at a ratio of 0.1 to 64 at 0.9. Use one interval, or fewer modes.
+For order 8 and more the choice is <code class="docutils literal notranslate"><span class="pre">lam=3</span></code>, with a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code>: on an interval in pieces false growing modes
+remain with every level tried (2 to 4), and on one interval at some resolutions.
+Order 6 in pieces has them too with every level tried (0 to 4) and gives the same warning; on one interval none was found with <code class="docutils literal notranslate"><span class="pre">lam=2</span></code>.
+Between two circles (<code class="docutils literal notranslate"><span class="pre">cn.Annulus</span></code>, <code class="docutils literal notranslate"><span class="pre">cn.TaylorCouette</span></code>) the level is the order of the equation, <code class="docutils literal notranslate"><span class="pre">lam=4</span></code> at order 4, because the
+rows of an equation of order <span class="math notranslate nohighlight">\(k\)</span> are written there in the polynomials <span class="math notranslate nohighlight">\(C^{(k)}\)</span>: the taus then take the place of its last rows.
+This holds for <code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">+</span> <span class="pre">lap(lap(q))</span></code> too, and for <code class="docutils literal notranslate"><span class="pre">dt(lap(lap(q)))</span> <span class="pre">-</span> <span class="pre">lap(lap(lap(q)))</span></code> with <code class="docutils literal notranslate"><span class="pre">lam=6</span></code>. The rule is empirical: for
+the six other equations of order 6 and 8 that were tried (such as <code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">-</span> <span class="pre">lap(lap(lap(q)))</span></code>) false growing modes remain at some
+or most ratios with every level tried (2, 4 and the order). They keep <code class="docutils literal notranslate"><span class="pre">lam=2</span></code>, and a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> says so. The warning
+also comes when order 6 is written as an equation of order 4 and one of order 2, but not when these are coupled to another
+unknown that evolves, nor for three equations of order 2: write the equation as one there. In the runs measured, the coupled
+form grew only at steps of 4e-13 or less. With taus placed by <code class="docutils literal notranslate"><span class="pre">add_bc</span></code>, write a clamped streamfunction between circles as one
+equation of order 4 too: as <code class="docutils literal notranslate"><span class="pre">dt(w)</span> <span class="pre">-</span> <span class="pre">lap(w)</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">-</span> <span class="pre">lap(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> with <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">=</span> <span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">dr(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> it still has false growing
+modes, as in 0.5.2, without a warning (measured at ratios of 0.1, 0.3 and 0.5; none in a box). At order 4, with a lower level
+false modes grow at most ratios of the radii. At the same <span class="math notranslate nohighlight">\(N\)</span> a rate that is not converged is less accurate than with <code class="docutils literal notranslate"><span class="pre">lam=2</span></code>: 4
+radial modes more were enough from a ratio of 0.3 on. Take at least <span class="math notranslate nohighlight">\(7/\sqrt{\text{ratio}}\)</span> radial modes (23 at 0.1, 50 at
+0.02); with fewer, the rates measured were off by 1e-5 to 5e-2 with clamped circles; with <code class="docutils literal notranslate"><span class="pre">lap(q)</span> <span class="pre">=</span> <span class="pre">0</span></code> on a small inner circle
+they can be wrong altogether and a mode can grow. A <code class="docutils literal notranslate"><span class="pre">ResolutionWarning</span></code> says so. This is measured, not proved: order 4, clamped,
+stress-free and mixed walls, 16 to 128 radial modes, 20 ratios from 0.1 to 0.95. Below 0.1, false growing modes remain when a
+second derivative is prescribed on the inner circle (a stress-free wall at 0.02): a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> says so, unless the
+inner circle is clamped by <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">=</span> <span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">dr(q)</span> <span class="pre">=</span> <span class="pre">0</span></code>.
+Taus you write yourself are kept as written, and a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> tells you. Other equations,
+<code class="docutils literal notranslate"><span class="pre">dt(q)</span> <span class="pre">+</span> <span class="pre">lap(lap(q))</span></code> on an interval among them, keep the Chebyshev lifts.</p>
+</section>
+<section id="coefficients-that-vary-across-the-walls">
+<h3>Coefficients that vary across the walls<a class="headerlink" href="#coefficients-that-vary-across-the-walls" title="Link to this heading">¶</a></h3>
+<p>When the coefficient of the highest derivative varies along a Chebyshev direction, as in
+<code class="docutils literal notranslate"><span class="pre">div(mu*grad(q))</span></code> with <code class="docutils literal notranslate"><span class="pre">mu(z)</span></code>, the equation is assembled with more rows than it keeps and projected
+on the taus’ own family, so that the whole product with the coefficient is used.
+<code class="docutils literal notranslate"><span class="pre">plan.explain()</span></code> says so.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Term of highest order</p></th>
+<th class="head"><p>Assembly</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">div(mu*grad(q))</span></code>, <code class="docutils literal notranslate"><span class="pre">mu*lap(q)</span></code>, for a scalar or a velocity</p></td>
+<td><p>projected</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lap(mu*q)</span></code></p></td>
+<td><p>as in 0.5.2, not projected</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mu</span></code> constant along the direction, or only in lower-order terms</p></td>
+<td><p>as in 0.5.2, not projected</p></td>
+</tr>
+<tr class="row-odd"><td><p>any of these in an annulus, a shell, a disk or a ball</p></td>
+<td><p>as in 0.5.2, not projected</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">lap(mu*q)</span></code> differentiates the product <code class="docutils literal notranslate"><span class="pre">mu*q</span></code> as one unknown. Projected, it gained growing modes for a
+<code class="docutils literal notranslate"><span class="pre">mu</span></code> thin at a wall (933 of 4031 random <code class="docutils literal notranslate"><span class="pre">mu</span></code>, against 8 without), so it is left alone. The 8 have a
+<code class="docutils literal notranslate"><span class="pre">mu</span></code> very small inside the domain and grow slowly; raise N there.</p>
+<p>Two limits. A coefficient that is very small at a wall where the value is fixed, and rises quickly
+from it, must be resolved: with <code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">=</span> <span class="pre">eps</span> <span class="pre">+</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">z**2</span></code> on (-1, 1), take <code class="docutils literal notranslate"><span class="pre">eps*N**2</span></code> above 2, or a
+growing mode that the equation does not have can remain. In the expert layer the taus stay where you
+lift them: keep <code class="docutils literal notranslate"><span class="pre">lam=0</span></code> (the default) for such an equation, since higher levels gave growing modes
+or larger errors in our tests.</p>
+</section>
 </section>
 <section id="the-rank-report-refuses-ill-posed-systems">
 <h2>The rank report refuses ill-posed systems<a class="headerlink" href="#the-rank-report-refuses-ill-posed-systems" title="Link to this heading">¶</a></h2>
@@ -874,7 +960,11 @@ solver:</p>
             <ul>
 <li><a class="reference internal" href="#">Tau terms by hand</a><ul>
 <li><a class="reference internal" href="#the-short-way-add-bc">The short way: <code class="docutils literal notranslate"><span class="pre">add_bc</span></code></a></li>
-<li><a class="reference internal" href="#the-explicit-way">The explicit way</a></li>
+<li><a class="reference internal" href="#the-explicit-way">The explicit way</a><ul>
+<li><a class="reference internal" href="#fourth-order-equations-in-time-use-lam-2">Fourth-order equations in time: use <code class="docutils literal notranslate"><span class="pre">lam=2</span></code></a></li>
+<li><a class="reference internal" href="#coefficients-that-vary-across-the-walls">Coefficients that vary across the walls</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#the-rank-report-refuses-ill-posed-systems">The rank report refuses ill-posed systems</a></li>
 <li><a class="reference internal" href="#watching-the-taus-during-a-run">Watching the taus during a run</a></li>
 </ul>
@@ -888,7 +978,7 @@ solver:</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

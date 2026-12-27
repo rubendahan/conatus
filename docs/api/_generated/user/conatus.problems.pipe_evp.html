@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -721,8 +721,10 @@ v0.1 name):</p>
 </div>
 <p>units of <a class="reference internal" href="conatus.problems.pipe.html#conatus.problems.pipe" title="conatus.problems.pipe"><code class="xref py py-func docutils literal notranslate"><span class="pre">pipe()</span></code></a> (Re = U_c R / nu). Eigenvalue s = growth rate + i frequency. Only the
 group <code class="docutils literal notranslate"><span class="pre">plan.group(m,</span> <span class="pre">k)</span></code> is meaningful: phi and z bases are ComplexFourier of sizes
-2|m| + 4 and 4 (structural: they hold m and k), the z period is 2 pi / k. DiskBasis(r,
-N), dealias 1 (linear; U0 is exact). No-slip tau placed by <code class="docutils literal notranslate"><span class="pre">add_bc(...,</span> <span class="pre">into=0)</span></code>.</p>
+2|m| + 4 and 4 (structural: they hold m and k), the z period is 2 pi / k (2 pi for k = 0,
+where s = -j^2/Re with j the zeros of the Bessel functions J_m and J_(m+1); for m = 0 this is
+not the limit k -&gt; 0: the axial flux is free at k = 0 and zero at any k &gt; 0).
+DiskBasis(r, N), dealias 1 (linear; U0 is exact). No-slip tau placed by <code class="docutils literal notranslate"><span class="pre">add_bc(...,</span> <span class="pre">into=0)</span></code>.</p>
 <p>Validation reference: Meseguer &amp; Trefethen (2003), J. Comput. Phys. 186,
 178, Table 1, Re = 1000. The eigenvalues s returned here at (m, k) = (1, 1) are the centre mode
 -0.0708640053 - 0.8467498288i and the wall mode -0.0911426036 - 0.4691428789i. A mode moving
@@ -814,7 +816,7 @@ downstream at speed c has Im s = -k c. The table lists the conjugates, with +i. 
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

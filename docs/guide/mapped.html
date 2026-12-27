@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -910,7 +910,8 @@ coupling between Fourier modes).</p></li>
 <code class="docutils literal notranslate"><span class="pre">periodic(...,</span> <span class="pre">complex=True)</span></code>, symmetry subspaces, GPU backends, <code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code>, and these
 simulation methods: <code class="docutils literal notranslate"><span class="pre">evaluate</span></code>, <code class="docutils literal notranslate"><span class="pre">output</span></code>, <code class="docutils literal notranslate"><span class="pre">properties</span></code>, <code class="docutils literal notranslate"><span class="pre">watch</span></code>, <code class="docutils literal notranslate"><span class="pre">particles</span></code>, <code class="docutils literal notranslate"><span class="pre">dye</span></code>, <code class="docutils literal notranslate"><span class="pre">cfl</span></code>,
 <code class="docutils literal notranslate"><span class="pre">flowmap</span></code>, <code class="docutils literal notranslate"><span class="pre">nlop</span></code>, <code class="docutils literal notranslate"><span class="pre">lyapunov</span></code>, <code class="docutils literal notranslate"><span class="pre">methods</span></code>, <code class="docutils literal notranslate"><span class="pre">save</span></code>, <code class="docutils literal notranslate"><span class="pre">restart</span></code> and checkpoints (<code class="docutils literal notranslate"><span class="pre">UnsupportedError</span></code>).</p></li>
-<li><p>Callable data on a mapped box is not sampled off the grid: the <code class="docutils literal notranslate"><span class="pre">explain()</span></code> of a solve says so.</p></li>
+<li><p>Callable data, given and initial, is compared between the grid points with what the modes hold of it,
+and warned when they differ; initial data is never refused, unlike on a flat box.</p></li>
 </ul>
 </section>
 </section>
@@ -987,7 +988,7 @@ simulation methods: <code class="docutils literal notranslate"><span class="pre"
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

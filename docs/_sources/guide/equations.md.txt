@@ -27,7 +27,7 @@ print(m.explain())
 | `cn.Model(geometry, name=..., Ra=2500, ...)` | the model and its parameters (numbers, by keyword); later `m.Ra = 3000` or `m.params["Ra"] = 3000` (declared names only, checked), or `m.simulate(..., Ra=3000)` for one run |
 | `m.scalar("T")`, `m.vector("B")` | an unknown |
 | `m.velocity("u")`, `m.pressure("p")` | a vector and a scalar unknown with a role that Conatus checks (incompressibility, {doc}`boundary_conditions`) |
-| `m.given(U=lambda y: 1 - y**2)` | a known field; the argument names say which coordinates it depends on |
+| `m.given(U=lambda y: 1 - y**2)` | a known field; the argument names say which coordinates it depends on. A vector: `m.given(rank=1, W=lambda theta, r: [r*np.sin(theta), 0, 0])`, one value per component |
 | `m.define("L2(f) = dy(dy(f)) - alpha**2*f")` | a named operator, substituted where it is used |
 | `m.function("g", np.tanh, derivative=...)` | a pointwise function of a scalar field, used as `g(u)`; without `derivative` linearization and Newton are refused |
 | `m.eigenvalue("c", growth="imag")` | the model is an eigenvalue problem in `c`; `growth=` declares how a mode grows (`"imag"`: phase speed of $e^{i\alpha(x-ct)}$, `"real"`: rate of $e^{st}$); left out, 0.1 and 0.2 guess from the name (`c` → Im, `s` → Re) with a `DefaultChoiceWarning`, required from 0.3 |
@@ -38,15 +38,19 @@ Every unknown is declared before the equations. Names are checked: a name alread
 coordinate name, an operator name or a name starting with `tau_` is refused.
 
 A callable given by `m.given` is called on the grid to build the problem. `m.solve` and `m.simulate`
-then call it up to five more times per direction, off the grid, to check that the grid represents
-it. The check compares the variation of the callable (its mean removed), and every callable is
+then call it up to eleven more times per direction, off the grid, to check that the grid represents
+it. The check runs along two lines per direction. A feature narrower than its points, or off the two lines, can be missed: `sol.explain()` says so and names the width
+(3.8e-4 on `walls(-1, 1)`). A difference above 1 % of the variation of the data at any point is
+warned; `sqrt(z)` at a wall is warned too, although its solution is accurate. The check compares the variation of the callable (its mean removed), and every callable is
 checked, also one that is small beside the others. Those calls do not change the computed values. The global NumPy and Python random states are
 restored. A callable that holds a random generator, gives two different answers at the same points,
 or takes more than one second per evaluation is not checked, and the `explain()` of a solve says so. A callable that
 counts its own calls sees the extra ones. On the disk, annulus, pipe, sphere, shell and ball the check
 runs along phi (and z on a pipe); the `explain()` of a solve says that the radial and theta
-directions are not sampled. On a mapped box the callable is not sampled off the grid, and
-`explain()` says so.
+directions are not sampled. On a mapped box it runs along the periodic directions and the mapped
+vertical. Wall values that are zero in exact arithmetic but come out as rounding (about 1e-17) are named by
+`explain()` and not warned. On a line or half line a coefficient that does not decay is not checked: a structure of it
+that lies wholly between two grid points is missed, and `explain()` only says that it does not decay.
 
 A function of your own enters the equations by its name. It is evaluated on the dealiased grid
 (not alias-free, as `explain()` says), and takes and returns arrays (CuPy arrays on the GPU):
@@ -75,10 +79,16 @@ A small residual does not show that a linear boundary-value solution is resolved
 discrete system. So `solve()` also measures the spectral tail of each unknown along each direction: above
 `SOLVE_TAIL_TOL` it issues an `UnderResolvedWarning`, and `sol.explain()` prints the tail in every case.
 It never changes `N`: `resolution_report(sol.plan, sol)` estimates how many modes are needed. A tail is a
-necessary sign of convergence, not a proof. A direction below 8 mode numbers is not judged, nor is a mapped
-domain or a compound, Hermite or Laguerre direction. An unknown whose coefficients are all below `1e-10` of
-the largest unknown's is not judged either, so a very large unknown can hide an unresolved small one.
-`explain()` says so, so compare two values of `N` there.
+necessary sign of convergence, not a proof. A direction below 8 mode numbers is not judged, and warned when its last coefficient is above
+`SOLVE_SHORT_LAST` (the larger of the last two from 5 modes on). On 4 modes a symmetric wall layer stays
+without a warning: its coefficients look like those of `1 - z**2`, which is exact there. On the line and half line, change the `scale=` of the basis before raising `N`. A compound
+axis is judged piece by piece, a mapped domain along its mapped coordinate. Every unknown and every datum is judged on its own size,
+so a large unknown does not hide an unresolved small one. One whose values are measured to be rounding, or that
+is below `1e-10` of an unknown its equations couple it to, is not judged, and `explain()` says so.
+On an axis mapped to an infinite interval, a solution that decays slowly has coefficients that fall slowly
+too: the part left out is then much larger than the tail. It is estimated from the coefficients and by
+solving the same system cut to 7/8, 3/4 and 9/16 of its modes. A warning needs these estimates above the
+level, and gives a number when they agree within a factor of 5.
 On a Cartesian domain the right-hand side is read too, above `SOLVE_DATA_TAIL_TOL`, because integrating
 a step in the data can leave a small tail on the solution and wrong values. A solution with real content
 in the last 10 % of its modes is warned even if it is exact there, such as a polynomial of degree `N - 1`

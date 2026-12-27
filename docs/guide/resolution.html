@@ -214,7 +214,7 @@
           <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
         </button>
       </div>
-      <label class="toc-overlay-icon toc-header-icon no-toc" for="__toc">
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
         <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
       </label>
     </div>
@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -703,7 +703,7 @@
               <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
             </button>
           </div>
-          <label class="toc-overlay-icon toc-content-icon no-toc" for="__toc">
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
             <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
           </label>
         </div>
@@ -779,12 +779,91 @@ stated assumption: the fitted exponential decay continues beyond the resolved mo
 <li><p>when a velocity and <code class="docutils literal notranslate"><span class="pre">dt</span></code> are known, the advective CFL number <span class="math notranslate nohighlight">\(\Delta t\,\max\sum_i |u_i|/\Delta
 x_i\)</span>. It estimates a stability-limited time step. Estimate the integration error separately.</p></li>
 </ul>
+<section id="data-that-do-not-fit-a-gauge-constant">
+<h2>Data that do not fit a gauge constant<a class="headerlink" href="#data-that-do-not-fit-a-gauge-constant" title="Link to this heading">¶</a></h2>
+<p>A problem that fixes an unknown only up to a constant (Neumann conditions, a pressure) is closed by
+a gauge constant, <code class="docutils literal notranslate"><span class="pre">lap(p)</span> <span class="pre">+</span> <span class="pre">tc</span> <span class="pre">=</span> <span class="pre">f</span></code> with <code class="docutils literal notranslate"><span class="pre">integ(p)</span> <span class="pre">=</span> <span class="pre">0</span></code>. The problem has a solution only when the
+data satisfy a compatibility condition, and <code class="docutils literal notranslate"><span class="pre">tc</span></code> is what is missing. After a boundary-value solve
+its size is read against the largest varying term of its equation:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Size of the constant</p></th>
+<th class="head"><p>What is said</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>rounding</p></td>
+<td><p>nothing</p></td>
+</tr>
+<tr class="row-odd"><td><p>≤ <code class="docutils literal notranslate"><span class="pre">SOLVE_TAIL_TOL</span></code> = 1e-4</p></td>
+<td><p>named in <code class="docutils literal notranslate"><span class="pre">sol.explain()</span></code>, no warning</p></td>
+</tr>
+<tr class="row-even"><td><p>above</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code>, and a line in <code class="docutils literal notranslate"><span class="pre">sol.explain()</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Such a constant has two possible causes, data that are incompatible or data that the resolution
+does not hold; if it falls when N is raised, it was the resolution. An incompatibility smaller
+than 1e-4 is therefore only named in <code class="docutils literal notranslate"><span class="pre">sol.explain()</span></code>.</p>
+<p>The check has limits. A problem written in first order (<code class="docutils literal notranslate"><span class="pre">T'</span> <span class="pre">=</span> <span class="pre">q</span></code>, <code class="docutils literal notranslate"><span class="pre">q'</span> <span class="pre">+</span> <span class="pre">tc</span> <span class="pre">=</span> <span class="pre">g</span></code>) is named in
+<code class="docutils literal notranslate"><span class="pre">sol.explain()</span></code> only, without a warning, whatever the size. Not covered, so that neither a warning
+nor <code class="docutils literal notranslate"><span class="pre">sol.explain()</span></code> shows the defect:</p>
+<ul class="simple">
+<li><p>time stepping;</p></li>
+<li><p>a constant that is a term of a depth-integrated equation;</p></li>
+<li><p>a constant whose value depends on an integral condition of another unknown: its gauge, or a given
+flow rate;</p></li>
+<li><p>a constant that depends on a coordinate and is added to a wall condition;</p></li>
+<li><p>a defect in an equation whose terms are all below 1.4e-14 of the largest datum of the problem.</p></li>
+</ul>
+<p>In these cases look at the value of the constant yourself.</p>
 <p>A recommendation such as “increase Nz from 24 to ~36” is text. The report leaves the plan, the
 bases and the solver unchanged (tested).</p>
 <p>For example, <span class="math notranslate nohighlight">\(\tanh(10x)\)</span> on 24 Chebyshev polynomials is reported under-resolved with an
 estimate of about 170 modes; <span class="math notranslate nohighlight">\(\sin(\pi x)\)</span> on 32 is resolved, with no recommendation.</p>
 <p>Tau variables are skipped unless <code class="docutils literal notranslate"><span class="pre">include_taus=True</span></code>. Polar and spherical plans are refused with
 <code class="docutils literal notranslate"><span class="pre">UnsupportedError</span></code> rather than approximated.</p>
+</section>
+<section id="coefficients-that-the-data-do-not-determine">
+<h2>Coefficients that the data do not determine<a class="headerlink" href="#coefficients-that-the-data-do-not-determine" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">dz(rho)/rho</span></code> is known less well than <code class="docutils literal notranslate"><span class="pre">rho</span></code>. The derivative of given data is known to the rounding of their largest value,
+and to what their series loses by stopping at N; the division amplifies both where <code class="docutils literal notranslate"><span class="pre">rho</span></code> is small. Conatus moves
+the coefficients by that much, solves again, and compares. Above 1e-8 a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> gives the
+error and the terms concerned. Above a limit the result is refused (<code class="docutils literal notranslate"><span class="pre">RankError</span></code>):</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Result</p></th>
+<th class="head"><p>Refused from</p></th>
+<th class="head"><p>Why this limit</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>a direct solve</p></td>
+<td><p>3e-4 of an unknown</p></td>
+<td><p>the answer is final: from this figure the measured errors reached 1e-4 and more</p></td>
+</tr>
+<tr class="row-odd"><td><p>eigenvalues</p></td>
+<td><p>1e-2 of the largest rate judged</p></td>
+<td><p>an error above 1 % of the rates can hide whether a slow mode grows</p></td>
+</tr>
+<tr class="row-even"><td><p>a time run</p></td>
+<td><p>1e-1 of an unknown or of the rates</p></td>
+<td><p>the error grows with the length of the run, which is not known when the solver is built: the warning gives it per unit of time. Every run that blew up because the data vary by a large factor was above</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Write <code class="docutils literal notranslate"><span class="pre">dz(log(rho))</span></code> in a box, or give the ratio itself as data: neither has this error. The figure is an estimate, and it
+does not contain the error of a solution that is not resolved: compare two resolutions for that. At a wall where the diffusion
+vanishes it says nothing about false growing modes: for <code class="docutils literal notranslate"><span class="pre">div(z**1.25*grad(q))</span></code> with <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">=</span> <span class="pre">0</span></code> it was 0.002 beside a growth rate
+of 887 that the equation does not have. There, follow the warning that names the wall (<a class="reference internal" href="boundary_conditions.html"><span class="doc">Boundary conditions</span></a>).</p>
+<p>An unknown that is exactly zero because two terms cancel, as in <code class="docutils literal notranslate"><span class="pre">dz(rho)/rho*u</span> <span class="pre">+</span> <span class="pre">5*u</span></code> with <code class="docutils literal notranslate"><span class="pre">rho</span> <span class="pre">=</span> <span class="pre">exp(-5*z)</span></code>, is refused
+at any density ratio: what is computed for it is only the error of the coefficient. Leave these two terms out.</p>
+</section>
 </section>
 
         </article>
@@ -830,13 +909,33 @@ estimate of about 170 modes; <span class="math notranslate nohighlight">\(\sin(\
         
       </footer>
     </div>
-    <aside class="toc-drawer no-toc">
+    <aside class="toc-drawer">
       
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Resolution</a><ul>
+<li><a class="reference internal" href="#data-that-do-not-fit-a-gauge-constant">Data that do not fit a gauge constant</a></li>
+<li><a class="reference internal" href="#coefficients-that-the-data-do-not-determine">Coefficients that the data do not determine</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
       
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

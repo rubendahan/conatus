@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -717,7 +717,8 @@
 (<code class="xref py py-func docutils literal notranslate"><span class="pre">balance_pencil()</span></code>), infinite ones counted and removed. <code class="docutils literal notranslate"><span class="pre">groups</span></code>: (row groups, column
 groups) of the pencil (<code class="xref py py-func docutils literal notranslate"><span class="pre">pencil_groups()</span></code>), for the balance of the units of the unknowns.
 Decoupled parts whose units are more than SPLIT_SPAN apart go through QZ one by one; the
-finite/infinite split is always decided on the whole pencil (<code class="xref py py-func docutils literal notranslate"><span class="pre">_finite_eigenvalues()</span></code>).
+finite/infinite split is always decided on the whole pencil
+(<code class="xref py py-func docutils literal notranslate"><span class="pre">conatus._kernels.pencil.finite_split()</span></code>).
 <code class="docutils literal notranslate"><span class="pre">_split</span></code> (internal): False runs one QZ on the whole pencil.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -803,7 +804,7 @@ finite/infinite split is always decided on the whole pencil (<code class="xref p
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

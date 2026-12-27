@@ -238,7 +238,7 @@
   <a href="../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -737,12 +737,13 @@ E0 → 0, the linear optimal gain.</p>
 <span class="n">G</span><span class="p">,</span> <span class="n">seeds</span> <span class="o">=</span> <span class="n">nl</span><span class="o">.</span><span class="n">linear_gain</span><span class="p">(</span><span class="n">n_modes</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-12</span><span class="p">)</span>  <span class="c1"># linear optimal gains (E0 -&gt; 0 limit)</span>
 <span class="n">st</span> <span class="o">=</span> <span class="n">nl</span><span class="o">.</span><span class="n">iterate</span><span class="p">(</span><span class="n">nl</span><span class="o">.</span><span class="n">start</span><span class="p">(</span><span class="n">seeds</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.5</span><span class="p">),</span> <span class="n">max_iterations</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">rtol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"linear optimal gains G = </span><span class="si">{</span><span class="n">G</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">.10f</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">G</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">:</span><span class="s2">.10f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
+<span class="n">last</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">history</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>                     <span class="c1"># one record per iteration (st.explain() lists them)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"NLOP: </span><span class="si">{</span><span class="n">st</span><span class="o">.</span><span class="n">it</span><span class="si">}</span><span class="s2"> iterations, gain </span><span class="si">{</span><span class="n">last</span><span class="p">[</span><span class="s1">'gain'</span><span class="p">]</span><span class="si">:</span><span class="s2">.8e</span><span class="si">}</span><span class="s2">, stop: </span><span class="si">{</span><span class="n">last</span><span class="p">[</span><span class="s1">'stop'</span><span class="p">]</span><span class="si">}</span><span class="s2">, "</span>
+      <span class="sa">f</span><span class="s2">"residual below rtol: </span><span class="si">{</span><span class="n">last</span><span class="p">[</span><span class="s1">'residual'</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">1e-6</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 </div>
 <div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span>linear optimal gains G = 0.0894397759, 0.0894397759
-NLOPState: 0 iterations, alpha = 0.5, J = 8.943977593512499e-12
-  it   0  gain 8.94397759e-02  residual 5.05e-08  accepted alpha -  stop: residual
+NLOP: 0 iterations, gain 8.94397759e-02, stop: residual, residual below rtol: True
 </pre></div>
 </div>
 <p>Started from the linear optimum, the nonlinear optimisation at <span class="math notranslate nohighlight">\(E_0 = 10^{-10}\)</span> stays on it: in
@@ -884,7 +885,7 @@ against the linear optimal gain as E0 → 0. The numbers are on the
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

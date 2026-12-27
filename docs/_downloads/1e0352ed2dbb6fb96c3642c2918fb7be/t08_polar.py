@@ -42,7 +42,7 @@ hp = cn.problems.pipe_evp(N=32, Re=1000.0, m=1, k=1.0)   # ready problem: equati
 print(hp.problem.name, "|", hp.notes.strip())   # hp.explain(): equations, bases, reference
 plan = cn.discretize(hp.problem, ncc=hp.ncc)
 res = eigenvalues(plan, plan.group(1, 1.0))         # one group per (m, k_z)
-top = res.values[np.argsort(-res.values.real)[:3]]
+top = res.values[res.order()[:3]]
 print("rightmost eigenvalues (m, k) = (1, 1):", np.round(top, 10))
 print(f"max backward residual {res.residuals.max():.1e}")
 s10 = eigenvalues(plan, plan.group(1, 0.0)).values  # k = 0 is also a group of this plan
@@ -54,7 +54,8 @@ def couette_growth(Re, k, N=24):
     """Largest growth rate of axisymmetric (m = 0) perturbations with axial wavenumber k."""
     tc = cn.problems.taylor_couette_evp(N=N, Re=Re, eta=0.5, mu=0.0, m=0, k=k)
     plan = cn.discretize(tc.problem, ncc=tc.ncc)
-    return eigenvalues(plan, plan.group(0, k)).values.real.max()
+    modes = eigenvalues(plan, plan.group(0, k))
+    return modes.values[modes.order()[0]].real
 
 
 Re_c = {k: brentq(lambda Re, k=k: couette_growth(Re, k), 60.0, 80.0, xtol=1e-6) for k in (3.10, 3.16, 3.22)}

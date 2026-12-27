@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -768,7 +768,7 @@ order of the unknowns.</p></li>
 <h2>The eigenvalue problem of the same equations<a class="headerlink" href="#the-eigenvalue-problem-of-the-same-equations" title="Link to this heading">¶</a></h2>
 <div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="n">lin</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">linearize</span><span class="p">(</span><span class="n">about</span><span class="o">=</span><span class="p">{</span><span class="n">u</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="n">T</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">z</span><span class="p">:</span> <span class="o">-</span><span class="n">z</span><span class="p">})</span>          <span class="c1"># conduction state T0 = -z</span>
 <span class="n">modes</span> <span class="o">=</span> <span class="n">lin</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">24</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>                     <span class="c1"># 24 Chebyshev modes, wavenumber pi</span>
-<span class="n">sigma_evp</span> <span class="o">=</span> <span class="n">modes</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
+<span class="n">sigma_evp</span> <span class="o">=</span> <span class="n">modes</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">modes</span><span class="o">.</span><span class="n">order</span><span class="p">()[</span><span class="mi">0</span><span class="p">]]</span><span class="o">.</span><span class="n">real</span>             <span class="c1"># the least stable mode</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">lin</span><span class="o">.</span><span class="n">explain</span><span class="p">())</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"EVP: growth rate of the k = pi roll at Ra = 2500: sigma = </span><span class="si">{</span><span class="n">sigma_evp</span><span class="si">:</span><span class="s2">.10f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
@@ -887,7 +887,7 @@ the formats).</p>
 </div>
 <section id="output-as-executed">
 <h3>Output (as executed)<a class="headerlink" href="#output-as-executed" title="Link to this heading">¶</a></h3>
-<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t02a_rayleigh_benard_cpu: PASS (exit 0) in 14.7 s | 2026-12-18 | script sha256 90eb240188d497ff
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t02a_rayleigh_benard_cpu: PASS (exit 0) in 22.6 s | 2026-12-27 | script sha256 a562e61ae7292af8
 Model 'Rayleigh-Benard 2D': Box(x=periodic((0, 2)), z=walls(-0.5, 0.5)) (Cartesian box)
 Unknowns: u (velocity), p (pressure), T (scalar); parameters: Ra = 2500, Pr = 1
 Equations as written:
@@ -919,9 +919,9 @@ Initial state: T given; u, p start at zero
 IVPSolver(scheme=RK443, dt=0.0005, constant step, backend=cpu)
   scheme: RK443: IMEX Runge–Kutta (4 stages), implicit L-stable SDIRK3 on L, explicit 4-stage Runge–Kutta on F; global order 3 (Ascher, Ruuth &amp; Spiteri 1997, (4,4,3))
   algebraic rows: 451 rows without time derivative (boundary conditions, constraints, gauges) imposed exactly at the time of each solve
-  unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers)
+  unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers); 1 combination(s) of them that the imposed rows fix (a pressure level, taus alone in a row) keep the value of the solve
   finite-state check: every 100 steps (default), at the end of each run call and before each checkpoint/output write (NaN/inf -&gt; NumericalError naming step, time and unknown; check_finite=False turns it off)
-  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far); the tail is an indicator, not an error bound (near a wall layer the error can be 10 to 100 times the tail without a warning)
+  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far); the tail is an indicator, not an error bound (near a wall layer the error can be 10 to 100 times the tail: a Chebyshev, Legendre, Hermite or Laguerre direction also warns when its wall tail exceeds 0.001; the radius of a disk or a ball has no such check)
 (compiler decisions, tau by tau and term by term, and the solver layout: sim.explain(full=True))
 CFL time step at safety 0.5: 2.18e+01  (a stability indicator, not an error)
 IVP: measured growth rate sigma = 5.5425080072 over t in [0.30, 0.80]
@@ -931,8 +931,8 @@ The IVP 'Rayleigh-Benard 2D' for (u, p, T) was solved with Conatus. The domain i
 
 Citations: olver2013, burns2020, ascher1997
 Facts used: kind=IVP, groups=8, N_x=16, N_z=24, zbasis=Chebyshev, taus=4, dealias={'x': 1.5, 'z': 1.5}, scheme=RK443, dt=0.0005, backend=cpu, native=True, dealias_default=True
-resume_or_start('&lt;path&gt;/rb_chain_hr0yca93/chk'): continued from checkpoint_000000600.h5 (iteration 600, t = 0.3); outputs without mode= continue their file (mode='resume')
-AnalysisFile &lt;path&gt;/rb_chain_hr0yca93/rb.h5 (HDF5, conatus.analysis/1): every 100 steps (= 0.05 time units), 17 write(s) so far [mode 'resume' chosen by resume_or_start (restart)]
+resume_or_start('&lt;path&gt;/rb_chain_y4pwwg1o/chk'): continued from checkpoint_000000600.h5 (iteration 600, t = 0.3); outputs without mode= continue their file (mode='resume')
+AnalysisFile &lt;path&gt;/rb_chain_y4pwwg1o/rb.h5 (HDF5, conatus.analysis/1): every 100 steps (= 0.05 time units), 17 write(s) so far [mode 'resume' chosen by resume_or_start (restart)]
 17 rows, t = 0.00 ... 0.80, kinetic energy at the end 1.028e-06
 OK: the IVP grows at the EVP rate; the EVP matches the psi-theta formulation; the two-job chain is the uninterrupted run bit for bit
 </pre></div>
@@ -1016,18 +1016,18 @@ rounding, the cross-backend model of the test suite, and it is made <strong>earl
 <span class="math notranslate nohighlight">\(Ra = 10^5\)</span> the conduction state is violently unstable: the linearized problem has growth rates up
 to <span class="math notranslate nohighlight">\(\sigma \approx 225\)</span> (wavenumber <span class="math notranslate nohighlight">\(2\pi\)</span>), and the flow saturates nonlinearly within the 200
 steps. Any rounding difference is amplified with it: after 200 steps two <em>CPU</em> evaluations of the
-same nonlinear terms (NumPy evaluator vs fused kernels) differ by <span class="math notranslate nohighlight">\(4\times10^{-6}\)</span>, as do CPU and
-GPU. Comparing trajectories of an unstable flow needs a
+same nonlinear terms (NumPy evaluator vs fused kernels) differ by <span class="math notranslate nohighlight">\(4\times10^{-6}\)</span>, and CPU and
+GPU by <span class="math notranslate nohighlight">\(1.1\times10^{-6}\)</span>. Comparing trajectories of an unstable flow needs a
 time horizon, stated with the tolerance.</p>
-<p><strong>Check.</strong> After 20 steps CPU and GPU (fused kernels) agree to <span class="math notranslate nohighlight">\(8.6\times10^{-15}\)</span> relative; the CUDA-graph
+<p><strong>Check.</strong> After 20 steps CPU and GPU (fused kernels) agree to <span class="math notranslate nohighlight">\(4.8\times10^{-15}\)</span> relative; the CUDA-graph
 replay equals plain GPU steps exactly.</p>
-<section id="output-as-executed-one-l40s-2-october-2026-before-0-1-0-not-rerun-for-this-release">
-<h3>Output (as executed, one L40S, 2 October 2026, before 0.1.0; not rerun for this release)<a class="headerlink" href="#output-as-executed-one-l40s-2-october-2026-before-0-1-0-not-rerun-for-this-release" title="Link to this heading">¶</a></h3>
-<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t02b_rayleigh_benard_gpu: PASS (exit 0) in 13.1 s | 2026-12-18 | script sha256 307d3e6a72410df0
-cpu: 20.30 ms per step
-gpu: 0.59 ms per step
+<section id="output-as-executed-for-0-5-3-one-a100-27-december-2026">
+<h3>Output (as executed for 0.5.3, one A100, 27 December 2026)<a class="headerlink" href="#output-as-executed-for-0-5-3-one-a100-27-december-2026" title="Link to this heading">¶</a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre tabindex="0"><span></span># t02b_rayleigh_benard_gpu: PASS (exit 0) in 26.3 s | 2026-12-27 | script sha256 307d3e6a72410df0
+cpu: 40.57 ms per step
+gpu: 1.35 ms per step
 Simulation of 'Rayleigh-Benard 2D' at N = x: 128, z: 64: RK443, dt = 0.0002, backend cuda
-  operators reused from an earlier simulate() of this model (64 groups, 3.2 MiB; same equations, conditions, data, parameters, N and dealiasing; the factorisation for this scheme and dt is new)
+  operators reused from an earlier simulate() of this model (64 groups, 3.2 MiB; same equations, conditions, data, parameters, functions, N and dealiasing; the factorisation for this scheme and dt is new)
 Parameters in use (compiled into this simulation): Ra = 100000, Pr = 1
 Problem: IVP (a time derivative dt() appears)
 Time stepping: 7 linear term(s) implicit; nonlinear terms explicit (momentum, heat)
@@ -1039,11 +1039,11 @@ IVPSolver(scheme=RK443, dt=0.0002, constant step, backend=cuda)
   scheme: RK443: IMEX Runge–Kutta (4 stages), implicit L-stable SDIRK3 on L, explicit 4-stage Runge–Kutta on F; global order 3 (Ascher, Ruuth &amp; Spiteri 1997, (4,4,3))
   F: fused kernels (f_backend='fused')
   algebraic rows: 8891 rows without time derivative (boundary conditions, constraints, gauges) imposed exactly at the time of each solve
-  unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers)
+  unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers); 1 combination(s) of them that the imposed rows fix (a pressure level, taus alone in a row) keep the value of the solve
   finite-state check: every 100 steps (default), at the end of each run call and before each checkpoint/output write (NaN/inf -&gt; NumericalError naming step, time and unknown; check_finite=False turns it off)
-  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far); the tail is an indicator, not an error bound (near a wall layer the error can be 10 to 100 times the tail without a warning)
+  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far); the tail is an indicator, not an error bound (near a wall layer the error can be 10 to 100 times the tail: a Chebyshev, Legendre, Hermite or Laguerre direction also warns when its wall tail exceeds 0.001; the radius of a disk or a ball has no such check)
 (compiler decisions, tau by tau and term by term, and the solver layout: sim.explain(full=True))
-gpu + CUDA graph: 0.52 ms per step
+gpu + CUDA graph: 0.74 ms per step
 after 20 steps: relative max |T_cpu - T_gpu| = 4.8e-15; graph vs plain = 0.0e+00
 after 200 steps: max |T_cpu - T_gpu| = 1.1e-06 (rounding amplified by the instability)
 OK: CPU and GPU agree to rounding; the graph replay is the same computation
@@ -1126,7 +1126,7 @@ OK: CPU and GPU agree to rounding; the graph replay is the same computation
 </ul>
 </li>
 <li><a class="reference internal" href="#the-same-run-on-a-gpu">The same run on a GPU</a><ul>
-<li><a class="reference internal" href="#output-as-executed-one-l40s-2-october-2026-before-0-1-0-not-rerun-for-this-release">Output (as executed, one L40S, 2 October 2026, before 0.1.0; not rerun for this release)</a></li>
+<li><a class="reference internal" href="#output-as-executed-for-0-5-3-one-a100-27-december-2026">Output (as executed for 0.5.3, one A100, 27 December 2026)</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#going-further">Going further</a></li>
@@ -1141,7 +1141,7 @@ OK: CPU and GPU agree to rounding; the graph replay is the same computation
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

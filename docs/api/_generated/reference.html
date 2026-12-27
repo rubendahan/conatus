@@ -238,7 +238,7 @@
   <a href="../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -725,7 +725,7 @@ it and documented from its docstring.</p>
 <td><p>A collection of measured checks; <code class="docutils literal notranslate"><span class="pre">manual_steps</span></code> counts the checks that failed.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="_stubs/conatus.expert.verify.html#conatus.expert.verify" title="conatus.expert.verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">verify</span></code></a>(pevp, mode[, critical, rel_h])</p></td>
-<td><p>Residuals, rank, reconstruction, spectral tail, sensitivity Taylor test, critical point.</p></td>
+<td><p>Residuals, rank, reconstruction, conditioning of the eigenvalue, spectral tail, sensitivity Taylor test, critical point.</p></td>
 </tr>
 </tbody>
 </table>
@@ -1098,7 +1098,7 @@ it and documented from its docstring.</p>
 <td><p>Perturbation EVP of <code class="docutils literal notranslate"><span class="pre">problem</span></code> around the base state <code class="docutils literal notranslate"><span class="pre">around</span></code> (variable -&gt; field).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="_stubs/conatus.expert.InnerProduct.html#conatus.expert.InnerProduct" title="conatus.expert.InnerProduct"><code class="xref py py-obj docutils literal notranslate"><span class="pre">InnerProduct</span></code></a>(plan[, weights])</p></td>
-<td><p>Weighted L² inner product on the field unknowns of a plan group.</p></td>
+<td><p>Weighted L² inner product on the field unknowns of a plan group (Cartesian domains).</p></td>
 </tr>
 </tbody>
 </table>
@@ -1420,7 +1420,7 @@ it and documented from its docstring.</p>
 <td><p>The returned answer may not be the one the call meant: it is about another base state, another group of modes, or a choice the call did not declare.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="_stubs/conatus.expert.BaseStateWarning.html#conatus.expert.BaseStateWarning" title="conatus.expert.BaseStateWarning"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BaseStateWarning</span></code></a></p></td>
-<td><p>A linearization about a base state that is not a steady solution: its steady residual exceeds <code class="docutils literal notranslate"><span class="pre">BASE_RESIDUAL_TOL</span></code> and <code class="docutils literal notranslate"><span class="pre">base_residual='accept'</span></code> was not given, so the modes are not the normal modes of a flow that exists.</p></td>
+<td><p>A linearization about a time-periodic base state that does not solve the time-dependent equations of the model: its residual exceeds <code class="docutils literal notranslate"><span class="pre">BASE_RESIDUAL_TOL</span></code> and <code class="docutils literal notranslate"><span class="pre">base_residual='accept'</span></code> was not given, so the exponents and gains are those of a flow held by a force.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="_stubs/conatus.expert.GroupWarning.html#conatus.expert.GroupWarning" title="conatus.expert.GroupWarning"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GroupWarning</span></code></a></p></td>
 <td><p>An eigenvalue call without a group (no <code class="docutils literal notranslate"><span class="pre">k=</span></code> on a periodic model, no <code class="docutils literal notranslate"><span class="pre">m=</span></code>/<code class="docutils literal notranslate"><span class="pre">kz=</span></code>/ <code class="docutils literal notranslate"><span class="pre">ell=</span></code> on a curvilinear one) solved one group only (k = 0, or the first group): the modes of every other wavenumber are absent from the result.</p></td>
@@ -1761,7 +1761,7 @@ it and documented from its docstring.</p>
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

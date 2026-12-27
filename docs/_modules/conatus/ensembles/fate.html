@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -712,6 +712,18 @@
 <span class="sd">attractor). A member's label is latched at its first decisive check at or after ``min_steps`` (no</span>
 <span class="sd">verdict before: initial transients can cross thresholds, see ``ecs.edge``); members still</span>
 <span class="sd">undecided after ``max_steps`` keep the label 0 and are **reported as undecided**, never assigned.</span>
+<span class="sd">A member whose state is no longer finite (NaN or inf) before its verdict has the outcome **"blew up"**,</span>
+<span class="sd">which is neither a label nor undecided. Labels are integers that you choose, so none of them can stand</span>
+<span class="sd">for it: the member is marked in ``EnsembleFate.blew_up`` and counted by ``EnsembleFate.n_blew_up``, not by</span>
+<span class="sd">``counts()``; its label stays 0, and a ``CorrectnessWarning`` gives the number. Such a state never reaches the</span>
+<span class="sd">classifier, where every comparison with NaN is false (``np.where(E &gt; threshold, 1, 2)`` would call a</span>
+<span class="sd">member that blew up a decaying one): the classifier sees zeros in its place, and its label is not used.</span>
+<span class="sd">An object of your own can be driven like an ensemble (``B``, ``run(n)``, ``t``, ``dt``). Its states are</span>
+<span class="sd">checked when it has an array ``X`` whose **first axis is the member** (``X.shape[0] == B``, any shape</span>
+<span class="sd">after it: a square array of the other order is read this way too). Otherwise nothing is checked: ``explain()``</span>
+<span class="sd">says so, and a warning is given if ``X`` ends with NaN or inf. An ``X`` that is not a plain attribute (a</span>
+<span class="sd">property) is never replaced: your classifier then sees the values as they are, and its label for a member</span>
+<span class="sd">that blew up is not used.</span>
 <span class="sd">Everything the verdict depends on (classifier thresholds, check interval, min/max horizon) is an</span>
 <span class="sd">explicit argument and is written into the result.</span>
 
@@ -725,7 +737,8 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">OptionError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">CorrectnessWarning</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">warn_user</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.._arrays</span><span class="w"> </span><span class="kn">import</span> <span class="n">array_module</span><span class="p">,</span> <span class="n">host_array</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._repr</span><span class="w"> </span><span class="kn">import</span> <span class="n">compact_repr</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"ensemble_fate"</span><span class="p">,</span> <span class="s2">"EnsembleFate"</span><span class="p">,</span> <span class="s2">"proportion_ci"</span><span class="p">]</span>
@@ -758,10 +771,22 @@
     <span class="n">decision_time</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span>     <span class="c1"># (B,) time of the latched verdict (nan if undecided)</span>
     <span class="n">settings</span><span class="p">:</span> <span class="nb">dict</span>
     <span class="n">history</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>   <span class="c1"># optional per-check records (callback output)</span>
+    <span class="n">blew_up</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>              <span class="c1"># (B,) bool: not finite before a verdict (label 0)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">blew_up</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">blew_up</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">shape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">labels</span><span class="p">),</span> <span class="nb">bool</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">counts</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-        <span class="n">vals</span><span class="p">,</span> <span class="n">cnt</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">labels</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="w">        </span><span class="sd">"""{label: number of members}; 0 counts the undecided members only. The members that blew up</span>
+<span class="sd">        are not in it: their number is ``n_blew_up``."""</span>
+        <span class="n">vals</span><span class="p">,</span> <span class="n">cnt</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">labels</span><span class="p">[</span><span class="o">~</span><span class="bp">self</span><span class="o">.</span><span class="n">blew_up</span><span class="p">],</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">):</span> <span class="nb">int</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">vals</span><span class="p">,</span> <span class="n">cnt</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)}</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">n_blew_up</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Number of members whose state was not finite before a verdict."""</span>
+        <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">blew_up</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">explain</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="n">s</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">settings</span>
@@ -769,7 +794,87 @@
         <span class="k">return</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"EnsembleFate: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">labels</span><span class="o">.</span><span class="n">size</span><span class="si">}</span><span class="s2"> member(s); checks every </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'check_every'</span><span class="p">]</span><span class="si">}</span><span class="s2"> steps "</span>
                 <span class="sa">f</span><span class="s2">"(dt = </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'dt'</span><span class="p">]</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">), no verdict before step </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'min_steps'</span><span class="p">]</span><span class="si">}</span><span class="s2">, horizon "</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'max_steps'</span><span class="p">]</span><span class="si">}</span><span class="s2"> steps; classifier: </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="s1">'classifier'</span><span class="p">]</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
-                <span class="sa">f</span><span class="s2">"  outcomes </span><span class="si">{</span><span class="n">c</span><span class="si">}</span><span class="s2"> (0 = undecided at the final time)"</span><span class="p">)</span>
+                <span class="sa">f</span><span class="s2">"  outcomes </span><span class="si">{</span><span class="n">c</span><span class="si">}</span><span class="s2"> (0 = undecided at the final time)"</span>
+                <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">  </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">n_blew_up</span><span class="si">}</span><span class="s2"> blew up (state not finite before a verdict): member(s) "</span>
+                   <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">blew_up</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">blew_up</span><span class="o">.</span><span class="n">any</span><span class="p">()</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+                <span class="o">+</span> <span class="p">(</span><span class="s2">""</span> <span class="k">if</span> <span class="n">s</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"states_checked"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span> <span class="k">else</span>
+                   <span class="s2">"</span><span class="se">\n</span><span class="s2">  the states were not checked for NaN: this object has no array X "</span>
+                   <span class="s2">"whose first axis is the member"</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_finite_members</span><span class="p">(</span><span class="n">ens</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""(B,) bool: which members have a finite state. None: ``ens`` has no numerical array ``X`` whose</span>
+<span class="sd">    first axis is the member."""</span>
+    <span class="n">X</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ens</span><span class="p">,</span> <span class="s2">"X"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="n">shape</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="s2">"shape"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">shape</span> <span class="ow">or</span> <span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="n">ens</span><span class="o">.</span><span class="n">B</span> <span class="ow">or</span> <span class="mi">0</span> <span class="ow">in</span> <span class="n">shape</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">host_array</span><span class="p">(</span><span class="n">array_module</span><span class="p">(</span><span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">X</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">ens</span><span class="o">.</span><span class="n">B</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span>
+    <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>                     <span class="c1"># not numbers</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_holds_non_finite</span><span class="p">(</span><span class="n">ens</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="n">X</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ens</span><span class="p">,</span> <span class="s2">"X"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="s2">"shape"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="ow">not</span> <span class="nb">bool</span><span class="p">(</span><span class="n">array_module</span><span class="p">(</span><span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">())</span>
+    <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>                     <span class="c1"># not numbers</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_replaceable</span><span class="p">(</span><span class="n">ens</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``ens.X`` can be exchanged for another array and put back: an Ensemble, or a plain</span>
+<span class="sd">    attribute (a property may copy into its own array, or have no setter)."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.ensemble</span><span class="w"> </span><span class="kn">import</span> <span class="n">Ensemble</span>
+    <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ens</span><span class="p">,</span> <span class="n">Ensemble</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"X"</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ens</span><span class="p">,</span> <span class="s2">"__dict__"</span><span class="p">,</span> <span class="p">{})</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_labels</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">B</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``raw`` as an array of B real numbers, or refused."""</span>
+    <span class="n">raw</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">raw</span><span class="o">.</span><span class="n">shape</span> <span class="o">!=</span> <span class="p">(</span><span class="n">B</span><span class="p">,):</span>
+        <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"classify must return </span><span class="si">{</span><span class="n">B</span><span class="si">}</span><span class="s2"> labels, got shape </span><span class="si">{</span><span class="n">raw</span><span class="o">.</span><span class="n">shape</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">raw</span><span class="o">.</span><span class="n">dtype</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"O"</span><span class="p">:</span>             <span class="c1"># Python numbers of mixed types</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">raw</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="k">pass</span>
+    <span class="k">if</span> <span class="n">raw</span><span class="o">.</span><span class="n">dtype</span><span class="o">.</span><span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="s2">"biuf"</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"classify must return integer labels (0 = undecided); got </span><span class="si">{</span><span class="n">raw</span><span class="p">[:</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
+                          <span class="n">why</span><span class="o">=</span><span class="s2">"a label is a number that you choose for each outcome"</span><span class="p">,</span>
+                          <span class="n">fix</span><span class="o">=</span><span class="s2">"np.where(condition, 1, 2), say"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">raw</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_classified</span><span class="p">(</span><span class="n">ens</span><span class="p">,</span> <span class="n">classify</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">finite</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">checked</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Labels of ``classify(ens)``; the members whose state is not finite are shown to it as zeros</span>
+<span class="sd">    (when ``X`` can be exchanged) and have the label 0. Refused: a label that is no integer (NaN too)</span>
+<span class="sd">    for a state that is finite."""</span>
+    <span class="k">if</span> <span class="n">finite</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">classify</span><span class="p">(</span><span class="n">ens</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="ow">not</span> <span class="n">finite</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">ens</span><span class="o">.</span><span class="n">B</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="ow">not</span> <span class="n">_replaceable</span><span class="p">(</span><span class="n">ens</span><span class="p">):</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">classify</span><span class="p">(</span><span class="n">ens</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">X</span> <span class="o">=</span> <span class="n">ens</span><span class="o">.</span><span class="n">X</span>
+        <span class="n">shown</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="n">shown</span><span class="p">[</span><span class="n">array_module</span><span class="p">(</span><span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="o">~</span><span class="n">finite</span><span class="p">)]</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">ens</span><span class="o">.</span><span class="n">X</span> <span class="o">=</span> <span class="n">shown</span>
+            <span class="n">raw</span> <span class="o">=</span> <span class="n">classify</span><span class="p">(</span><span class="n">ens</span><span class="p">)</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="n">ens</span><span class="o">.</span><span class="n">X</span> <span class="o">=</span> <span class="n">X</span>
+    <span class="n">raw</span> <span class="o">=</span> <span class="n">_labels</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">ens</span><span class="o">.</span><span class="n">B</span><span class="p">)</span>
+    <span class="n">bad</span> <span class="o">=</span> <span class="n">finite</span> <span class="o">&amp;</span> <span class="o">~</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">raw</span> <span class="o">==</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">raw</span><span class="p">)))</span>
+    <span class="k">if</span> <span class="n">bad</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="s2">"classify must return integer labels (0 = undecided); got non-integer values "</span>
+                          <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">raw</span><span class="p">[</span><span class="n">bad</span><span class="p">][:</span><span class="mi">3</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> for member(s) </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">bad</span><span class="p">)[:</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span>
+                          <span class="o">+</span> <span class="p">(</span><span class="s2">", whose state is finite"</span> <span class="k">if</span> <span class="n">checked</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span> <span class="n">why</span><span class="o">=</span><span class="s2">"a label must fit in full, and NaN is no verdict"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">finite</span><span class="p">,</span> <span class="n">raw</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="ensemble_fate">
@@ -790,6 +895,9 @@
     <span class="n">B</span> <span class="o">=</span> <span class="n">ens</span><span class="o">.</span><span class="n">B</span>
     <span class="n">labels</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span>
     <span class="n">tdec</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
+    <span class="n">lost</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span>              <span class="c1"># members that blew up before a verdict</span>
+    <span class="n">checked</span> <span class="o">=</span> <span class="kc">True</span>                        <span class="c1"># False: the states of an object of the user cannot be read by member</span>
+    <span class="n">early</span> <span class="o">=</span> <span class="kc">False</span>                         <span class="c1"># a member blew up before the first check that may give a verdict</span>
     <span class="n">hist</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">steps</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="k">while</span> <span class="n">steps</span> <span class="o">&lt;</span> <span class="n">max_steps</span><span class="p">:</span>
@@ -798,27 +906,41 @@
         <span class="n">chunk</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">check_every</span><span class="p">,</span> <span class="n">max_steps</span> <span class="o">-</span> <span class="n">steps</span><span class="p">)</span>
         <span class="n">ens</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
         <span class="n">steps</span> <span class="o">+=</span> <span class="n">chunk</span>
-        <span class="n">raw</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">classify</span><span class="p">(</span><span class="n">ens</span><span class="p">))</span>
-        <span class="k">if</span> <span class="n">raw</span><span class="o">.</span><span class="n">shape</span> <span class="o">!=</span> <span class="p">(</span><span class="n">B</span><span class="p">,):</span>
-            <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"classify must return </span><span class="si">{</span><span class="n">B</span><span class="si">}</span><span class="s2"> labels, got shape </span><span class="si">{</span><span class="n">raw</span><span class="o">.</span><span class="n">shape</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="n">lab</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">array_equal</span><span class="p">(</span><span class="n">lab</span><span class="p">,</span> <span class="n">raw</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="s2">"classify must return integer labels (0 = undecided); got "</span>
-                              <span class="sa">f</span><span class="s2">"non-integer values </span><span class="si">{</span><span class="n">raw</span><span class="p">[</span><span class="n">lab</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">raw</span><span class="p">][:</span><span class="mi">3</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span>
-                              <span class="n">why</span><span class="o">=</span><span class="s2">"a label must fit in full"</span><span class="p">)</span>
+        <span class="n">finite</span> <span class="o">=</span> <span class="n">_finite_members</span><span class="p">(</span><span class="n">ens</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">finite</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">checked</span><span class="p">,</span> <span class="n">finite</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span>
+        <span class="n">gone</span> <span class="o">=</span> <span class="p">(</span><span class="n">labels</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">finite</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">lost</span>
+        <span class="n">early</span> <span class="o">|=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">gone</span><span class="o">.</span><span class="n">any</span><span class="p">())</span> <span class="ow">and</span> <span class="n">steps</span> <span class="o">-</span> <span class="n">chunk</span> <span class="o">&lt;</span> <span class="n">min_steps</span> <span class="ow">and</span> <span class="n">steps</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">min_steps</span> <span class="o">&gt;</span> <span class="mi">1</span>
+        <span class="n">lost</span> <span class="o">|=</span> <span class="n">gone</span>
+        <span class="n">lab</span> <span class="o">=</span> <span class="n">_classified</span><span class="p">(</span><span class="n">ens</span><span class="p">,</span> <span class="n">classify</span><span class="p">,</span> <span class="n">finite</span><span class="p">,</span> <span class="n">checked</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">record</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">hist</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">(</span><span class="n">ens</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">steps</span> <span class="o">&gt;=</span> <span class="n">min_steps</span><span class="p">:</span>
-            <span class="n">new</span> <span class="o">=</span> <span class="p">(</span><span class="n">labels</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">lab</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
+            <span class="n">new</span> <span class="o">=</span> <span class="p">(</span><span class="n">labels</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">lab</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">lost</span>
             <span class="n">labels</span><span class="p">[</span><span class="n">new</span><span class="p">]</span> <span class="o">=</span> <span class="n">lab</span><span class="p">[</span><span class="n">new</span><span class="p">]</span>
             <span class="n">tdec</span><span class="p">[</span><span class="n">new</span><span class="p">]</span> <span class="o">=</span> <span class="n">ens</span><span class="o">.</span><span class="n">t</span>
         <span class="k">if</span> <span class="n">log</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">log</span><span class="p">(</span><span class="sa">f</span><span class="s2">"step </span><span class="si">{</span><span class="n">steps</span><span class="si">}</span><span class="s2">: t = </span><span class="si">{</span><span class="n">ens</span><span class="o">.</span><span class="n">t</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">, decided </span><span class="si">{</span><span class="nb">int</span><span class="p">((</span><span class="n">labels</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">B</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">labels</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">((</span><span class="n">labels</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">|</span> <span class="n">lost</span><span class="p">):</span>
             <span class="k">break</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">checked</span> <span class="ow">and</span> <span class="n">_holds_non_finite</span><span class="p">(</span><span class="n">ens</span><span class="p">):</span>
+        <span class="n">warn_user</span><span class="p">(</span><span class="s2">"ensemble_fate: the array X of this object holds values that are not finite (NaN or inf), and "</span>
+                  <span class="sa">f</span><span class="s2">"its shape </span><span class="si">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">ens</span><span class="o">.</span><span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span><span class="si">}</span><span class="s2"> does not say which of the </span><span class="si">{</span><span class="n">B</span><span class="si">}</span><span class="s2"> members they belong to: the "</span>
+                  <span class="s2">"labels of members that blew up mean nothing. Give X the member as its first axis"</span><span class="p">,</span>
+                  <span class="n">CorrectnessWarning</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">lost</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+        <span class="n">ways</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"reduce dt"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">early</span><span class="p">:</span>
+            <span class="n">ways</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"lower min_steps = </span><span class="si">{</span><span class="n">min_steps</span><span class="si">}</span><span class="s2"> (no verdict is taken before it)"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">check_every</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">ways</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"check more often than every check_every = </span><span class="si">{</span><span class="n">check_every</span><span class="si">}</span><span class="s2"> steps"</span><span class="p">)</span>
+        <span class="n">warn_user</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ensemble_fate: </span><span class="si">{</span><span class="nb">int</span><span class="p">(</span><span class="n">lost</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">B</span><span class="si">}</span><span class="s2"> member(s) blew up: the state of member(s) "</span>
+                  <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">lost</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span><span class="si">}</span><span class="s2"> is not finite (NaN or inf) before a verdict. They have no "</span>
+                  <span class="sa">f</span><span class="s2">"label (0, marked in .blew_up). With dt = </span><span class="si">{</span><span class="n">ens</span><span class="o">.</span><span class="n">dt</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="s1">', or '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ways</span><span class="p">)</span><span class="si">}</span><span class="s2">, so that the "</span>
+                  <span class="s2">"classifier sees the growth before the overflow"</span><span class="p">,</span> <span class="n">CorrectnessWarning</span><span class="p">)</span>
     <span class="n">settings</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">check_every</span><span class="o">=</span><span class="n">check_every</span><span class="p">,</span> <span class="n">min_steps</span><span class="o">=</span><span class="n">min_steps</span><span class="p">,</span> <span class="n">max_steps</span><span class="o">=</span><span class="n">max_steps</span><span class="p">,</span>
-                    <span class="n">dt</span><span class="o">=</span><span class="n">ens</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">classifier</span><span class="o">=</span><span class="n">classifier</span><span class="p">,</span> <span class="n">steps_run</span><span class="o">=</span><span class="n">steps</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">EnsembleFate</span><span class="p">(</span><span class="n">labels</span><span class="p">,</span> <span class="n">tdec</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hist</span><span class="p">)</span></div>
+                    <span class="n">dt</span><span class="o">=</span><span class="n">ens</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">classifier</span><span class="o">=</span><span class="n">classifier</span><span class="p">,</span> <span class="n">steps_run</span><span class="o">=</span><span class="n">steps</span><span class="p">,</span> <span class="n">states_checked</span><span class="o">=</span><span class="n">checked</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">EnsembleFate</span><span class="p">(</span><span class="n">labels</span><span class="p">,</span> <span class="n">tdec</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hist</span><span class="p">,</span> <span class="n">lost</span><span class="p">)</span></div>
 
 </pre></div>
         </article>
@@ -852,7 +974,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

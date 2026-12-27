@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -728,7 +728,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">check_count</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">NumericalError</span><span class="p">,</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">check_count</span><span class="p">,</span> <span class="n">check_real</span><span class="p">,</span> <span class="n">require_finite</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"EdgeTracker"</span><span class="p">,</span> <span class="s2">"ThresholdBisection"</span><span class="p">,</span> <span class="s2">"UndecidedTrajectory"</span><span class="p">]</span>
 
@@ -759,12 +759,23 @@
             <span class="k">raise</span> <span class="n">OptionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"t_max = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">t_max</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> is not a positive multiple of t_check = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">t_check</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
                               <span class="n">why</span><span class="o">=</span><span class="s2">"the state is classified every t_check up to and including t_max"</span><span class="p">,</span>
                               <span class="n">fix</span><span class="o">=</span><span class="s2">"choose t_max = n * t_check (n &gt;= 1)"</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">tol</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">separation</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">bisection_tol</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">separation</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">tol</span> <span class="o">=</span> <span class="n">check_real</span><span class="p">(</span><span class="n">bisection_tol</span><span class="p">,</span> <span class="s2">"bisection_tol"</span><span class="p">,</span> <span class="s2">"EdgeTracker"</span><span class="p">,</span> <span class="n">positive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">separation</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">separation</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">log</span> <span class="o">=</span> <span class="n">log</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">trajectory</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>        <span class="c1"># edge samples (t, measures)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">rounds</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">=</span> <span class="mf">0.0</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">n_trials</span> <span class="o">=</span> <span class="mi">0</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_advanced</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">t</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">other</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""``advance(X, t_check)``, refused when it is not finite: a threshold on a NaN is false, so a</span>
+<span class="sd">        run that blew up would be given the verdict of the other side (laminar). ``other``: what to</span>
+<span class="sd">        change besides the time step."""</span>
+        <span class="n">X</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">advance</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_check</span><span class="p">)</span>
+        <span class="n">require_finite</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"EdgeTracker: the state at t = </span><span class="si">{</span><span class="n">t</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">error</span><span class="o">=</span><span class="n">NumericalError</span><span class="p">,</span>
+                       <span class="n">cause</span><span class="o">=</span><span class="s2">"the run blew up, and no verdict can be read from it"</span><span class="p">,</span>
+                       <span class="n">fix</span><span class="o">=</span><span class="sa">f</span><span class="s2">"a smaller time step in advance(), or </span><span class="si">{</span><span class="n">other</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">X</span>
 
 <div class="viewcode-block" id="EdgeTracker.fate">
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.EdgeTracker.html#conatus.expert.EdgeTracker.fate">[docs]</a>
@@ -772,7 +783,11 @@
 <span class="w">        </span><span class="sd">"""(+1 turbulent / −1 laminar, decision time); raises UndecidedTrajectory.</span>
 
 <span class="sd">        The state is classified at every check t = j t_check (j &gt;= 0, from t_min on) up to and</span>
-<span class="sd">        including t_max; the times are j * t_check, not a running sum (no drift past t_max)."""</span>
+<span class="sd">        including t_max; the times are j * t_check, not a running sum (no drift past t_max). A state</span>
+<span class="sd">        that is not finite is on no side of the edge: it is refused (NumericalError, "blew up") and</span>
+<span class="sd">        never reaches ``classify``."""</span>
+        <span class="n">require_finite</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="s2">"EdgeTracker: the state at t = 0"</span><span class="p">,</span> <span class="n">error</span><span class="o">=</span><span class="n">NumericalError</span><span class="p">,</span>
+                       <span class="n">cause</span><span class="o">=</span><span class="s2">"it was given so (lo, hi or project), and no verdict can be read from it"</span><span class="p">)</span>
         <span class="n">j</span><span class="p">,</span> <span class="n">t</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span>
         <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
             <span class="n">c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">classify</span><span class="p">(</span><span class="n">X</span><span class="p">)</span> <span class="k">if</span> <span class="n">t</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_min</span> <span class="k">else</span> <span class="mi">0</span>      <span class="c1"># no verdict on the transient</span>
@@ -784,9 +799,13 @@
                 <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">c</span><span class="p">),</span> <span class="n">t</span>
             <span class="k">if</span> <span class="n">t</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_max</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="mf">1e-12</span><span class="p">):</span>                  <span class="c1"># j t_check = t_max up to rounding</span>
                 <span class="k">raise</span> <span class="n">UndecidedTrajectory</span><span class="p">(</span><span class="sa">f</span><span class="s2">"undecided after t_max = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">t_max</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-            <span class="n">X</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">advance</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_check</span><span class="p">)</span>
             <span class="n">j</span> <span class="o">+=</span> <span class="mi">1</span>
-            <span class="n">t</span> <span class="o">=</span> <span class="n">j</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_check</span></div>
+            <span class="n">t</span> <span class="o">=</span> <span class="n">j</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_check</span>
+            <span class="c1"># classify() may have seen the state one check earlier, but only from t_min on</span>
+            <span class="n">early</span> <span class="o">=</span> <span class="p">(</span><span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_check</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_min</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_advanced</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"a smaller t_min (= </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">t_min</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">: classify() is not called before it), "</span>
+                                      <span class="s2">"with a t_check short enough"</span> <span class="k">if</span> <span class="n">early</span> <span class="k">else</span> <span class="s2">"a shorter t_check"</span><span class="p">)</span>
+                               <span class="o">+</span> <span class="s2">" for classify() to see the growth before the overflow"</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="EdgeTracker.bisect">
@@ -854,7 +873,8 @@
                 <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">-</span> <span class="n">t0</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_max</span><span class="p">:</span>
                     <span class="k">raise</span> <span class="n">UndecidedTrajectory</span><span class="p">(</span><span class="sa">f</span><span class="s2">"edge pair not separated after t_max = </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">t_max</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
                 <span class="n">prevA</span><span class="p">,</span> <span class="n">prevB</span> <span class="o">=</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span>
-                <span class="n">A</span><span class="p">,</span> <span class="n">B</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">advance</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_check</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">advance</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_check</span><span class="p">)</span>
+                <span class="n">A</span><span class="p">,</span> <span class="n">B</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_advanced</span><span class="p">(</span><span class="n">Y</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_check</span><span class="p">,</span> <span class="s2">"a smaller separation, so that the pair is "</span>
+                                       <span class="s2">"bisected again before it leaves the edge"</span><span class="p">)</span> <span class="k">for</span> <span class="n">Y</span> <span class="ow">in</span> <span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">))</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_check</span>
             <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">prevA</span><span class="p">,</span> <span class="n">prevB</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">rounds</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="nb">round</span><span class="o">=</span><span class="n">r</span><span class="p">,</span> <span class="n">t_start</span><span class="o">=</span><span class="n">t0</span><span class="p">,</span> <span class="n">t_end</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="n">trials</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">info</span><span class="p">),</span>
@@ -1028,7 +1048,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

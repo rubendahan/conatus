@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -716,7 +716,8 @@
 <dd><p>Linear stability of circular Couette flow: normal modes exp(i m phi + i k z + s t) of the
 equations of <a class="reference internal" href="conatus.problems.taylor_couette.html#conatus.problems.taylor_couette" title="conatus.problems.taylor_couette"><code class="xref py py-func docutils literal notranslate"><span class="pre">taylor_couette()</span></code></a> (same units, u = 0 on both cylinders).</p>
 <p>Eigenvalue s = growth rate + i frequency. Only <code class="docutils literal notranslate"><span class="pre">plan.group(m,</span> <span class="pre">k)</span></code> is meaningful: phi and z
-bases are ComplexFourier of sizes 2|m| + 4 and 4 (structural), z period 2 pi / k;
+bases are ComplexFourier of sizes 2|m| + 4 and 4 (structural), z period 2 pi / k (2 pi for
+k = 0, which needs m != 0: the mean group m = k = 0 is refused);
 AnnulusBasis(r, N), dealias 1 (linear; U0 = A r + B/r is resolved to round-off by the NCC
 expansion, see the plan’s NCC report).</p>
 <p>Validation reference: eta = 0.5, outer cylinder at rest (mu = 0),
@@ -810,7 +811,7 @@ Tutorial t08 finds 68.19 with N = 24 (tests/problems/test_problems_cylinders.py)
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

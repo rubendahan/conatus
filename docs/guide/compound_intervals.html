@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -726,7 +726,7 @@ decides the rule at each interface <span class="math notranslate nohighlight">\(
 <ul class="simple">
 <li><p><strong>Every coefficient of that equation is continuous at <span class="math notranslate nohighlight">\(c\)</span></strong> (the default): <span class="math notranslate nohighlight">\(u\)</span> and its
 derivatives up to order <span class="math notranslate nohighlight">\(q-1\)</span> are continuous.</p></li>
-<li><p><strong>A given coefficient jumps at <span class="math notranslate nohighlight">\(c\)</span></strong> (its two one-sided values differ): the equation must be in
+<li><p><strong>A coefficient jumps at <span class="math notranslate nohighlight">\(c\)</span></strong> (its two one-sided values differ): the equation must be in
 divergence form, and the fluxes replace the highest derivatives. For
 <span class="math notranslate nohighlight">\(\partial_x(k\,\partial_x u) = f\)</span> the conditions are <span class="math notranslate nohighlight">\([u] = 0\)</span> and <span class="math notranslate nohighlight">\([k\,\partial_x u] = 0\)</span>; for
 <span class="math notranslate nohighlight">\(\partial_x^2(k\,\partial_x^2 u) = f\)</span> they are <span class="math notranslate nohighlight">\([u] = [\partial_x u] = 0\)</span>,
@@ -736,10 +736,21 @@ reads <span class="math notranslate nohighlight">\(\partial_x(H_1) + R_1\)</span
 <span class="math notranslate nohighlight">\(H_1, \dots, H_p\)</span>. This is the weak form of the equation: <span class="math notranslate nohighlight">\(\partial_x H_1\)</span> is bounded, so <span class="math notranslate nohighlight">\(H_1\)</span>
 has no jump, and so on inwards.</p></li>
 </ul>
-<p>The jump is detected from the one-sided values of each given at the interface (the Chebyshev
-interpolant of each piece at its resolution), relative to its size, above
-<code class="docutils literal notranslate"><span class="pre">conatus.model.interfaces.JUMP_RTOL</span></code> = 1e-6. Where the equation differentiates a given twice or
-more, a jump of its derivative (a kink) counts as well.</p>
+<p>A coefficient is whatever multiplies the unknown, however it is written: a given, a user function
+<code class="docutils literal notranslate"><span class="pre">K(s)</span></code> of a continuous field, <code class="docutils literal notranslate"><span class="pre">11</span> <span class="pre">+</span> <span class="pre">9*sign(s)</span></code>, <code class="docutils literal notranslate"><span class="pre">dx(u)/r</span></code>, a product of factors. The jump is
+measured on its values: Conatus evaluates the coefficient on a small window on each side of the
+interface (as wide as the distance to the nearest grid node) and compares the two one-sided limits
+with its size there. A relative difference above <code class="docutils literal notranslate"><span class="pre">conatus.model.interfaces.LIMIT_RTOL</span></code> = 1e-10 gives
+the flux condition, which is also right for a continuous coefficient; a refusal (below) needs a
+jump above <code class="docutils literal notranslate"><span class="pre">JUMP_RTOL</span></code> = 1e-6 that is still there on a window ten thousand times narrower. Where the
+equation differentiates a coefficient twice or more, a jump of its derivative (a kink) counts as
+well (against the size of the coefficient itself, on windows where the rounding error of the
+derivative is small).
+<code class="docutils literal notranslate"><span class="pre">explain()</span></code> says which coefficients were found to jump or to be continuous, and the
+conditions that follow.</p>
+<p>In a system, the condition of one unknown decides which of its derivatives jump, and the others
+follow: with <code class="docutils literal notranslate"><span class="pre">dx(k*dx(u))</span> <span class="pre">=</span> <span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">dx(dx(v))</span> <span class="pre">+</span> <span class="pre">dx(dx(u))</span> <span class="pre">=</span> <span class="pre">0</span></code>, <span class="math notranslate nohighlight">\(\partial_x u\)</span> jumps with <span class="math notranslate nohighlight">\(k\)</span>, so
+<span class="math notranslate nohighlight">\(\partial_x v + \partial_x u\)</span> is continuous, not <span class="math notranslate nohighlight">\(\partial_x v\)</span>.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -763,6 +774,26 @@ more, a jump of its derivative (a kink) counts as well.</p>
 <span class="math notranslate nohighlight">\(u(\pm 1) = 0\)</span> the modes are <span class="math notranslate nohighlight">\(\sin(s(x+1))\)</span> below and <span class="math notranslate nohighlight">\(2\cos(s/2)\sin(s(1-x)/2)\)</span> above, with
 <span class="math notranslate nohighlight">\(\cos s = -2/3\)</span> or <span class="math notranslate nohighlight">\(s = 2\pi n\)</span>, decay rates <span class="math notranslate nohighlight">\(s^2\)</span>.</p>
 </section>
+<section id="parameters-and-data-that-change">
+<h2>Parameters and data that change<a class="headerlink" href="#parameters-and-data-that-change" title="Link to this heading">¶</a></h2>
+<p>One compiled problem serves other parameter values: <code class="docutils literal notranslate"><span class="pre">discretize(params=...)</span></code>, Newton, a
+continuation, <code class="docutils literal notranslate"><span class="pre">parametric(over=...)</span></code>. Refusals are judged at the values used, so
+<code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">+</span> <span class="pre">a*K(s))*dx(dx(u))</span> <span class="pre">=</span> <span class="pre">f</span></code> is solved at <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">=</span> <span class="pre">0</span></code>, and judged again at each new value or new data: at
+<code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">=</span> <span class="pre">9</span></code> it is refused with the value named. In divergence form the flux condition is chosen as soon as
+the coefficient jumps at another value of its parameters, so <code class="docutils literal notranslate"><span class="pre">dx((1</span> <span class="pre">+</span> <span class="pre">a*K(s))*dx(u))</span></code> is right from
+<code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">=</span> <span class="pre">0</span></code> on. That other value is a single sample: a jump that appears only in special cases, such
+as <code class="docutils literal notranslate"><span class="pre">K(s</span> <span class="pre">-</span> <span class="pre">p)</span></code> at <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">=</span> <span class="pre">0</span></code> or a threshold in <code class="docutils literal notranslate"><span class="pre">p</span></code>, is refused when the new value is used (“the interface
+conditions of the compiled problem do not hold for p = 0”); compile the model for that value
+(<code class="docutils literal notranslate"><span class="pre">m.solve(N,</span> <span class="pre">p=0)</span></code> does).</p>
+<p>A given may be replaced by values on the grid (<code class="docutils literal notranslate"><span class="pre">FieldData</span></code>). Its one-sided values are then those of
+its interpolant on each side. When the data are not resolved, a difference of the two sides within
+the truncation error (ten times the sum of the last quarter of the coefficients) cannot be told from
+a jump: it is taken as zero, and a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> gives its size when a condition depends on it.
+This has a limit: a jump is compared with the largest value of the data, their mean included, so one
+smaller than 1e-6 of it is neither refused nor warned. A jump of 1 in data with noise 0.1 is seen on a
+mean of 1e6, and lost without a message from 2e6 on. Remove a large constant from data that
+are differentiated.</p>
+</section>
 <section id="what-is-refused">
 <h2>What is refused<a class="headerlink" href="#what-is-refused" title="Link to this heading">¶</a></h2>
 <p>A <code class="docutils literal notranslate"><span class="pre">BoundaryConditionError</span></code> names the coefficient and the interface when the form of the equation
@@ -775,16 +806,29 @@ at the interface, which each piece drops. Write <code class="docutils literal no
 could mean the flux <code class="docutils literal notranslate"><span class="pre">k*dx(u)</span></code> continuous (divergence form) or <code class="docutils literal notranslate"><span class="pre">dx(u)</span></code> continuous (the equation
 taken literally, <span class="math notranslate nohighlight">\(u'' = f/k\)</span>); they give different solutions. Write the divergence form, or
 divide by <span class="math notranslate nohighlight">\(k\)</span>.</p></li>
+<li><p><strong>a source or an explicit flux that jumps</strong>: <code class="docutils literal notranslate"><span class="pre">dx(k)</span></code> as a source is a given jump of the flux, and
+<code class="docutils literal notranslate"><span class="pre">explicit(dx(k*u))</span></code> or <code class="docutils literal notranslate"><span class="pre">dx(k*u*u)</span></code> would need an explicit or nonlinear interface condition.</p></li>
+<li><p><strong>a derivative of a coefficient that jumps beside the interface</strong>, nearer than the first grid node
+(<code class="docutils literal notranslate"><span class="pre">dx(dx(u))</span> <span class="pre">=</span> <span class="pre">dx(K(s</span> <span class="pre">-</span> <span class="pre">1e-5))</span></code>), or changes there in a layer much thinner than that distance: the
+grid sees the jump at the interface. Put the breakpoint where the jump is. A layer
+that is not so thin is accepted and not resolved: with <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">=</span> <span class="pre">tanh(s/d)</span></code>, <span class="math notranslate nohighlight">\(d\)</span> from 1/20 to 1 times that
+distance, the solution is wrong by 100 to 70 %, without a message.</p></li>
 <li><p>terms of order above the flux order outside the divergence, a flux that holds the eigenvalue or
 <code class="docutils literal notranslate"><span class="pre">dt()</span></code>, a nonlinear flux, and a vector unknown (<code class="docutils literal notranslate"><span class="pre">UnsupportedError</span></code>).</p></li>
 </ul>
+<p>A coefficient that depends on the unknown (<code class="docutils literal notranslate"><span class="pre">dx(K(u)*dx(u))</span></code>) is taken continuous, because the
+unknown is; <code class="docutils literal notranslate"><span class="pre">explain()</span></code> says so, and <code class="docutils literal notranslate"><span class="pre">sign(u)</span></code> under a derivative is warned, since it is wrong if the
+sign changes at the interface itself. A coefficient of the time <span class="math notranslate nohighlight">\(t\)</span> is evaluated at a few times.</p>
 <p>A jump in a coefficient of a lower-order term only (<code class="docutils literal notranslate"><span class="pre">dx(dx(u))</span> <span class="pre">+</span> <span class="pre">c*dx(u)</span> <span class="pre">=</span> <span class="pre">0</span></code> with <span class="math notranslate nohighlight">\(c\)</span> jumping)
 keeps the default rule: the highest derivative has a continuous coefficient, so <span class="math notranslate nohighlight">\(\partial_x u\)</span> is
 continuous.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Up to 0.5.0 the default rule was applied whatever the coefficients: the example above gave
-<span class="math notranslate nohighlight">\(u(0) = 1/2\)</span> instead of <span class="math notranslate nohighlight">\(K/(K+1)\)</span> with a zero residual and no warning (fixed in 0.5.1).</p>
+<span class="math notranslate nohighlight">\(u(0) = 1/2\)</span> instead of <span class="math notranslate nohighlight">\(K/(K+1)\)</span> with a zero residual and no warning (fixed in 0.5.1).
+Up to 0.5.2 only the given fields were looked at: the same jump written as a function (<code class="docutils literal notranslate"><span class="pre">K(s)</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sign(s)</span></code>) still gave <span class="math notranslate nohighlight">\(1/2\)</span>, and in a system the jump of <span class="math notranslate nohighlight">\(\partial_x u\)</span> was ignored in the
+conditions of the other unknowns (fixed in 0.5.3).</p>
 </div>
 </section>
 <section id="in-the-ir">
@@ -854,6 +898,7 @@ jumps, the second condition is the jump of the flux,
             <ul>
 <li><a class="reference internal" href="#">Compound intervals and interfaces</a><ul>
 <li><a class="reference internal" href="#the-interface-rule">The interface rule</a></li>
+<li><a class="reference internal" href="#parameters-and-data-that-change">Parameters and data that change</a></li>
 <li><a class="reference internal" href="#what-is-refused">What is refused</a></li>
 <li><a class="reference internal" href="#in-the-ir">In the IR</a></li>
 </ul>
@@ -867,7 +912,7 @@ jumps, the second condition is the jump of the flux,
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

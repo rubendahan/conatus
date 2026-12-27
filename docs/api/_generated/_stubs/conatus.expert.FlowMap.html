@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -796,7 +796,7 @@ rule 3, those of the solver are extrapolated to each state’s time).</p>
 <dd><p>The output rule of the map, the one definition every consumer applies (FlowMap.jvp,
 trajectory, the stage-cached maps of ecs.shooting, tests of chaos’ batched tangent):
 <code class="docutils literal notranslate"><span class="pre">Y</span></code> (last state, or tangent, of the mean map the steps compute) with its multipliers
-extrapolated as the solver writes them, Y[mc] + w (Y[mc] - Y_prev[mc]), <code class="docutils literal notranslate"><span class="pre">Y_prev</span></code> the
+extrapolated as the solver writes them (algebraic.extrapolate), <code class="docutils literal notranslate"><span class="pre">Y_prev</span></code> the
 state (tangent) one step before (timestep/algebraic.py, rule 3; w: _ext_weight). Linear
 in (Y, Y_prev): the same rule for states and tangents; <code class="docutils literal notranslate"><span class="pre">Y</span></code> itself when the map has no
 multipliers, fewer than 2 steps, or the solver does not extrapolate the last step.</p>
@@ -942,7 +942,7 @@ only.</p>
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

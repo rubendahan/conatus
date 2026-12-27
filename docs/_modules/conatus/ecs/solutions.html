@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -728,6 +728,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.fourier_ops</span><span class="w"> </span><span class="kn">import</span> <span class="n">FourierOps</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.newton</span><span class="w"> </span><span class="kn">import</span> <span class="n">NewtonKrylovHookstep</span><span class="p">,</span> <span class="n">NewtonKrylovResult</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.._deprecation</span><span class="w"> </span><span class="kn">import</span> <span class="n">renames</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.._kernels.arnoldi</span><span class="w"> </span><span class="kn">import</span> <span class="n">largest_first</span><span class="p">,</span> <span class="n">start_vector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..tolerances</span><span class="w"> </span><span class="kn">import</span> <span class="n">REQUIRED</span><span class="p">,</span> <span class="n">require</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Flow"</span><span class="p">,</span> <span class="s2">"VectorField"</span><span class="p">,</span> <span class="s2">"Equilibrium"</span><span class="p">,</span> <span class="s2">"TravellingWave"</span><span class="p">,</span> <span class="s2">"RelativePeriodicOrbit"</span><span class="p">,</span>
@@ -1602,8 +1603,8 @@
         <span class="n">ev</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigvals</span><span class="p">(</span><span class="n">A</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">ev</span> <span class="o">=</span> <span class="n">spla</span><span class="o">.</span><span class="n">eigs</span><span class="p">(</span><span class="n">spla</span><span class="o">.</span><span class="n">LinearOperator</span><span class="p">((</span><span class="n">m</span><span class="p">,</span> <span class="n">m</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">,</span> <span class="n">matvec</span><span class="o">=</span><span class="n">matvec</span><span class="p">),</span> <span class="n">k</span><span class="o">=</span><span class="n">n_modes</span><span class="p">,</span>
-                       <span class="n">which</span><span class="o">=</span><span class="s2">"LR"</span><span class="p">,</span> <span class="n">return_eigenvectors</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="n">tol</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">ev</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="o">-</span><span class="n">ev</span><span class="o">.</span><span class="n">real</span><span class="p">)][:</span><span class="n">n_modes</span><span class="p">]</span></div>
+                       <span class="n">which</span><span class="o">=</span><span class="s2">"LR"</span><span class="p">,</span> <span class="n">return_eigenvectors</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="n">tol</span><span class="p">,</span> <span class="n">v0</span><span class="o">=</span><span class="n">start_vector</span><span class="p">(</span><span class="n">m</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">ev</span><span class="p">[</span><span class="n">largest_first</span><span class="p">(</span><span class="n">ev</span><span class="p">,</span> <span class="n">ev</span><span class="o">.</span><span class="n">real</span><span class="p">)][:</span><span class="n">n_modes</span><span class="p">]</span></div>
 
 
 
@@ -1633,8 +1634,8 @@
         <span class="n">lam</span><span class="p">,</span> <span class="n">vec</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eig</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">matvec</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">m</span><span class="p">)]))</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">lam</span><span class="p">,</span> <span class="n">vec</span> <span class="o">=</span> <span class="n">spla</span><span class="o">.</span><span class="n">eigs</span><span class="p">(</span><span class="n">spla</span><span class="o">.</span><span class="n">LinearOperator</span><span class="p">((</span><span class="n">m</span><span class="p">,</span> <span class="n">m</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">,</span> <span class="n">matvec</span><span class="o">=</span><span class="n">matvec</span><span class="p">),</span> <span class="n">k</span><span class="o">=</span><span class="n">n_modes</span><span class="p">,</span>
-                             <span class="n">which</span><span class="o">=</span><span class="s2">"LM"</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="n">tol</span><span class="p">)</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">lam</span><span class="p">))</span>
+                             <span class="n">which</span><span class="o">=</span><span class="s2">"LM"</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="n">tol</span><span class="p">,</span> <span class="n">v0</span><span class="o">=</span><span class="n">start_vector</span><span class="p">(</span><span class="n">m</span><span class="p">))</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">largest_first</span><span class="p">(</span><span class="n">lam</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">lam</span><span class="p">))</span>
     <span class="n">lam</span><span class="p">,</span> <span class="n">vec</span> <span class="o">=</span> <span class="n">lam</span><span class="p">[</span><span class="n">order</span><span class="p">][:</span><span class="n">n_modes</span><span class="p">],</span> <span class="n">vec</span><span class="p">[:,</span> <span class="n">order</span><span class="p">][:,</span> <span class="p">:</span><span class="n">n_modes</span><span class="p">]</span>
     <span class="n">vt</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">active</span><span class="p">(</span><span class="n">orb</span><span class="o">.</span><span class="n">v</span><span class="p">(</span><span class="n">sol</span><span class="o">.</span><span class="n">X</span><span class="p">))</span>
     <span class="n">vx</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">active</span><span class="p">(</span><span class="n">orb</span><span class="o">.</span><span class="n">ops</span><span class="o">.</span><span class="n">ddx</span><span class="p">(</span><span class="n">sol</span><span class="o">.</span><span class="n">X</span><span class="p">))</span>
@@ -1759,7 +1760,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

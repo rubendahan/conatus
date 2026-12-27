@@ -238,7 +238,7 @@
   <a href="../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -763,8 +763,8 @@ one-line <code class="docutils literal notranslate"><span class="pre">repr(res)<
 <p>A cheaper test runs on every result, with or without <code class="docutils literal notranslate"><span class="pre">drift=</span></code>: the <strong>spectral tail</strong> of each
 eigenvector. A spurious tau mode, or a mode the resolution does not hold, has its energy in the
 last coefficients of the wall-normal axis (for Orr–Sommerfeld at <span class="math notranslate nohighlight">\(N = 64\)</span>: a relative tail energy
-of 0.96–1.0 for the tau modes <span class="math notranslate nohighlight">\(c \approx 0.017 + 1470i\)</span>, <span class="math notranslate nohighlight">\(10^{-17}\)</span> for the least stable physical
-mode). On a disk, annulus, cylinder, shell or ball the lines are radial, one per component (and per
+of 0.96–1.0 for the tau modes <span class="math notranslate nohighlight">\(c \approx 0.017 + 1470i\)</span> that Chebyshev lifts give, <span class="math notranslate nohighlight">\(10^{-17}\)</span> for the
+least stable physical mode; the native layer no longer creates these two, see <a class="reference internal" href="../taus.html"><span class="doc">Tau terms by hand</span></a>). On a disk, annulus, cylinder, shell or ball the lines are radial, one per component (and per
 degree <span class="math notranslate nohighlight">\(l\)</span> on a sphere); in a spherical group that holds several degrees (a coefficient depending on
 <span class="math notranslate nohighlight">\(\theta\)</span>, such as the Coriolis term) the lines along <span class="math notranslate nohighlight">\(l\)</span> are measured too. There the first coefficient
 of a line, when it is the constant function along it, is left out of the energy it is divided by, so a
@@ -784,15 +784,19 @@ result <strong>selects</strong> (<code class="docutils literal notranslate"><spa
 held to a second, stricter declared level, <code class="docutils literal notranslate"><span class="pre">cn.tolerances.UNRESOLVED_TAIL_TOL</span></code> (<span class="math notranslate nohighlight">\(10^{-10}\)</span>; measured:
 the tail is <span class="math notranslate nohighlight">\(10^{-8}\)</span> at <span class="math notranslate nohighlight">\(N = 32\)</span> with <span class="math notranslate nohighlight">\(c\)</span> off by <span class="math notranslate nohighlight">\(4\times10^{-5}\)</span>, <span class="math notranslate nohighlight">\(10^{-12}\)</span> at <span class="math notranslate nohighlight">\(N = 48\)</span> with
 <span class="math notranslate nohighlight">\(9\times10^{-8}\)</span>). Without <code class="docutils literal notranslate"><span class="pre">drift=</span></code>, a selected mode above it gets the sentence “selected mode
-under-resolved: … use drift= or a larger N” in <code class="docutils literal notranslate"><span class="pre">res.unresolved_note</span></code>, with the accuracy to expect
-of its eigenvalue: the tail is an energy, so the truncated coefficients are about
-<span class="math notranslate nohighlight">\(\sqrt{\text{tail}}\)</span> of the mode in amplitude, and so, to an order of magnitude, is the relative
-error of the eigenvalue (<span class="math notranslate nohighlight">\(\sqrt{10^{-8}} = 10^{-4}\)</span> at <span class="math notranslate nohighlight">\(N = 32\)</span>, for an error of <span class="math notranslate nohighlight">\(4\times10^{-5}\)</span>;
-not a bound: the drift test measures it), in <code class="docutils literal notranslate"><span class="pre">repr(res)</span></code> and
-<code class="docutils literal notranslate"><span class="pre">res.explain()</span></code>, and one <code class="docutils literal notranslate"><span class="pre">cn.errors.ResolutionWarning</span></code>; <code class="docutils literal notranslate"><span class="pre">res.unresolved</span></code> lists every passing mode
-above the level. These modes stay in the result, in the same order. With <code class="docutils literal notranslate"><span class="pre">drift=</span></code>, the drift test
-replaces the tail warning. <code class="docutils literal notranslate"><span class="pre">critical()</span></code> without a drift pencil prints the tail of the critical mode
+under-resolved: … use drift= or a larger N” in <code class="docutils literal notranslate"><span class="pre">res.unresolved_note</span></code>, in <code class="docutils literal notranslate"><span class="pre">repr(res)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">res.explain()</span></code>, with the size of its last coefficients: the tail is an energy, so they are about
+<span class="math notranslate nohighlight">\(\sqrt{\text{tail}}\)</span> of the mode. That is no estimate of the error of the eigenvalue. Here the error is
+smaller (<span class="math notranslate nohighlight">\(4\times10^{-5}\)</span> for <span class="math notranslate nohighlight">\(10^{-4}\)</span> at <span class="math notranslate nohighlight">\(N = 32\)</span>); in plane Couette flow at <span class="math notranslate nohighlight">\(Re = 300\)</span>, <span class="math notranslate nohighlight">\(N = 16\)</span>, it is
+35 times larger (<span class="math notranslate nohighlight">\(3.5\times10^{-2}\)</span> for <span class="math notranslate nohighlight">\(10^{-3}\)</span>). The drift test measures it. One
+<code class="docutils literal notranslate"><span class="pre">cn.errors.ResolutionWarning</span></code> is raised too; <code class="docutils literal notranslate"><span class="pre">res.unresolved</span></code> lists every passing mode
+above the level. These modes stay in the result, in the same order. With <code class="docutils literal notranslate"><span class="pre">drift=</span></code> this
+sentence is not given; another one is, when the finer mode is above the level too (below). <code class="docutils literal notranslate"><span class="pre">critical()</span></code> without a drift pencil prints the tail of the critical mode
 and warns when it is above the level (the case above gives <span class="math notranslate nohighlight">\(Re_c = 5037.6\)</span> instead of <span class="math notranslate nohighlight">\(5772.2\)</span>).</p>
+<p>The tail is not compared with the size of the eigenvalue. Near a neutral state the relative error can therefore
+reach 1 % without a warning: clamped convection at <span class="math notranslate nohighlight">\(Ra = 1708\)</span>, <span class="math notranslate nohighlight">\(k = 3\)</span>, on an interval in two or three pieces of
+10 modes each, gives <span class="math notranslate nohighlight">\(s = -0.02397\)</span> and <span class="math notranslate nohighlight">\(-0.02405\)</span> for <span class="math notranslate nohighlight">\(-0.02426\)</span> (1.2 and 0.8 % off, that is 1.5e-5 and 1.1e-5 of
+the diffusive rate <span class="math notranslate nohighlight">\(\pi^2 + k^2\)</span>), with tails of 3e-13 and 3e-12. Use <code class="docutils literal notranslate"><span class="pre">drift=</span></code> for the growth rate of a nearly neutral mode.</p>
 <p>The drift test itself is checked before any solve: <code class="docutils literal notranslate"><span class="pre">drift</span></code> must be finer than <code class="docutils literal notranslate"><span class="pre">N</span></code> (equal keeps every
 mode, coarser removes resolved ones), <code class="docutils literal notranslate"><span class="pre">drift_tol</span></code> must lie in <span class="math notranslate nohighlight">\((0, 10^{-2}]\)</span>
 (<code class="docutils literal notranslate"><span class="pre">cn.tolerances.DRIFT_TOL_MAX</span></code>: above it most modes find a neighbour and nothing is filtered), and a
@@ -801,11 +805,65 @@ On a wall (Chebyshev or Legendre) axis <code class="docutils literal notranslate
 resolution of one parity class only, and is refused. Eigenvalues much smaller than their
 neighbours are compared with a floor taken from the eight nearest eigenvalues; a selected mode
 below that floor is not tested, and the result says so. A mode removed by the drift test that
-grows faster than the returned one is reported in <code class="docutils literal notranslate"><span class="pre">res.set_aside_note</span></code> with a warning.</p>
+grows faster than the returned one is reported in <code class="docutils literal notranslate"><span class="pre">res.set_aside_note</span></code> with a warning. So is a resolved
+mode of the finer grid that grows faster and that no kept mode reproduces.</p>
+<p><code class="docutils literal notranslate"><span class="pre">P.least_stable(...)</span></code> and <code class="docutils literal notranslate"><span class="pre">critical()</span></code> say the same: the leading mode may be the one the grid does not
+resolve. For Rayleigh-Bénard convection at <span class="math notranslate nohighlight">\(Ra = 10^7\)</span>, <span class="math notranslate nohighlight">\(k = 3.1\)</span>, the mode kept at <span class="math notranslate nohighlight">\(N = 16\)</span> (<code class="docutils literal notranslate"><span class="pre">drift=24</span></code>)
+grows at 525.8, the leading one at 2151.4. The warning names the faster mode, its growth and why it was set
+aside. Raise <span class="math notranslate nohighlight">\(N\)</span> by half at least and compare: a wrong value often repeats at <span class="math notranslate nohighlight">\(N + 2\)</span>. When the mode
+kept decays and another one grows, <code class="docutils literal notranslate"><span class="pre">critical()</span></code> sets <code class="docutils literal notranslate"><span class="pre">verified</span></code> to <code class="docutils literal notranslate"><span class="pre">False</span></code>, or, when it finds no neutral
+value, refuses with “the sign of the growth is not established”. A mode set aside that is more than
+100 times larger than every kept eigenvalue is often a tau mode, but not always: convection beside a slowly
+diffusing scalar has fast modes of its own. It is counted in the note without a warning only when almost all its
+energy sits in the last coefficients, or when it grows with <span class="math notranslate nohighlight">\(N\)</span> as a tau mode does: like <span class="math notranslate nohighlight">\(N^4\)</span> for diffusion and
+for the fourth-order streamfunction and Orr-Sommerfeld equations, while a mode of the problem converges. With
+<code class="docutils literal notranslate"><span class="pre">drift=</span></code> the two grids show it. Without <code class="docutils literal notranslate"><span class="pre">drift=</span></code>, and only when a far mode is in doubt, the problem is solved once
+more with <span class="math notranslate nohighlight">\(2N/3\)</span> coefficients across the walls. On clamped convection at <span class="math notranslate nohighlight">\(N = 24\)</span> this takes
+<code class="docutils literal notranslate"><span class="pre">P.least_stable(...)</span></code> from 0.013 to 0.024 s, and <code class="docutils literal notranslate"><span class="pre">critical()</span></code>, which does it for each spectrum, from 0.20 to
+0.54 s; at <span class="math notranslate nohighlight">\(N = 48\)</span> and 64 the time of <code class="docutils literal notranslate"><span class="pre">critical()</span></code> is unchanged. Otherwise the warning names the mode. A value
+to which the matrices have no eigenvalue nearer than 0.8 of its size is an infinite eigenvalue that rounding made
+finite: it is not compared. When several modes with the same growth share one eigenvector, rounding splits them,
+and the warning names those that come out slightly faster, even if the value returned is right. <code class="docutils literal notranslate"><span class="pre">P.least_stable(...)</span></code> without <code class="docutils literal notranslate"><span class="pre">drift=</span></code> warns when rounding
+can change the eigenvalue it returns by more than 1 %.</p>
+<p>On a mapped domain (<code class="docutils literal notranslate"><span class="pre">cn.MappedBox</span></code>) the same tests read the coefficients along the mapped axis. The resolution
+along the periodic axes is not judged: compare two sizes of them yourself.</p>
+<p>The drift test is relative to the eigenvalue itself: a kept mode moved by at most <code class="docutils literal notranslate"><span class="pre">drift_tol</span></code> times
+<span class="math notranslate nohighlight">\(|\sigma|\)</span>. When <span class="math notranslate nohighlight">\(\sigma\)</span> carries a large constant (<span class="math notranslate nohighlight">\(\sigma = -A + \mu\)</span> from a term <span class="math notranslate nohighlight">\(-A u\)</span>), the
+relative error of <span class="math notranslate nohighlight">\(\mu\)</span> can be larger than <code class="docutils literal notranslate"><span class="pre">drift_tol</span></code>, by the factor <span class="math notranslate nohighlight">\(|\sigma| / |\mu|\)</span>: for
+<span class="math notranslate nohighlight">\(u'' - A u = \sigma u\)</span> with <span class="math notranslate nohighlight">\(A = 10^4\)</span> and <span class="math notranslate nohighlight">\(N = 16\)</span>, a kept mode is right to <span class="math notranslate nohighlight">\(3\times10^{-7}\)</span> of
+<span class="math notranslate nohighlight">\(\sigma\)</span> and to <span class="math notranslate nohighlight">\(3.5\times10^{-5}\)</span> of <span class="math notranslate nohighlight">\(\mu\)</span>. (When the constant dominates the whole spectrum, it is
+recognised and left out of the size.)</p>
+<p>An eigenvalue found again is not always the same mode: an unresolved mode of one unknown can fall on
+the eigenvalue of another. So the kept modes are paired one to one with the finer eigenvalues, within
+10 times <code class="docutils literal notranslate"><span class="pre">drift_tol</span></code>. Where there are more modes than eigenvalues, one of them is wrong: they stay in
+the result, marked in <code class="docutils literal notranslate"><span class="pre">res.drift_unconfirmed</span></code> (the eigenvectors tell which one when they can), and
+<code class="docutils literal notranslate"><span class="pre">res.drift_note</span></code> says so with a warning. Three cases are not seen: a wrong mode less than 10 <code class="docutils literal notranslate"><span class="pre">drift_tol</span></code>
+from an eigenvalue of its own or of a third mode; a wrong mode alone on a finer eigenvalue whose own mode
+the coarse grid does not have (one mode, one eigenvalue; its spectral tail is usually flagged); and any
+with <code class="docutils literal notranslate"><span class="pre">method=&quot;shift-invert&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">region=</span></code>, which do not return every finer eigenvalue (<code class="docutils literal notranslate"><span class="pre">res.explain()</span></code>
+says that the count was skipped).</p>
+<p>A selected mode whose eigenfunction is resolved at neither resolution gets a sentence in
+<code class="docutils literal notranslate"><span class="pre">res.unresolved_note</span></code> and a warning, although it was found again: its eigenvalue may be right, or a
+point of a continuous spectrum (in inviscid plane Couette flow these repeat when the two grids share a
+node).</p>
+<p>The selected mode is also judged on its variation alone: a wall layer of amplitude <span class="math notranslate nohighlight">\(10^{-8}\)</span> beside a
+constant has a negligible share of the energy, and may be unresolved while the eigenvalue is exact.
+<code class="docutils literal notranslate"><span class="pre">res.unresolved_note</span></code> then names the unknown.</p>
+<p><code class="docutils literal notranslate"><span class="pre">res.values</span></code> is in the order of the solver and holds the flagged modes: read the least stable mode as
+<code class="docutils literal notranslate"><span class="pre">res.values[res.order()[0]]</span></code>, not as <code class="docutils literal notranslate"><span class="pre">res.values.real.max()</span></code>. In a fourth-order form with a
+second-order operator under <code class="docutils literal notranslate"><span class="pre">dt</span></code> (streamfunction, <span class="math notranslate nohighlight">\(\partial_t \nabla^2\psi - \nu\nabla^4\psi\)</span>, with
+<span class="math notranslate nohighlight">\(\psi = \partial_y \psi = 0\)</span> at the walls) taus lifted into Chebyshev modes, as <code class="docutils literal notranslate"><span class="pre">lift(tau,</span> <span class="pre">basis,</span> <span class="pre">-k)</span></code> writes
+them, add two modes that grow like <span class="math notranslate nohighlight">\(\nu N^4\)</span>: +650 at <span class="math notranslate nohighlight">\(N = 32\)</span> and +76000 at <span class="math notranslate nohighlight">\(N = 96\)</span> for plane Poiseuille flow
+at <span class="math notranslate nohighlight">\(Re = 1000\)</span>, which is stable. They are flagged, ranked last and named by <code class="docutils literal notranslate"><span class="pre">res.explain()</span></code>; <code class="docutils literal notranslate"><span class="pre">drift=</span></code> removes
+them. The native layer lifts these taus with <code class="docutils literal notranslate"><span class="pre">lam=2</span></code> and has no such modes (<a class="reference internal" href="../taus.html"><span class="doc">Tau terms by hand</span></a>).</p>
+<p>Two identical calls return the same bits, with <code class="docutils literal notranslate"><span class="pre">method=&quot;shift-invert&quot;</span></code> too: the start vector of the
+Arnoldi method is fixed. Its modes are sorted by distance to <code class="docutils literal notranslate"><span class="pre">target</span></code>, and at equal distance the
+larger imaginary part comes first.</p>
 <p>Without <code class="docutils literal notranslate"><span class="pre">drift=</span></code>, the dense solve also estimates the condition number of the least stable mode;
 when it leaves fewer than six correct digits, <code class="docutils literal notranslate"><span class="pre">res.accuracy_note</span></code> says so with a warning. Data
 given as a function (a base flow, a coefficient) is sampled off the grid as well: a coefficient
-narrower than the grid is reported in <code class="docutils literal notranslate"><span class="pre">res.unresolved_note</span></code>.</p>
+narrower than the grid is reported in <code class="docutils literal notranslate"><span class="pre">res.unresolved_note</span></code>. A base state that varies along a
+periodic direction is refused; on a box, also when it varies only between the grid points.</p>
 <p><code class="docutils literal notranslate"><span class="pre">res.order()</span></code> ranks the modes from the least stable by the growth convention of the eigenvalue
 (here the phase speed <code class="docutils literal notranslate"><span class="pre">c</span></code>, declared <code class="docutils literal notranslate"><span class="pre">m.eigenvalue(&quot;c&quot;,</span> <span class="pre">growth=&quot;imag&quot;)</span></code>: the mode <span class="math notranslate nohighlight">\(e^{i\alpha(x-ct)}\)</span> grows as
 <span class="math notranslate nohighlight">\(e^{\alpha\operatorname{Im}(c)\,t}\)</span>, so the sign of <span class="math notranslate nohighlight">\(\operatorname{Im} c\)</span> decides for <span class="math notranslate nohighlight">\(\alpha &gt; 0\)</span>), and
@@ -850,12 +908,15 @@ point evaluation the grid maximum is kept, and <code class="docutils literal not
 <span class="n">res</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">drift</span><span class="o">=</span><span class="mi">96</span><span class="p">,</span> <span class="n">drift_tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">label</span><span class="p">,</span> <span class="s2">"|"</span><span class="p">,</span> <span class="n">res</span><span class="o">.</span><span class="n">method</span><span class="p">)</span>         <span class="c1"># the group solved, and how (dense QZ here)</span>
 <span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">res</span><span class="p">),</span> <span class="s2">"modes kept;"</span><span class="p">,</span> <span class="n">res</span><span class="o">.</span><span class="n">n_infinite</span><span class="p">,</span> <span class="s2">"infinite eigenvalues (M singular on tau rows)"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">infinite_ambiguous</span><span class="p">)</span>             <span class="c1"># moduli of removed pairs that could be finite (empty)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">infinite_ambiguous</span><span class="p">)</span>             <span class="c1"># moduli of removed pairs not proved infinite: [inf inf inf inf] here</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">values_ambiguous</span><span class="p">)</span>               <span class="c1"># kept modes that could be infinite (None: every kept mode is settled)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">growth_rule</span><span class="p">())</span>                  <span class="c1"># how order() ranks the modes, in words</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">growth_note</span><span class="p">)</span>                    <span class="c1"># where that rule comes from (the declared growth=)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">filter_note</span><span class="p">)</span>                    <span class="c1"># the spurious-mode filter that ran (drift here)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">drift</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span>                      <span class="c1"># drift ratio of each kept mode</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">drift_floored</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span>              <span class="c1"># kept only because of the floor near 0 (GL3 rule above)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">drift_unconfirmed</span><span class="o">.</span><span class="n">any</span><span class="p">(),</span> <span class="n">res</span><span class="o">.</span><span class="n">drift_note</span><span class="p">)</span>  <span class="c1"># more modes than finer eigenvalues at one place; none here</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">drift_tails</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span>                <span class="c1"># spectral tail of the finer mode each one was matched with</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">set_aside</span><span class="p">[:</span><span class="mi">3</span><span class="p">],</span> <span class="n">res</span><span class="o">.</span><span class="n">set_aside_note</span><span class="p">)</span>  <span class="c1"># removed by the drift test; a note if one grows faster</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">unit</span><span class="p">)</span>                           <span class="c1"># eigenvalue unit of the balanced pencil QZ solved</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">vectors</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">res</span><span class="o">.</span><span class="n">left</span><span class="p">)</span>        <span class="c1"># right eigenvectors; left ones with left=True</span>
@@ -869,6 +930,40 @@ point evaluation the grid maximum is kept, and <code class="docutils literal not
 <span class="nb">print</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">accuracy_note</span><span class="p">)</span>                  <span class="c1"># ill-conditioned least stable mode; empty here</span>
 </pre></div>
 </div>
+</section>
+<section id="which-eigenvalues-are-infinite-and-what-ambiguous-means">
+<h2>Which eigenvalues are infinite, and what “ambiguous” means<a class="headerlink" href="#which-eigenvalues-are-infinite-and-what-ambiguous-means" title="Link to this heading">¶</a></h2>
+<p>A constraint has no time derivative: its rows of the mass matrix <span class="math notranslate nohighlight">\(M\)</span> are zero, and it makes infinite
+eigenvalues. Those of incompressibility and of boundary conditions follow from the structure of the
+equations and are removed. (When the time derivative acts through an operator, as in the Orr-Sommerfeld
+equation or a streamfunction form, those of the wall conditions are removed too, but stay listed in
+<code class="docutils literal notranslate"><span class="pre">infinite_ambiguous</span></code>, as <code class="docutils literal notranslate"><span class="pre">inf</span></code>.) An eigenvalue is called ambiguous when double precision cannot tell
+whether it is finite; a count of unstable modes beside it is given as a range (<code class="docutils literal notranslate"><span class="pre">unstable_range</span></code>
+on the points of a continuation, with <code class="docutils literal notranslate"><span class="pre">unstable</span> <span class="pre">=</span> <span class="pre">None</span></code>). Three cases do that:</p>
+<ul class="simple">
+<li><p><strong>A very small mass.</strong> A row of <span class="math notranslate nohighlight">\(M\)</span> at <span class="math notranslate nohighlight">\(10^{-13}\)</span> of the others can be a small parameter or
+the rounding of an exact zero, and the results are the same. When the equation also holds a rate near
+zero (below <span class="math notranslate nohighlight">\(10^{-8}\)</span> of its ordinary rates), it is marked ambiguous if the eigenvalue it gives is
+more than <span class="math notranslate nohighlight">\(10^8\)</span> times those ordinary rates. Closer than that it is taken as genuine: for a row <span class="math notranslate nohighlight">\(\eta u' = u\)</span>, from <span class="math notranslate nohighlight">\(\eta \approx 10^{-8}\)</span> when the ordinary rates are
+about 5, from <span class="math notranslate nohighlight">\(10^{-12}\)</span> at rates of <span class="math notranslate nohighlight">\(5\times10^4\)</span>, from <span class="math notranslate nohighlight">\(10^{-16}\)</span> at <span class="math notranslate nohighlight">\(5\times10^8\)</span>. Write
+an algebraic equation without its time derivative, not with a very small one.</p></li>
+<li><p><strong>A constraint on a position</strong>, <span class="math notranslate nohighlight">\(x' = v\)</span>, <span class="math notranslate nohighlight">\(v' = \dots - H\lambda\)</span>, <span class="math notranslate nohighlight">\(H^T x = 0\)</span> (a wave or beam
+equation written as a first-order pair with <span class="math notranslate nohighlight">\(u = 0\)</span> at a wall, an incompressible elastic
+layer). It makes three infinite eigenvalues where a constraint on a velocity makes two, and the
+third comes back as a large number, <span class="math notranslate nohighlight">\(10^5\)</span> to <span class="math notranslate nohighlight">\(10^9\)</span>, of either sign. The number of infinite
+eigenvalues is then not established and the count stays a range. Differentiating the constraint
+in time gives a settled count; each constraint then adds one eigenvalue 0, a displacement that breaks it.
+In matrices, write <span class="math notranslate nohighlight">\(H^T v = 0\)</span>. For a wave equation <span class="math notranslate nohighlight">\(\partial_t u = v\)</span> with <span class="math notranslate nohighlight">\(u = 0\)</span> at a wall, give the
+wall condition as <code class="docutils literal notranslate"><span class="pre">dt(u)</span> <span class="pre">=</span> <span class="pre">0</span></code> (<code class="docutils literal notranslate"><span class="pre">v</span> <span class="pre">=</span> <span class="pre">0</span></code> is refused there). For the incompressible elastic layer no form
+that the library accepts is known: <code class="docutils literal notranslate"><span class="pre">div(V)</span> <span class="pre">=</span> <span class="pre">0</span></code> with <code class="docutils literal notranslate"><span class="pre">X</span> <span class="pre">=</span> <span class="pre">0</span></code> at the walls is refused, and its count
+stays a range.</p></li>
+<li><p><strong>Genuine rates near the limit of double precision</strong>, about <span class="math notranslate nohighlight">\(10^{12}\)</span> times the slow ones.</p></li>
+</ul>
+<p>The verdict does not depend on the unit of an unknown or of an equation while the rates stay within
+about <span class="math notranslate nohighlight">\(10^6\)</span> of each other and the units given to the unknowns between <span class="math notranslate nohighlight">\(10^{-3}\)</span> and <span class="math notranslate nohighlight">\(10^3\)</span> (one of them may be
+any factor from <span class="math notranslate nohighlight">\(10^{-8}\)</span> to <span class="math notranslate nohighlight">\(10^8\)</span>). With genuine rates up to <span class="math notranslate nohighlight">\(10^{12}\)</span>, or units spread over
+<span class="math notranslate nohighlight">\(10^{-8}\)</span> to <span class="math notranslate nohighlight">\(10^8\)</span>, another unit can turn a count into a range, and in rare cases change a settled
+one: scale such a model first.</p>
 </section>
 <section id="linearizing-a-nonlinear-model">
 <h2>Linearizing a nonlinear model<a class="headerlink" href="#linearizing-a-nonlinear-model" title="Link to this heading">¶</a></h2>
@@ -896,15 +991,27 @@ the coordinates. Here Rayleigh–Bénard convection about the conduction state, 
 and along which coordinates) and which Fourier sizes were chosen to hold <code class="docutils literal notranslate"><span class="pre">k</span></code>.</p>
 <p>It also states whether the base is a steady solution: the steady equations and boundary
 conditions (time derivatives dropped) are evaluated at the base, the unknowns without a base value
-(pressure, taus) fitted by least squares, and the largest relative residual per equation is
-printed (“base state: steady residual …”). Above <code class="docutils literal notranslate"><span class="pre">cn.tolerances.BASE_RESIDUAL_TOL</span></code> (<span class="math notranslate nohighlight">\(10^{-6}\)</span>) the
+(pressure, taus) fitted by least squares, and the largest relative residual, per component of each
+equation, is printed (“base state: steady residual …”). Each term counts by itself, at least with the size its
+linear terms have for a smooth profile of the same variation between the walls: in plane Couette flow every term
+of the momentum equation is zero, and the rounding of a computed base must not be compared with itself.
+A velocity component that should be zero and holds
+the error of a computed base is left out when it brings less than <span class="math notranslate nohighlight">\(10^{-6}\)</span> of the other coefficients to every
+row of the linear operator; the same line names it. A larger error is refused, even where it hardly moves an
+eigenvalue: a base taken from a simulation can carry such noise in a component that should be zero
+or constant; give 0 or the constant for it.
+The residual of a scalar equation below about
+<span class="math notranslate nohighlight">\(2 \times 10^{-13}\)</span> of the largest term of the whole problem counts as rounding, so an error in a
+temperature that changes the terms of its own equation by a fraction <span class="math notranslate nohighlight">\(e\)</span> can pass under a load more than about
+<span class="math notranslate nohighlight">\(5 \times 10^{12}\,e\)</span> times these terms. Above <code class="docutils literal notranslate"><span class="pre">cn.tolerances.BASE_RESIDUAL_TOL</span></code> (<span class="math notranslate nohighlight">\(10^{-6}\)</span>) the
 base is not a solution: about <span class="math notranslate nohighlight">\(T = +z\)</span> instead of <span class="math notranslate nohighlight">\(-z\)</span> the residual is 2, in <code class="docutils literal notranslate"><span class="pre">T(z=-0.5)</span> <span class="pre">=</span> <span class="pre">0.5</span></code>;
 plane Poiseuille without its driving force has 1 in the momentum equation. Such a base is
 refused with <code class="docutils literal notranslate"><span class="pre">OptionError</span></code> since 0.3; a base that
 knowingly is not a solution (a frozen or forced profile) is declared with
 <code class="docutils literal notranslate"><span class="pre">m.linearize(about=...,</span> <span class="pre">base_residual=&quot;accept&quot;)</span></code>. On a disk, annulus, cylinder, sphere, shell,
 ball or mapped box the steady residual is not computed: <code class="docutils literal notranslate"><span class="pre">explain()</span></code> says so, and the base state is
-not checked there.</p>
+not checked there: a wrong base of Taylor-Couette or pipe flow gives no message. A time-periodic base is checked on the time-dependent equations, with a warning
+(<a class="reference internal" href="nonmodal.html"><span class="doc">Non-modal analysis</span></a>).</p>
 <p>Each wavenumber of a periodic direction is its own set of modes, chosen with <code class="docutils literal notranslate"><span class="pre">k=</span></code>. This holds for
 <code class="docutils literal notranslate"><span class="pre">m.eigenvalues(N,</span> <span class="pre">k=...)</span></code> on a model with a periodic axis too: without <code class="docutils literal notranslate"><span class="pre">k=</span></code> the call is refused, since
 0.3. <code class="docutils literal notranslate"><span class="pre">k</span></code> is always a
@@ -940,9 +1047,12 @@ call, with its wavenumber <code class="docutils literal notranslate"><span class
 </pre></div>
 </div>
 <p>The drift test of <code class="docutils literal notranslate"><span class="pre">drift=96</span></code> (as for <code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code>) decides which modes may be the least stable
-one. The finite/infinite classification of QZ is a separate filter with its own threshold.
+one; when more kept modes than finer eigenvalues stand at the mode returned, a warning says that it is in
+doubt, and <code class="docutils literal notranslate"><span class="pre">crit.verified</span></code> is False. The finite/infinite classification of QZ is a separate filter with its own threshold.
 <code class="docutils literal notranslate"><span class="pre">select=</span></code> remains available for a physical restriction, and is logged. Modes flagged by the
-spectral-tail test are not candidates. The growth of a mode
+spectral-tail test are not candidates. <code class="docutils literal notranslate"><span class="pre">P.solve(...)</span></code> returns every mode at one set of values, in the
+solver’s order and without the drift test: read <code class="docutils literal notranslate"><span class="pre">res.values[res.order()[0]]</span></code>, as for <code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code>. <code class="docutils literal notranslate"><span class="pre">P.track(...)</span></code>
+follows whatever mode it is given, and warns when that mode is a tau mode. The growth of a mode
 is declared with the eigenvalue: <code class="docutils literal notranslate"><span class="pre">m.eigenvalue(&quot;c&quot;,</span> <span class="pre">growth=&quot;imag&quot;)</span></code> for a phase speed (mode
 <span class="math notranslate nohighlight">\(e^{i\alpha(x - ct)}\)</span>, of temporal growth rate <span class="math notranslate nohighlight">\(\alpha\operatorname{Im} c\)</span>; <code class="docutils literal notranslate"><span class="pre">Im</span> <span class="pre">c</span></code> is the value ranked), <code class="docutils literal notranslate"><span class="pre">growth=&quot;real&quot;</span></code> for a rate (mode <span class="math notranslate nohighlight">\(e^{st}\)</span>),
 or <code class="docutils literal notranslate"><span class="pre">critical(growth=...)</span></code> for one call; a linearization’s eigenvalue is the <span class="math notranslate nohighlight">\(s\)</span> of <span class="math notranslate nohighlight">\(e^{st}\)</span>
@@ -1057,6 +1167,7 @@ it must be found again and no admissible mode may be less stable; it returns a n
 <li><a class="reference internal" href="#solving-with-a-drift-test">Solving, with a drift test</a></li>
 <li><a class="reference internal" href="#eigenfunctions-on-the-grid">Eigenfunctions on the grid</a></li>
 <li><a class="reference internal" href="#what-a-result-holds">What a result holds</a></li>
+<li><a class="reference internal" href="#which-eigenvalues-are-infinite-and-what-ambiguous-means">Which eigenvalues are infinite, and what “ambiguous” means</a></li>
 <li><a class="reference internal" href="#linearizing-a-nonlinear-model">Linearizing a nonlinear model</a></li>
 <li><a class="reference internal" href="#what-a-linearization-holds">What a linearization holds</a></li>
 <li><a class="reference internal" href="#critical-parameters">Critical parameters</a></li>
@@ -1074,7 +1185,7 @@ it must be found again and no admissible mode may be less stable; it returns a n
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

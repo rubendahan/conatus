@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -716,7 +716,7 @@
 </div>
 <p>The same model runs on an NVIDIA GPU by adding <code class="docutils literal notranslate"><span class="pre">backend=&quot;cuda&quot;</span></code>. The GPU path uses double
 precision. It is experimental (status table: <a class="reference internal" href="../install.html"><span class="doc">Installation</span></a>, “Release status and extras”). For
-0.5.0 its test suite ran on an NVIDIA L40S; the A100 was last run in October 2026.</p>
+0.5.3 its test suite ran on an NVIDIA A100; the L40S was last run for 0.5.2.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="c1"># requires: gpu</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">conatus</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cn</span>
 
@@ -792,7 +792,7 @@ move particles, keep checkpoints, evaluate properties or call a watch. So <code 
 <code class="docutils literal notranslate"><span class="pre">sim.checkpoints</span></code>, <code class="docutils literal notranslate"><span class="pre">sim.properties</span></code> or <code class="docutils literal notranslate"><span class="pre">sim.watch</span></code> has been used, before any step is taken; use
 <code class="docutils literal notranslate"><span class="pre">sim.run(steps=n)</span></code> there. Up to version 0.5.0 it advanced <code class="docutils literal notranslate"><span class="pre">t</span></code> and the iteration and skipped them
 without a message. A run restarted from a checkpoint taken on the GPU matched the uninterrupted
-run bit for bit (L40S, 0.5.0; A100, October 2026). Where a GPU path has been run on GPU hardware
+run bit for bit (L40S, 0.5.0; A100, 0.5.3). Where a GPU path has been run on GPU hardware
 its results agreed with the CPU to round-off; which paths have been run is listed below.</p>
 </section>
 <section id="what-runs-on-the-gpu">
@@ -830,21 +830,58 @@ its results agreed with the CPU to round-off; which paths have been run is liste
 </table>
 </div>
 </section>
+<section id="accuracy-of-the-implicit-solves">
+<h2>Accuracy of the implicit solves<a class="headerlink" href="#accuracy-of-the-implicit-solves" title="Link to this heading">¶</a></h2>
+<p>The GPU has the fast factorization only, not the row-pivoted one that the CPU uses for a group
+of modes with little diffusion per step (<a class="reference internal" href="timesteppers.html"><span class="doc">Simulations and time steppers</span></a>). The error of one solve is therefore measured on
+the CPU for each group, at the first time step and again when the step changes by more than a factor 2 (one
+CPU factorization per group each time):</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Relative error of one solve, where the CPU does better</p></th>
+<th class="head"><p>What happens</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>up to 1e-8</p></td>
+<td><p>the run goes on; <code class="docutils literal notranslate"><span class="pre">sim.explain()</span></code> gives the error from 1e-12</p></td>
+</tr>
+<tr class="row-odd"><td><p>1e-8 to 1e-5</p></td>
+<td><p>the run goes on, with a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> that names the group and the remedy</p></td>
+</tr>
+<tr class="row-even"><td><p>above 1e-5</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NumericalError</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Where the system itself is ill conditioned, the CPU has the same error: <code class="docutils literal notranslate"><span class="pre">sim.explain()</span></code> gives it from 1e-10, and a
+<code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> from 1e-6.</p>
+<p>These errors add up from step to step. In 298 groups marched for 12000 steps with the fast factorization, a
+group below 1e-8 ended with fields right to 1e-5 or better; between 1e-8 and 1e-5 the worst of 96 groups was
+0.6 % off, so a warned run needs a comparison with the CPU; between 1e-5 and 1e-4 6 of 48 were more than
+1 % off, and above 1e-4 77 of 129, some of which grew without bound. (Measured on the CPU, with the same elimination.)</p>
+<p>The remedies are a larger time step, more points across the walls, or <code class="docutils literal notranslate"><span class="pre">backend=&quot;cpu&quot;</span></code>.</p>
+</section>
 <section id="what-has-been-tested-on-a-gpu">
 <h2>What has been tested on a GPU<a class="headerlink" href="#what-has-been-tested-on-a-gpu" title="Link to this heading">¶</a></h2>
 <p>Each GPU path has tests that compare it with the CPU (<code class="docutils literal notranslate"><span class="pre">pytest</span> <span class="pre">-m</span> <span class="pre">gpu</span></code>; they are skipped on a
-machine without a GPU). For 0.5.0, the GPU suite without its slow tests (<code class="docutils literal notranslate"><span class="pre">pytest</span> <span class="pre">-m</span> <span class="pre">&quot;gpu</span> <span class="pre">and</span> <span class="pre">not</span> <span class="pre">slow&quot;</span></code>, 335 tests on the release candidate, 11 November 2026) ran on one NVIDIA L40S: 332 passed,
+machine without a GPU). For 0.5.3 the whole GPU suite of the development tree (<code class="docutils literal notranslate"><span class="pre">pytest</span> <span class="pre">-m</span> <span class="pre">gpu</span></code>, 378
+tests on the release candidate, 27 December 2026) ran on one NVIDIA A100: 377 passed and one was skipped,
+because it needs two GPUs. The CUDA wheel for Python 3.12 was installed on the same machine and passed the 29 GPU tests run
+on it. The L40S was not run for 0.5.3.</p>
+<p>For 0.5.0, the GPU suite without its slow tests (<code class="docutils literal notranslate"><span class="pre">pytest</span> <span class="pre">-m</span> <span class="pre">&quot;gpu</span> <span class="pre">and</span> <span class="pre">not</span> <span class="pre">slow&quot;</span></code>, 335 tests on the release candidate, 11 November 2026) ran on one NVIDIA L40S: 332 passed,
 2 were skipped (one needs two GPUs, one an optional package) and one failed. The failure was a
 low-level banded solve called with its input and output in the same array; that call is now
-refused, and the tests of that class were rerun on the L40S and pass. The A100 last ran the suite
-in October 2026, on a development tree before 0.1.0. Some GPU tests use development infrastructure
+refused, and the tests of that class were rerun on the L40S and pass. Some GPU tests use development infrastructure
 and are not in the public source tree; the table says “development suite only” for those.</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Capability</p></th>
 <th class="head"><p>GPU tests in the public tree</p></th>
-<th class="head"><p>Run on GPU hardware (L40S: 0.5.0; A100: October 2026)</p></th>
+<th class="head"><p>Run on GPU hardware (L40S: 0.5.0; A100: 0.5.3)</p></th>
 </tr>
 </thead>
 <tbody>
@@ -886,11 +923,11 @@ and are not in the public source tree; the table says “development suite only�
 </tr>
 <tr class="row-odd"><td><p>Tracers, dye, Lyapunov exponents</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">tests/model/test_particles_gpu.py</span></code></p></td>
-<td><p>L40S</p></td>
+<td><p>L40S and A100</p></td>
 </tr>
 <tr class="row-even"><td><p>Symmetry subspaces of the disk, cylinder and pipe</p></td>
 <td><p>development suite only</p></td>
-<td><p>L40S</p></td>
+<td><p>L40S and A100</p></td>
 </tr>
 </tbody>
 </table>
@@ -984,6 +1021,7 @@ the GPU and the job id with the results.</p>
 <li><a class="reference internal" href="#is-there-a-gpu-here">Is there a GPU here?</a></li>
 <li><a class="reference internal" href="#faster-steps">Faster steps</a></li>
 <li><a class="reference internal" href="#what-runs-on-the-gpu">What runs on the GPU</a></li>
+<li><a class="reference internal" href="#accuracy-of-the-implicit-solves">Accuracy of the implicit solves</a></li>
 <li><a class="reference internal" href="#what-has-been-tested-on-a-gpu">What has been tested on a GPU</a></li>
 <li><a class="reference internal" href="#how-much-gpu-memory">How much GPU memory?</a></li>
 <li><a class="reference internal" href="#on-a-cluster">On a cluster</a></li>
@@ -998,7 +1036,7 @@ the GPU and the job id with the results.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

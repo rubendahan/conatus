@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -729,7 +729,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">scipy.sparse</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">..ir.maps</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_mapped</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">OptionError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">OptionError</span><span class="p">,</span> <span class="n">UnsupportedError</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"InnerProduct"</span><span class="p">,</span> <span class="s2">"chebyshev_gram"</span><span class="p">,</span> <span class="s2">"basis_gram"</span><span class="p">]</span>
 
@@ -762,7 +762,6 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">scipy.special</span><span class="w"> </span><span class="kn">import</span> <span class="n">eval_gegenbauer</span><span class="p">,</span> <span class="n">eval_jacobi</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">..discretize.jacobi_family</span><span class="w"> </span><span class="kn">import</span> <span class="n">gauss_legendre</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedError</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">..ir.bases</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">Chebyshev</span><span class="p">,</span> <span class="n">CompoundChebyshev</span><span class="p">,</span> <span class="n">Hermite</span><span class="p">,</span> <span class="n">Jacobi</span><span class="p">,</span> <span class="n">Laguerre</span><span class="p">,</span> <span class="n">Legendre</span><span class="p">,</span>
                             <span class="n">Ultraspherical</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">is_mapped</span><span class="p">(</span><span class="n">basis</span><span class="p">):</span>
@@ -804,9 +803,25 @@
 <div class="viewcode-block" id="InnerProduct">
 <a class="viewcode-back" href="../../../api/_generated/_stubs/conatus.expert.InnerProduct.html#conatus.expert.InnerProduct">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">InnerProduct</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Weighted L² inner product on the field unknowns of a plan group."""</span>
+<span class="w">    </span><span class="sd">"""Weighted L² inner product on the field unknowns of a plan group (Cartesian domains)."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">plan</span><span class="p">,</span> <span class="n">weights</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># the Gram below reads the Fourier x bounded-axis layout of a Cartesian plan; the plans of</span>
+        <span class="c1"># curvilinear domains have none (their Gram would carry the measure r dr or r^2 sin(theta))</span>
+        <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="s2">"layout"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">..ir.coords</span><span class="w"> </span><span class="kn">import</span> <span class="n">CartesianCoordinates</span>
+            <span class="n">names</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">plan</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">coordsys</span><span class="o">.</span><span class="n">names</span><span class="p">)</span>
+            <span class="c1"># a Cartesian plan without this layout is a terrain-following map (cn.MappedBox)</span>
+            <span class="n">kind</span> <span class="o">=</span> <span class="s2">"mapped"</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">plan</span><span class="o">.</span><span class="n">domain</span><span class="o">.</span><span class="n">coordsys</span><span class="p">,</span> <span class="n">CartesianCoordinates</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"curvilinear"</span>
+            <span class="k">raise</span> <span class="n">UnsupportedError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"no exact Gram matrix on the </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> coordinates (</span><span class="si">{</span><span class="n">names</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+                <span class="n">where</span><span class="o">=</span><span class="s2">"InnerProduct, on which optimal_gain, floquet, resolvent, h2_norm, hinf_norm "</span>
+                      <span class="s2">"and periodic_operator are built"</span><span class="p">,</span>
+                <span class="n">why</span><span class="o">=</span><span class="s2">"the energy norm is implemented for Cartesian domains only (Fourier axes and at "</span>
+                    <span class="s2">"most one bounded axis), not with the volume element of mapped boxes, "</span>
+                    <span class="s2">"disks, annuli, cylinders, spheres, shells and balls"</span><span class="p">,</span>
+                <span class="n">fix</span><span class="o">=</span><span class="s2">"on this geometry, eigenvalues(...) gives the growth rates; these methods run "</span>
+                    <span class="s2">"on a cn.Box"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">plan</span> <span class="o">=</span> <span class="n">plan</span>
         <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">v</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">plan</span><span class="o">.</span><span class="n">variables</span><span class="p">]</span>
         <span class="n">taus</span> <span class="o">=</span> <span class="p">{</span><span class="n">t</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">plan</span><span class="o">.</span><span class="n">taus</span><span class="p">}</span>
@@ -936,7 +951,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

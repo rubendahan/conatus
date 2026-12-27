@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -717,11 +717,14 @@
 <p>Normal modes of a model about a base state (<code class="docutils literal notranslate"><span class="pre">Model.linearize(about=...)</span></code>).</p>
 <p>Base values: 0 (the zero field), a number, or a callable of coordinate names; a callable is a
 non-constant coefficient on the coordinates it depends on (a Fourier coordinate along which
-it is exactly constant on the grid is dropped, declared).</p>
+it is constant to rounding, on the grid and between its nodes, is dropped, declared; one it
+varies along couples wavenumbers and is refused).</p>
 <p>Time-periodic base (<code class="docutils literal notranslate"><span class="pre">period=P</span></code>): a callable may also take <code class="docutils literal notranslate"><span class="pre">t</span></code>; the base is then
 U = Σ_m U_m e^{2πimt/P}, its harmonics computed by a discrete Fourier transform over
 <code class="docutils literal notranslate"><span class="pre">_TIME_SAMPLES</span></code> instants per period (the harmonics kept and the size of the dropped ones
-are reported by <code class="docutils literal notranslate"><span class="pre">explain()</span></code>; an under-sampled base is refused). Such a base has no normal
+are reported by <code class="docutils literal notranslate"><span class="pre">explain()</span></code>; a base with faster harmonics is refused by name, one that differs
+from its harmonics between the instants, as a table interpolated in t does, is warned when they
+change by more than <code class="docutils literal notranslate"><span class="pre">_TIME_FOLD_TOL</span></code> in a finer sampling, refused above <code class="docutils literal notranslate"><span class="pre">SOLVE_DATA_PROBE_TOL</span></code>). Such a base has no normal
 modes: use <a class="reference internal" href="#conatus.model.Linearization.floquet" title="conatus.model.Linearization.floquet"><code class="xref py py-meth docutils literal notranslate"><span class="pre">floquet()</span></code></a> (Floquet exponents) and <a class="reference internal" href="#conatus.model.Linearization.optimal_gain" title="conatus.model.Linearization.optimal_gain"><code class="xref py py-meth docutils literal notranslate"><span class="pre">optimal_gain()</span></code></a> (transient growth).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -789,7 +792,9 @@ in <code class="docutils literal notranslate"><span class="pre">self.harmonics</
 <span class="sig-name descname"><span class="pre">eigenvalues</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">N</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dealias</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drift</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/model/linearization.html#Linearization.eigenvalues"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.model.Linearization.eigenvalues" title="Link to this definition">¶</a></dt>
 <dd><p>Eigenvalues s of the normal modes exp(s t) of wavenumber k (conatus.eigenvalues).
 On a sine/cosine axis every vertical wavenumber n pi / L (n &lt; N) is its own group: the
-result gathers all of them (or only <code class="docutils literal notranslate"><span class="pre">n=</span></code>).</p>
+result gathers all of them (or only <code class="docutils literal notranslate"><span class="pre">n=</span></code>). <code class="docutils literal notranslate"><span class="pre">res.values</span></code> is in the order of the solver,
+tau modes included without <code class="docutils literal notranslate"><span class="pre">drift=</span></code>: the least stable mode is
+<code class="docutils literal notranslate"><span class="pre">res.values[res.order()[0]]</span></code>, not the largest of <code class="docutils literal notranslate"><span class="pre">res.values</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -872,8 +877,17 @@ and the admissible states (continuity and boundary conditions).</p>
 <dt class="sig sig-object py" id="conatus.model.Linearization.optimal_gain">
 <span class="sig-name descname"><span class="pre">optimal_gain</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">N</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">T</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">steps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scheme</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cpu'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dealias</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">which</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/model/linearization.html#Linearization.optimal_gain"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.model.Linearization.optimal_gain" title="Link to this definition">¶</a></dt>
 <dd><p>Optimal energy gain max E(t0 + T)/E(t0) over admissible perturbations of wavenumber
-<code class="docutils literal notranslate"><span class="pre">k</span></code> (conatus.growth.OptimalGain: <code class="docutils literal notranslate"><span class="pre">.G</span></code>, <code class="docutils literal notranslate"><span class="pre">.seed</span></code>, <code class="docutils literal notranslate"><span class="pre">.explain()</span></code>). The time stepper
-(IMEX Runge-Kutta: RK111, RK222, RK443) and dt = T/steps are yours, as in simulate().</p>
+<code class="docutils literal notranslate"><span class="pre">k</span></code> (conatus.growth.OptimalGain: <code class="docutils literal notranslate"><span class="pre">.G</span></code>, <code class="docutils literal notranslate"><span class="pre">.seed</span></code>, <code class="docutils literal notranslate"><span class="pre">.explain()</span></code>).</p>
+<p>About a time-periodic base the propagator is time-stepped with your scheme (IMEX
+Runge-Kutta: RK111, RK222, RK443) and dt = T/steps, as in simulate(); G is computed again
+with 2 x steps and a relative change above <code class="docutils literal notranslate"><span class="pre">GAIN_STEP_TOL</span></code> is warned
+(ResolutionWarning), the change is in <code class="docutils literal notranslate"><span class="pre">.step_change</span></code> and <code class="docutils literal notranslate"><span class="pre">explain()</span></code>. About a steady
+base <code class="docutils literal notranslate"><span class="pre">steps</span></code> and <code class="docutils literal notranslate"><span class="pre">scheme</span></code> are not used: the propagator of the linearized operator on
+the admissible states is computed directly, with a step chosen from the operator, and
+checked against a second computation. The measured relative change of G is in
+<code class="docutils literal notranslate"><span class="pre">.rounding</span></code> and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> (an estimate, not a bound); above <code class="docutils literal notranslate"><span class="pre">GAIN_STEP_TOL</span></code> it is
+warned (CorrectnessWarning), and a gain of which no digit is known is refused
+(ResolutionError).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1022,7 +1036,7 @@ depend on it; <code class="docutils literal notranslate"><span class="pre">lin.e
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

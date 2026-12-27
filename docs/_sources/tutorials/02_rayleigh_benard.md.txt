@@ -184,14 +184,14 @@ rounding, the cross-backend model of the test suite, and it is made **early** (2
 $Ra = 10^5$ the conduction state is violently unstable: the linearized problem has growth rates up
 to $\sigma \approx 225$ (wavenumber $2\pi$), and the flow saturates nonlinearly within the 200
 steps. Any rounding difference is amplified with it: after 200 steps two *CPU* evaluations of the
-same nonlinear terms (NumPy evaluator vs fused kernels) differ by $4\times10^{-6}$, as do CPU and
-GPU. Comparing trajectories of an unstable flow needs a
+same nonlinear terms (NumPy evaluator vs fused kernels) differ by $4\times10^{-6}$, and CPU and
+GPU by $1.1\times10^{-6}$. Comparing trajectories of an unstable flow needs a
 time horizon, stated with the tolerance.
 
-**Check.** After 20 steps CPU and GPU (fused kernels) agree to $8.6\times10^{-15}$ relative; the CUDA-graph
+**Check.** After 20 steps CPU and GPU (fused kernels) agree to $4.8\times10^{-15}$ relative; the CUDA-graph
 replay equals plain GPU steps exactly.
 
-### Output (as executed, one L40S, 2 October 2026, before 0.1.0; not rerun for this release)
+### Output (as executed for 0.5.3, one A100, 27 December 2026)
 
 ```{literalinclude} outputs/t02b_rayleigh_benard_gpu.txt
 :language: text

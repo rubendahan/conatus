@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -752,7 +752,7 @@ terms on whichever side you like.</p>
 <td><p>a vector and a scalar unknown with a role that Conatus checks (incompressibility, <a class="reference internal" href="boundary_conditions.html"><span class="doc">Boundary conditions</span></a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">m.given(U=lambda</span> <span class="pre">y:</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">y**2)</span></code></p></td>
-<td><p>a known field; the argument names say which coordinates it depends on</p></td>
+<td><p>a known field; the argument names say which coordinates it depends on. A vector: <code class="docutils literal notranslate"><span class="pre">m.given(rank=1,</span> <span class="pre">W=lambda</span> <span class="pre">theta,</span> <span class="pre">r:</span> <span class="pre">[r*np.sin(theta),</span> <span class="pre">0,</span> <span class="pre">0])</span></code>, one value per component</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">m.define(&quot;L2(f)</span> <span class="pre">=</span> <span class="pre">dy(dy(f))</span> <span class="pre">-</span> <span class="pre">alpha**2*f&quot;)</span></code></p></td>
 <td><p>a named operator, substituted where it is used</p></td>
@@ -775,15 +775,19 @@ terms on whichever side you like.</p>
 <p>Every unknown is declared before the equations. Names are checked: a name already used, a
 coordinate name, an operator name or a name starting with <code class="docutils literal notranslate"><span class="pre">tau_</span></code> is refused.</p>
 <p>A callable given by <code class="docutils literal notranslate"><span class="pre">m.given</span></code> is called on the grid to build the problem. <code class="docutils literal notranslate"><span class="pre">m.solve</span></code> and <code class="docutils literal notranslate"><span class="pre">m.simulate</span></code>
-then call it up to five more times per direction, off the grid, to check that the grid represents
-it. The check compares the variation of the callable (its mean removed), and every callable is
+then call it up to eleven more times per direction, off the grid, to check that the grid represents
+it. The check runs along two lines per direction. A feature narrower than its points, or off the two lines, can be missed: <code class="docutils literal notranslate"><span class="pre">sol.explain()</span></code> says so and names the width
+(3.8e-4 on <code class="docutils literal notranslate"><span class="pre">walls(-1,</span> <span class="pre">1)</span></code>). A difference above 1 % of the variation of the data at any point is
+warned; <code class="docutils literal notranslate"><span class="pre">sqrt(z)</span></code> at a wall is warned too, although its solution is accurate. The check compares the variation of the callable (its mean removed), and every callable is
 checked, also one that is small beside the others. Those calls do not change the computed values. The global NumPy and Python random states are
 restored. A callable that holds a random generator, gives two different answers at the same points,
 or takes more than one second per evaluation is not checked, and the <code class="docutils literal notranslate"><span class="pre">explain()</span></code> of a solve says so. A callable that
 counts its own calls sees the extra ones. On the disk, annulus, pipe, sphere, shell and ball the check
 runs along phi (and z on a pipe); the <code class="docutils literal notranslate"><span class="pre">explain()</span></code> of a solve says that the radial and theta
-directions are not sampled. On a mapped box the callable is not sampled off the grid, and
-<code class="docutils literal notranslate"><span class="pre">explain()</span></code> says so.</p>
+directions are not sampled. On a mapped box it runs along the periodic directions and the mapped
+vertical. Wall values that are zero in exact arithmetic but come out as rounding (about 1e-17) are named by
+<code class="docutils literal notranslate"><span class="pre">explain()</span></code> and not warned. On a line or half line a coefficient that does not decay is not checked: a structure of it
+that lies wholly between two grid points is missed, and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> only says that it does not decay.</p>
 <p>A function of your own enters the equations by its name. It is evaluated on the dealiased grid
 (not alias-free, as <code class="docutils literal notranslate"><span class="pre">explain()</span></code> says), and takes and returns arrays (CuPy arrays on the GPU):</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre tabindex="0"><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -828,10 +832,16 @@ directions are not sampled. On a mapped box the callable is not sampled off the 
 discrete system. So <code class="docutils literal notranslate"><span class="pre">solve()</span></code> also measures the spectral tail of each unknown along each direction: above
 <code class="docutils literal notranslate"><span class="pre">SOLVE_TAIL_TOL</span></code> it issues an <code class="docutils literal notranslate"><span class="pre">UnderResolvedWarning</span></code>, and <code class="docutils literal notranslate"><span class="pre">sol.explain()</span></code> prints the tail in every case.
 It never changes <code class="docutils literal notranslate"><span class="pre">N</span></code>: <code class="docutils literal notranslate"><span class="pre">resolution_report(sol.plan,</span> <span class="pre">sol)</span></code> estimates how many modes are needed. A tail is a
-necessary sign of convergence, not a proof. A direction below 8 mode numbers is not judged, nor is a mapped
-domain or a compound, Hermite or Laguerre direction. An unknown whose coefficients are all below <code class="docutils literal notranslate"><span class="pre">1e-10</span></code> of
-the largest unknown’s is not judged either, so a very large unknown can hide an unresolved small one.
-<code class="docutils literal notranslate"><span class="pre">explain()</span></code> says so, so compare two values of <code class="docutils literal notranslate"><span class="pre">N</span></code> there.
+necessary sign of convergence, not a proof. A direction below 8 mode numbers is not judged, and warned when its last coefficient is above
+<code class="docutils literal notranslate"><span class="pre">SOLVE_SHORT_LAST</span></code> (the larger of the last two from 5 modes on). On 4 modes a symmetric wall layer stays
+without a warning: its coefficients look like those of <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">z**2</span></code>, which is exact there. On the line and half line, change the <code class="docutils literal notranslate"><span class="pre">scale=</span></code> of the basis before raising <code class="docutils literal notranslate"><span class="pre">N</span></code>. A compound
+axis is judged piece by piece, a mapped domain along its mapped coordinate. Every unknown and every datum is judged on its own size,
+so a large unknown does not hide an unresolved small one. One whose values are measured to be rounding, or that
+is below <code class="docutils literal notranslate"><span class="pre">1e-10</span></code> of an unknown its equations couple it to, is not judged, and <code class="docutils literal notranslate"><span class="pre">explain()</span></code> says so.
+On an axis mapped to an infinite interval, a solution that decays slowly has coefficients that fall slowly
+too: the part left out is then much larger than the tail. It is estimated from the coefficients and by
+solving the same system cut to 7/8, 3/4 and 9/16 of its modes. A warning needs these estimates above the
+level, and gives a number when they agree within a factor of 5.
 On a Cartesian domain the right-hand side is read too, above <code class="docutils literal notranslate"><span class="pre">SOLVE_DATA_TAIL_TOL</span></code>, because integrating
 a step in the data can leave a small tail on the solution and wrong values. A solution with real content
 in the last 10 % of its modes is warned even if it is exact there, such as a polynomial of degree <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">-</span> <span class="pre">1</span></code>
@@ -1013,7 +1023,7 @@ problem, or a list of fields and parameters):</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -715,6 +715,12 @@
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">conatus.expert.</span></span><span class="sig-name descname"><span class="pre">NewtonSolver</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">problem</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">REQUIRED</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">damping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iterations</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ncc</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">params</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ncc_cutoff</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ncc_tail_tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-08</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/solvers/nlbvp.html#NewtonSolver"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.expert.NewtonSolver" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Newton for an NLBVP. The tolerance <code class="docutils literal notranslate"><span class="pre">tol</span></code> is required; damping and iteration budget have declared defaults.</p>
+<p><code class="docutils literal notranslate"><span class="pre">tol</span></code> is relative: the residual to the terms of each equation, and the last Newton step to the size of each
+unknown and to the length over which the equations change. What a converged solution guarantees is
+absolute: <code class="docutils literal notranslate"><span class="pre">solution.accuracy[name].error</span></code> estimates the distance of each unknown to the solution of the
+discrete equations (<code class="docutils literal notranslate"><span class="pre">UnknownAccuracy</span></code> says where it is weakest). A small deviation carried by a large unknown (T = theta + 1e6 w) is known to that
+absolute error, not to tol of itself. When the error is more than tol asks for, a <code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code>
+gives it.</p>
 <p><code class="docutils literal notranslate"><span class="pre">ncc</span></code> / <code class="docutils literal notranslate"><span class="pre">data</span></code>: fixed coefficient fields of the problem (e.g. the coordinate r used as a
 weight), passed as <code class="docutils literal notranslate"><span class="pre">FieldData</span></code> or callables of the grids, exactly as for <code class="docutils literal notranslate"><span class="pre">discretize</span></code>.</p>
 <dl class="field-list simple">
@@ -731,6 +737,12 @@ weight), passed as <code class="docutils literal notranslate"><span class="pre">
 </ul>
 </dd>
 </dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="conatus.expert.NewtonSolver.pieces">
+<span class="sig-name descname"><span class="pre">pieces</span></span><a class="headerlink" href="#conatus.expert.NewtonSolver.pieces" title="Link to this definition">¶</a></dt>
+<dd><p>(unknown, name, index) of each component of the nonlinear unknowns, and (equation, index) of each of the equations</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="conatus.expert.NewtonSolver.discrete_system">
 <span class="sig-name descname"><span class="pre">discrete_system</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">coeffs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">params</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">check</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/solvers/nlbvp.html#NewtonSolver.discrete_system"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.expert.NewtonSolver.discrete_system" title="Link to this definition">¶</a></dt>
@@ -855,6 +867,7 @@ regular where A is singular (folds in continuation), and that say so.</p>
             <ul>
 <li><a class="reference internal" href="#">conatus.expert.NewtonSolver</a><ul>
 <li><a class="reference internal" href="#conatus.expert.NewtonSolver"><code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code></a><ul>
+<li><a class="reference internal" href="#conatus.expert.NewtonSolver.pieces"><code class="docutils literal notranslate"><span class="pre">NewtonSolver.pieces</span></code></a></li>
 <li><a class="reference internal" href="#conatus.expert.NewtonSolver.discrete_system"><code class="docutils literal notranslate"><span class="pre">NewtonSolver.discrete_system()</span></code></a></li>
 <li><a class="reference internal" href="#conatus.expert.NewtonSolver.initial_coeffs"><code class="docutils literal notranslate"><span class="pre">NewtonSolver.initial_coeffs()</span></code></a></li>
 <li><a class="reference internal" href="#conatus.expert.NewtonSolver.solve"><code class="docutils literal notranslate"><span class="pre">NewtonSolver.solve()</span></code></a></li>
@@ -872,7 +885,7 @@ regular where A is singular (folds in continuation), and that say so.</p>
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

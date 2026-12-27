@@ -1,4 +1,4 @@
-import{i as e}from"./index-B3qKyB4j.js";import{a as t,i as n,n as r,s as i}from"./ui-DsKdAO95.js";/* empty css               */import{t as a}from"./Rich-C4DinPid.js";var o=`/conatus/assets/t00_first_steps_burgers-DvhRiWRh.png`,s=`/conatus/assets/t00_getting_started_rolls-CMzpMwXs.png`,c=`"""A Dedalus 3 script, written for tutorial 14 of Conatus (not taken from the Dedalus examples).
+import{a as e,i as t,n,s as r}from"./ui-Mrbn9Yp_.js";import{t as i}from"./Rich-rOBkVA_E.js";/* empty css               */import{i as a}from"./index-BjAo3QqE.js";var o=`/conatus/assets/t00_first_steps_burgers-DvhRiWRh.png`,s=`/conatus/assets/t00_getting_started_rolls-CMzpMwXs.png`,c=`"""A Dedalus 3 script, written for tutorial 14 of Conatus (not taken from the Dedalus examples).
 
 Onset of Rayleigh-Benard convection between two no-slip walls, periodic sideways, in diffusive
 units (length: the depth; time: depth^2 / thermal diffusivity). The temperature is the conduction
@@ -189,7 +189,7 @@ growth = {}
 for Ra in (1500, 2500):
     lin = convection(Ra).linearize(about={"u": 0, "T": lambda z: -z})   # fluid at rest, T = -z
     modes = lin.eigenvalues(N=24, k=np.pi)     # 24 Chebyshev modes across, roll wavenumber pi
-    growth[Ra] = modes.values.real.max()
+    growth[Ra] = modes.values[modes.order()[0]].real      # the least stable
     print(f"Ra = {Ra}: largest growth rate {growth[Ra]:+.6f}")
 # [/stability]
 
@@ -406,7 +406,7 @@ print(m.explain())                           # split, taus, pressure gauge, deal
 # [evp]
 lin = m.linearize(about={u: 0, T: lambda z: -z})          # conduction state T0 = -z
 modes = lin.eigenvalues(N=24, k=np.pi)                     # 24 Chebyshev modes, wavenumber pi
-sigma_evp = modes.values.real.max()
+sigma_evp = modes.values[modes.order()[0]].real             # the least stable mode
 print(lin.explain())
 print(f"EVP: growth rate of the k = pi roll at Ra = 2500: sigma = {sigma_evp:.10f}")
 # [/evp]
@@ -866,7 +866,7 @@ hp = cn.problems.pipe_evp(N=32, Re=1000.0, m=1, k=1.0)   # ready problem: equati
 print(hp.problem.name, "|", hp.notes.strip())   # hp.explain(): equations, bases, reference
 plan = cn.discretize(hp.problem, ncc=hp.ncc)
 res = eigenvalues(plan, plan.group(1, 1.0))         # one group per (m, k_z)
-top = res.values[np.argsort(-res.values.real)[:3]]
+top = res.values[res.order()[:3]]
 print("rightmost eigenvalues (m, k) = (1, 1):", np.round(top, 10))
 print(f"max backward residual {res.residuals.max():.1e}")
 s10 = eigenvalues(plan, plan.group(1, 0.0)).values  # k = 0 is also a group of this plan
@@ -878,7 +878,8 @@ def couette_growth(Re, k, N=24):
     """Largest growth rate of axisymmetric (m = 0) perturbations with axial wavenumber k."""
     tc = cn.problems.taylor_couette_evp(N=N, Re=Re, eta=0.5, mu=0.0, m=0, k=k)
     plan = cn.discretize(tc.problem, ncc=tc.ncc)
-    return eigenvalues(plan, plan.group(0, k)).values.real.max()
+    modes = eigenvalues(plan, plan.group(0, k))
+    return modes.values[modes.order()[0]].real
 
 
 Re_c = {k: brentq(lambda Re, k=k: couette_growth(Re, k), 60.0, 80.0, xtol=1e-6) for k in (3.10, 3.16, 3.22)}
@@ -1637,7 +1638,7 @@ assert np.abs(tracers.positions(unwrapped=True) - exact).max() < 1e-12
 assert drift < 1e-8
 print("checks passed: order 3 in time, Couette tracers exact, dye mass conserved")
 # [/checks]
-`,S=`# t00_first_steps: PASS (exit 0) in 8.4 s | 2026-12-18 | script sha256 ab11826364e6e045
+`,S=`# t00_first_steps: PASS (exit 0) in 6.9 s | 2026-12-27 | script sha256 ab11826364e6e045
 Model 'Burgers': Box(x=periodic((0, 6.28319))) (Cartesian box)
 Unknowns: u (scalar); parameters: nu = 0.1
 Equations as written:
@@ -1649,7 +1650,7 @@ Resolution: not chosen yet (simulate/eigenvalues/discretize(N=...))
 (compiler decisions, tau by tau and term by term: m.explain(full=True))
 kinetic energy at t = 2: E = 0.759908
 exact (Cole-Hopf): E = 0.759908, relative error 3.7e-11
-`,C=`# t00_getting_started: PASS (exit 0) in 77.7 s | 2026-12-18 | script sha256 aa3c621c10b74264
+`,C=`# t00_getting_started: PASS (exit 0) in 116.4 s | 2026-12-27 | script sha256 393dcbeb55cc7dc4
 Model 'Rayleigh-Benard': Box(x=periodic((0, 2)), z=walls(-0.5, 0.5)) (Cartesian box)
 Unknowns: u (velocity), p (pressure), T (scalar); parameters: Ra = 2500, Pr = 1
 Equations as written:
@@ -1668,7 +1669,7 @@ Ra = 2500: largest growth rate +5.542506
 Ra_c = 1707.7618   k_c = 3.11632
 measured growth rate 5.542508   eigenvalue 5.542506
 t = 6.0: Nu = 1.474455 (layer)  1.474455 (bottom plate)  1.474455 (top plate)
-Run <run id> (rb_Ra2500): state completed, status provisional, 50.7 s
+Run <run id> (rb_Ra2500): state completed, status provisional, 80.6 s
 Methods paragraph generated from the plan (edit before publishing):
 
 The IVP 'Rayleigh-Benard' for (u, p, T) was solved with Conatus. The domain is discretized as follows: x ∈ [0, 2) is periodic and expanded in a real (cosine/sine) Fourier series of 32 modes; z ∈ [-0.5, 0.5] is expanded in 24 Chebyshev polynomials of the first kind. Derivatives, basis conversions and multiplications by non-constant coefficients use the sparse, banded ultraspherical operators of Olver & Townsend, and boundary conditions are imposed with the generalized tau method (4 tau variable(s), each entering through a lift polynomial), following Burns et al. The Fourier directions decouple, giving 16 independent systems, one per wavenumber. Nonlinear terms are evaluated pseudospectrally with dealiasing factors 3/2 in x, 3/2 in z. The structural rank of every system was checked before factorization. Time integration uses the third-order, four-stage IMEX Runge–Kutta scheme (4,4,3) of Ascher, Ruuth & Spiteri, whose implicit diagonal is constant so that a single factorization serves all stages, with a constant step Δt = 0.0005. The implicit systems are solved by banded LU factorization with a low-rank (Woodbury) correction for the tau rows, batched over wavenumbers on CPU, in float64 arithmetic. The equations were declared in the native layer of Conatus as written on paper; the implicit-explicit split, the 4 tau term(s) (each in the equation where its unknown has its highest wall-normal order) and the pressure gauge and its integral constraint were placed by fixed, declared rules (listed by explain()). The dealiasing factor 3/2 is the declared default of the native layer ((p+1)/2 for the highest polynomial degree p = 2 of the equations in the unknowns and given fields, at least 3/2).
@@ -1676,7 +1677,7 @@ The IVP 'Rayleigh-Benard' for (u, p, T) was solved with Conatus. The domain is d
 Citations: olver2013, burns2020, ascher1997
 Facts used: kind=IVP, groups=16, N_x=32, N_z=24, zbasis=Chebyshev, taus=4, dealias={'x': 1.5, 'z': 1.5}, scheme=RK443, dt=0.0005, backend=cpu, native=True, dealias_default=True
 OK: onset at Reid & Harris' Ra_c and k_c; the simulation grows at the eigenvalue's rate and saturates into rolls carrying the same heat through both plates
-`,w=`# t01_orr_sommerfeld: PASS (exit 0) in 15.0 s | 2026-12-18 | script sha256 7be0a9044bffd144
+`,w=`# t01_orr_sommerfeld: PASS (exit 0) in 23.8 s | 2026-12-27 | script sha256 7be0a9044bffd144
 Model 'Orr-Sommerfeld'
 Geometry: Box(y=walls(-1, 1)) (Cartesian box)
   bases (fixed per geometry, sizes given at discretization):
@@ -1700,56 +1701,57 @@ Term placement:
       operator  dy(dy(U))*v   (linear, non-constant coefficient U)
       operator  -(-alpha**2*v + dy(dy(v)))*U   (linear, non-constant coefficient U)
 Boundary conditions -> tau terms (automatic, deterministic):
-  v = 0 at walls (left: y=-1): tau_v1 lifted into mode N_y-1 of [0] Orr_Sommerfeld -- v has its highest y-order (4) there; Chebyshev lift into the last modes
-  v = 0 at walls (right: y=1): tau_v2 lifted into mode N_y-2 of [0] Orr_Sommerfeld -- v has its highest y-order (4) there; Chebyshev lift into the last modes
-  dy(v) = 0 at walls (left: y=-1): tau_v3 lifted into mode N_y-3 of [0] Orr_Sommerfeld -- v has its highest y-order (4) there; Chebyshev lift into the last modes
-  dy(v) = 0 at walls (right: y=1): tau_v4 lifted into mode N_y-4 of [0] Orr_Sommerfeld -- v has its highest y-order (4) there; Chebyshev lift into the last modes
+  v = 0 at walls (left: y=-1): tau_v1 lifted into mode N_y-1, derivative basis lam=2 of [0] Orr_Sommerfeld -- v has its highest y-order (4) there; lift into the last modes of the derivative basis lam=2 (with Chebyshev lifts an equation of order 4 or more whose time derivative is not on its unknown alone, as in dt(lap(q)), can have false growing modes)
+  v = 0 at walls (right: y=1): tau_v2 lifted into mode N_y-2, derivative basis lam=2 of [0] Orr_Sommerfeld -- v has its highest y-order (4) there; lift into the last modes of the derivative basis lam=2 (with Chebyshev lifts an equation of order 4 or more whose time derivative is not on its unknown alone, as in dt(lap(q)), can have false growing modes)
+  dy(v) = 0 at walls (left: y=-1): tau_v3 lifted into mode N_y-3, derivative basis lam=2 of [0] Orr_Sommerfeld -- v has its highest y-order (4) there; lift into the last modes of the derivative basis lam=2 (with Chebyshev lifts an equation of order 4 or more whose time derivative is not on its unknown alone, as in dt(lap(q)), can have false growing modes)
+  dy(v) = 0 at walls (right: y=1): tau_v4 lifted into mode N_y-4, derivative basis lam=2 of [0] Orr_Sommerfeld -- v has its highest y-order (4) there; lift into the last modes of the derivative basis lam=2 (with Chebyshev lifts an equation of order 4 or more whose time derivative is not on its unknown alone, as in dt(lap(q)), can have false growing modes)
 Dealiasing: y: 3/2 (declared default 3/2 of the native layer: max(3/2, (p+1)/2) for the highest polynomial degree p = 2 of the equations in the unknowns and the given fields; on Fourier and polynomial bases a product of p fields, each truncated at the N modes of the resolution, is then computed without aliasing (a given field that is not resolved at N modes is truncated first: check its spectral tail); override with dealias=)
 Bases: Chebyshev(y, size=8, bounds=(-1.0, 1.0), dealias=3/2)
 Resolution: not chosen yet (simulate/eigenvalues/discretize(N=...))
-EVP result [single group (no Fourier direction)] (dense QZ (scipy.linalg.eig)): 7 finite modes kept by the filters below, 8 infinite (M singular on tau/boundary rows)
-  spectral-tail test (default, spurious='tail'): 0 of 7 modes flagged as spurious tau or unresolved modes (relative energy in the last 0.1 of the wall-normal coefficients above SPURIOUS_TAIL_TOL = 0.001); they are kept and ranked last by order()
-  kept 7 of 60 modes: resolution drift <= 1e-06 against 92 modes at the finer resolution; 53 unresolved or spurious (tau) modes removed
+EVP result [single group (no Fourier direction)] (dense QZ (scipy.linalg.eig)): 9 finite modes kept by the filters below, 8 infinite (M singular on tau/boundary rows)
+  spectral-tail test (default, spurious='tail'): 0 of 9 modes flagged as spurious tau or unresolved modes (relative energy in the last 0.1 of the wall-normal coefficients above SPURIOUS_TAIL_TOL = 0.001); they are kept and ranked last by order()
+  kept 9 of 60 modes: resolution drift <= 1e-06 against 92 modes at the finer resolution; 51 unresolved or spurious (tau) modes removed
+  kept modes paired one to one with the finer eigenvalues within 1e-05: 0 without one
   growth: growth = Im c, declared with the eigenvalue c
   modes sorted by decreasing imag part:
-  c =  2.375264888190e-01+3.739670622253e-03j  residual 4.5e-16, drift 6.9e-12
-  c =  9.646309154726e-01-3.516727756364e-02j  residual 4.8e-16, drift 7.3e-11
-  c =  9.646425099829e-01-3.518658363628e-02j  residual 4.9e-16, drift 1.7e-10
-  c =  2.772043438891e-01-5.089872753274e-02j  residual 5.4e-16, drift 1.0e-09
-  c =  9.363165149228e-01-6.320147641683e-02j  residual 3.9e-16, drift 3.0e-08
-  c =  9.363517179150e-01-6.325156402158e-02j  residual 3.9e-16, drift 6.8e-08
-  (4 more log line(s): pencil and infinite-eigenvalue checks, solver settings: explain(full=True))
-c = 0.2375264888+0.0037396706j   backward residual 4.5e-16
-EVPMode 0 [single group (no Fourier direction)]: eigenvalue 0.237526488819+0.00373967062225j, residual 4.5e-16
+  c =  2.375264888366e-01+3.739670616469e-03j  residual 5.4e-16, drift 7.3e-11
+  c =  9.646309154629e-01-3.516727763145e-02j  residual 5.0e-16, drift 1.3e-11
+  c =  9.646425100629e-01-3.518658377539e-02j  residual 4.2e-16, drift 3.0e-11
+  c =  2.772043440624e-01-5.089872706068e-02j  residual 7.9e-16, drift 1.1e-09
+  c =  9.363165385262e-01-6.320149111066e-02j  residual 3.8e-16, drift 5.8e-09
+  c =  9.363517791218e-01-6.325155677416e-02j  residual 4.4e-16, drift 1.3e-08
+  (3 more log line(s): pencil and infinite-eigenvalue checks, solver settings: explain(full=True))
+c = 0.2375264888+0.0037396706j   backward residual 5.4e-16
+EVPMode 0 [single group (no Fourier direction)]: eigenvalue 0.237526488837+0.00373967061647j, residual 5.4e-16
   unknowns: v (complex grid values on the non-dealiased grid, y: 64; tau variables left out)
   normalisation: max |q| = 1 for the first non-zero unknown (declaration order), the maximum of its spectral expansion over the domain (between the grid points), real and positive there (equal maxima: the one of smallest coordinate; a periodic axis along which |q| is constant: the start of the period); the other unknowns scaled by the same complex factor (here: v, max |v| = 1 at the maximum of its expansion (between the grid points), phase there (ties by position, flat periodic axes at their start))
-CriticalPoint Re_c = 5772.221816 at alpha=1.020547435 (20 neutral-curve evaluations)
+CriticalPoint Re_c = 5772.221817 at alpha=1.020547435 (20 neutral-curve evaluations)
   start: Re = 6000 (bracket midpoint (default))
   tolerance: |dRe| <= 1e-09 |Re| + 2e-09
   growth = Im c, declared with the eigenvalue c
   minimum over alpha: neutral Re at 9 points of (0.98, 1.06) (OVER_SCAN_POINTS = 9, spacing 0.01); a minimum narrower than the spacing is not seen (raise over_points)
-  local minima of the scan refined (1): Re = 5772.221816 at alpha = 1.020547435
-  scan of 10 points of the bracket (BRACKET_SCAN_POINTS = 8 interior): 1 sign change(s) of the growth of the least stable admissible mode, in (5666.67, 5888.89); the returned Re_c = 5772.221816: growth increases through 0 as Re increases
+  local minima of the scan refined (1): Re = 5772.221817 at alpha = 1.020547435
+  scan of 10 points of the bracket (BRACKET_SCAN_POINTS = 8 interior): 1 sign change(s) of the growth of the least stable admissible mode, in (5666.67, 5888.89); the returned Re_c = 5772.221817: growth increases through 0 as Re increases
   bracket ends (least stable admissible mode, full QZ): growth -1.513e-03 at Re = 5000, 1.578e-03 at Re = 7000; 1 sign change(s) at the 10 scan points
-  spectral-tail test passed 35 of 60 (SPURIOUS_TAIL_TOL = 0.001); the spectral-tail test set aside 2 mode(s) of larger growth than every mode it kept (largest: sigma = 0.01803591901+2454.723332j, growth 2.455e+03, tail 1.0e+00): spurious tau or unresolved modes; raise N, or spurious='none' to select them; drift test kept 13 of 60 (resolution drift <= 1e-06 against the finer pencil [single group (no Fourier direction)] size (100, 100)) finite modes (8 infinite)
-  at the critical point: spectral-tail test passed 35 of 60 (SPURIOUS_TAIL_TOL = 0.001); the spectral-tail test set aside 2 mode(s) of larger growth than every mode it kept (largest: sigma = 0.01678227819+2495.52033j, growth 2.496e+03, tail 1.0e+00): spurious tau or unresolved modes; raise N, or spurious='none' to select them; drift test kept 14 of 60 (resolution drift <= 1e-06 against the finer pencil [single group (no Fourier direction)] size (100, 100)) finite modes (8 infinite)
-  ParametricEVP [single group (no Fourier direction)] size (68, 68): Re: exponents -1..0 (nominal 10000.0), alpha: exponents -1..3 (nominal 1.0); 5 coefficient matrices from 10 plans at roots of unity (5 matrices and 15399 entries at rounding level discarded: |entry| <= 1e-13 x its largest modulus over the plans; an evaluation where they could exceed RECON_TOL of the pencil is refused); reconstruction error at an independent real point 3.5e-16 (refused above 1e-10); pencil L + sM: structural rank 68/68, regular at a generic s (equilibrated sigma_min/sigma_max = 3.8e-04); mode tracking: bordered Newton, declared defaults TRACK_TOL = 1e-13, TRACK_MAX_ITERATIONS = 30
-  verification: full QZ at the critical point, tracked mode is the least stable admissible one (max growth -3.7e-16), residual 3.7e-20
-  TrackedMode sigma = 2.640002587913e-01-3.077129480921e-18j at {'alpha': 1.0205474348257149, 'Re': np.float64(5772.221816218022)}: residual 3.7e-20 after 1 bordered-Newton iterations; left vector available (sensitivities)
+  spectral-tail test passed 34 of 60 (SPURIOUS_TAIL_TOL = 0.001); drift test kept 14 of 60 (resolution drift <= 1e-06 against the finer pencil [single group (no Fourier direction)] size (100, 100)) finite modes (8 infinite)
+  ParametricEVP [single group (no Fourier direction)] size (68, 68): Re: exponents -1..0 (nominal 10000.0), alpha: exponents -1..3 (nominal 1.0); 5 coefficient matrices from 10 plans at roots of unity (5 matrices and 15367 entries at rounding level discarded: |entry| <= 1e-13 x its largest modulus over the plans; an evaluation where they could exceed RECON_TOL of the pencil is refused); reconstruction error at an independent real point 3.5e-16 (refused above 1e-10); pencil L + sM: structural rank 68/68, regular at a generic s (equilibrated sigma_min/sigma_max = 3.8e-04); mode tracking: bordered Newton, declared defaults TRACK_TOL = 1e-13, TRACK_MAX_ITERATIONS = 30
+  verification: full QZ at the critical point, tracked mode is the least stable admissible one (max growth -2.2e-16), residual 5.2e-20
+  TrackedMode sigma = 2.640002587871e-01+8.551469621347e-18j at {'alpha': 1.0205474348161345, 'Re': np.float64(5772.2218165314125)}: residual 5.2e-20 after 1 bordered-Newton iterations; left vector available (sensitivities)
 Re_c = 5772.2218   alpha_c = 1.020547
 dc/dRe = -4.213e-06+3.428e-07j
-Verification report: 9 checks, 0 to investigate by hand
+Verification report: 10 checks, 0 to investigate by hand
   [PASS] pencil reconstruction: 3.48e-16 (threshold 1e-10) — parametric L(p), M(p) vs a directly assembled plan
   [PASS] pencil regular: 0.00e+00 (threshold 5e-01) — pencil L + sM: structural rank 68/68, regular at a generic s (equilibrated sigma_min/sigma_max = 3.8e-04)
-  [PASS] right residual: 3.65e-20 (threshold 1e-12) — ||(L + sigma M) x|| backward error, measured on the current vector
-  [PASS] left residual: 1.67e-20 (threshold 1e-12) — ||y^H (L + sigma M)|| backward error, measured on the current vector
-  [PASS] spectral tail: 1.72e-10 (threshold 1e-08) — last 4 coefficients / max along the non-periodic axis, per component, Fourier line and piece of each unknown (NaN: not measured). A small tail is necessary for a resolved mode, not sufficient: it does not measure the eigenvalue error, the Fourier directions or aliasing
-  [PASS] d sigma/d Re Taylor test: 4.44e-09 (threshold 1e-05) — exact sensitivity vs central difference of tracked sigma
+  [PASS] right residual: 5.23e-20 (threshold 1e-12) — ||(L + sigma M) x|| backward error, measured on the current vector
+  [PASS] left residual: 1.95e-20 (threshold 1e-12) — ||y^H (L + sigma M)|| backward error, measured on the current vector
+  [PASS] eigenvalue conditioning: 2.01e-12 (threshold 1e-06) — condition number x backward residual: relative error that rounding allows on the eigenvalue. Large for a strongly non-normal operator (advection or shear dominated), whatever the resolution, the residuals and the spectral tail; inf for a defective one
+  [PASS] spectral tail: 1.55e-10 (threshold 1e-08) — last 4 coefficients / max along the non-periodic axis, per component, Fourier line and piece of each unknown (NaN: not measured). A small tail is necessary for a resolved mode, not sufficient: it does not measure the eigenvalue error, the Fourier directions or aliasing
+  [PASS] d sigma/d Re Taylor test: 4.45e-09 (threshold 1e-05) — exact sensitivity vs central difference of tracked sigma
   [PASS] d sigma/d alpha Taylor test: 7.60e-09 (threshold 1e-05) — exact sensitivity vs central difference of tracked sigma
   [PASS] critical point mode: 0.00e+00 (threshold 5e-01) — recorded by critical(): its full QZ at the critical point found the tracked mode the least stable (not repeated here)
-  [PASS] critical growth: 3.08e-18 (threshold 1e-10) — growth of the critical mode at the neutral value, measured on its current eigenvalue
+  [PASS] critical growth: 8.55e-18 (threshold 1e-10) — growth of the critical mode at the neutral value, measured on its current eigenvalue
 OK: c and Re_c agree with Orszag (1971) to the published digits; alpha_c within 2e-5
-`,T=`# t02a_rayleigh_benard_cpu: PASS (exit 0) in 14.7 s | 2026-12-18 | script sha256 90eb240188d497ff
+`,T=`# t02a_rayleigh_benard_cpu: PASS (exit 0) in 22.6 s | 2026-12-27 | script sha256 a562e61ae7292af8
 Model 'Rayleigh-Benard 2D': Box(x=periodic((0, 2)), z=walls(-0.5, 0.5)) (Cartesian box)
 Unknowns: u (velocity), p (pressure), T (scalar); parameters: Ra = 2500, Pr = 1
 Equations as written:
@@ -1781,9 +1783,9 @@ Initial state: T given; u, p start at zero
 IVPSolver(scheme=RK443, dt=0.0005, constant step, backend=cpu)
   scheme: RK443: IMEX Runge–Kutta (4 stages), implicit L-stable SDIRK3 on L, explicit 4-stage Runge–Kutta on F; global order 3 (Ascher, Ruuth & Spiteri 1997, (4,4,3))
   algebraic rows: 451 rows without time derivative (boundary conditions, constraints, gauges) imposed exactly at the time of each solve
-  unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers)
+  unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers); 1 combination(s) of them that the imposed rows fix (a pressure level, taus alone in a row) keep the value of the solve
   finite-state check: every 100 steps (default), at the end of each run call and before each checkpoint/output write (NaN/inf -> NumericalError naming step, time and unknown; check_finite=False turns it off)
-  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far); the tail is an indicator, not an error bound (near a wall layer the error can be 10 to 100 times the tail without a warning)
+  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far); the tail is an indicator, not an error bound (near a wall layer the error can be 10 to 100 times the tail: a Chebyshev, Legendre, Hermite or Laguerre direction also warns when its wall tail exceeds 0.001; the radius of a disk or a ball has no such check)
 (compiler decisions, tau by tau and term by term, and the solver layout: sim.explain(full=True))
 CFL time step at safety 0.5: 2.18e+01  (a stability indicator, not an error)
 IVP: measured growth rate sigma = 5.5425080072 over t in [0.30, 0.80]
@@ -1793,15 +1795,15 @@ The IVP 'Rayleigh-Benard 2D' for (u, p, T) was solved with Conatus. The domain i
 
 Citations: olver2013, burns2020, ascher1997
 Facts used: kind=IVP, groups=8, N_x=16, N_z=24, zbasis=Chebyshev, taus=4, dealias={'x': 1.5, 'z': 1.5}, scheme=RK443, dt=0.0005, backend=cpu, native=True, dealias_default=True
-resume_or_start('<path>/rb_chain_hr0yca93/chk'): continued from checkpoint_000000600.h5 (iteration 600, t = 0.3); outputs without mode= continue their file (mode='resume')
-AnalysisFile <path>/rb_chain_hr0yca93/rb.h5 (HDF5, conatus.analysis/1): every 100 steps (= 0.05 time units), 17 write(s) so far [mode 'resume' chosen by resume_or_start (restart)]
+resume_or_start('<path>/rb_chain_y4pwwg1o/chk'): continued from checkpoint_000000600.h5 (iteration 600, t = 0.3); outputs without mode= continue their file (mode='resume')
+AnalysisFile <path>/rb_chain_y4pwwg1o/rb.h5 (HDF5, conatus.analysis/1): every 100 steps (= 0.05 time units), 17 write(s) so far [mode 'resume' chosen by resume_or_start (restart)]
 17 rows, t = 0.00 ... 0.80, kinetic energy at the end 1.028e-06
 OK: the IVP grows at the EVP rate; the EVP matches the psi-theta formulation; the two-job chain is the uninterrupted run bit for bit
-`,E=`# t02b_rayleigh_benard_gpu: PASS (exit 0) in 13.1 s | 2026-12-18 | script sha256 307d3e6a72410df0
-cpu: 20.30 ms per step
-gpu: 0.59 ms per step
+`,E=`# t02b_rayleigh_benard_gpu: PASS (exit 0) in 26.3 s | 2026-12-27 | script sha256 307d3e6a72410df0
+cpu: 40.57 ms per step
+gpu: 1.35 ms per step
 Simulation of 'Rayleigh-Benard 2D' at N = x: 128, z: 64: RK443, dt = 0.0002, backend cuda
-  operators reused from an earlier simulate() of this model (64 groups, 3.2 MiB; same equations, conditions, data, parameters, N and dealiasing; the factorisation for this scheme and dt is new)
+  operators reused from an earlier simulate() of this model (64 groups, 3.2 MiB; same equations, conditions, data, parameters, functions, N and dealiasing; the factorisation for this scheme and dt is new)
 Parameters in use (compiled into this simulation): Ra = 100000, Pr = 1
 Problem: IVP (a time derivative dt() appears)
 Time stepping: 7 linear term(s) implicit; nonlinear terms explicit (momentum, heat)
@@ -1813,16 +1815,16 @@ IVPSolver(scheme=RK443, dt=0.0002, constant step, backend=cuda)
   scheme: RK443: IMEX Runge–Kutta (4 stages), implicit L-stable SDIRK3 on L, explicit 4-stage Runge–Kutta on F; global order 3 (Ascher, Ruuth & Spiteri 1997, (4,4,3))
   F: fused kernels (f_backend='fused')
   algebraic rows: 8891 rows without time derivative (boundary conditions, constraints, gauges) imposed exactly at the time of each solve
-  unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers)
+  unknowns without time derivative fixed by the evolution rows (multipliers): p, 3 tau unknowns: the step's mean of the multiplier extrapolated to the new time (second order; first order on the first step after a new state, a restart or a rejected adaptive step; the flow maps (FlowMap, sim.flowmap) write the step mean itself, which does not depend on the input multipliers); 1 combination(s) of them that the imposed rows fix (a pressure level, taus alone in a row) keep the value of the solve
   finite-state check: every 100 steps (default), at the end of each run call and before each checkpoint/output write (NaN/inf -> NumericalError naming step, time and unknown; check_finite=False turns it off)
-  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far); the tail is an indicator, not an error bound (near a wall layer the error can be 10 to 100 times the tail without a warning)
+  resolution check: with the finite-state check, the relative spectral tail of each unknown and direction above 0.001 warns once (none so far); the tail is an indicator, not an error bound (near a wall layer the error can be 10 to 100 times the tail: a Chebyshev, Legendre, Hermite or Laguerre direction also warns when its wall tail exceeds 0.001; the radius of a disk or a ball has no such check)
 (compiler decisions, tau by tau and term by term, and the solver layout: sim.explain(full=True))
-gpu + CUDA graph: 0.52 ms per step
+gpu + CUDA graph: 0.74 ms per step
 after 20 steps: relative max |T_cpu - T_gpu| = 4.8e-15; graph vs plain = 0.0e+00
 after 200 steps: max |T_cpu - T_gpu| = 1.1e-06 (rounding amplified by the instability)
 OK: CPU and GPU agree to rounding; the graph replay is the same computation
-`,D=`# t03_symmetries: PASS (exit 0) in 1.5 s | 2026-12-18 | script sha256 06b9053531b4dd1f
- full space: leading sigma = +1.6955e-06   n = 268   QZ 137.0 ms   residual 1.4e-15
+`,D=`# t03_symmetries: PASS (exit 0) in 2.6 s | 2026-12-27 | script sha256 06b9053531b4dd1f
+ full space: leading sigma = +1.6955e-06   n = 268   QZ 228.4 ms   residual 1.4e-15
 unknowns of the perturbation problem: du, dp, dT, dtau_u1, dtau_u2, dtau_T1, dtau_T2, dtau_p
 Symmetry subspace: Z2 (order 2)
   generator: Reflection(z -> -z): reflection of z about z = 0; vector components along it change sign, others do not
@@ -1837,7 +1839,7 @@ Symmetry subspace: Z2 (order 2)
   du         odd under Reflection(z -> -z)
   expected reduction: up to x2 per reflection, x m0 per m0-fold rotation (adapted bases: parity blocks, kept azimuthal classes, docs/site/tutorials/03_symmetries.md)
   WARNING: computing in the invariant subspace hides symmetry-breaking instabilities; a symmetric solution is not declared stable before symmetry_breaking_check().
-onset class: leading sigma = +1.6955e-06   n = 134   QZ  66.0 ms   residual 2.6e-15
+onset class: leading sigma = +1.6955e-06   n = 134   QZ 120.5 ms   residual 2.6e-15
 Symmetry subspace: Z2 (order 2)
   generator: Reflection(z -> -z): reflection of z about z = 0; vector components along it change sign, others do not
   T0         odd under Reflection(z -> -z)
@@ -1871,11 +1873,11 @@ Under Reflection(z -> -z):
   dtau_p     odd -> constant along the mirror direction and odd: vanishes identically
   BC [3] and [5] are mirror images under Reflection(z -> -z): redundant in the subspace, one of them (and its tau) is dropped at discretization
   BC [4] and [6] are mirror images under Reflection(z -> -z): redundant in the subspace, one of them (and its tau) is dropped at discretization
-other class: leading sigma = -4.2627e+01   n = 134   QZ  63.4 ms   residual 3.2e-15
+other class: leading sigma = -4.2627e+01   n = 134   QZ 115.7 ms   residual 3.2e-15
 refused: equation 's*du - Pr*lap(du) + lift(dtau_u1, z, -1) + grad(dp) + lift(dtau_u2, z, -2) - Ra*dT*Pr*ez = 0' is not equivariant under Reflection(z -> -z): term '-Ra*dT*Pr*ez' is odd but 's*du' is even. The term breaks the declared symmetry (fix the parities or drop the symmetry).
   docs:  guide/errors#symmetrybreakingerror  (python -m conatus docs guide/errors)
 OK: neutral mode at Reid & Harris' (Ra_c, k_c) in the onset class, n = 134 vs 268
-`,O=`# t04_bratu: PASS (exit 0) in 5.0 s | 2026-12-18 | script sha256 997fc91ce53266ca
+`,O=`# t04_bratu: PASS (exit 0) in 8.8 s | 2026-12-27 | script sha256 997fc91ce53266ca
 Model 'Bratu': Box(x=walls(-1, 1)) (Cartesian box)
 Unknowns: u (scalar); parameters: lam = 0.3
 Equations as written:
@@ -1894,6 +1896,10 @@ Newton on NLBVP 'Newton step of Bratu': converged in 4 iteration(s)
   k= 3  |F|=8.715e-15  |F|/scale=1.336e-14  |dx|=2.540e-15  worst: equation [0] lift(tau_u1, x, -1) + lam*exp(u) + dx(dx(u)) + lift(tau_u2, 
   k= 4  |F|=1.110e-16  |F|/scale=1.702e-16  |dx|=-  worst: equation [0] lift(tau_u1, x, -1) + lam*exp(u) + dx(dx(u)) + lift(tau_u2, 
   observed orders: 1.98
+  accuracy u: error about 8.7e-16 (absolute, discrete equations); the equations change over 3.8e+00, variation 8.7e-02, last step 5.7e-17
+  accuracy tau_u1: error about 6.6e-34 (absolute, discrete equations); the equations change over not measured, variation 0.0e+00, last step 0.0e+00
+  accuracy tau_u2: error about 1.1e-17 (absolute, discrete equations); the equations change over not measured, variation 3.3e-18, last step 1.1e-17
+  note: tolerance tol = 1e-13 is below the rounding of the residual (2.2e-13 x the terms of the equations: equation [1] u(x=-1) = 0: rounding floor 3.8e-14 = 2.2e-13 x its own terms; equation [2] u(x=1) = 0: rounding floor 3.8e-14 = 2.2e-13 x its own terms): the last Newton step decides; loosen tol if it does not converge
   note: trivial-state check: max |u| = 8.665e-02 vs 1e-08 x the guess (0.000e+00)
   note: resolution check: largest spectral tail 1.8e-20 (u along x, N = 64), below SOLVE_TAIL_TOL = 0.0001; a tail is a necessary sign of convergence, not a proof
 Pseudo-arclength branch: 7 points, p in [0.3, 0.87704], stop: max_points = 6 reached
@@ -1905,7 +1911,7 @@ Pseudo-arclength branch: 7 points, p in [0.3, 0.87704], stop: max_points = 6 rea
   fold at p = 0.878457679781 between points (2, 3): |t_p| = 1.9e-16 at the located point, |G|/scale = 7.8e-17 [located by |t_p| <= fold_tol = 1e-12 (default)]
 fold: lam_c = 0.87845767978129
 OK: lam_c within 1.1e-16 of the closed form 0.87845767978129
-`,k=`# t05_ks_orbits: PASS (exit 0) in 38.8 s | 2026-12-18 | script sha256 1481734c97ed43b4
+`,k=`# t05_ks_orbits: PASS (exit 0) in 65.5 s | 2026-12-27 | script sha256 1481734c97ed43b4
 equilibrium: space=antisymmetric subspace R u = u (cos components frozen at 0), mean frozen
   relative residual 1.269e-16 (7 Newton iterations), energy E = 0.260873, status provisional
   note: residual = ‖v(u)‖/‖u‖ with v = M⁻¹(F − L u), evaluated in the full space
@@ -1913,12 +1919,12 @@ equilibrium: space=antisymmetric subspace R u = u (cos components frozen at 0), 
   note: find_equilibrium: residual scale = largest term of the equation at the seed, ‖M⁻¹F(u0)‖ 1.428e-01, ‖M⁻¹L u0‖ 7.491e-02
   note: trivial-state threshold: ‖u‖ < 1e-08 × 1 (the seed's norm) ⇒ retracted
   equilibrium_eigenvalues: space: full space without the mean (mean row measured 5.5e-19 relative: conserved to rounding, its eigenvalue 0 dropped)
-E1: energy 0.2609, residual 1.3e-16; leading eigenvalues [0.1308+0.3341j 0.1308-0.3341j 0.0824-0.3402j 0.0824+0.3402j]
+E1: energy 0.2609, residual 1.3e-16; leading eigenvalues [0.1308+0.3341j 0.1308-0.3341j 0.0824+0.3402j 0.0824-0.3402j]
 E2: energy 0.4382, residual 7.0e-16
 TW1: c = 0.73699, energy 0.4649, residual 2.6e-16
 ppo: T = 10.252881, residual 2.2e-14; mu_1 = 0.033208, theta_1 = 2.0079
 OK: E1, E2, TW1 and ppo_10.25 agree with the published digits
-`,A=`# t08_polar: PASS (exit 0) in 8.6 s | 2026-12-18 | script sha256 599eff30f5da35ed
+`,A=`# t08_polar: PASS (exit 0) in 34.3 s | 2026-12-27 | script sha256 e78c5e63b2dd2a26
 Model 'vibrating drum': Disk(radius=1) (disk)
 Unknowns: T (scalar)
 Eigenvalue: s; growth = Re s, declared with the eigenvalue s
@@ -1938,7 +1944,7 @@ max backward residual 3.6e-14
 neutral Re(k): {3.1: 68.2054, 3.16: 68.1863, 3.22: 68.2021}
 minimum of Re(k): k_c = 3.162, Re_c = 68.1863
 OK: drum = Bessel zeros; pipe eigenvalues to 1e-10 of Meseguer & Trefethen; Re_c(3.16) = 68.1863; k_c = 3.162
-`,j=`# t10_bifurcations: PASS (exit 0) in 4.4 s | 2026-12-18 | script sha256 6cba9156f3e55076
+`,j=`# t10_bifurcations: PASS (exit 0) in 8.5 s | 2026-12-27 | script sha256 6cba9156f3e55076
 DynamicalSystem: M dx/dt = G(x; p), n = 3, origin: IR: Lorenz (0-D: one constant Fourier mode)
   parameters: r = 0.5
   mass matrix: identity
@@ -2028,10 +2034,10 @@ Ginzburg–Landau at k_c = 1, r_c = 0:
   σ_kk: 4th-order central differences, h = 0.01 (declared); |4th − 2nd order| = 1.0e-04
   g = 4 g3 (u = A e^{ikx} + c.c. = 2|A| cos kx)
 CHECK r_H = 24.736842105263 (470/19 = 24.736842105263), l1 = 2.655190e-04 > 0; SH: A^2/r = 1.333333333333 (4/3), xi0^2 = 4.0000000000, g0 = 3.000000000000
-`,M=`# t11_runs: PASS (exit 0) in 2.1 s | 2026-12-18 | script sha256 8a4e7db6a6b083fd
-Run <run id> (heat_k0.1): state completed, status provisional, 0.0507 s
-Run <run id> (heat_k0.2): state completed, status provisional, 0.0339 s
-Run <run id> (heat_k0.4): state completed, status provisional, 0.0329 s
+`,M=`# t11_runs: PASS (exit 0) in 2.5 s | 2026-12-27 | script sha256 8a4e7db6a6b083fd
+Run <run id> (heat_k0.1): state completed, status provisional, 0.0845 s
+Run <run id> (heat_k0.2): state completed, status provisional, 0.0532 s
+Run <run id> (heat_k0.4): state completed, status provisional, 0.0527 s
 <run id>  completed certified   rate=1.8000000002184402, rel_error=1.2135564158515738e-10
 <run id>  completed certified   rate=3.600000003494189, rel_error=9.706080383864446e-10
 compare <run id> (a) vs <run id> (b)
@@ -2040,19 +2046,19 @@ compare <run id> (a) vs <run id> (b)
   numerics problem.parameters.kappa: 0.2 -> 0.4
   result rate: a=1.8000000002184402 b=3.600000003494189 (rel. diff 5.000e-01)
   result rel_error: a=1.2135564158515738e-10 b=9.706080383864446e-10 (rel. diff 8.750e-01)
-  code: identical executed tree; git 6673d2b8e3 -> 6673d2b8e3
+  code: identical executed tree; git d55601b122 -> d55601b122
 reproduce <run id> -> <run id>: bit-for-bit identical
   code: identical to the recorded code
   steps: 200
   compared: end state: X, multistep history (), t, iteration
   differ: nothing
   independent check: recorded state_end.npz vs solver state now: identical (2 entries, sha256 of the bytes of every array); file against file (<run id> vs <run id> state_end.npz): identical (2 entries, sha256 of the bytes of every array)
-conatus.runs cache hit: nothing computed; state after 200 steps read from run <run id> (took 0.033315 s); key ab5b98c09539, report in run <run id>.cache_report
+conatus.runs cache hit: nothing computed; state after 200 steps read from run <run id> (took 0.053444 s); key 1a3008be37cf, report in run <run id>.cache_report
 {'hit': True, 'reused_from': '<run id>', 'computed': 'nothing: 0 steps taken'}
 <run id> (this run)
   └─ <run id> (cache reuse)
 OK: decay rates exact, query, bit-for-bit reproduce, cache only on request
-`,ie=`# t12_chaos_ensembles: PASS (exit 0) in 102.5 s | 2026-12-18 | script sha256 26241358f979bb75
+`,ie=`# t12_chaos_ensembles: PASS (exit 0) in 135.8 s | 2026-12-27 | script sha256 26241358f979bb75
 Lyapunov spectrum of the discrete map (RK443, dt = 0.01, backend = cpu): 3 vector(s), 32 trajectory(ies)
   transient 1000 steps, tangent transient 1000 steps, average over T = 100 per trajectory (1000 QR every 10 steps = 0.1)
   inner product: Euclidean on the coefficient vector; projection: none; seed 1
@@ -2086,7 +2092,7 @@ wavemaker maximum S = 0.137574776291 at |x| < 1e-6
 d lambda/d mu_2 = 3.884434935076-1.608985632262j (density)  3.884434935075-1.608985632263j (pencil)
 DMD (exact, rank 4, Δt = 0.5, amplitudes 'optimal', quadrature product): ω = -0.5576888455-0.6478201372j (|b| 1.41, res 5.0e-14); ω = -0.7130705487-0.5834598021j (|b| 0.707, res 4.4e-13); ω = -0.8684890607-0.5191172936j (|b| 0.424, res 1.1e-12); ω = -1.024019642-0.4550020082j (|b| 0.316, res 6.3e-13); misfit 3.2e-14; amplitudes at t = 0; principal log (|Im ω| < π/Δt = 6.28319). 
 OK: wavemaker and d lambda/d mu_2 match the closed forms; DMD finds the four least stable eigenvalues
-`,P=`# t14_from_dedalus: PASS (exit 0) in 4.8 s | 2026-12-18 | script sha256 5a740420eb488748
+`,P=`# t14_from_dedalus: PASS (exit 0) in 4.8 s | 2026-12-27 | script sha256 5a740420eb488748
 native model: t = 0.020, max|u| = 4.225e-02
 Dedalus -> Conatus: rb_cell_dedalus.py
   39 translated, 0 approximated, 0 unsupported, 0 skipped (output only)
@@ -2144,15 +2150,15 @@ Line-by-line report:
 translation: t = 0.020 after 40 steps, max|u| = 4.225e-02
 nz = 12: native vs translated, relative difference th 1.2e-06, u 3.0e-07
 nz = 16: native vs translated, relative difference th 7.2e-09, u 2.2e-10
-nz = 32: native vs translated, relative difference th 3.8e-15, u 2.8e-15
+nz = 32: native vs translated, relative difference th 4.2e-15, u 2.1e-15
 PASS
-`,F=`# t14b_dedalus_check: PASS (exit 0) in 6.6 s | 2026-12-18 | script sha256 763cece2d005a63e
+`,F=`# t14b_dedalus_check: PASS (exit 0) in 5.0 s | 2026-12-27 | script sha256 763cece2d005a63e
 Conatus: t = 0.020 after 40 steps
-2026-12-18 22:11:40,977 dedalus 0/1 WARNING :: Threading has not been disabled. This may massively degrade Dedalus performance.
-2026-12-18 22:11:40,978 dedalus 0/1 WARNING :: We strongly suggest setting the "OMP_NUM_THREADS" environment variable to "1".
-Dedalus: t = 0.020; relative difference th 1.2e-14, u 6.2e-15
+2026-12-27 01:26:03,175 dedalus 0/1 WARNING :: Threading has not been disabled. This may massively degrade Dedalus performance.
+2026-12-27 01:26:03,175 dedalus 0/1 WARNING :: We strongly suggest setting the "OMP_NUM_THREADS" environment variable to "1".
+Dedalus: t = 0.020; relative difference th 3.0e-14, u 3.8e-15
 PASS
-`,I=`# t15_ks_covariant: PASS (exit 0) in 28.1 s | 2026-12-18 | script sha256 77224d7831ae3936
+`,I=`# t15_ks_covariant: PASS (exit 0) in 44.6 s | 2026-12-27 | script sha256 77224d7831ae3936
 Lyapunov spectrum of the discrete map (RK443, dt = 0.05, backend = cpu): 12 vector(s), 4 trajectory(ies)
   transient 2000 steps, tangent transient 1000 steps, average over T = 200 per trajectory (400 QR every 10 steps = 0.5)
   inner product: Euclidean on the coefficient vector; projection: zero mean: the wavenumber-zero coefficient of u set to 0 in every tangent vector (1 component(s) of the state vector); seed 1
@@ -2187,7 +2193,7 @@ Domination of the Oseledets splitting at tau = 5: 32 samples (windows x trajecto
   a violation fraction is a sample estimate: 0 means none observed in 32 samples; modes near k may entangle with modes not computed
 smallest angle at the split 8 | 9: 0.448 rad; at 4 | 5: 0.0008 rad (47% of the samples below 0.1 rad)
 checks passed: exponents within their errors of CDS 2010, eight physical modes
-`,L=`# t16_particles_dye: PASS (exit 0) in 16.7 s | 2026-12-18 | script sha256 5421cf06aaa42843
+`,L=`# t16_particles_dye: PASS (exit 0) in 9.7 s | 2026-12-27 | script sha256 5421cf06aaa42843
 dt = 0.1   : largest tracer error 6.46e-05
 dt = 0.05  : largest tracer error 8.40e-06
 dt = 0.025 : largest tracer error 1.07e-06
@@ -2211,7 +2217,7 @@ Gauge: the mean of p is fixed (integ(p) = 0)
 Dealiasing: x: 3/2, y: 3/2 (declared default for products of degree 2)
 Resolution: not chosen yet (simulate/eigenvalues/discretize(N=...))
 (compiler decisions, tau by tau and term by term: m.explain(full=True))
-Dye file <path>/tmp06u40jnd/dye.h5 (HDF5, conatus.analysis/1): every 50 steps (= 0.5 time units), 7 write(s) so far
+Dye file <path>/tmpp1kq_5v0/dye.h5 (HDF5, conatus.analysis/1): every 50 steps (= 0.5 time units), 7 write(s) so far
   dye c (m.dye): dt(c) - 0.01*lap(c) = -div(c*u); no flux: dy(c) = 0 at the walls; advected by u, same scheme and dt as the flow
   c: grid values of c
   mass: integ(c) (integral of the spectral series)
@@ -2221,7 +2227,7 @@ Dye file <path>/tmp06u40jnd/dye.h5 (HDF5, conatus.analysis/1): every 50 steps (=
   tail: largest |coefficient| among the last two modes of each axis, relative to the largest
   the state at the start (iteration 0, t = 0) written as a row (initial=True, the default of sim.output); the multipliers p, tau_u1, tau_c1, tau_c2 in it are as given (the steps compute them; first value at the first step's row)
   scales: sim_time, iteration, write_number, x, y; every array labelled with its dimensions (HDF5 dimension scales)
-  XDMF sidecar (ParaView): <path>/tmp06u40jnd/dye.xmf
+  XDMF sidecar (ParaView): <path>/tmpp1kq_5v0/dye.xmf
 [[-3.  -1. ]
  [-0.5 -0.5]
  [ 2.   0. ]
@@ -2229,12 +2235,12 @@ Dye file <path>/tmp06u40jnd/dye.h5 (HDF5, conatus.analysis/1): every 50 steps (=
  [ 3.5  1. ]]
 dye mass 0.933219300417, largest relative drift 1.1e-11
 checks passed: order 3 in time, Couette tracers exact, dye mass conserved
-`,R={generated:`2026-12-18T23:26:42.640Z`,tutorials:{t00_first_steps:{fresh:!0,by:`script hash`,reason:null},t00_getting_started:{fresh:!0,by:`script hash`,reason:null},t01_orr_sommerfeld:{fresh:!0,by:`script hash`,reason:null},t02a_rayleigh_benard_cpu:{fresh:!0,by:`script hash`,reason:null},t02b_rayleigh_benard_gpu:{fresh:!0,by:`script hash`,reason:null},t03_symmetries:{fresh:!0,by:`script hash`,reason:null},t04_bratu:{fresh:!0,by:`script hash`,reason:null},t05_ks_orbits:{fresh:!0,by:`script hash`,reason:null},t08_polar:{fresh:!0,by:`script hash`,reason:null},t10_bifurcations:{fresh:!0,by:`script hash`,reason:null},t11_runs:{fresh:!0,by:`script hash`,reason:null},t12_chaos_ensembles:{fresh:!0,by:`script hash`,reason:null},t13_sensitivity_data:{fresh:!0,by:`script hash`,reason:null},t14_from_dedalus:{fresh:!0,by:`script hash`,reason:null},t14b_dedalus_check:{fresh:!0,by:`script hash`,reason:null},t15_ks_covariant:{fresh:!0,by:`script hash`,reason:null},t16_particles_dye:{fresh:!0,by:`script hash`,reason:null}}},z=Object.assign({"../../../docs/site/tutorials/code/rb_cell_dedalus.py":c,"../../../docs/site/tutorials/code/t00_first_steps.py":l,"../../../docs/site/tutorials/code/t00_getting_started.py":u,"../../../docs/site/tutorials/code/t01_orr_sommerfeld.py":d,"../../../docs/site/tutorials/code/t02a_rayleigh_benard_cpu.py":f,"../../../docs/site/tutorials/code/t02b_rayleigh_benard_gpu.py":ee,"../../../docs/site/tutorials/code/t03_symmetries.py":te,"../../../docs/site/tutorials/code/t04_bratu.py":ne,"../../../docs/site/tutorials/code/t05_ks_orbits.py":re,"../../../docs/site/tutorials/code/t08_polar.py":p,"../../../docs/site/tutorials/code/t10_bifurcations.py":m,"../../../docs/site/tutorials/code/t11_runs.py":h,"../../../docs/site/tutorials/code/t12_chaos_ensembles.py":g,"../../../docs/site/tutorials/code/t13_sensitivity_data.py":_,"../../../docs/site/tutorials/code/t14_from_dedalus.py":v,"../../../docs/site/tutorials/code/t14b_dedalus_check.py":y,"../../../docs/site/tutorials/code/t15_ks_covariant.py":b,"../../../docs/site/tutorials/code/t16_particles_dye.py":x}),B=Object.assign({"../generated/outputs/t00_first_steps.txt":S,"../generated/outputs/t00_getting_started.txt":C,"../generated/outputs/t01_orr_sommerfeld.txt":w,"../generated/outputs/t02a_rayleigh_benard_cpu.txt":T,"../generated/outputs/t02b_rayleigh_benard_gpu.txt":E,"../generated/outputs/t03_symmetries.txt":D,"../generated/outputs/t04_bratu.txt":O,"../generated/outputs/t05_ks_orbits.txt":k,"../generated/outputs/t08_polar.txt":A,"../generated/outputs/t10_bifurcations.txt":j,"../generated/outputs/t11_runs.txt":M,"../generated/outputs/t12_chaos_ensembles.txt":ie,"../generated/outputs/t13_sensitivity_data.txt":N,"../generated/outputs/t14_from_dedalus.txt":P,"../generated/outputs/t14b_dedalus_check.txt":F,"../generated/outputs/t15_ks_covariant.txt":I,"../generated/outputs/t16_particles_dye.txt":L}),V=R.tutorials;function H(e,t,n){throw Error(`[web/snippet] ${e.path}: ${t}.\n  The site cuts this from the executed tutorial; the tutorial changed. Update the cut`+(n?` in ${n}`:``)+` (web/src/lib/snippet.ts explains the markers).`)}function U(e){let t=Object.entries(z).find(([t])=>t.endsWith(`/code/${e}.py`)),n=Object.entries(B).find(([t])=>t.endsWith(`/outputs/${e}.txt`));if(!t)throw Error(`[web/snippet] docs/site/tutorials/code/${e}.py not found (renamed or removed tutorial?)`);let r=!!n&&V[e]?.fresh===!0;return{code:{path:`docs/site/tutorials/code/${e}.py`,text:t[1]},out:r?{path:`docs/site/tutorials/outputs/${e}.txt`,text:n[1]}:null}}function W(e,t,n){let r=e.text.split(`
+`,R={generated:`2026-12-27T16:16:11.608Z`,tutorials:{t00_first_steps:{fresh:!0,by:`script hash`,reason:null},t00_getting_started:{fresh:!0,by:`script hash`,reason:null},t01_orr_sommerfeld:{fresh:!0,by:`script hash`,reason:null},t02a_rayleigh_benard_cpu:{fresh:!0,by:`script hash`,reason:null},t02b_rayleigh_benard_gpu:{fresh:!0,by:`script hash`,reason:null},t03_symmetries:{fresh:!0,by:`script hash`,reason:null},t04_bratu:{fresh:!0,by:`script hash`,reason:null},t05_ks_orbits:{fresh:!0,by:`script hash`,reason:null},t08_polar:{fresh:!0,by:`script hash`,reason:null},t10_bifurcations:{fresh:!0,by:`script hash`,reason:null},t11_runs:{fresh:!0,by:`script hash`,reason:null},t12_chaos_ensembles:{fresh:!0,by:`script hash`,reason:null},t13_sensitivity_data:{fresh:!0,by:`script hash`,reason:null},t14_from_dedalus:{fresh:!0,by:`script hash`,reason:null},t14b_dedalus_check:{fresh:!0,by:`script hash`,reason:null},t15_ks_covariant:{fresh:!0,by:`script hash`,reason:null},t16_particles_dye:{fresh:!0,by:`script hash`,reason:null}}},z=Object.assign({"../../../docs/site/tutorials/code/rb_cell_dedalus.py":c,"../../../docs/site/tutorials/code/t00_first_steps.py":l,"../../../docs/site/tutorials/code/t00_getting_started.py":u,"../../../docs/site/tutorials/code/t01_orr_sommerfeld.py":d,"../../../docs/site/tutorials/code/t02a_rayleigh_benard_cpu.py":f,"../../../docs/site/tutorials/code/t02b_rayleigh_benard_gpu.py":ee,"../../../docs/site/tutorials/code/t03_symmetries.py":te,"../../../docs/site/tutorials/code/t04_bratu.py":ne,"../../../docs/site/tutorials/code/t05_ks_orbits.py":re,"../../../docs/site/tutorials/code/t08_polar.py":p,"../../../docs/site/tutorials/code/t10_bifurcations.py":m,"../../../docs/site/tutorials/code/t11_runs.py":h,"../../../docs/site/tutorials/code/t12_chaos_ensembles.py":g,"../../../docs/site/tutorials/code/t13_sensitivity_data.py":_,"../../../docs/site/tutorials/code/t14_from_dedalus.py":v,"../../../docs/site/tutorials/code/t14b_dedalus_check.py":y,"../../../docs/site/tutorials/code/t15_ks_covariant.py":b,"../../../docs/site/tutorials/code/t16_particles_dye.py":x}),B=Object.assign({"../generated/outputs/t00_first_steps.txt":S,"../generated/outputs/t00_getting_started.txt":C,"../generated/outputs/t01_orr_sommerfeld.txt":w,"../generated/outputs/t02a_rayleigh_benard_cpu.txt":T,"../generated/outputs/t02b_rayleigh_benard_gpu.txt":E,"../generated/outputs/t03_symmetries.txt":D,"../generated/outputs/t04_bratu.txt":O,"../generated/outputs/t05_ks_orbits.txt":k,"../generated/outputs/t08_polar.txt":A,"../generated/outputs/t10_bifurcations.txt":j,"../generated/outputs/t11_runs.txt":M,"../generated/outputs/t12_chaos_ensembles.txt":ie,"../generated/outputs/t13_sensitivity_data.txt":N,"../generated/outputs/t14_from_dedalus.txt":P,"../generated/outputs/t14b_dedalus_check.txt":F,"../generated/outputs/t15_ks_covariant.txt":I,"../generated/outputs/t16_particles_dye.txt":L}),V=R.tutorials;function H(e,t,n){throw Error(`[web/snippet] ${e.path}: ${t}.\n  The site cuts this from the executed tutorial; the tutorial changed. Update the cut`+(n?` in ${n}`:``)+` (web/src/lib/snippet.ts explains the markers).`)}function U(e){let t=Object.entries(z).find(([t])=>t.endsWith(`/code/${e}.py`)),n=Object.entries(B).find(([t])=>t.endsWith(`/outputs/${e}.txt`));if(!t)throw Error(`[web/snippet] docs/site/tutorials/code/${e}.py not found (renamed or removed tutorial?)`);let r=!!n&&V[e]?.fresh===!0;return{code:{path:`docs/site/tutorials/code/${e}.py`,text:t[1]},out:r?{path:`docs/site/tutorials/outputs/${e}.txt`,text:n[1]}:null}}function W(e,t,n){let r=e.text.split(`
 `),i=r.findIndex(e=>e.trim()===`# [${t}]`),a=r.findIndex((e,n)=>n>i&&e.trim()===`# [/${t}]`);(i<0||a<0)&&H(e,`region "# [${t}]" … "# [/${t}]" not found`,n);let o=r.slice(i+1,a).filter(e=>!/^\s*# \[\/?[\w-]+\]\s*$/.test(e)).join(`
-`).replace(/^\n+|\s+$/g,``);return o||H(e,`region "${t}" is empty`,n),o}var G={generated:`2026-12-18T23:26:42.640Z`,source:``,title:`First steps: the Burgers equation in ten minutes`,blocks:[{t:`p`,inl:[{k:`t`,v:`Simulate the viscous Burgers equation, plot its evolution and measure its kinetic energy. Then change one line at a time and see what changes. The longer path through one problem, from stability to a simulation of convection rolls, is `},{k:`doc`,to:`tutorials/00_getting_started.html`,v:`Convection between two plates: from onset to simulation`},{k:`t`,v:`.`}]},{t:`p`,inl:[{k:`b`,v:`Time:`},{k:`t`,v:` ten minutes; the script runs in a few seconds. `},{k:`b`,v:`Script:`},{k:`t`,v:` `},{k:`repo`,path:`docs/site/tutorials/code/t00_first_steps.py`,v:`t00_first_steps.py`},{k:`t`,v:`.`}]},{t:`h2`,id:`install`,text:`Install`},{t:`fence`,lang:`bash`,text:`python3.12 -m venv venv && . venv/bin/activate
+`).replace(/^\n+|\s+$/g,``);return o||H(e,`region "${t}" is empty`,n),o}var G={generated:`2026-12-27T16:16:11.608Z`,source:``,title:`First steps: the Burgers equation in ten minutes`,blocks:[{t:`p`,inl:[{k:`t`,v:`Simulate the viscous Burgers equation, plot its evolution and measure its kinetic energy. Then change one line at a time and see what changes. The longer path through one problem, from stability to a simulation of convection rolls, is `},{k:`doc`,to:`tutorials/00_getting_started.html`,v:`Convection between two plates: from onset to simulation`},{k:`t`,v:`.`}]},{t:`p`,inl:[{k:`b`,v:`Time:`},{k:`t`,v:` ten minutes; the script runs in a few seconds. `},{k:`b`,v:`Script:`},{k:`t`,v:` `},{k:`repo`,path:`docs/site/tutorials/code/t00_first_steps.py`,v:`t00_first_steps.py`},{k:`t`,v:`.`}]},{t:`h2`,id:`install`,text:`Install`},{t:`fence`,lang:`bash`,text:`python3.12 -m venv venv && . venv/bin/activate
 pip install "conatus[tutorials]"
-python -m conatus doctor`},{t:`p`,inl:[{k:`t`,v:`The last line says what this machine can run; `},{k:`doc`,to:`install.html`,v:`Installation`},{k:`t`,v:` has the other ways to install.`}]},{t:`h2`,id:`the-equation`,text:`The equation`},{t:`p`,inl:[{k:`t`,v:`A wave `},{k:`m`,v:`u(x,t)`},{k:`t`,v:` on a periodic line of length `},{k:`m`,v:`2π`},{k:`t`,v:` steepens under its own advection and is held back by viscosity `},{k:`m`,v:`ν`},{k:`t`,v:`:`}]},{t:`math`,rich:`∂_{t}u+u ∂_{x}u = ν ∂_{x}²u, u(x,0) = sinx.`},{t:`code`,script:`t00_first_steps`,region:`model`},{t:`p`,inl:[{k:`t`,v:`You write the domain, the unknown, the parameter and the equation. `},{k:`code`,v:`m.explain()`},{k:`t`,v:` prints how Conatus will treat each term. The linear term is implicit, the product `},{k:`code`,v:`u*dx(u)`},{k:`t`,v:` is explicit, and the product is dealiased by the 3/2 rule:`}]},{t:`out`,script:`t00_first_steps`,startAt:`Time stepping:`,endAt:`Dealiasing:`},{t:`h2`,id:`simulate-and-plot`,text:`Simulate and plot`},{t:`p`,inl:[{k:`t`,v:`Specify the resolution `},{k:`code`,v:`N`},{k:`t`,v:`, the time-stepping scheme and the time step `},{k:`code`,v:`dt`},{k:`t`,v:`. `},{k:`code`,v:`run(until=t)`},{k:`t`,v:` advances to time `},{k:`m`,v:`t`},{k:`t`,v:`, which must be a whole number of steps.`}]},{t:`code`,script:`t00_first_steps`,region:`simulate`},{t:`code`,script:`t00_first_steps`,region:`plot`},{t:`img`,file:`t00_first_steps_burgers.png`,alt:`Five profiles of u against x from t = 0 to 2: the sine wave tilts forward and its front at x = pi becomes steep.`},{t:`h2`,id:`the-kinetic-energy`,text:`The kinetic energy`},{t:`p`,inl:[{k:`t`,v:`The kinetic energy `},{k:`m`,v:`E = 1/2∫u² dx`},{k:`t`,v:` starts at `},{k:`m`,v:`π/2`},{k:`t`,v:` and decreases as viscosity dissipates the steepening front.`}]},{t:`code`,script:`t00_first_steps`,region:`energy`},{t:`out`,script:`t00_first_steps`,startAt:`kinetic energy at t`,endAt:`relative error`},{t:`p`,inl:[{k:`t`,v:`The second line compares `},{k:`m`,v:`E`},{k:`t`,v:` with the exact solution, given by the Cole–Hopf transformation (Cole 1951; Hopf 1950). The code of that comparison is below.`}]},{t:`details`,label:`Verification against the exact solution`,blocks:[{t:`p`,inl:[{k:`t`,v:`The Cole–Hopf transformation turns the Burgers equation into the heat equation, whose solution from `},{k:`m`,v:`u(x,0) = sinx`},{k:`t`,v:` is a series of Bessel functions. The script computes the exact energy from that series and checks the simulation against it to `},{k:`m`,v:`10⁻⁹`},{k:`t`,v:` relative.`}]},{t:`code`,script:`t00_first_steps`,region:`check`}]},{t:`h2`,id:`changes-to-try`,text:`Changes to try`},{t:`p`,inl:[{k:`t`,v:`Change one line of the script, run it again and read what happens.`}]},{t:`ol`,items:[[{k:`b`,v:`Less viscosity.`},{k:`t`,v:` `},{k:`code`,v:`cn.Model(..., nu=0.05)`},{k:`t`,v:` makes the front twice as steep. Change the `},{k:`code`,v:`0.1`},{k:`t`,v:` of `},{k:`code`,v:`cole_hopf_energy`},{k:`t`,v:` too: the energy still matches the exact solution, to `},{k:`m`,v:`2×10⁻¹⁰`},{k:`t`,v:`.`}],[{k:`b`,v:`Too few modes.`},{k:`t`,v:` With `},{k:`code`,v:`m.simulate(N=32, ...)`},{k:`t`,v:` the front is not resolved. Conatus keeps the resolution you gave and warns once, with an `},{k:`code`,v:`UnderResolvedWarning`},{k:`t`,v:` that names the unknown, the direction and the spectral tail. The energy is then right to about `},{k:`m`,v:`4×10⁻⁶`},{k:`t`,v:`.`}],[{k:`b`,v:`A larger time step.`},{k:`t`,v:` `},{k:`code`,v:`dt=0.05`},{k:`t`,v:` takes 40 steps instead of 2000. The scheme is third order in time, so the energy error grows to about `},{k:`m`,v:`4×10⁻⁶`},{k:`t`,v:`. `},{k:`code`,v:`sim.cfl(safety=0.5)`},{k:`t`,v:` suggests a stable step; the run keeps the `},{k:`code`,v:`dt`},{k:`t`,v:` you gave.`}],[{k:`b`,v:`Another equation.`},{k:`t`,v:` Drop the nonlinear term: `},{k:`code`,v:`m.equations("dt(u) - nu*lap(u) = 0")`},{k:`t`,v:` is the heat equation, and the energy decays exactly as `},{k:`m`,v:`E(t) = π/2e^{−2νt}`},{k:`t`,v:`.`}]]},{t:`h2`,id:`next`,text:`Next`},{t:`p`,inl:[{k:`doc`,to:`tutorials/00_getting_started.html`,v:`Convection between two plates: from onset to simulation`},{k:`t`,v:` takes one problem, convection between two plates, from its equations to its stability, its onset and a simulation. Each tutorial of `},{k:`doc`,to:`tutorials/index.html`,v:`Tutorials`},{k:`t`,v:` ends on a published value.`}]},{t:`details`,label:`The whole output of the script`,blocks:[{t:`out`,script:`t00_first_steps`,startAt:null,endAt:null}]}]},K=e(),q=`web/src/pages/Tutorial.tsx`,J=G,Y=Object.assign({"../../../docs/site/tutorials/outputs/t00_first_steps_burgers.png":o,"../../../docs/site/tutorials/outputs/t00_getting_started_rolls.png":s});function X({parts:e}){return(0,K.jsx)(K.Fragment,{children:e.map((e,t)=>{switch(e.k){case`code`:return(0,K.jsx)(`code`,{children:e.v},t);case`b`:return(0,K.jsx)(`strong`,{children:e.v},t);case`m`:return(0,K.jsx)(`span`,{className:`tu-math`,children:(0,K.jsx)(a,{text:e.v})},t);case`doc`:return(0,K.jsx)(n,{to:e.to,children:e.v},t);case`a`:return(0,K.jsx)(`a`,{href:e.href,children:e.v},t);case`repo`:return(0,K.jsx)(i,{path:e.path,children:e.v},t);default:return(0,K.jsx)(`span`,{children:e.v},t)}})})}function ae({out:e,from:t,to:n}){let r=e.text.replace(/\s+$/,``).split(`
+python -m conatus doctor`},{t:`p`,inl:[{k:`t`,v:`The last line says what this machine can run; `},{k:`doc`,to:`install.html`,v:`Installation`},{k:`t`,v:` has the other ways to install.`}]},{t:`h2`,id:`the-equation`,text:`The equation`},{t:`p`,inl:[{k:`t`,v:`A wave `},{k:`m`,v:`u(x,t)`},{k:`t`,v:` on a periodic line of length `},{k:`m`,v:`2π`},{k:`t`,v:` steepens under its own advection and is held back by viscosity `},{k:`m`,v:`ν`},{k:`t`,v:`:`}]},{t:`math`,rich:`∂_{t}u+u ∂_{x}u = ν ∂_{x}²u, u(x,0) = sinx.`},{t:`code`,script:`t00_first_steps`,region:`model`},{t:`p`,inl:[{k:`t`,v:`You write the domain, the unknown, the parameter and the equation. `},{k:`code`,v:`m.explain()`},{k:`t`,v:` prints how Conatus will treat each term. The linear term is implicit, the product `},{k:`code`,v:`u*dx(u)`},{k:`t`,v:` is explicit, and the product is dealiased by the 3/2 rule:`}]},{t:`out`,script:`t00_first_steps`,startAt:`Time stepping:`,endAt:`Dealiasing:`},{t:`h2`,id:`simulate-and-plot`,text:`Simulate and plot`},{t:`p`,inl:[{k:`t`,v:`Specify the resolution `},{k:`code`,v:`N`},{k:`t`,v:`, the time-stepping scheme and the time step `},{k:`code`,v:`dt`},{k:`t`,v:`. `},{k:`code`,v:`run(until=t)`},{k:`t`,v:` advances to time `},{k:`m`,v:`t`},{k:`t`,v:`, which must be a whole number of steps.`}]},{t:`code`,script:`t00_first_steps`,region:`simulate`},{t:`code`,script:`t00_first_steps`,region:`plot`},{t:`img`,file:`t00_first_steps_burgers.png`,alt:`Five profiles of u against x from t = 0 to 2: the sine wave tilts forward and its front at x = pi becomes steep.`},{t:`h2`,id:`the-kinetic-energy`,text:`The kinetic energy`},{t:`p`,inl:[{k:`t`,v:`The kinetic energy `},{k:`m`,v:`E = 1/2∫u² dx`},{k:`t`,v:` starts at `},{k:`m`,v:`π/2`},{k:`t`,v:` and decreases as viscosity dissipates the steepening front.`}]},{t:`code`,script:`t00_first_steps`,region:`energy`},{t:`out`,script:`t00_first_steps`,startAt:`kinetic energy at t`,endAt:`relative error`},{t:`p`,inl:[{k:`t`,v:`The second line compares `},{k:`m`,v:`E`},{k:`t`,v:` with the exact solution, given by the Cole–Hopf transformation (Cole 1951; Hopf 1950). The code of that comparison is below.`}]},{t:`details`,label:`Verification against the exact solution`,blocks:[{t:`p`,inl:[{k:`t`,v:`The Cole–Hopf transformation turns the Burgers equation into the heat equation, whose solution from `},{k:`m`,v:`u(x,0) = sinx`},{k:`t`,v:` is a series of Bessel functions. The script computes the exact energy from that series and checks the simulation against it to `},{k:`m`,v:`10⁻⁹`},{k:`t`,v:` relative.`}]},{t:`code`,script:`t00_first_steps`,region:`check`}]},{t:`h2`,id:`changes-to-try`,text:`Changes to try`},{t:`p`,inl:[{k:`t`,v:`Change one line of the script, run it again and read what happens.`}]},{t:`ol`,items:[[{k:`b`,v:`Less viscosity.`},{k:`t`,v:` `},{k:`code`,v:`cn.Model(..., nu=0.05)`},{k:`t`,v:` makes the front twice as steep. Change the `},{k:`code`,v:`0.1`},{k:`t`,v:` of `},{k:`code`,v:`cole_hopf_energy`},{k:`t`,v:` too: the energy still matches the exact solution, to `},{k:`m`,v:`2×10⁻¹⁰`},{k:`t`,v:`.`}],[{k:`b`,v:`Too few modes.`},{k:`t`,v:` With `},{k:`code`,v:`m.simulate(N=32, ...)`},{k:`t`,v:` the front is not resolved. Conatus keeps the resolution you gave and warns once, with an `},{k:`code`,v:`UnderResolvedWarning`},{k:`t`,v:` that names the unknown, the direction and the spectral tail. The energy is then right to about `},{k:`m`,v:`4×10⁻⁶`},{k:`t`,v:`.`}],[{k:`b`,v:`A larger time step.`},{k:`t`,v:` `},{k:`code`,v:`dt=0.05`},{k:`t`,v:` takes 40 steps instead of 2000. The scheme is third order in time, so the energy error grows to about `},{k:`m`,v:`4×10⁻⁶`},{k:`t`,v:`. `},{k:`code`,v:`sim.cfl(safety=0.5)`},{k:`t`,v:` suggests a stable step; the run keeps the `},{k:`code`,v:`dt`},{k:`t`,v:` you gave.`}],[{k:`b`,v:`Another equation.`},{k:`t`,v:` Drop the nonlinear term: `},{k:`code`,v:`m.equations("dt(u) - nu*lap(u) = 0")`},{k:`t`,v:` is the heat equation, and the energy decays exactly as `},{k:`m`,v:`E(t) = π/2e^{−2νt}`},{k:`t`,v:`.`}]]},{t:`h2`,id:`next`,text:`Next`},{t:`p`,inl:[{k:`doc`,to:`tutorials/00_getting_started.html`,v:`Convection between two plates: from onset to simulation`},{k:`t`,v:` takes one problem, convection between two plates, from its equations to its stability, its onset and a simulation. Each tutorial of `},{k:`doc`,to:`tutorials/index.html`,v:`Tutorials`},{k:`t`,v:` ends on a published value.`}]},{t:`details`,label:`The whole output of the script`,blocks:[{t:`out`,script:`t00_first_steps`,startAt:null,endAt:null}]}]},K=a(),q=`web/src/pages/Tutorial.tsx`,J=G,Y=Object.assign({"../../../docs/site/tutorials/outputs/t00_first_steps_burgers.png":o,"../../../docs/site/tutorials/outputs/t00_getting_started_rolls.png":s});function X({parts:e}){return(0,K.jsx)(K.Fragment,{children:e.map((e,n)=>{switch(e.k){case`code`:return(0,K.jsx)(`code`,{children:e.v},n);case`b`:return(0,K.jsx)(`strong`,{children:e.v},n);case`m`:return(0,K.jsx)(`span`,{className:`tu-math`,children:(0,K.jsx)(i,{text:e.v})},n);case`doc`:return(0,K.jsx)(t,{to:e.to,children:e.v},n);case`a`:return(0,K.jsx)(`a`,{href:e.href,children:e.v},n);case`repo`:return(0,K.jsx)(r,{path:e.path,children:e.v},n);default:return(0,K.jsx)(`span`,{children:e.v},n)}})})}function ae({out:e,from:t,to:n}){let r=e.text.replace(/\s+$/,``).split(`
 `).slice(1),i=t?r.findIndex(e=>e.includes(t)):0,a=n?r.findIndex((e,t)=>t>=i&&e.includes(n)):r.length-1;if(i<0||a<0)throw Error(`[web/snippet] ${e.path}: lines "${t}" … "${n}" not found (${q}, ${J.source})`);return(0,K.jsxs)(`figure`,{className:`replay`,children:[(0,K.jsx)(`figcaption`,{className:`replay-head`,children:(0,K.jsx)(`span`,{className:`replay-label`,children:`Output`})}),(0,K.jsx)(`pre`,{tabIndex:0,children:(0,K.jsx)(`code`,{children:r.slice(i,a+1).map((e,t)=>(0,K.jsxs)(`span`,{className:/^OK:/.test(e.trim())?`replay-ok`:void 0,children:[e,`
-`]},t))})})]})}function Z({b:e}){switch(e.t){case`p`:return(0,K.jsx)(`p`,{children:(0,K.jsx)(X,{parts:e.inl})});case`ol`:return(0,K.jsx)(`ol`,{className:`tu-steps`,children:e.items.map((e,t)=>(0,K.jsx)(`li`,{children:(0,K.jsx)(X,{parts:e})},t))});case`math`:return(0,K.jsx)(`div`,{className:`tu-eqs`,role:`math`,children:(0,K.jsx)(`p`,{children:(0,K.jsx)(a,{text:e.rich})})});case`fence`:return(0,K.jsx)(r,{lang:e.lang,children:e.lang===`bash`?e.text.split(`
+`]},t))})})]})}function Z({b:e}){switch(e.t){case`p`:return(0,K.jsx)(`p`,{children:(0,K.jsx)(X,{parts:e.inl})});case`ol`:return(0,K.jsx)(`ol`,{className:`tu-steps`,children:e.items.map((e,t)=>(0,K.jsx)(`li`,{children:(0,K.jsx)(X,{parts:e})},t))});case`math`:return(0,K.jsx)(`div`,{className:`tu-eqs`,role:`math`,children:(0,K.jsx)(`p`,{children:(0,K.jsx)(i,{text:e.rich})})});case`fence`:return(0,K.jsx)(n,{lang:e.lang,children:e.lang===`bash`?e.text.split(`
 `).map(e=>`$ `+e).join(`
-`):e.text});case`code`:return(0,K.jsx)(r,{title:`${e.script}.py`,children:W(U(e.script).code,e.region,q)});case`out`:{let t=U(e.script).out;return t?(0,K.jsx)(ae,{out:t,from:e.startAt,to:e.endAt}):null}case`img`:{let t=U(e.file.replace(/_[^_]+\.png$/,``)).out,n=Object.entries(Y).find(([t])=>t.endsWith(`/`+e.file))?.[1];return t&&n?(0,K.jsx)(`figure`,{className:`tu-fig tu-fig-plot`,children:(0,K.jsx)(`img`,{src:n,loading:`lazy`,alt:e.alt})}):null}case`details`:return(0,K.jsxs)(`details`,{className:`tu-details`,children:[(0,K.jsx)(`summary`,{children:e.label}),e.blocks.map((e,t)=>(0,K.jsx)(Z,{b:e},t))]});default:return null}}var Q=[],$=[];for(let e of J.blocks)e.t===`h2`?Q.push({id:e.id,title:e.text,blocks:[]}):(Q.length?Q[Q.length-1].blocks:$).push(e);function oe(){return(0,K.jsxs)(K.Fragment,{children:[(0,K.jsx)(t,{eyebrow:`Getting started, step 2 of 4`,title:J.title,children:$.filter(e=>e.t===`p`).slice(0,1).map((e,t)=>(0,K.jsx)(Z,{b:e},t))}),(0,K.jsxs)(`div`,{className:`wrap tu-layout`,children:[(0,K.jsxs)(`nav`,{className:`tu-toc`,"aria-label":`On this page`,children:[(0,K.jsx)(`p`,{className:`tu-toc-t`,children:`On this page`}),(0,K.jsx)(`ol`,{children:Q.map(e=>(0,K.jsx)(`li`,{children:(0,K.jsx)(`a`,{href:`#${e.id}`,children:e.title})},e.id))})]}),(0,K.jsxs)(`article`,{className:`tu-body`,children:[$.slice(1).map((e,t)=>(0,K.jsx)(Z,{b:e},t)),Q.map((e,t)=>(0,K.jsxs)(`section`,{className:`tu-part`,id:e.id,"aria-labelledby":e.id+`-h`,children:[(0,K.jsxs)(`h2`,{id:e.id+`-h`,children:[(0,K.jsxs)(`span`,{className:`tu-n`,children:[t+1,`.`]}),` `,e.title]}),e.blocks.map((e,t)=>(0,K.jsx)(Z,{b:e},t))]},e.id)),(0,K.jsxs)(`p`,{className:`tu-source`,children:[`This page is the documentation page`,` `,(0,K.jsx)(n,{to:`tutorials/first_steps.html`,children:J.title}),`; its script is`,` `,(0,K.jsx)(i,{path:`docs/site/tutorials/code/t00_first_steps.py`,children:`t00_first_steps.py`}),`.`]})]})]})]})}export{oe as default};
+`):e.text});case`code`:return(0,K.jsx)(n,{title:`${e.script}.py`,children:W(U(e.script).code,e.region,q)});case`out`:{let t=U(e.script).out;return t?(0,K.jsx)(ae,{out:t,from:e.startAt,to:e.endAt}):null}case`img`:{let t=U(e.file.replace(/_[^_]+\.png$/,``)).out,n=Object.entries(Y).find(([t])=>t.endsWith(`/`+e.file))?.[1];return t&&n?(0,K.jsx)(`figure`,{className:`tu-fig tu-fig-plot`,children:(0,K.jsx)(`img`,{src:n,loading:`lazy`,alt:e.alt})}):null}case`details`:return(0,K.jsxs)(`details`,{className:`tu-details`,children:[(0,K.jsx)(`summary`,{children:e.label}),e.blocks.map((e,t)=>(0,K.jsx)(Z,{b:e},t))]});default:return null}}var Q=[],$=[];for(let e of J.blocks)e.t===`h2`?Q.push({id:e.id,title:e.text,blocks:[]}):(Q.length?Q[Q.length-1].blocks:$).push(e);function oe(){return(0,K.jsxs)(K.Fragment,{children:[(0,K.jsx)(e,{eyebrow:`Getting started, step 2 of 4`,title:J.title,children:$.filter(e=>e.t===`p`).slice(0,1).map((e,t)=>(0,K.jsx)(Z,{b:e},t))}),(0,K.jsxs)(`div`,{className:`wrap tu-layout`,children:[(0,K.jsxs)(`nav`,{className:`tu-toc`,"aria-label":`On this page`,children:[(0,K.jsx)(`p`,{className:`tu-toc-t`,children:`On this page`}),(0,K.jsx)(`ol`,{children:Q.map(e=>(0,K.jsx)(`li`,{children:(0,K.jsx)(`a`,{href:`#${e.id}`,children:e.title})},e.id))})]}),(0,K.jsxs)(`article`,{className:`tu-body`,children:[$.slice(1).map((e,t)=>(0,K.jsx)(Z,{b:e},t)),Q.map((e,t)=>(0,K.jsxs)(`section`,{className:`tu-part`,id:e.id,"aria-labelledby":e.id+`-h`,children:[(0,K.jsxs)(`h2`,{id:e.id+`-h`,children:[(0,K.jsxs)(`span`,{className:`tu-n`,children:[t+1,`.`]}),` `,e.title]}),e.blocks.map((e,t)=>(0,K.jsx)(Z,{b:e},t))]},e.id)),(0,K.jsxs)(`p`,{className:`tu-source`,children:[`This page is the documentation page`,` `,(0,K.jsx)(t,{to:`tutorials/first_steps.html`,children:J.title}),`; its script is`,` `,(0,K.jsx)(r,{path:`docs/site/tutorials/code/t00_first_steps.py`,children:`t00_first_steps.py`}),`.`]})]})]})]})}export{oe as default};

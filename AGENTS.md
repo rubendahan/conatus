@@ -64,12 +64,12 @@ import conatus as cn
 import conatus.expert as X
 
 lin = cn.problems.native.rayleigh_benard_evp(k=3.1, Ra=1708.0, Pr=1.0)
-P = lin.parametric(24, over=("Ra", "k"), drift=32, drift_tol=1e-6)   # k: the wavenumber
+P = lin.parametric(16, over=("Ra", "k"), drift=24, drift_tol=1e-6)   # k: the wavenumber
 crit = X.critical(P, "Ra", bracket=(1500.0, 2000.0), over={"k": (2.5, 3.8)}, xtol=1e-9)
 assert abs(crit.value - 1707.762) < 1e-3 and abs(crit.over["k"] - 3.1163) < 1e-3
 kc = crit.over["k"]
 res = cn.problems.native.rayleigh_benard_evp(k=kc, Ra=crit.value, Pr=1.0).eigenvalues(
-    24, k=kc, drift=32, drift_tol=1e-6)
+    16, k=kc, drift=24, drift_tol=1e-6)
 md = res.mode(int(res.order()[0]))
 T = md.at("T", z=np.linspace(-0.5, 0.5, 101))[0]     # walls included; row x = 0
 ```

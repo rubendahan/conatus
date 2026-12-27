@@ -238,7 +238,7 @@
   <a href="../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../install/" data-cn-route="/install">Install</a>
   <a href="../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -751,9 +751,39 @@ resolve it. To accept it as it is, declare it: <code class="docutils literal not
 <span class="math notranslate nohighlight">\(10^{-6}\max|a_k|\)</span>, <code class="docutils literal notranslate"><span class="pre">ncc_tail_tol=1e-6</span></code> keeps them all; <code class="docutils literal notranslate"><span class="pre">plan.explain()</span></code> reports either. The
 native calls take the same arguments (<code class="docutils literal notranslate"><span class="pre">m.simulate(N,</span> <span class="pre">...,</span> <span class="pre">ncc_cutoff=1e-6)</span></code>, <code class="docutils literal notranslate"><span class="pre">m.eigenvalues</span></code>,
 <code class="docutils literal notranslate"><span class="pre">m.solve</span></code>, <code class="docutils literal notranslate"><span class="pre">lin.eigenvalues</span></code>). Coefficient data (<code class="docutils literal notranslate"><span class="pre">FieldData(...,</span> <span class="pre">&quot;coeff&quot;)</span></code>) is used as given and
-is not refused. A tail below <code class="docutils literal notranslate"><span class="pre">conatus.tolerances.NCC_ROUNDING</span></code> (<span class="math notranslate nohighlight">\(10^3\)</span>) times the machine epsilon times the
-scale of the data is the rounding of the coefficient’s own computation, not under-resolution, and
-is accepted.</p>
+is not refused. The rounding of a coefficient that differentiates its data (<code class="docutils literal notranslate"><span class="pre">U''</span></code> of a linear <code class="docutils literal notranslate"><span class="pre">U</span></code> is
+numerically zero) is not under-resolution and is accepted; <code class="docutils literal notranslate"><span class="pre">plan.explain()</span></code> says so. That rounding is
+measured: the coefficient is evaluated again with every intermediate value changed by about one unit in
+the last place, so <code class="docutils literal notranslate"><span class="pre">dz(dz(U))</span></code>, <code class="docutils literal notranslate"><span class="pre">lap(U)</span></code> and <code class="docutils literal notranslate"><span class="pre">div(grad(U))</span></code> get the same answer, in any units and on a
+domain of any height. What a Python function loses inside itself, <code class="docutils literal notranslate"><span class="pre">(1e10</span> <span class="pre">+</span> <span class="pre">f(z))</span> <span class="pre">-</span> <span class="pre">1e10</span></code>, cannot be
+measured: return <code class="docutils literal notranslate"><span class="pre">f(z)</span></code>. A rounding above <span class="math notranslate nohighlight">\(10^{-6}\)</span> of the coefficient, or of its response to a
+smooth change of its data by a tenth (<code class="docutils literal notranslate"><span class="pre">ROUNDING_SMALL</span></code>), excuses a tail only when
+each term of the coefficient is a polynomial of its data and their derivatives; for a quotient, a logarithm or another
+function the coefficient is then refused, resolved or not: give its values as data of their own. A component of a vector or tensor coefficient below
+<code class="docutils literal notranslate"><span class="pre">conatus.tolerances.NCC_ROUNDING</span></code> (<span class="math notranslate nohighlight">\(10^3\)</span>) times the machine epsilon times the largest component is zero to
+rounding, and is not judged either.</p>
+<p><strong>A coefficient with a large constant part.</strong> The tail is relative to the variation of the
+coefficient, so <code class="docutils literal notranslate"><span class="pre">U0</span> <span class="pre">+</span> <span class="pre">f</span></code> is judged as <code class="docutils literal notranslate"><span class="pre">f</span></code> is. The sampled values of <code class="docutils literal notranslate"><span class="pre">U0</span> <span class="pre">+</span> <span class="pre">f</span></code> carry the rounding of
+<code class="docutils literal notranslate"><span class="pre">U0</span></code>, about <span class="math notranslate nohighlight">\(10^{-16}\,U_0\)</span>, which can exceed <span class="math notranslate nohighlight">\(10^{-8}\)</span> of the variation: whether <code class="docutils literal notranslate"><span class="pre">N</span></code> resolves <code class="docutils literal notranslate"><span class="pre">f</span></code> can
+then not be read from the coefficients. Such a coefficient is accepted with an <code class="docutils literal notranslate"><span class="pre">UnderResolvedWarning</span></code>
+(“the resolution … cannot be judged”); a tail above that rounding is refused as usual. Write the
+constant as its own term, <code class="docutils literal notranslate"><span class="pre">U0*dx(u)</span> <span class="pre">+</span> <span class="pre">U*dx(u)</span></code> with <code class="docutils literal notranslate"><span class="pre">U</span></code> the variation alone, and the check works
+again and the digits come back. Only a constant is set apart: under another large part (a rotation
+<code class="docutils literal notranslate"><span class="pre">Om*r</span></code> carrying a thin layer, <code class="docutils literal notranslate"><span class="pre">1e9*(z</span> <span class="pre">-</span> <span class="pre">1/2)</span> <span class="pre">+</span> <span class="pre">f</span></code>) the tail is relative to that part, and <code class="docutils literal notranslate"><span class="pre">f</span></code> is resolved
+only to <span class="math notranslate nohighlight">\(10^{-8}\)</span> of it.</p>
+<p><strong>Derivatives of steep data.</strong> A derivative of given data is known to the rounding of their largest
+value, everywhere: in <code class="docutils literal notranslate"><span class="pre">dz(rho)/rho</span></code> with <span class="math notranslate nohighlight">\(\rho=e^{-28z}\)</span> that rounding is multiplied by <span class="math notranslate nohighlight">\(1/\rho=10^{12}\)</span> at
+the top. With a density ratio above <span class="math notranslate nohighlight">\(10^9\)</span>, write <code class="docutils literal notranslate"><span class="pre">dz(log(rho))</span></code> or give the ratio as data
+(<code class="docutils literal notranslate"><span class="pre">m.given(H=...)</span></code>); on a disk, annulus, ball or shell, where the data are held as radial coefficients, give it
+as data from a ratio of about <span class="math notranslate nohighlight">\(10^4\)</span>. A plan with variable coefficients is judged once, at the first <code class="docutils literal notranslate"><span class="pre">solve</span></code> or
+at <code class="docutils literal notranslate"><span class="pre">m.simulate</span></code>: its first group is assembled twice more with the coefficients changed by their rounding, and a
+<code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> names the unknown, the error estimated and the term when the answer moves by more than
+<span class="math notranslate nohighlight">\(10^{-8}\)</span> of its size. The error is an estimate, not a bound: 3 to 250 times the true one in
+six cases on annuli and shells, but 3 and 10 times too small in two cases on a mapped box, and a third there,
+<span class="math notranslate nohighlight">\(2\times10^{-4}\)</span> off, was not warned. It counts rounding only, not what <code class="docutils literal notranslate"><span class="pre">N</span></code> leaves unresolved. For a time-stepped run it is that of <span class="math notranslate nohighlight">\(10^4\)</span> steps.
+With a single group the first solve then takes about 2.5 times as long (3.5 at most in 129 box
+problems, at most 0.3 s more at <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">128</span></code>) and 5 to 7 times when the warning is raised; with more groups it
+is a share of them. Later solves cost nothing more. Eigenvalue problems and Newton iterations are not judged.</p>
 <p><strong>Residual digits and coefficient digits.</strong> A Newton or eigenvalue residual of <span class="math notranslate nohighlight">\(10^{-12}\)</span> next to
 an accepted NCC tail of <span class="math notranslate nohighlight">\(10^{-9}\)</span> is not a contradiction: the residual measures how well the
 <em>discrete</em> problem is solved, with each coefficient as represented by its truncated Chebyshev
@@ -1063,7 +1093,7 @@ spherical shell and for optimal perturbations see <a class="reference internal" 
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

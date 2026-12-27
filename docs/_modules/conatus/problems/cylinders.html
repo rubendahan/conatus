@@ -236,7 +236,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -779,6 +779,20 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_mode_period</span><span class="p">(</span><span class="n">k</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">where</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The period 2 pi / k of a normal mode exp(i k z). The mode k = 0 does not depend on z and any</span>
+<span class="sd">    period holds it: 2 pi (it was a ZeroDivisionError). A negative, non-finite or non-numeric k is</span>
+<span class="sd">    refused, naming ``where``."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_real</span>
+    <span class="n">k</span> <span class="o">=</span> <span class="n">check_real</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="s2">"k"</span><span class="p">,</span> <span class="n">where</span><span class="p">,</span> <span class="n">nonnegative</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">k</span> <span class="k">if</span> <span class="n">k</span> <span class="k">else</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_axial_basis</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">k</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">where</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ComplexFourier</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The axial basis of a normal mode exp(i k z): 4 points, one period."""</span>
+    <span class="k">return</span> <span class="n">ComplexFourier</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">_mode_period</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">where</span><span class="p">)),</span> <span class="n">dealias</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="pipe_evp">
 <a class="viewcode-back" href="../../../api/_generated/user/conatus.problems.pipe_evp.html#conatus.problems.pipe_evp">[docs]</a>
 <span class="nd">@_renames</span><span class="p">(</span><span class="s2">"conatus.problems.cylinders:pipe_evp"</span><span class="p">)</span>
@@ -792,8 +806,10 @@
 
 <span class="sd">    units of :func:`pipe` (Re = U_c R / nu). Eigenvalue s = growth rate + i frequency. Only the</span>
 <span class="sd">    group ``plan.group(m, k)`` is meaningful: phi and z bases are ComplexFourier of sizes</span>
-<span class="sd">    2|m| + 4 and 4 (structural: they hold m and k), the z period is 2 pi / k. DiskBasis(r,</span>
-<span class="sd">    N), dealias 1 (linear; U0 is exact). No-slip tau placed by ``add_bc(..., into=0)``.</span>
+<span class="sd">    2|m| + 4 and 4 (structural: they hold m and k), the z period is 2 pi / k (2 pi for k = 0,</span>
+<span class="sd">    where s = -j^2/Re with j the zeros of the Bessel functions J_m and J_(m+1); for m = 0 this is</span>
+<span class="sd">    not the limit k -&gt; 0: the axial flux is free at k = 0 and zero at any k &gt; 0).</span>
+<span class="sd">    DiskBasis(r, N), dealias 1 (linear; U0 is exact). No-slip tau placed by ``add_bc(..., into=0)``.</span>
 
 <span class="sd">    Validation reference: Meseguer &amp; Trefethen (2003), J. Comput. Phys. 186,</span>
 <span class="sd">    178, Table 1, Re = 1000. The eigenvalues s returned here at (m, k) = (1, 1) are the centre mode</span>
@@ -806,7 +822,7 @@
     <span class="n">phi</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">cc</span><span class="p">[</span><span class="s2">"phi"</span><span class="p">],</span> <span class="n">cc</span><span class="p">[</span><span class="s2">"r"</span><span class="p">],</span> <span class="n">cc</span><span class="p">[</span><span class="s2">"z"</span><span class="p">]</span>
     <span class="n">br</span> <span class="o">=</span> <span class="n">DiskBasis</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">N</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">dealias</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
     <span class="n">bphi</span> <span class="o">=</span> <span class="n">ComplexFourier</span><span class="p">(</span><span class="n">phi</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="o">+</span> <span class="mi">4</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">),</span> <span class="n">dealias</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">bz</span> <span class="o">=</span> <span class="n">ComplexFourier</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">k</span><span class="p">),</span> <span class="n">dealias</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">bz</span> <span class="o">=</span> <span class="n">_axial_basis</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="s2">"pipe_evp()"</span><span class="p">)</span>
     <span class="n">D</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">cc</span><span class="p">,</span> <span class="p">[</span><span class="n">bphi</span><span class="p">,</span> <span class="n">br</span><span class="p">,</span> <span class="n">bz</span><span class="p">])</span>
     <span class="n">u</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">VectorField</span><span class="p">(</span><span class="s2">"u"</span><span class="p">,</span> <span class="n">D</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">),</span> <span class="n">Field</span><span class="p">(</span><span class="s2">"p"</span><span class="p">,</span> <span class="n">D</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">)</span>
     <span class="n">tp</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="s2">"tp"</span><span class="p">,</span> <span class="n">Domain</span><span class="p">(</span><span class="n">cc</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">)</span>            <span class="c1"># pressure gauge</span>
@@ -908,7 +924,8 @@
 <span class="sd">    equations of :func:`taylor_couette` (same units, u = 0 on both cylinders).</span>
 
 <span class="sd">    Eigenvalue s = growth rate + i frequency. Only ``plan.group(m, k)`` is meaningful: phi and z</span>
-<span class="sd">    bases are ComplexFourier of sizes 2|m| + 4 and 4 (structural), z period 2 pi / k;</span>
+<span class="sd">    bases are ComplexFourier of sizes 2|m| + 4 and 4 (structural), z period 2 pi / k (2 pi for</span>
+<span class="sd">    k = 0, which needs m != 0: the mean group m = k = 0 is refused);</span>
 <span class="sd">    AnnulusBasis(r, N), dealias 1 (linear; U0 = A r + B/r is resolved to round-off by the NCC</span>
 <span class="sd">    expansion, see the plan's NCC report).</span>
 
@@ -917,12 +934,19 @@
 <span class="sd">    Rev. E 48, 4444, Table I).</span>
 <span class="sd">    Tutorial t08 finds 68.19 with N = 24 (tests/problems/test_problems_cylinders.py).</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">m</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">k</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">..errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedError</span>
+        <span class="k">raise</span> <span class="n">UnsupportedError</span><span class="p">(</span>
+            <span class="s2">"taylor_couette_evp(m=0, k=0): the mean group is not covered by this formulation"</span><span class="p">,</span>
+            <span class="n">why</span><span class="o">=</span><span class="s2">"there the wall conditions on u_r and the integral of div(u) are the same "</span>
+                <span class="s2">"statement, so its pencil is singular"</span><span class="p">,</span>
+            <span class="n">fix</span><span class="o">=</span><span class="s2">"m != 0 or k &gt; 0"</span><span class="p">)</span>
     <span class="n">ri</span><span class="p">,</span> <span class="n">ro</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span> <span class="o">=</span> <span class="n">_couette_profile</span><span class="p">(</span><span class="n">eta</span><span class="p">,</span> <span class="n">mu</span><span class="p">)</span>
     <span class="n">cc</span> <span class="o">=</span> <span class="n">CylindricalCoordinates</span><span class="p">(</span><span class="s2">"phi"</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">,</span> <span class="s2">"z"</span><span class="p">)</span>
     <span class="n">phi</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">cc</span><span class="p">[</span><span class="s2">"phi"</span><span class="p">],</span> <span class="n">cc</span><span class="p">[</span><span class="s2">"r"</span><span class="p">],</span> <span class="n">cc</span><span class="p">[</span><span class="s2">"z"</span><span class="p">]</span>
     <span class="n">br</span> <span class="o">=</span> <span class="n">AnnulusBasis</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">N</span><span class="p">,</span> <span class="p">(</span><span class="n">ri</span><span class="p">,</span> <span class="n">ro</span><span class="p">),</span> <span class="n">dealias</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
     <span class="n">bphi</span> <span class="o">=</span> <span class="n">ComplexFourier</span><span class="p">(</span><span class="n">phi</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="o">+</span> <span class="mi">4</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">),</span> <span class="n">dealias</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">bz</span> <span class="o">=</span> <span class="n">ComplexFourier</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">k</span><span class="p">),</span> <span class="n">dealias</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">bz</span> <span class="o">=</span> <span class="n">_axial_basis</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="s2">"taylor_couette_evp()"</span><span class="p">)</span>
     <span class="n">D</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">cc</span><span class="p">,</span> <span class="p">[</span><span class="n">bphi</span><span class="p">,</span> <span class="n">br</span><span class="p">,</span> <span class="n">bz</span><span class="p">])</span>
     <span class="n">Db</span> <span class="o">=</span> <span class="n">D</span><span class="o">.</span><span class="n">without</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
     <span class="n">u</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">VectorField</span><span class="p">(</span><span class="s2">"u"</span><span class="p">,</span> <span class="n">D</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">),</span> <span class="n">Field</span><span class="p">(</span><span class="s2">"p"</span><span class="p">,</span> <span class="n">D</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">)</span>
@@ -982,7 +1006,7 @@
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

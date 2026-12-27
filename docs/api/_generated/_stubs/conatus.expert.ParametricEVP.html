@@ -238,7 +238,7 @@
   <a href="../../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -749,7 +749,8 @@ modes and unresolved modes fail it); <code class="docutils literal notranslate">
 <span class="sig-name descname"><span class="pre">matrices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/solvers/parametric.html#ParametricEVP.matrices"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.expert.ParametricEVP.matrices" title="Link to this definition">¶</a></dt>
 <dd><p>Dense L, M at the given parameter values (all parameters must be given). Refused where
 the coefficient entries discarded at rounding level (ENTRY_DROP_TOL) could contribute
-more than RECON_TOL of the pencil.</p>
+more than RECON_TOL of the pencil, or where the interface conditions of a compound interval
+that the pencil holds are not those of its equations at these values.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>tuple[<em>ndarray</em>, <em>ndarray</em>]</p>
@@ -775,7 +776,11 @@ derivatives are symbolic), no finite differences.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="conatus.expert.ParametricEVP.solve">
 <span class="sig-name descname"><span class="pre">solve</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">left</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/solvers/parametric.html#ParametricEVP.solve"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.expert.ParametricEVP.solve" title="Link to this definition">¶</a></dt>
-<dd><p>All eigenvalues (dense QZ) at the given values.</p>
+<dd><p>All eigenvalues (dense QZ) at the given values, in the solver’s order, with the spectral-tail
+test of <code class="docutils literal notranslate"><span class="pre">eigenvalues()</span></code>: <code class="docutils literal notranslate"><span class="pre">res.order()[0]</span></code> is the least stable mode by the declared growth, tau and
+unresolved modes (spectral tail) are flagged and ranked last, and a set-aside or unresolved
+first mode is said with a warning. Every mode is returned: the drift pencil of
+<a class="reference internal" href="#conatus.expert.ParametricEVP.set_drift" title="conatus.expert.ParametricEVP.set_drift"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_drift()</span></code></a> is applied by <a class="reference internal" href="#conatus.expert.ParametricEVP.least_stable" title="conatus.expert.ParametricEVP.least_stable"><code class="xref py py-meth docutils literal notranslate"><span class="pre">least_stable()</span></code></a> and <a class="reference internal" href="conatus.expert.critical.html#conatus.expert.critical" title="conatus.expert.critical"><code class="xref py py-func docutils literal notranslate"><span class="pre">critical()</span></code></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>left</strong> (<em>bool</em>)</p>
@@ -788,18 +793,31 @@ derivatives are symbolic), no finite differences.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="conatus.expert.ParametricEVP.track">
-<span class="sig-name descname"><span class="pre">track</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sigma</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">left</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-13</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iterations</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/solvers/parametric.html#ParametricEVP.track"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.expert.ParametricEVP.track" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">track</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sigma</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">left</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-13</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iterations</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/conatus/solvers/parametric.html#ParametricEVP.track"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#conatus.expert.ParametricEVP.track" title="Link to this definition">¶</a></dt>
 <dd><p>Follow the eigenpair near (sigma, x) at new parameter values by bordered Newton.</p>
 <p>A multiple (semisimple) eigenvalue, e.g. the (cos, sin) pair of a RealFourier group of a
 reflection-symmetric problem, makes the bordered matrix singular (it used to raise, or
 with rcond just above zero only warn). This is detected (rcond &lt; eps), the eigenspace is
 read off the SVD of L + sigma M, and the returned vector is a <em>declared</em> member of it: the
-one continuing the given x (w^H x = 1 with w = x, and orthogonal to the rest of the
+one continuing the given x (w^H x = 1 with w = x in the balanced units of the fields, and orthogonal to the rest of the
 eigenspace), obtained by Gauss-Newton with one border row per extra dimension. The
 multiplicity and this choice are stated in <code class="docutils literal notranslate"><span class="pre">TrackedMode.note</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">tol</span></code> / <code class="docutils literal notranslate"><span class="pre">max_iterations</span></code>: declared defaults <code class="xref py py-data docutils literal notranslate"><span class="pre">TRACK_TOL</span></code> (stop at the attainable
 floor, residual returned) and <code class="xref py py-data docutils literal notranslate"><span class="pre">TRACK_MAX_ITERATIONS</span></code> (cap: raises when reached).
 <code class="docutils literal notranslate"><span class="pre">maxit</span></code> is the refused former name of <code class="docutils literal notranslate"><span class="pre">max_iterations</span></code> (refused since 0.3).</p>
+<p>Step halving: when the parameter values of (sigma, x) are known (<code class="docutils literal notranslate"><span class="pre">start</span></code>, or recorded by
+this pencil when x came out of its solve() or track()), the step is also taken as two half
+steps. If their eigenvalue and that of the single step differ by more than
+TRACK_HALVING_TOL x (|sigma| + |sigma_step - sigma|), or the single step tripped the
+contraction or the eigenvector-overlap test, the interval is halved again, down to
+TRACK_HALVING_DEPTH levels. Agreement there returns the subdivided result, said in the
+note; no agreement at the cap warns (CorrectnessWarning) that the branch was not followed
+reliably and returns the best estimate. The test compares eigenvalues, so it does not
+depend on the units of the fields or of time. <code class="docutils literal notranslate"><span class="pre">start</span></code> must be a mapping of finite numbers
+covering the tracked parameters (refused otherwise). Unknown start values: one step, whose
+contraction and overlap tests warn, and the note says it was not checked by halving.</p>
+<p>A mode followed whose spectral tail is above <code class="docutils literal notranslate"><span class="pre">SPURIOUS_TAIL_TOL</span></code> (a tau mode, or one this
+pencil does not resolve) is said in <code class="docutils literal notranslate"><span class="pre">TrackedMode.unresolved_note</span></code> and warned.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -808,6 +826,7 @@ floor, residual returned) and <code class="xref py py-data docutils literal notr
 <li><p><strong>left</strong> (<em>bool</em>)</p></li>
 <li><p><strong>tol</strong> (<em>float</em>)</p></li>
 <li><p><strong>max_iterations</strong> (<em>int</em>)</p></li>
+<li><p><strong>start</strong> (<em>Mapping</em><em>[</em><em>str</em><em>, </em><em>Any</em><em>] </em><em>| </em><em>None</em>)</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -1071,7 +1090,7 @@ one (first-order perturbation theory; GPT numerical review GL6).</p>
       
     </aside>
   </div>
-</div><script src="../../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>

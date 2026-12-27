@@ -238,7 +238,7 @@
   <a href="../../../gallery/" data-cn-route="/gallery">Gallery</a>
   <a href="../../../install/" data-cn-route="/install">Install</a>
   <a href="../../../about/" data-cn-route="/about">About</a>
-  <p class="cn-status">Conatus 0.5.2 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
+  <p class="cn-status">Conatus 0.5.3 &middot; experimental research software &middot; CPU wheels for Linux x86-64, CUDA experimental</p>
 </nav><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
   <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
   <input type="hidden" name="check_keywords" value="yes">
@@ -812,6 +812,31 @@ narrower than <code class="docutils literal notranslate"><span class="pre">cross
 that changed sign. When the number of eigenvalues across the stability boundary changes by more
 than the located events explain (two crossings in one step), the step is bisected; a double
 crossing at one point is reported as an <code class="docutils literal notranslate"><span class="pre">&quot;unresolved</span> <span class="pre">crossing&quot;</span></code> event with <code class="docutils literal notranslate"><span class="pre">converged=False</span></code>.</p>
+<p><strong>Free phase or conserved quantity.</strong> When the equations have a continuous symmetry (a rotation, a
+translation) that moves the state, or keep a quantity, one eigenvalue is zero all along the branch. (The state
+at rest, which a rotation does not move, has no such eigenvalue.) Its computed sign is rounding, and
+<code class="docutils literal notranslate"><span class="pre">continue_equilibria</span></code> can then report converged events where nothing crosses, or miss some; a
+<code class="docutils literal notranslate"><span class="pre">CorrectnessWarning</span></code> says so. Remove the free direction and run again:</p>
+<ul class="simple">
+<li><p><em>A rotation.</em> For <span class="math notranslate nohighlight">\(x^2 + y^2 = p\)</span> started at <span class="math notranslate nohighlight">\((x_0, y_0)\)</span>, add <span class="math notranslate nohighlight">\(\varphi\,(y, -x)\)</span> to the equations of <span class="math notranslate nohighlight">\((x, y)\)</span>, with
+<span class="math notranslate nohighlight">\(\varphi = (x_0 y - y_0 x)/(x_0^2 + y_0^2)\)</span>. It is zero at the start phase and gives the phase a decay rate near 1
+(multiply it by a typical rate of your problem). When several pairs turn together, add <span class="math notranslate nohighlight">\(\varphi\,(y_k, -x_k)\)</span> to
+<strong>every</strong> pair, with the same <span class="math notranslate nohighlight">\(\varphi\)</span>, measured on one pair that stays away from zero along the branch. A pair
+that turns <span class="math notranslate nohighlight">\(m\)</span> times as fast as that one gets both its terms multiplied by <span class="math notranslate nohighlight">\(m\)</span>. For a pair that turns the
+other way, <span class="math notranslate nohighlight">\(m\)</span> is negative. With the term on one pair only, or
+without the factor <span class="math notranslate nohighlight">\(m\)</span>, crossings can disappear without a message. Divide by <span class="math notranslate nohighlight">\(x_0^2 + y_0^2\)</span>, a constant, never by
+the parameter. In doubt about an event, restart from the last point before it with that point as the new start: a
+true one is found again.</p></li>
+<li><p><em>Afterwards</em>, evaluate your own right side, without the term, at the points of the curve. If it is not zero,
+the state has started to turn: those points are rotating states, not equilibria of your equations.</p></li>
+<li><p><em>A quantity that is kept.</em> For <span class="math notranslate nohighlight">\(x + y = C\)</span>, add <span class="math notranslate nohighlight">\(-(x + y - C)\)</span> to one of the two equations. For <span class="math notranslate nohighlight">\(x - y = C\)</span>, add
+<span class="math notranslate nohighlight">\(-(x - y - C)\)</span> to the equation of <span class="math notranslate nohighlight">\(x\)</span>; in the equation of <span class="math notranslate nohighlight">\(y\)</span> it would make the difference grow. For a state <span class="math notranslate nohighlight">\(z\)</span> that
+never changes, solve <span class="math notranslate nohighlight">\(dz/dt = -(z - z_0)\)</span>.</p></li>
+<li><p><em>A subspace</em>, here the line <span class="math notranslate nohighlight">\(y = 0\)</span>, leaves the phase out, but it shows only the crossings inside it: those
+that break its symmetry are missed without a message.</p></li>
+</ul>
+<p>A phase that is held only weakly, such as a pattern on a coarse difference grid, has the same fault and may give no
+message.</p>
 </section>
 <section id="codimension-two">
 <h2>Codimension two<a class="headerlink" href="#codimension-two" title="Link to this heading">¶</a></h2>
@@ -915,7 +940,7 @@ Swift–Hohenberg.</p>
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=8e576371"></script>
+</div><script src="../../_static/documentation_options.js?v=2a2fe768"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

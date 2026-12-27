@@ -70,7 +70,10 @@ Each statement gets one of four statuses:
 | **skipped** | output only: logging, plots, file handlers and their tasks, `GlobalFlowProperty`, reading results after the solve (nothing is written; the note says what to use) |
 
 `tr.complete` is true only when a problem was translated with no line unsupported and none
-approximated. A time loop whose body changes the simulation (writes field data, calls a mutating
+approximated. It becomes false after a boundary-value solve whose data do not satisfy the
+compatibility condition of a gauge constant (`+ tau_p`), and `tr.explain()` gives the constant. For a
+script written in first order it stays true, and only `sol.explain()` names the constant; the cases
+that nothing shows are listed in [Resolution](resolution.md#data-that-do-not-fit-a-gauge-constant). A time loop whose body changes the simulation (writes field data, calls a mutating
 method, stops on a condition) is unsupported, because `solver.run(n)` cannot reproduce it.
 `tr.ivp_solver()`, `tr.discretize()`, `tr.initial_state()` and `tr.ncc()` raise
 `UnsupportedError` when a line is unsupported, and name the lines. With `allow_incomplete=True`
@@ -150,8 +153,9 @@ translated with `from_dedalus(script, entry=("max_growth_rate", dict(Rayleigh=17
 
 The translator is tested on every official Dedalus 3 example, read unmodified. Seven of them were
 also run in both forms on a reduced case (smaller sizes, a short time, a deterministic initial
-condition, a fixed `dt`): KdV–Burgers, Rayleigh–Bénard, the 2D shear flow, the Poisson problem, the
-Rayleigh–Bénard eigenvalue problem, the pipe-flow eigenvalues and the disk libration. The two
+condition, a fixed `dt`): KdV–Burgers (100 steps), Rayleigh–Bénard and the 2D shear flow (50 steps each),
+the Poisson problem, the Rayleigh–Bénard eigenvalue problem, the pipe-flow eigenvalues and the disk
+libration (20 steps). These runs compare the steps of the two codes, not their behaviour at long times. The two
 results agree to rounding, except the disk libration at its reduced radial resolution (`Nr = 32`):
 its Ekman-layer base flow is not resolved there and each code interpolates it on its own radial
 grid; the harness also runs it at `Nr = 96` and with a thicker layer (`Ekman = 0.125`). The annulus example is translated and
