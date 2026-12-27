@@ -17,6 +17,7 @@ import numpy as np
 from .expr_base import (ABS_AT_ZERO, NONDIFFERENTIABLE_FIX, NONPOLY, _RENAMED, Constant, Expr, Field,
                         Parameter, Zero, _combine_degrees, _num_key, _num_str, _result_dtype, sig_str,
                         _union_domains, as_expr, install_builders)
+from .._calls import sourced
 from ..errors import EquationError, InputTypeError, OptionError, TensorError, UnsupportedError, check_real
 
 __all__ = ["Add", "add", "Mul", "mul", "neg", "Dot", "dot", "Cross", "cartesian_cross_table", "cross",
@@ -345,10 +346,12 @@ def cross(a: Any, b: Any) -> Expr:
     """a x b for two vectors of the same 3D coordinate system."""
     a, b = as_expr(a), as_expr(b)
     if a.rank != 1 or b.rank != 1:
-        raise TypeError("cross needs two vectors (rank 1)")
+        raise InputTypeError("cross needs two vectors (rank 1)")
     _check_cs(a, b)
     if a.tensorsig[0].dim != 3:
-        raise TypeError("cross product: 3D vectors only (2D: use skew conventions of curl)")
+        raise InputTypeError(f"cross({a}, {b}): vectors with three components only",
+                             why="in a plane and on the surface of a sphere the product has one component, along the normal",
+                             fix="write that component as a scalar: a@b2, with b2 the vector b turned by 90 degrees")
     if a.is_zero() or b.is_zero():
         return Zero(a.tensorsig)
     return Cross(a, b)
@@ -701,16 +704,33 @@ def _user_key(name: str, entry: tuple, value_at_zero: float | None = None) -> st
     cell run again with a new lambda) may each have their own ``g``; the nodes differ (their key
     enters the hash), and every printed form shows ``g``. ``value_at_zero`` is part of the
     identity: the same f declared again with another f(0) used to take the same key and
-    overwrite the f(0) that the symmetry checks of the first model read."""
+    overwrite the f(0) that the symmetry checks of the first model read. "The same function" is
+    the same object (``_same_callable``)."""
     key, i = name, 1
     while key in _USED_KEYS or key in _BUILTIN_FUNCS:
         r = _USER_REG.get(key)
-        if (r is not None and (r.f, r.derivative, r.parity) == entry and r.name == name
+        if (r is not None and _same_callable(r.f, entry[0]) and _same_callable(r.derivative, entry[1])
+                and r.parity == entry[2] and r.name == name
                 and _same_value(r.value_at_zero, value_at_zero)):
             return key
         i += 1
         key = f"{name}__{i}"
     return key
+
+
+def _same_callable(a: Any, b: Any) -> bool:
+    """The same object, or the same method of the same object (``obj.f`` is a new object at each
+    access). Not ``==``: two objects with an ``__eq__`` may be equal today and hold different
+    values tomorrow, and the second model then ran the function of the first."""
+    if a is b:
+        return True
+    me = getattr(a, "__self__", None)
+    if me is None or me is not getattr(b, "__self__", None):
+        return False
+    fa, fb = getattr(a, "__func__", None), getattr(b, "__func__", None)
+    if fa is not None or fb is not None:
+        return fa is fb
+    return type(a) is type(b) and getattr(a, "__name__", a) == getattr(b, "__name__", b)
 
 
 def _declare(key: str, name: str, f: Any, derivative: Any, parity: str,
@@ -819,8 +839,10 @@ class UnaryFunction(Expr):
 
     @property
     def numpy_func(self):
-        """The NumPy function evaluating it pointwise."""
-        return _FUNCS[self.func][0]
+        """The NumPy function evaluating it pointwise; a user function goes through the session or
+        the record in use (``conatus._calls``: one version of it per computation)."""
+        f = _FUNCS[self.func][0]
+        return sourced(f) if is_user_function(self.func) else f
 
     @property
     def parity_kind(self) -> str:

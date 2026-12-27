@@ -7,10 +7,11 @@ geometries).
 * :func:`const_value`: the value of a field-free expression built from constants, parameters,
   powers and products, or ``None`` when it is not of that form.
 * :class:`EvaluatorCommon`: the methods the polar and spherical right-hand-side evaluators share
-  (fold of an expression, real check of pointwise functions).
+  (fold of an expression, real check of pointwise functions, refusal of a value that is not finite).
 """
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from typing import Any
 
@@ -81,3 +82,47 @@ class EvaluatorCommon:
         if self.S.real:
             return checked_real(g, f"'{x}'", self.S.func_real_tol, "func_real_tol")
         return g
+
+    def finite(self, what: str, c: Any, e: E.Expr, coeffs: Any, params: Any) -> Any:
+        """``c``, the coefficients of ``e``; refused when a value is NaN or infinite. A comparison with NaN is
+        false, so a coefficient that was NaN counted as zero and its term left the equations without a word."""
+        if np.all(np.isfinite(c)):
+            return c
+        bad = [f.name for f in e.free_fields() if f in coeffs and not np.all(np.isfinite(coeffs[f]))]
+        if bad:
+            raise DiscretizationError(f"{what} is not finite: the data of {', '.join(sorted(bad))} have NaN or "
+                                      "infinite values")
+        raise DiscretizationError(
+            f"{what} is not finite{self._where_not_finite(e, coeffs, params)}: its data take there a value where it is "
+            "not defined (the logarithm or the square root of a negative number, a division by zero). The data are "
+            "replaced by their interpolant, which can reach such a value where the function given does not, and "
+            "rounded, which can bring a small difference of large numbers to zero. Give the result itself "
+            "(m.given), or its data without the large constant, or use more points")
+
+    def _where_not_finite(self, e: E.Expr, coeffs: Any, params: Any) -> str:
+        """The points along the last bounded axis (r; theta on a sphere surface) where the first operation of
+        ``e`` that is not finite is so; empty when no single range can be named."""
+        first: list = []
+
+        def look(v: Any, rank: int, series: bool = False) -> Any:
+            if not series and not first and not np.all(np.isfinite(v)):
+                first.append(~np.isfinite(v))
+            return v
+        ev = copy.copy(self)
+        ev.perturb = look
+        with np.errstate(all="ignore"):
+            ev.evaluate(e, coeffs, params)
+        grids = self.S.grids(True)
+        polar = hasattr(self.S, "cyl")
+        axis, name = (1, "r") if polar else (1, "theta") if self.S.s2 else (2, "r")
+        x = grids[axis]
+        for bad in first:
+            grid = bad.ndim - len(grids) + axis
+            if grid < 0 or bad.shape[grid] != len(x):              # a constant, a value on the boundary
+                return ""
+            at = x[np.any(bad, axis=tuple(i for i in range(bad.ndim) if i != grid))]
+            return (f" at {name} = {at[0]:.4g}" if len(at) == 1 else
+                    f" at {len(at)} of {len(x)} points, {name} = {at[0]:.4g} to {at[-1]:.4g}")
+        return ""
+
+

@@ -21,9 +21,9 @@ Families:
                     d/dy phi^k_n = -(phi^{k+1}_n + phi^{k+1}_{n-1})/2 and phi^k_n = phi^{k+1}_n -
                     phi^{k+1}_{n-1} (both bidiagonal and exact on span{n < N}), y phi^k_n =
                     -(n+1) phi^k_{n+1} + (2n+k+1) phi^k_n - (n+k) phi^k_{n-1}. Variables live at
-                    level 0 (orthonormal); an equation of order q is written at level q and its taus
-                    are lifted into its last q modes (Olver–Townsend's construction, with Laguerre
-                    instead of Gegenbauer polynomials).
+                    level 0 (orthonormal); an equation of order q is written at level q (Olver and
+                    Townsend's construction, with Laguerre instead of Gegenbauer polynomials); its
+                    taus only touch its last q modes for conditions at the wall (galerkin_tau.py).
 ``CompoundFamily``  Chebyshev T per piece, block-diagonal ultraspherical operators (Olver &
                     Townsend 2013), scaled by 2/length of each piece; one-sided traces at the
                     interfaces; lifts into the last modes of a chosen piece.
@@ -46,8 +46,8 @@ from scipy.special import roots_hermite, roots_laguerre
 
 from ..ir.bases import Basis, CompoundChebyshev, Hermite, Laguerre, Legendre, Ultraspherical
 from . import ultraspherical as us
-from ..errors import OptionError, ResolutionError
-from ..ir.tails import coefficient_tail
+from ..errors import OptionError, ResolutionError, UnderResolvedWarning, warn_user
+from ..tolerances import OFFSET_ROUNDING
 
 __all__ = ["family_of", "has_family", "HermiteFamily", "LaguerreFamily", "CompoundFamily", "NEW_FAMILIES"]
 
@@ -63,8 +63,13 @@ def has_family(basis: Basis | None) -> bool:
     return isinstance(basis, (Hermite, Laguerre, CompoundChebyshev)) or is_jacobi_trial(basis)
 
 # A non-constant coefficient on an unbounded axis is a polynomial of degree d when its orthonormal-
-# polynomial coefficients above d are below this relative size (declared, fixed; see _poly_check).
+# polynomial coefficients above d are below this size, relative to the variation (the largest
+# coefficient above the constant; declared, fixed; see _poly_check).
 POLY_NCC_RTOL = 1e-10
+_SERIES_FIX = ("solve on a finite interval that ends beyond the solution (walls(a, b)). Or, in a run: for a diffusion, keep "
+               "a constant K at least as large as the largest value of the coefficient and write the rest explicitly, "
+               "dt(q) - K*lap(q) = explicit(div((mu - K)*grad(q))); put any other term whole in explicit(...). A coefficient "
+               "in a condition needs the finite interval")
 # exp(-y/2) and exp(-y^2/2) underflow (to subnormals, then 0) beyond these grid extents: refuse
 # a grid that would silently lose its largest nodes.
 _LAGUERRE_YMAX = 1400.0
@@ -208,7 +213,7 @@ class _Family:
         raise _no_constant(self.basis)
 
     def lift_index(self, n: int, piece: int | None) -> int:
-        return self.N + n
+        return self.basis.size + n
 
     # ---- coefficient-space operators at the variables' level (explicit RHS) -------------------
     def diff_coeffs(self, c: np.ndarray) -> np.ndarray:
@@ -228,6 +233,12 @@ class _Family:
         on a compound interval)."""
         raise NotImplementedError
 
+    def constant_rounding(self) -> float:
+        """Largest coefficient but the first of the function 1 computed by ``ncc_forward``, over the
+        first one (at least eps): the rounding that a constant leaves in the others."""
+        one = np.abs(self.ncc_forward(np.ones(self.basis.size), 0))
+        return max(_EPS, float(np.max(one[1:], initial=0.0)) / float(one[0]))
+
 
 def _no_constant(b: Basis):
     from ..errors import DiscretizationError
@@ -239,20 +250,45 @@ def _no_constant(b: Basis):
             "state), or use a bounded or mapped Chebyshev axis")
 
 
-def _poly_check(name: str, a: np.ndarray, axis_name: str) -> int:
+_EPS = float(np.finfo(float).eps)
+
+
+def _poly_check(name: str, a: np.ndarray, axis_name: str, varies: bool = False,
+                unit: float = _EPS, measured: Any = None, basis: Any = None) -> int:
     """Degree d of a coefficient given by its orthonormal-polynomial coefficients ``a`` on the
-    N-point Gauss grid: the last coefficient above POLY_NCC_RTOL relative. Accepted only when at
-    least half of the sampled coefficients are negligible (d < N/2: the sample resolves a
-    polynomial); otherwise the coefficient is not a polynomial and is refused."""
+    N-point Gauss grid: the last coefficient above POLY_NCC_RTOL of the variation, the largest
+    coefficient above ``a[0]`` (the constant). Accepted only when at least half of the sampled
+    coefficients are negligible (d < N/2: the sample resolves a polynomial); otherwise the
+    coefficient is not a polynomial and is refused.
+
+    The rounding of a large constant can exceed that level: ``OFFSET_ROUNDING`` x ``unit`` x
+    ``|a[0]|``, ``unit`` the relative error of the transform of the function 1 on this grid
+    (``_Family.constant_rounding``: 1 to 75 eps). Coefficients between the two are not used, and an
+    ``UnderResolvedWarning`` says so. Before
+    0.5.3 the level was relative to the largest coefficient, constant included: the well of
+    1e10 + x^2/4 was dropped silently. ``varies``: the sampled values are not all equal; when no
+    coefficient stands above the rounding, equal samples are a constant (nothing to say), others
+    a variation lost in it (said). ``measured`` (``rounding.CoefficientRounding``): asked before a refusal, for
+    a coefficient whose computation rounds more than its constant part says (a derivative of data).
+    ``basis(n)``: the first ``n`` polynomials of the axis on that grid."""
     a = np.asarray(a)
-    amax = float(np.max(np.abs(a))) if a.size else 0.0
-    if amax == 0:
+    b = np.abs(a)
+    ref = float(np.max(b[1:])) if a.size > 1 else 0.0
+    if ref == 0:
         return 0
-    big = np.nonzero(np.abs(a) > POLY_NCC_RTOL * amax)[0]
-    d = int(big[-1]) if big.size else 0
+    level = POLY_NCC_RTOL * ref
+    rounding = OFFSET_ROUNDING * unit * float(b[0])
+    big = np.nonzero(b[1:] > max(level, rounding))[0]
+    d = int(big[-1]) + 1 if big.size else 0
+    if 2 * d >= a.size and measured is not None and measured.trusted(float(np.max(b))):
+        rounding = max(rounding, float(np.max(measured.level[1:])))
+        big = np.nonzero(b[1:] > max(level, rounding))[0]
+        d = int(big[-1]) + 1 if big.size else 0
+    if d == 0 and not varies:
+        return 0                                  # a constant: what is left is its quadrature rounding
     if 2 * d >= a.size:
         from ..errors import DiscretizationError
-        tail = coefficient_tail(a, a.size - a.size // 2)       # the upper half
+        tail = float(np.max(b[a.size // 2:])) / ref            # the upper half
         raise DiscretizationError(
             f"non-constant coefficient '{name}' along the unbounded axis {axis_name} is not a "
             f"polynomial (its orthogonal-polynomial coefficients do not vanish: relative tail "
@@ -260,9 +296,72 @@ def _poly_check(name: str, a: np.ndarray, axis_name: str) -> int:
             why="on Hermite/Laguerre axes only a polynomial coefficient has a banded, exact "
                 "multiplication operator; a bounded non-polynomial coefficient would fill the "
                 "matrix or be truncated silently",
-            fix="move the term to the right-hand side (explicit(...) in the native layer), or use "
-                "a mapped Chebyshev axis for a bounded coefficient (e.g. tanh)")
+            fix=_SERIES_FIX)
+    lost = float(np.max(b[d + 1:], initial=0.0))
+    if measured is not None and measured.samples is not None and basis is not None:
+        _refuse_series(name, a[:d + 1], measured, axis_name, basis,
+                       OFFSET_ROUNDING * unit * (float(b[0]) + ref), lost > level)
+    if lost > level:
+        warn_user(f"the degree of the polynomial coefficient '{name}' along {axis_name} cannot be judged: "
+                  f"its coefficients above degree {d} reach {lost / ref:.1e} of its variation, above the accepted "
+                  f"{POLY_NCC_RTOL:g} but within the rounding of its evaluation, set by a large constant in its data (about "
+                  f"{rounding:.1e} absolute). They are not used: a part of that size, polynomial or not, "
+                  "would not be seen. Write the constant as a separate term (a parameter times the "
+                  f"unknown) and keep the variation alone in {name}", UnderResolvedWarning)
     return d
+
+
+def _refuse_series(name: str, kept: np.ndarray, measured: Any, axis_name: str, basis: Any, rounding: float,
+                   unjudged: bool) -> None:
+    """Refuse a coefficient that differs, at a point of the grid, from the polynomial ``kept`` read from it.
+
+    The coefficients of ``exp(-y)`` fall below any level when N is large, but the polynomial left has nothing to do
+    with ``exp(-y)`` far from the wall: ``1 + exp(-y)`` gave a diffusion that grows at a rate above 1e8. Allowed at each
+    point: POLY_NCC_RTOL of the variation (the sizes of the terms above the constant, each at least that of its
+    coefficient), which knows neither the unit nor the constant, the rounding of the coordinate itself times the slope
+    of the polynomial (``y - 1e6`` on an axis that starts at 1e6), and the rounding of the coefficients
+    (``rounding`` each; the measured one if that is not enough). ``unjudged``: a large constant hides
+    coefficients, which the caller says; then only a polynomial that is further from the function than its constant
+    alone is refused."""
+    p = basis(kept.size)
+    values = np.asarray(measured.samples)
+    gap = np.abs(kept @ p - values)
+    if unjudged:
+        wrong = np.max(gap) > np.max(np.abs(kept[0] * p[0] - values))
+    else:
+        allowed = (POLY_NCC_RTOL * (np.abs(kept[1:]) @ np.maximum(np.abs(p[1:]), p[0]))
+                   + rounding * np.abs(p).sum(axis=0) + basis.shift * np.abs(kept @ basis.slopes(kept.size)))
+        wrong = np.any(gap > allowed)
+        if wrong and measured.trusted(float(np.max(np.abs(kept)))):
+            wrong = np.any(gap > allowed + np.asarray(measured.level)[:kept.size] @ np.abs(p))
+    if wrong:
+        from ..errors import DiscretizationError
+        raise DiscretizationError(
+            f"non-constant coefficient '{name}' along the unbounded axis {axis_name} is not a polynomial: the "
+            f"polynomial of degree {kept.size - 1} read from its values on the grid differs from it by up to "
+            f"{float(np.max(gap)):.1e}, far from the centre or the wall",
+            why="on Hermite/Laguerre axes only a polynomial coefficient has a banded, exact multiplication operator; "
+                "a series cut at some degree is wrong far away, and the discrete problem can then grow",
+            fix=_SERIES_FIX)
+
+
+class _GridPolynomials:
+    """``basis(n)`` of _poly_check: values at the points of the grid of the first ``n`` polynomials of the axis (its
+    functions without their envelope; the first one is the number ``first``). ``slopes(n)``: their derivatives, from the
+    matrix ``derivative(n)`` (row n: the n-th one). ``shift``: rounding of the coordinate at these points, in the variable
+    of the polynomials: that of the largest ``y`` of the axis over its scale."""
+
+    def __init__(self, functions: Any, nodes: np.ndarray, first: float, derivative: Any, y: np.ndarray, scale: float) -> None:
+        self._functions, self._nodes, self._first, self._derivative = functions, nodes, first, derivative
+        self.shift = OFFSET_ROUNDING * _EPS * float(np.max(np.abs(y))) / scale
+
+    def slopes(self, n: int) -> np.ndarray:
+        """Derivatives of the first ``n`` polynomials at the points."""
+        return self._derivative(n) @ self(n)
+
+    def __call__(self, n: int) -> np.ndarray:
+        phi = self._functions(n, self._nodes)
+        return phi / phi[0] * self._first
 
 
 class _PolyNCCReport:
@@ -279,7 +378,8 @@ class _PolyNCCReport:
     def explain(self) -> str:
         return (f"NCC {self.name}: polynomial of degree {self.degree} in x on the {self.kind} axis "
                 f"(detected from its {self.n} grid coefficients: those above degree "
-                f"{self.degree} are below {POLY_NCC_RTOL:g} relative and are not used); banded "
+                f"{self.degree} are below {POLY_NCC_RTOL:g} of its variation, or within the rounding of "
+                "its constant part, and are not used); banded "
                 f"multiplication of half-bandwidth {self.degree}, exact")
 
 
@@ -295,6 +395,16 @@ class HermiteFamily(_Family):
     def __init__(self, basis: Hermite) -> None:
         super().__init__(basis)
         self.x0, self.s = basis.center, basis.scale
+
+    def extended(self, extra: int) -> HermiteFamily:
+        """The same operators on ``extra`` more functions (projection.py)."""
+        out = HermiteFamily(self.basis)
+        out.N += extra
+        return out
+
+    def projection(self, extra: int, level: int, lam: int) -> sp.csr_matrix:
+        """The equation tested on the functions of the solution: the first rows of the whole product."""
+        return sp.eye(self.N, self.N + extra, format="csr")
 
     def grid(self, dealias: bool = True) -> np.ndarray:
         """Gauss-Hermite points mapped to x0 + s y."""
@@ -360,9 +470,11 @@ class HermiteFamily(_Family):
         return np.asarray(D @ c.reshape(sh[0], -1)).reshape(sh)
 
     def ncc_forward(self, g: np.ndarray, axis: int) -> np.ndarray:
-        """Orthonormal Hermite-polynomial coefficients a_k of g on the N-point grid (Gauss)."""
-        y, W = _hermite_nodes(self.N)
-        A = (hermite_functions(self.N, y) * (W * np.exp(-y ** 2 / 2))[None, :])  # w_j h_k(y_j)
+        """Orthonormal Hermite-polynomial coefficients a_k of g on the N-point grid (Gauss): that of the basis, also in
+        a family with more functions (``extended``)."""
+        n = self.basis.size
+        y, W = _hermite_nodes(n)
+        A = (hermite_functions(n, y) * (W * np.exp(-y ** 2 / 2))[None, :])  # w_j h_k(y_j)
         return _apply_rows(A, g, axis)
 
     def multiplication(self, a: np.ndarray, lam: int, *, name: str = "a", cutoff=None,
@@ -371,7 +483,11 @@ class HermiteFamily(_Family):
         """Multiplication by a polynomial NCC (refused otherwise), built from the tridiagonal x
         operator; returns the matrix and the NCC report."""
         a = np.asarray(a)
-        d = _poly_check(name, a, self.basis.coord.name)
+        d = _poly_check(name, a, self.basis.coord.name, getattr(floor, "varies", False),
+                        self.constant_rounding(), floor if hasattr(floor, "level") else None,
+                        _GridPolynomials(hermite_functions, _hermite_nodes(a.size)[0], np.pi ** -0.25,
+                                         lambda n: np.diag(np.sqrt(2.0 * np.arange(1, n)), -1),       # h_n' = sqrt(2n) h_(n-1)
+                                         self.grid(dealias=False), self.basis.scale))
         Ne = self.N + d + 1
         J = self._J(Ne)
         h0 = np.pi ** -0.25
@@ -414,6 +530,25 @@ class LaguerreFamily(_Family):
     def __init__(self, basis: Laguerre) -> None:
         super().__init__(basis)
         self.a, self.s = basis.start, basis.scale
+
+    def extended(self, extra: int) -> LaguerreFamily:
+        """The same operators on ``extra`` more functions (projection.py)."""
+        out = LaguerreFamily(self.basis)
+        out.N += extra
+        return out
+
+    def projection(self, extra: int, level: int, lam: int) -> sp.csr_matrix:
+        """[I, -U12 U22^-1], U the conversion level -> lam: the rows of the whole product beyond the last one, met by
+        further functions L^(level)_n e^(-y/2), n >= N. U22 is a power of a bidiagonal matrix of 1 and -1."""
+        n = self.N
+        out = sp.eye(n, n + extra, format="csr")
+        if lam <= level or not extra:
+            return out
+        U = self.extended(extra).conversion_chain(level, lam).tocsr()
+        G = U[:n, n:].toarray()
+        for _ in range(level, lam):
+            G = np.cumsum(G, axis=1)                     # times the inverse of one bidiagonal factor
+        return sp.csr_matrix(out - sp.hstack([sp.csr_matrix((n, n)), sp.csr_matrix(G)]))
 
     def grid(self, dealias: bool = True) -> np.ndarray:
         """Gauss-Laguerre points mapped to a + s y."""
@@ -481,9 +616,11 @@ class LaguerreFamily(_Family):
         return out / self.s
 
     def ncc_forward(self, g: np.ndarray, axis: int) -> np.ndarray:
-        """Coefficients of an NCC sampled on the variables' grid (Gauss-Laguerre quadrature)."""
-        y, W = _laguerre_nodes(self.N)
-        A = laguerre_functions(self.N, y) * (W * np.exp(-y / 2))[None, :]   # w_j L_k(y_j)
+        """Coefficients of an NCC sampled on the variables' grid (Gauss-Laguerre quadrature): that of the basis, also in
+        a family with more functions (``extended``)."""
+        n = self.basis.size
+        y, W = _laguerre_nodes(n)
+        A = laguerre_functions(n, y) * (W * np.exp(-y / 2))[None, :]   # w_j L_k(y_j)
         return _apply_rows(A, g, axis)
 
     def multiplication(self, a: np.ndarray, lam: int, *, name: str = "a", cutoff=None,
@@ -492,7 +629,11 @@ class LaguerreFamily(_Family):
         """Multiplication by a polynomial NCC (refused otherwise) at level ``lam``; returns the
         matrix and the NCC report."""
         a = np.asarray(a)
-        d = _poly_check(name, a, self.basis.coord.name)
+        d = _poly_check(name, a, self.basis.coord.name, getattr(floor, "varies", False),
+                        self.constant_rounding(), floor if hasattr(floor, "level") else None,
+                        _GridPolynomials(laguerre_functions, _laguerre_nodes(a.size)[0], 1.0,
+                                         lambda n: -np.tri(n, k=-1),                      # L_n' = -(L_0 + ... + L_(n-1))
+                                         self.grid(dealias=False), self.basis.scale))
         Ne = self.N + d + 1
         J = self._J(Ne, lam)
         I = sp.identity(Ne, format="csr")
@@ -511,7 +652,7 @@ class LaguerreFamily(_Family):
         return (f"{self.basis.coord.name}: Laguerre functions L_n((x - {self.a:g})/{self.s:g}) "
                 f"exp(-(x - {self.a:g})/(2*{self.s:g})), N={self.N} (half line, wall at x = {self.a:g}); "
                 "equations of order q written in the derivative bases L^(q)_n e^{-y/2} (bidiagonal "
-                f"d/dy and conversions), taus in their last q modes; Gauss-Laguerre grid of "
+                f"d/dy and conversions), taus: the functions of the wall conditions; Gauss-Laguerre grid of "
                 f"{self.basis.grid_size} points (products: quadrature projection, not exact: "
                 f"{_UNBOUNDED_ALIAS})")
 
@@ -536,6 +677,17 @@ class CompoundFamily(_Family):
     def __init__(self, basis: CompoundChebyshev) -> None:
         super().__init__(basis)
         self.sizes, self.offsets, self.pieces = basis.sizes, basis.offsets, basis.pieces
+        self.N = sum(self.sizes)
+        self.extra = 0
+
+    def extended(self, extra: int) -> CompoundFamily:
+        """The same operators with ``extra`` more modes in each piece (see projection.py). Mode
+        ``n`` of a lift and the coefficients of an NCC keep the numbering of the basis."""
+        out = CompoundFamily(self.basis)
+        out.sizes = tuple(n + extra for n in self.sizes)
+        out.offsets = [o + j * extra for j, o in enumerate(self.offsets)]
+        out.N, out.extra = sum(out.sizes), extra
+        return out
 
     def _blocks(self, fn) -> sp.csr_matrix:
         return sp.block_diag([fn(j, n) for j, n in enumerate(self.sizes)], format="csr")
@@ -638,7 +790,7 @@ class CompoundFamily(_Family):
         if piece is None:
             raise OptionError(f"lift on {self.basis!r} needs piece=",
                               fix="lift(..., piece=k) on a piecewise basis (k = index of the piece)")
-        return self.offsets[piece] + self.sizes[piece] + n
+        return self.offsets[piece] + self.basis.sizes[piece] + n
 
     def diff_coeffs(self, c: np.ndarray) -> np.ndarray:
         """d/dx of the coefficients along axis 0, piece by piece (same level as the variables)."""
@@ -664,10 +816,10 @@ class CompoundFamily(_Family):
         """Block-diagonal multiplication by the NCC ``a`` (its coefficients per piece), with one
         NCC report per piece."""
         mats, reps = [], []
-        for j, (N, o) in enumerate(zip(self.sizes, self.offsets, strict=True)):
-            M, rep = us.multiplication(np.asarray(a)[o:o + N], N, lam, name=f"{name} (piece {j})",
+        for j, (n, o) in enumerate(zip(self.basis.sizes, self.basis.offsets, strict=True)):
+            M, rep = us.multiplication(np.asarray(a)[o:o + n], n + self.extra, lam, name=f"{name} (piece {j})",
                                        cutoff=cutoff, tail_tol=tail_tol, exact=exact,
-                                       floor=floor)
+                                       floor=floor.piece(slice(o, o + n)) if hasattr(floor, "piece") else floor)
             mats.append(M)
             reps.append(rep)
         return sp.block_diag(mats, format="csr"), _CompoundNCCReport(reps)

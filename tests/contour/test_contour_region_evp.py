@@ -68,8 +68,12 @@ def test_os_region_result_reads_like_an_evp_result(os_model):
 
 def test_os_region_with_drift_keeps_the_count(os_model):
     res = os_model.eigenvalues(N=48, region=BOXES[1], drift=72, drift_tol=1e-6)
-    assert isinstance(res, RegionEVPResult) and res.count == 12
-    assert 0 < len(res) <= 12 and res.drift is not None
+    # the count is that of the matrices at N = 48, where part of this box is not resolved; 9 modes are in it on fine
+    # grids (N = 80 to 128, and a Legendre-Galerkin basis of 80 to 160 functions)
+    dense = os_model.eigenvalues(N=48, spurious="none").values
+    n = int(BOXES[1].contains(dense).sum())
+    assert isinstance(res, RegionEVPResult) and res.count == n >= 9
+    assert 0 < len(res) <= n and res.drift is not None
     assert "kept" in res.explain()
 
 

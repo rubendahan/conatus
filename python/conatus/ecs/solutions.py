@@ -21,6 +21,7 @@ from ..errors import InputTypeError, NewtonNotConverged, OptionError, SymmetryEr
 from .fourier_ops import FourierOps
 from .newton import NewtonKrylovHookstep, NewtonKrylovResult
 from .._deprecation import renames
+from .._kernels.arnoldi import largest_first, start_vector
 from ..tolerances import REQUIRED, require
 
 __all__ = ["Flow", "VectorField", "Equilibrium", "TravellingWave", "RelativePeriodicOrbit",
@@ -881,8 +882,8 @@ def equilibrium_eigenvalues(solver, sol: ECSSolution, n_modes: int, *, dense_max
         ev = np.linalg.eigvals(A)
     else:
         ev = spla.eigs(spla.LinearOperator((m, m), dtype=float, matvec=matvec), k=n_modes,
-                       which="LR", return_eigenvectors=False, tol=tol)
-    return ev[np.argsort(-ev.real)][:n_modes]
+                       which="LR", return_eigenvectors=False, tol=tol, v0=start_vector(m))
+    return ev[largest_first(ev, ev.real)][:n_modes]
 
 
 @renames("conatus.ecs.solutions:floquet_multipliers")
@@ -909,8 +910,8 @@ def floquet_multipliers(solver, sol: ECSSolution, n_modes: int, *, dense_max: in
         lam, vec = np.linalg.eig(np.column_stack([matvec(e) for e in np.eye(m)]))
     else:
         lam, vec = spla.eigs(spla.LinearOperator((m, m), dtype=float, matvec=matvec), k=n_modes,
-                             which="LM", tol=tol)
-    order = np.argsort(-np.abs(lam))
+                             which="LM", tol=tol, v0=start_vector(m))
+    order = largest_first(lam, np.abs(lam))
     lam, vec = lam[order][:n_modes], vec[:, order][:, :n_modes]
     vt = sp.active(orb.v(sol.X))
     vx = sp.active(orb.ops.ddx(sol.X))

@@ -395,3 +395,18 @@ def test_sincos_rb_gpu_matches_cpu(f_backend):
     assert "symmetry subspace" in out["cuda"][1]
     if f_backend == "fused":
         assert "parity reduction not used" not in out["cuda"][1], out["cuda"][1]
+
+
+def test_eigenvalues_when_every_unknown_is_a_sine():
+    """The group n = 0 holds nothing: skipped (it stopped with a bare ValueError of NumPy); asked for, refused."""
+    m = cn.Model(cn.Box(z=cn.walls(0, 1, basis="sincos")), c=0.5)
+    m.scalar("u")
+    m.eigenvalue("s", growth="real")
+    m.equations("s*u = c*lap(u)")
+    m.at("walls", "u = 0")
+    got = np.sort(m.eigenvalues(8).values.real)[::-1]
+    exact = -0.5 * (np.pi * np.arange(1, got.size + 1)) ** 2
+    assert got.size >= 6 and np.abs(got / exact - 1).max() < 1e-12
+    assert abs(m.eigenvalues(8, n=2).values[0] / exact[1] - 1) < 1e-12
+    with pytest.raises(cn.errors.OptionError, match="no unknown has a component"):
+        m.eigenvalues(8, n=0)

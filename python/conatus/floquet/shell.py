@@ -128,8 +128,8 @@ def shell_floquet(solver, period: float, steps: int, *, m: int, n_modes: int = 6
         out = Y.copy()
         out[idx_d] = 0                                   # the part outside the groups of m
         tot = float(xp.linalg.norm(Y))
-        if tot > 0:
-            leak[0] = max(leak[0], float(xp.linalg.norm(out)) / tot)
+        if tot != 0:                                     # NaN kept: a leak that is unknown is not 0
+            leak[0] = float(np.maximum(leak[0], float(xp.linalg.norm(out)) / tot))
         return host(inside)
 
     if n_modes >= k - 1:

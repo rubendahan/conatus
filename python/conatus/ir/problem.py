@@ -219,12 +219,15 @@ class Problem:
         conditions of one call act along one coordinate (read off their ``interp`` nodes). For
         each condition one tau variable (constant along that coordinate) is created and lifted
         into the next highest mode of the target equation's basis: N-1, N-2, ... in the order
-        of the conditions. The target is the only bulk equation along the coordinate, or
+        of the conditions (of its derivative basis C^(2) for the fourth-order equations to which
+        taus in T can give false growing modes: ``conatus.ir.tau_family``; that choice reads the
+        equations added so far). The target is the only bulk equation along the coordinate, or
         ``into`` (equation index) when there are several: never guessed. With a symmetry
         subspace the taus and their parities must be declared by hand (refused here).
         """
         from .expr import Interpolate
         from .expr import lift as _lift
+        from .tau_family import evolves, tau_level
         if self.symmetry is not None:
             raise BoundaryConditionError(
                 "add_bc: with a symmetry subspace, declare the tau variables and their parities "
@@ -273,7 +276,12 @@ class Problem:
             n = len(taken) + len(new_taus) + 1
             new_taus.append(Field(f"tau_{coord.name}{into}_{n}", target.domain.without(coord),
                                   target.lhs.tensorsig))
-        lifts = [_lift(t, basis, -(len(taken) + j + 1)) for j, t in enumerate(new_taus)]
+        eigenvalue = getattr(self, "eigenvalue", None)
+        rows = [e.lhs for i, e in enumerate(self.equations) if i != into]
+        if self.kind in ("IVP", "EVP") and not any(evolves(x, eigenvalue) for x in (target.lhs, *rows)):
+            rows = None                # the equation that evolves is not there yet
+        level = tau_level(target.lhs, basis, self._vars, eigenvalue, rows)
+        lifts = [_lift(t, basis, -(len(taken) + j + 1), lam=level) for j, t in enumerate(new_taus)]
         new_target = Equation(target.lhs + sum(lifts[1:], lifts[0]), target.rhs)
         self.variables = self.variables + tuple(new_taus)
         self._check_lhs(new_target)
@@ -281,8 +289,11 @@ class Problem:
         taken += new_taus
         self._tau_log.append(
             f"equation [{into}]: {len(taken)} tau variable(s) {[t.name for t in taken]} lifted into "
-            f"modes N-1..N-{len(taken)} of {type(basis).__name__}({coord.name}, N={basis.size}) "
-            "(standard tau, placed by add_bc)")
+            f"modes N-1..N-{len(taken)} of "
+            + (f"the derivative basis C^({level}) of " if level else "")
+            + f"{type(basis).__name__}({coord.name}, N={basis.size}) "
+            + ("(placed by add_bc; taus in T can give this equation false growing modes)" if level
+               else "(standard tau, placed by add_bc)"))
         out = []
         for eq in eqs:
             self._bc_index.add(len(self.equations))

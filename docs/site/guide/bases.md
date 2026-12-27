@@ -199,7 +199,28 @@ Three more axes for `cn.Box`, each discretized by a fixed basis printed by `expl
 it of the order of the width of the solution. On the half line an
 equation of order $q$ is written in the derivative basis $L^{(q)}_n e^{-y/2}$ (bidiagonal
 derivative and conversions, the Laguerre analogue of the ultraspherical method) and takes $q/2$
-conditions at its wall. On a compound interval, for each unknown of order $q$ the value and the
+conditions at its wall. The tau terms are the functions of these conditions (Galerkin's method): with
+`A` the operator of the problem, no growth rate exceeds the largest
+$\langle q, Aq\rangle/\langle q, q\rangle$ over the functions that meet the conditions, also when a coefficient grows
+with the coordinate (`y*dy(q)`). An equation written as several has the rates of
+the one equation when the second unknown is defined alone or times a number (`w - lap(q) = 0` beside `dt(q) - y*w = 0`): its
+conditions act where the rate is given. The bound can be above zero where the condition leaves the value free
+(`dy(q) = 0`, `q - a*dy(q) = 0`) and the flow leaves the wall, or the diffusion grows from it without being in the form
+`div(mu*grad(q))`. Growing modes that are not of the equation are found there, and a warning gives their rate: use a finite interval
+`cn.walls(0, L)` instead, and compare two lengths as well as two resolutions: a diffusion that grows like $y^2$ carries the solution
+far (`dt(q) - 0.1*(1 + Y**2)*lap(q) = 0` at t = 12: 3 to 13 % off with L = 20, 0.3 to 1 % with L = 40). The same is said, with any
+condition, of a flow that grows with the distance (`dt(q) - lap(q) + y*dy(q) = 0`): it carries the solution past the last functions, and a
+run is wrong from then on, warned or not. The warning is common with `dy(q) = 0` and a flow off the wall, and often without consequence: in a survey of 800 models
+of second order 59 were warned, 43 of them with this condition, 39 so slowly that a run of 12 time units (of the diffusion and a unit length)
+does not show it. Compare the time given in the message with that of your run. With a damping term the message can name a mode that only decays more slowly than every solution must. An equation with an
+explicit term that holds an integral of the unknown or its value at a point is not judged (an implicit one is refused on a half line), and data that depend on time are judged at one instant, the start. The check reads equations of second order, each for its own unknown: a false growth in an equation of
+fourth order is not said, so compare `eigenvalues` at two resolutions there. No warning does not mean no false growth. One that comes from the
+coupling of two unknowns is not seen either, and more modes do not remove it: vorticity and heat in a stable stratified shear flow
+(`dt(w) + Y*dx(w) - nu*lap(w) - dx(T) = 0`, `w - lap(q) = 0`, `dt(T) + Y*dx(T) - nu*lap(T) + dx(q) = 0`) grow at the rate 0.126 at nu = 0.002, where the
+solution decays at 0.058. Use `cn.walls(0, L)` there. This bounds the growth, not the error: with a coefficient that
+grows, the rates converge slowly in $N$, the first ones first; compare two resolutions
+(`eigenvalues(N, drift=N2)`). In the IR a level chosen by hand, `lift(tau, b, -1, lam=q)`, is kept, with
+a warning. On a compound interval, for each unknown of order $q$ the value and the
 derivatives up to $q-1$ are continuous at every interface (the fluxes replace the highest
 derivatives where a coefficient jumps: {doc}`compound_intervals`); each piece receives $q$ tau terms in
 its last modes, and `explain()` lists every one of them.
@@ -239,9 +260,35 @@ bounded but non-decaying solution on an infinite interval; Hermite and Laguerre 
 
 What is refused, with what to write instead: a constant along an unbounded axis (a constant
 source, tau or gauge: write the problem for the decaying deviation from the far field), a
-non-polynomial coefficient on an unbounded axis (`tanh(x)`: make the term explicit or use a mapped
-basis), a condition on `cn.line` (no boundary), one integer for a compound axis
+non-polynomial coefficient on an unbounded axis (`tanh(x)`, `1 + exp(-y)`: see below; a large constant is best written as its own term, since its rounding can hide the rest of the
+coefficient, which is then said by a warning), a condition on `cn.line` (no boundary), one integer for a compound axis
 (`N_x=(24, 24)`: one size per piece), incompressible flow on these axes (the gauge/divergence tau
 recipe is derived for `walls(a, b)` only: use the IR), symmetry subspaces along them, and the
 fused GPU kernel (`f_backend="fused"`: the evaluator runs on the GPU instead, transforms by dense
 matrices on the device).
+
+A coefficient such as `mu = 1 + exp(-y)` on a line or a half line is refused at every resolution: the polynomial that
+its first coefficients make is wrong far away, where it can make a diffusion negative. Two ways to write the problem:
+a finite interval that ends beyond the solution, `cn.walls(0, L)`, for runs, `solve` and `eigenvalues`; or, in a run,
+an implicit constant and an explicit remainder,
+`dt(q) - K*lap(q) = explicit(div((mu - K)*grad(q)))`. Take `K` at least as large as the largest value of `mu`: with
+a smaller one the step is limited, and above the limit the run grows. Any other term (`mu*q`, `mu*dy(q)`) goes whole into
+`explicit(...)`. A coefficient in a condition needs the finite interval.
+
+Compare the eigenvalues of a line or a half line at two resolutions: the higher rates can be wrong while their modes look
+resolved. For the inflow `dt(q) - 0.1*lap(q) - 0.5*y*dy(q) = 0`, `q = 0` at the wall of `half_line(0, scale=.25)`, the second
+rate is -2 and comes out as -2.0125 at N = 128 (the first one is right to 3e-8), with a tail of 1e-19 and no warning;
+`eigenvalues(128, drift=192, drift_tol=1e-4)` removes it.
+
+In an `explicit(...)` or nonlinear term the coefficient need not be a polynomial: `y`, `tanh(y)`, `1 + exp(-y)` or a
+constant are multiplied by their values on the grid, and only the product is expanded. What is still held by its series
+on the functions of the axis must decay, and is refused otherwise: `dy(Z)` of given data (give the derivative as data),
+a source that does not decay (`cos(y)`, `y`: right at the points of the grid, but not its derivatives; a rough source
+that decays, or that the expert layer gives by its values at the points (`FieldData`), has a warning only; one that moves with
+the time is judged over the times of each `run`, and has a warning only when the solver is advanced step by step),
+`exp(q)` as a term of its own, and `Z*q(y=0)` or `Z*integ(q)`, which decay only if `Z` does. Such a number is
+judged with both signs and several sizes, since it is not known when the simulation is built: `exp(-y)*exp(-y*q(y=0))`
+grows for `q(y=0) < -1` and is refused. The adjoint (`FlowMap`) and batches of runs hold every factor by its series: there
+`y` or a constant profile is refused, `exp(-y**2)` is accepted.
+A simulation reads the given functions once, when it is built, for the explicit terms as for the implicit ones: after a
+change in what a function reads, call `simulate()` again.

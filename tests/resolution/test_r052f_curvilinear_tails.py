@@ -169,7 +169,7 @@ def _disk_heat(N, k, steps=10, dt=2e-6):
 
 
 def test_disk_ivp_unresolved_state_warns_and_explain_says_it():
-    """(N <= 20 radial coefficients: a window of two, not judged, as a Chebyshev axis.)"""
+    """(N <= 20 radial coefficients: judged on the last two since 0.5.3, test_wall_tail.)"""
     s, msgs, err = _disk_heat(24, 15)          # J_0(46.3 r) on 24 radial coefficients
     assert err > 1e-3 and msgs and "along r" in msgs[0]
     assert "resolution check: under-resolved at t =" in s.explain()
@@ -201,7 +201,7 @@ def _s2_cap(L, w=0.1):
 
 
 def test_s2_ivp_degree_tail():
-    """(A window of fewer than RUN_TAIL_MIN_MODES = 3 degrees, L < 21, is not judged: stated.)"""
+    """(L < 21: judged on the last two degrees since 0.5.3, test_wall_tail.)"""
     msgs, misfit = _s2_cap(24)                # a cap of width 0.1 on 24 degrees: not represented
     assert misfit > 1e-2 and msgs and "along theta" in msgs[0]
     msgs, misfit = _s2_cap(96)

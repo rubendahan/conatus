@@ -28,14 +28,17 @@ x-independent iterates).
 """
 from __future__ import annotations
 
+import math
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import scipy.linalg as sla
 
+from ..discretize.compiler import _comps
 from ..discretize.param_keys import check_param_keys, problem_parameter_names
 from ..ir import expr as E
 from ..ir.bases import ComplexFourier, RealFourier
@@ -43,11 +46,13 @@ from ..ir.coords import Coordinate
 from ..ir.domain import Domain
 from ..ir.problem import NLBVP, ProblemError
 from ..reference import transforms as T
-from ..reference.evaluate import FieldData, ReferenceEvaluator
+from ..reference.evaluate import FieldData, ReferenceEvaluator, on_grid
 from .._deprecation import renames
+from ..resolution import SOLVE_TAIL_TOL, solution_tails
 from ..tolerances import REQUIRED, require
 from .nlbvp import (NEWTON_DAMPING, NEWTON_DRIFT_SLACK, NEWTON_MAX_ITERATIONS, NewtonIteration, NewtonNotConverged,
-                    block_relative_residual)
+                    UnknownAccuracy, _equation_terms, _pieces, _FLOOR_ERROR, _ROUNDING_FACTOR,
+                    _EXTRA_STEPS, _FIRST, _ROUNDING_SAMPLES, _ROUNDING_SEED, _VANISHED, _rounded, _stalled_text, _StepScales, _trend, _Trend, block_relative_residual)
 from ..errors import CorrectnessWarning, OptionError
 from .._repr import compact_repr
 
@@ -121,6 +126,8 @@ class PeriodicNLBVPSolution:
     multipliers: dict[str, float]
     solver: PeriodicNewtonSolver
     notes: list[str] = field(default_factory=list)     # e.g. the offset rounding floor
+    #: per unknown, the absolute error it is known to (``UnknownAccuracy``); empty when no iterate passed the tests
+    accuracy: dict[str, UnknownAccuracy] = field(default_factory=dict)
 
     @property
     def residual(self) -> float:
@@ -163,6 +170,7 @@ class PeriodicNLBVPSolution:
         for n, m in self.multipliers.items():
             lines.append(f"  multiplier {n} (co-moving drift) = {m:.2e}  (0 for a steady state)")
         lines += [it.explain() for it in self.iterations]
+        lines += [f"  accuracy {a.text(n)}" for n, a in self.accuracy.items()]
         lines += [f"  {n}" for n in self.notes]
         return "\n".join(lines)
 
@@ -170,7 +178,8 @@ class PeriodicNLBVPSolution:
 class PeriodicNewtonSolver:
     """Newton with a dense coupled Jacobian for an NLBVP on an all-Fourier domain.
 
-    ``tolerance`` (on max |F_h| / scale), ``damping`` and ``max_iterations`` are required.
+    ``tol`` is required (on max |F_h| / scale and on the last step); each unknown of the solution
+    states its absolute error, ``solution.accuracy[name].error`` (as ``NewtonSolver``).
     ``phase``: one PhaseCondition per translation-invariant periodic direction (required there).
     ``ncc``: fixed coefficient fields (callables of the grids or FieldData), as for discretize.
     """
@@ -314,6 +323,8 @@ class PeriodicNewtonSolver:
                      for v in problem.variables}
         self.F = [E.add(eq.lhs, E.neg(eq.rhs)) for eq in problem.equations]
         self.dF = [f.linearize(None, dict(self.pert)) for f in self.F]
+        # the scale of each unknown where the nonlinear terms cancel (as NewtonSolver)
+        self._step_scales = _StepScales(problem, [_equation_terms(eq, V) for eq in problem.equations], V)
         # unknown / equation layouts (masks of represented coefficients)
         self.var_slices, n = {}, 0
         for v in problem.variables:
@@ -332,6 +343,22 @@ class PeriodicNewtonSolver:
         # coefficient of mode 0 along every direction, per component. Scalar unknowns (no basis)
         # are kept whole. A constant offset T = T0 + theta cancels in the equation's terms (r T and
         # r T0), so the scales are read with it removed (``_row_terms``).
+        # each component of an unknown and of an equation is judged on its own (``nlbvp._pieces``): its place in the
+        # stacked vector, the components one after the other
+        self.part_slices: dict[str, slice] = {}
+        for v in problem.variables:
+            sl, names = self.var_slices[v.name][0], _pieces(v)
+            k = (sl.stop - sl.start) // len(names)
+            self.part_slices.update({nm: slice(sl.start + j * k, sl.start + (j + 1) * k) for j, (nm, _) in enumerate(names)})
+        self.row_parts: list[tuple[int, tuple, slice]] = []       # (equation, component, rows)
+        for i, eq in enumerate(problem.equations):
+            rows, comps = self._eq_rows(i), _comps(eq.lhs.tensorsig)
+            k = (rows.stop - rows.start) // len(comps)
+            self.row_parts += [(i, c, slice(rows.start + j * k, rows.start + (j + 1) * k)) for j, c in enumerate(comps)]
+        # the nonlinear and constant terms of the equations with several components (``_written_size``)
+        self._written_terms = [(i, t) for i, eq in enumerate(problem.equations) if eq.lhs.rank
+                               for t in _equation_terms(eq, V) if t.degrees(V) != frozenset({1}) and not t.is_zero()]
+        self._written_rows = np.zeros(n)
         self._mean = np.zeros(n, bool)
         for v in problem.variables:
             sl, m = self.var_slices[v.name]
@@ -381,18 +408,22 @@ class PeriodicNewtonSolver:
                 if d.ndim > a and d.shape[a] > 1:
                     st[f] = np.roll(d, sh, axis=a)
             moved.append(st)
-        with np.errstate(all="ignore"):
-            for eq in self.problem.equations:
-                f = E.add(eq.lhs, E.neg(eq.rhs))
-                a = np.asarray(self.ev.evaluate(f, bind, self.params))
-                terms = f.args if isinstance(f, E.Add) else (f,)
-                for st in moved:
-                    b_ = np.asarray(self.ev.evaluate(f, st, self.params))
-                    S = max(float(np.abs(np.asarray(self.ev.evaluate(t, d_, self.params))).max(initial=0.0))
-                            for t in terms for d_ in (bind, st))
-                    D = float(np.abs(b_ - a).max(initial=0.0))
-                    if not (np.isfinite(S) and np.isfinite(D)) or D > _ROUNDING * S:
-                        return False
+        try:
+            with np.errstate(all="ignore"):
+                for eq in self.problem.equations:
+                    f = E.add(eq.lhs, E.neg(eq.rhs))
+                    a = np.asarray(self.ev.evaluate(f, bind, self.params))
+                    terms = f.args if isinstance(f, E.Add) else (f,)
+                    for st in moved:
+                        b_ = np.asarray(self.ev.evaluate(f, st, self.params))
+                        S = max(float(np.abs(np.asarray(self.ev.evaluate(t, d_, self.params))).max(initial=0.0))
+                                for t in terms for d_ in (bind, st))
+                        D = float(np.abs(b_ - a).max(initial=0.0))
+                        if not (np.isfinite(S) and np.isfinite(D)) or D > _ROUNDING * S:
+                            return False
+        except OptionError:
+            # exp(U - c w) overflows on test data far from c w: not judged (it stopped the solver's set-up)
+            return False
         return True
 
     def _weak_pinning(self, A: np.ndarray, coeffs: Mapping[str, np.ndarray], R: np.ndarray) -> str:
@@ -522,8 +553,8 @@ class PeriodicNewtonSolver:
         if callable(d):
             grids = [self.ev.grid(c) if f.domain is not None and f.domain.has(c)
                      else np.zeros([1] * len(self.coords)) for c in self.coords]
-            return np.asarray(d(*grids))
-        return np.asarray(d)
+            return on_grid(d(*grids), f.rank, self._fine_shape(f), f, d)
+        return on_grid(d, f.rank, self._fine_shape(f), f) if f.rank else np.asarray(d)
 
     def _coeffs_of_guess(self, v: E.Field, d: Any) -> np.ndarray:
         shape = self._shape(v.domain, v.tensorsig)
@@ -649,14 +680,23 @@ class PeriodicNewtonSolver:
         # offset-free size of each unknown in the guess: the step test's size is never below it
         # (an unknown that converges to 0 has no size of its own)
         self._guess_size = {}
-        for nm, (sl, _) in self.var_slices.items():
+        for nm, sl in self.part_slices.items():
             if sl.stop > sl.start:
                 self._guess_size[nm] = float(np.abs(np.where(self._mean[sl], 0.0, x[sl])).max())
         acc = acc_abs = coarse = step = 0.0
         coarse_note, drift_note = "", ""
         x0 = x.copy()
-        best = candidate = None
+        best = candidate = held = fallback = None
         guard_hit = False
+        steps: list[float] = []                      # the drift test compares steps one full
+        window = math.ceil(1.0 / self.damping)       # step's contraction apart (NEWTON_DRIFT_SLACK)
+        unsure, accuracy = "", {}
+        self._own_ratio, self._own_step = 0.0, None
+        good, extra = True, 0
+        self._step_scales.reset()
+        self._last_steps: dict[str, float] = {}
+        self._look(x)
+        refused = None
         for k in range(self.max_iterations + 1):
             cf = self.unpack(x)
             R = np.concatenate([self.residual(cf, mu), P @ x])
@@ -668,6 +708,7 @@ class PeriodicNewtonSolver:
                 G[:, j] = self._project(vals)
             A = np.block([[J, G], [P, np.zeros((q, q))]]) if q else J
             res = float(np.abs(R).max(initial=0.0))
+            self._written_rows = self._written_size(cf)
             rel, worst, floor = self._relative(R, J, G, P, x, mu, detail=True)
             iterations.append(NewtonIteration(k, res, rel, None, worst))
             if np.isfinite(rel) and (best is None or rel < best[0]):
@@ -677,17 +718,16 @@ class PeriodicNewtonSolver:
             tw, _ = self._row_terms(R, J, G, x, mu, mean_free=False)
             self._var_rounding = {}
             aJ = np.abs(J)
-            for nm, (sl, _) in self.var_slices.items():
+            for nm, sl in self.part_slices.items():
                 if sl.stop <= sl.start:
                     continue
                 cm = aJ[:, sl].max(axis=1)
-                for i in range(len(self.eq_masks)):
+                for _, _, rows in self.row_parts:
                     # per equation, not per row: a multiplier enters only the mean row, where the
                     # terms of an odd pattern vanish; its scale is its equation's
-                    rows = self._eq_rows(i)
                     c = float(cm[rows].max(initial=0.0))
                     if c > 0:
-                        rv = _ROUNDING * float(tw[rows].max()) / c
+                        rv = _ROUNDING * float(np.maximum(tw[rows], self._written_rows[rows]).max()) / c
                         self._var_rounding[nm] = min(self._var_rounding.get(nm, np.inf), rv)
             # at k = 0 only a guess already at rounding is accepted (review R1: a
             # loose scale accepted the guess itself); otherwise at least one Newton correction.
@@ -703,10 +743,47 @@ class PeriodicNewtonSolver:
             # 2.9 off; a second correction is then required
             if k == 1 and rel <= self.tolerance and step_ok and acc <= self.tolerance and rel > _ROUNDING:
                 guard_hit = True             # the guard below changes the outcome: said by a note
-            if (rel <= min(self.tolerance, _ROUNDING) and not floor) if k == 0 else (
-                    rel <= self.tolerance and step_ok and acc <= self.tolerance
-                    and (k > 1 or rel <= _ROUNDING)):
-                converged = True
+            passed = (rel <= min(self.tolerance, _ROUNDING) and not floor) if k == 0 else (
+                      rel <= self.tolerance and step_ok and acc <= self.tolerance
+                      and (k > 1 or rel <= _ROUNDING))
+            if passed and k == 0:
+                passed = self._confirmed(A, R, x, _ROUNDING)
+                known = self._judged(A, x, mu, _FIRST)
+                if self._step_scales.vanishes([nm for v in self.problem.nonlinear_variables() for nm, _ in _pieces(v)]):
+                    passed, known = True, (self._step_scales.unseen(self._sizes(x)), _VANISHED, True)
+                passed = passed and known[2]
+            elif passed:
+                # the step that passed was taken with the previous Jacobian; the step of
+                # this iterate, with its own, decides (as NewtonSolver)
+                passed = self._confirmed(A, R, x)
+                if not passed and (fallback is None or self._own_ratio < fallback[-2]):
+                    # kept with its own step, for the case where none passes this one; judged only if it is returned
+                    fallback = (x, mu, A, R, J, G, self._own_step, self._last_steps, _trend(self._own_ratio, steps, window),
+                                self._own_ratio, k)
+                if passed:
+                    known = self._judged(A, x, mu, _trend(self._own_ratio, steps, window))
+                    rounded, near = self._settled(known[0], x, x0)
+                    passed = k == self.max_iterations or (not self._step_scales.unmet and (rounded or near or extra >= _EXTRA_STEPS)) or (
+                        len(steps) >= window and self._own_ratio >= (1 - NEWTON_DRIFT_SLACK) * steps[-window])
+                    held = None if passed else (x, mu, A, R, J, G, *known, self._own_ratio, k)
+                    if not passed and not self._step_scales.unmet:
+                        extra += 1
+            if held is not None and held[-1] < k and not passed:
+                # an iterate passed and the solver went on for more; this one no longer passes: rounding when
+                # its step is about as small (as ``NewtonSolver``)
+                self._confirmed(A, R, x)
+                if self._own_step is not None and self._own_ratio <= _FLOOR_ERROR * held[-2]:
+                    x, mu, A, R, J, G, accuracy, unsure, good, _, _ = held
+                    converged = good
+                    break
+                if fallback is None or held[-2] < fallback[-2]:
+                    fallback = held
+                held = None
+            if passed:
+                accuracy, unsure, good = known
+                converged = good
+                if not good:
+                    break
                 if floor and coarse:
                     coarse_note = (
                         f"an unknown varies by only {1 / coarse:.0f} eps of its largest coefficient "
@@ -725,6 +802,9 @@ class PeriodicNewtonSolver:
                 break
             s = np.linalg.svd(self._equilibrated(A), compute_uv=False)
             if s[-1] <= s[0] * A.shape[0] * np.finfo(float).eps * 10:
+                if held is not None or fallback is not None:
+                    refused = k
+                    break              # an iterate passed before this one was refused: it is the answer
                 # a phase pinned only weakly by the coefficients gets its own message (
                 # since the step test applies, Newton slides along the shift instead of stopping)
                 self._weak_pinning(A, cf, R)
@@ -735,18 +815,22 @@ class PeriodicNewtonSolver:
                     f"phase condition that does not fix it (e.g. 'sin1' on a zero first harmonic)\n{hist}")
             lu = sla.lu_factor(A)
             d = sla.lu_solve(lu, -R)
+            full_steps = {nm: d[:n][sl] for nm, sl in self.part_slices.items()}
+            self._last_steps = {nm: float(np.abs(a).max(initial=0.0)) for nm, a in full_steps.items()}
+            self._step_scales.advance(full_steps, self.damping)
             grows = False
-            if k > 0:
+            if len(steps) >= window:
                 st_full, at_r, _, _, _ = self._step_ratio(d[:n], x + d[:n])
                 grows = not (st_full <= self.tolerance or at_r) and \
-                    st_full >= (1 - NEWTON_DRIFT_SLACK * self.damping) * step
+                    st_full >= (1 - NEWTON_DRIFT_SLACK) * steps[-window]
             if candidate is not None:
                 if grows and (res >= (1 - NEWTON_DRIFT_SLACK * self.damping) * candidate[5] or rel == 0):
                     # the step after the candidate does not shrink either and the residual (max |F|,
                     # not the excess over rounding, often 0 here) has stopped decreasing, or is at
                     # rounding where its decrease is noise (1e-6 cos 2x u at tol 1e-13): a drift
                     x, mu, drift_note, A, R = candidate[:5]
-                    converged = True
+                    accuracy, unsure, good = candidate[6:]
+                    converged = good
                     iterations[-1].step = float(np.abs(d).max())
                     break
                 candidate = None
@@ -759,12 +843,16 @@ class PeriodicNewtonSolver:
                 # converging along a mode pinned at first order, 1e-5 cos(x + 0.4) at tol 1e-6)
                 note = self._drift(lu, d, A, R, J, G, P, x, mu)
                 if note:
-                    candidate = (x.copy(), mu.copy(), note, A, R, res)
+                    known = self._accuracy(A, x, mu, d[:n], _FIRST)
+                    self._look(x)
+                    candidate = (x.copy(), mu.copy(), note, A, R, res, known,
+                                 *self._step_scales.verdict(self._sizes(x), known, self.tolerance, weak=True))
             x = x + self.damping * d[:n]
             mu = mu + self.damping * d[n:]
             iterations[-1].step = float(np.abs(d).max())
             # the full correction |d| bounds the error left after a (possibly damped) step
             step, at_rounding, acc, acc_abs, coarse = self._step_ratio(d[:n], x)
+            steps.append(step)
             # a step at the rounding of the stored numbers certifies the accuracy that
             # rounding allows; it meets tol when that accuracy does (and only then)
             step_ok = step <= self.tolerance or at_rounding
@@ -782,17 +870,38 @@ class PeriodicNewtonSolver:
                     f"({acc_abs:.1e} in absolute terms; rounding of the unknowns {acc:.1e}, residual "
                     f"{rel:.1e}), above tol = {self.tolerance:g}; pass tol >= {got:.1e}"
                     + (", or write the equations for the deviation from the constant (theta = T - T0)"
-                       if self._offset else ""))
+                       if self._offset else "")
+                    + (", or write the equations for the deviation from the background (theta = T - c w)"
+                       if self._step_scales.ratio else ""))
                 break
             # at the offset floor, above the rounding: two steps in a row that do not shrink are
             # a stall (a damped step shrinks by 1 - damping < 1, so it never stalls here)
             stalls = stalls + 1 if (at_floor and not at_rounding and prev_step is not None
                                      and step >= prev_step) else 0
             if stalls >= 2:
+                rounding_note = _stalled_text(self._last_steps, self._step_scales, self.tolerance)
                 break
             prev_step = step if at_floor and not at_rounding else None
+        if not converged and held is not None:
+            # the steps stopped shrinking while the iterates still passed
+            x, mu, A, R, J, G, accuracy, unsure, good, _, _ = held
+            converged, rounding_note = good, ""
+        elif not converged and good and fallback is not None:
+            x, mu, A, R, J, G, accuracy, unsure, good, _, _ = fallback
+            if isinstance(good, _Trend):                  # its own step, the steps and their trend: not judged yet
+                self._own_step, self._last_steps = accuracy, unsure
+                accuracy, unsure, good = self._judged(A, x, mu, good)
+            converged, rounding_note = good, ""
+        if refused is not None and converged:
+            unsure, good = self._step_scales.refused([nm for v in self.problem.nonlinear_variables() for nm, _ in _pieces(v)], accuracy, unsure, good, refused)
+            converged = good
+        if not good and not converged:
+            rounding_note = unsure
+        if not converged and not rounding_note and len(steps) > window and \
+                steps[-1] >= (1 - NEWTON_DRIFT_SLACK) * min(steps[:-window]):
+            rounding_note = _stalled_text(self._last_steps, self._step_scales, self.tolerance)     # out of iterations in the noise
         drifted_note = ""
-        if not converged and best is not None and iterations and best[1] < iterations[-1].k:
+        if not converged and refused is None and best is not None and iterations and best[1] < iterations[-1].k:
             last = iterations[-1].rel_residual
             if not (np.isfinite(last) and last <= _DRIFTED * best[0]):
                 # the iterates left the solution: the closest one is returned
@@ -806,6 +915,14 @@ class PeriodicNewtonSolver:
         if self._floor_note:
             sol.notes.append(self._floor_note)
         sol.notes += [n for n in (rounding_note, coarse_note, drift_note, drifted_note) if n]
+        sol.accuracy = accuracy
+        if converged:
+            unsure = unsure or self._step_scales.owed(self._sizes(x), accuracy, self.tolerance)
+            if unsure:
+                sol.notes.append(unsure)
+                warnings.warn(CorrectnessWarning("; ".join(q for q in (f"PeriodicNewtonSolver: converged, but {unsure}", drift_note) if q)),
+                              stacklevel=2)
+            self._tails(sol)
         # converged or not: since a weakly pinned phase is seldom "converged" (the step
         # along the shift does not shrink below tol), and the refusal with its fix is the answer
         pin_note = self._weak_pinning(A, self.unpack(x), R)
@@ -850,7 +967,7 @@ class PeriodicNewtonSolver:
                 rows = self._eq_rows(i)
                 dterm = abs(complex(m)) * float(np.abs(G[rows, j]).max(initial=0.0))
                 # the equation's N-independent scale, as in the convergence test
-                eq_scale = self._scales(R, J, G, x, mu)[i]
+                eq_scale = max(s for s, part in zip(self._scales(R, J, G, x, mu), self.row_parts, strict=True) if part[0] == i)
                 # (review r052k_adv 3): against max(tol, rounding) x the terms, not 1e3
                 # tol: a phase condition declared on an operator that is not symmetric (pinned by
                 # a cos(x + 0.4), a = 1e-4) "converged" with mu = -1.1e-4 and phase 0 instead of
@@ -905,9 +1022,112 @@ class PeriodicNewtonSolver:
         off = sum(int(m.sum()) for m in self.eq_masks[:i])
         return slice(off, off + int(self.eq_masks[i].sum()))
 
+    def _sizes(self, x: np.ndarray) -> dict[str, tuple[float, float, float, float]]:
+        """Per component of the unknowns: last full step, size without the constant part, largest coefficient, rounding
+        read from its equations (``_StepScales.verdict``)."""
+        eps, out = float(np.finfo(float).eps), {}
+        for nm, sl in self.part_slices.items():
+            if sl.stop > sl.start:
+                full = float(np.abs(x[sl]).max())
+                free = float(np.abs(np.where(self._mean[sl], 0.0, x[sl])).max())
+                size = free if free > _CONSTANT_ROUNDING * eps * full else full
+                out[nm] = (self._last_steps.get(nm, 0.0), max(size, self._guess_size.get(nm, 0.0)), full,
+                           self._var_rounding.get(nm, 0.0))
+        return out
+
+    def _confirmed(self, A: np.ndarray, R: np.ndarray, x: np.ndarray, bound: float | None = None) -> bool:
+        """True when the full Newton step of the iterate ``x``, with its own Jacobian, passes the step
+        and rounding tests. A singular Jacobian has no step: the weak-pinning note says it."""
+        s = np.linalg.svd(self._equilibrated(A), compute_uv=False)
+        if s[-1] <= s[0] * A.shape[0] * np.finfo(float).eps * 10:
+            self._own_step = None
+            return True
+        d = self._own_step = np.linalg.solve(A, -R)[:self.n_fields]
+        step, at_rounding, acc, _, _ = self._step_ratio(d, x + self.damping * d)
+        self._own_ratio = step
+        self._step_scales.advance({nm: d[sl] for nm, sl in self.part_slices.items()}, self.damping)
+        if (step <= (self.tolerance if bound is None else bound) or at_rounding) and acc <= self.tolerance:
+            self._last_steps = {nm: float(np.abs(d[sl]).max(initial=0.0)) for nm, sl in self.part_slices.items()}
+            return True
+        return False
+
+    def _accuracy(self, A: np.ndarray, x: np.ndarray, mu: np.ndarray, d: np.ndarray | None,
+                  trend: _Trend) -> dict[str, UnknownAccuracy]:
+        """The absolute error of the state per component of the unknowns, as ``NewtonSolver._accuracy``; ``d`` its full step
+        (None: the Jacobian is singular, and nothing limits the error)."""
+        eps, n, shrink = float(np.finfo(float).eps), self.n_fields, trend.shrink
+        grow = 1 / (1 - shrink) if shrink < 1 - 1 / _FLOOR_ERROR else _FLOOR_ERROR
+        parts = []
+        if d is not None:
+            rng, t = np.random.default_rng(_ROUNDING_SEED), eps * (np.abs(A) @ np.abs(np.concatenate([x, mu])))
+            bind = self._bindings(self.unpack(x))
+            plain = [self.ev.evaluate(f, bind, self.params) for f in self.F]
+            for i in range(_ROUNDING_SAMPLES):
+                noise = self._project([self.ev.evaluate(_rounded(f, rng), bind, self.params) - v
+                                       for f, v in zip(self.F, plain, strict=True)])
+                b = t * (rng.choice((-1.0, 1.0), t.size) if i else 1.0) + np.concatenate([noise, np.zeros(t.size - n)])
+                parts.append(np.linalg.solve(A, b)[:n])
+            parts.insert(0, d)
+        grids = [self.unpack(p) for p in parts]
+        out = {}
+        for v, (nm, c) in [(q, piece) for q in self.problem.variables for piece in _pieces(q)]:
+            sl = self.part_slices[nm]
+            if sl.stop <= sl.start:
+                continue
+            full, free = float(np.abs(x[sl]).max()), float(np.abs(np.where(self._mean[sl], 0.0, x[sl])).max())
+            big = [float(np.abs(self._to_fine(g[v.name], v)[c]).max()) for g in grids]
+            rnd = _ROUNDING_FACTOR * max(big[1:]) + _STEP_ROUNDING * eps * full if big else np.inf
+            far = big[0] * trend.longer if big else np.inf         # as ``NewtonSolver._accuracy``
+            err = (1 if far <= rnd else grow) * far + rnd if big and np.isfinite(big).all() else np.inf
+            out[nm] = UnknownAccuracy(err, self._step_scales.known(nm, err), free if free > _CONSTANT_ROUNDING * eps * full
+                                      else full, big[0] if big else np.inf, rnd)
+        return out
+
+    def _judged(self, A: np.ndarray, x: np.ndarray, mu: np.ndarray,
+                trend: _Trend) -> tuple[dict[str, UnknownAccuracy], str, bool]:
+        """(accuracy, what to warn of, whether it is converged) of a state that passed the tests."""
+        known = self._accuracy(A, x, mu, self._own_step, trend)
+        self._look(x)                   # the cancellation at this state, not at the guess
+        return known, *self._step_scales.verdict(self._sizes(x), known, self.tolerance, trend)
+
+    def _settled(self, known: Mapping[str, UnknownAccuracy], x: np.ndarray, x0: np.ndarray) -> tuple[bool, bool]:
+        """As ``NewtonSolver._settled``: (the last steps are within the stated rounding, the stated error is
+        within tol x the way from the guess ``x0``)."""
+        a = [(known[nm], float(np.abs(x[sl] - x0[sl]).max())) for nm, sl in self.part_slices.items() if nm in known]
+        return all(q.step <= q.rounding for q, _ in a), all(q.error <= self.tolerance * way for q, way in a)
+
+    def _tails(self, sol: PeriodicNLBVPSolution) -> None:
+        """Warn when a direction of an unknown has too few modes, and note the check, as ``NewtonSolver`` does
+        (``conatus.resolution.solution_tails``). Each unknown is divided by its own size (a power of 2), so that one in a
+        small unit is judged like the others; one whose rounding hides a tail of ``SOLVE_TAIL_TOL`` is noted, not judged."""
+        kept, noise = {}, []
+        for v in self.problem.variables:
+            a = np.asarray(sol.coeffs[v.name])
+            top = float(np.abs(a).max(initial=0.0))
+            rounding = max((sol.accuracy[nm].rounding for nm, _ in _pieces(v) if nm in sol.accuracy), default=0.0)
+            if rounding > SOLVE_TAIL_TOL * top > 0:
+                noise.append(v.name)
+            elif top > 0:
+                kept[v] = a / 2.0 ** math.frexp(top)[1]
+        if kept:
+            view = SimpleNamespace(variables=tuple(kept), domain=self.domain, problem=self.problem)
+            tails = solution_tails(view, {v.name: a for v, a in kept.items()})
+            tails.warn()
+            if text := tails.statement():
+                sol.notes.append(text)
+        if noise:
+            sol.notes.append("resolution check: not judged, at the rounding of the equations: " + ", ".join(noise))
+
+    def _look(self, x: np.ndarray) -> None:
+        """Set the cancellation ratios of the nonlinear terms at ``x`` (``_StepScales.look``)."""
+        if self._step_scales.sums or self._step_scales.bent:
+            c = self.unpack(x)
+            self._step_scales.look(lambda e, fields: self.ev.evaluate(e, {**self.fixed, **fields}, self.params),
+                              {v: self._to_fine(np.asarray(c[v.name]), v) for v in self.problem.variables})
+
     def _step_ratio(self, dx: np.ndarray, x: np.ndarray) -> tuple[float, bool, float, float, float]:
         """The Newton step test and where the step stands against the rounding of
-        the stored numbers (as ``NewtonSolver._step_ratio``). Returns, over the unknowns:
+        the stored numbers (as ``NewtonSolver._step_ratio``). Returns, over the components of the unknowns:
         the largest full correction plus eps x the largest coefficient, over the size (the
         largest coefficient without the constant part: an offset T0 is not the size of T - T0;
         the largest coefficient when the unknown is a constant up to rounding); whether every
@@ -918,7 +1138,7 @@ class PeriodicNewtonSolver:
         that variation (0 otherwise)."""
         eps = float(np.finfo(float).eps)
         out, at_rounding, acc, acc_abs, coarse = 0.0, True, 0.0, 0.0, 0.0
-        for nm, (sl, _) in self.var_slices.items():
+        for nm, sl in self.part_slices.items():
             if sl.stop <= sl.start:
                 continue
             xs = x[sl]
@@ -975,8 +1195,7 @@ class PeriodicNewtonSolver:
         rd = A @ dn
         scales = self._scales(R, J, G, x, mu)
         res, scale = {}, {}
-        for i in range(len(self.eq_masks)):
-            rows = self._eq_rows(i)
+        for i, (_, _, rows) in enumerate(self.row_parts):
             if rows.stop > rows.start:
                 res[i] = float(np.abs(rd[rows]).max())
                 scale[i] = scales[i]
@@ -1001,12 +1220,11 @@ class PeriodicNewtonSolver:
                 "The iterate before that step is returned.")
 
     def _scales(self, R, J, G, x, mu) -> list:
-        """Scale of each equation as the convergence test reads it (``_relative``)."""
+        """Scale of each component of the equations (``row_parts``) as the convergence test reads it (``_relative``)."""
         t, rho = self._row_terms(R, J, G, x, mu)
         tf, _ = self._row_terms(R, J, G, x, mu, mean_free=False)
         out = []
-        for i in range(len(self.eq_masks)):
-            rows = self._eq_rows(i)
+        for _, _, rows in self.row_parts:
             s_free, s_full = self._equation_scale(t, rho, rows), self._equation_scale(tf, rho, rows)
             out.append(max(s_free, min(s_full, float(rho[rows].max(initial=0.0)) / self.tolerance)))
         return out
@@ -1030,11 +1248,11 @@ class PeriodicNewtonSolver:
         lin = J @ x + (G @ mu if mu.size else 0.0)
         rem = np.abs(R[:n] - lin) + (np.abs(G) @ np.abs(mu) if mu.size else 0.0)
         xu = np.abs(x).astype(float)
-        for sl, _ in self.var_slices.values():
+        for sl in self.part_slices.values():
             if sl.stop > sl.start:
                 xu[sl] = float(np.abs(x[sl]).max())
         aJ = np.abs(J)
-        rho = _ROUNDING * (aJ @ xu + rem)
+        rho = _ROUNDING * (aJ @ xu + rem + self._written_rows)
         if mean_free and self._mean.any():
             # (r051q2_adv C2): the terms without the constant part xbar of each
             # unknown, |J| |x - xbar| + |F - J (x - xbar) - G mu| + |G| |mu|. For T = T0 + theta,
@@ -1045,6 +1263,21 @@ class PeriodicNewtonSolver:
             rem = np.abs(R[:n] - lin) + (np.abs(G) @ np.abs(mu) if mu.size else 0.0)
             return aJ @ np.abs(xt) + rem, rho
         return aJ @ np.abs(x) + rem, rho
+
+    def _written_size(self, coeffs: Mapping[str, np.ndarray]) -> np.ndarray:
+        """Per row, the largest value of the nonlinear and constant terms of its component of an equation with several, as
+        they are written: where the component is zero they cancel, and leave the rounding of that size. 0 elsewhere."""
+        out = np.zeros(self.n_fields)
+        if self._written_terms:
+            bind = self._bindings(coeffs)
+            size: dict[tuple, float] = {}
+            for i, t in self._written_terms:
+                val = np.abs(np.asarray(self.ev.evaluate(t, bind, self.params)))
+                for c in _comps(t.tensorsig):
+                    size[i, c] = max(size.get((i, c), 0.0), float(val[c].max(initial=0.0)))
+            for i, c, rows in self.row_parts:
+                out[rows] = size.get((i, c), 0.0)
+        return out
 
     def _equation_scale(self, t, rho, rows) -> float:
         """N-independent scale of one equation: the largest of its rows' own terms above their
@@ -1069,20 +1302,19 @@ class PeriodicNewtonSolver:
         t, rho = self._row_terms(R, J, G, x, mu)
         scales = self._scales(R, J, G, x, mu)
         excess = np.maximum(np.abs(R[:n]) - rho, 0.0)
-        res, scale, off, floor, cancel = {}, {}, 0, [], False
-        for i, m in enumerate(self.eq_masks):
-            k = int(m.sum())
-            if k:
+        res, scale, floor, cancel = {}, {}, [], False
+        for p, (i, c, rows) in enumerate(self.row_parts):
+            if rows.stop > rows.start:
                 key = f"equation [{i}] {str(self.problem.equations[i])[:60]}"
-                rows = slice(off, off + k)
+                if self.problem.equations[i].lhs.rank:
+                    key += f", component {c}"
                 res[key] = float(excess[rows].max())
-                scale[key] = scales[i]
+                scale[key] = scales[p]
                 free = self._equation_scale(t, rho, rows)
                 top = float(rho[rows].max(initial=0.0))
-                if scales[i] > free:
+                if scales[p] > free:
                     floor.append(f"equation [{i}]: rounding floor {top:.1e} = {top / free if free > 0 else np.inf:.1e} "
                                  "x its terms without the constant part of the unknowns")
-            off += k
         for j, p in enumerate(self.phase):
             sl, _ = self.var_slices[p.field.name]
             row = np.abs(P[j])
@@ -1100,7 +1332,7 @@ class PeriodicNewtonSolver:
             return rel, worst
         # an offset exists when the constant part of an unknown is _CANCEL_RATIO x its variation
         # (review r052i_adv 1c: the offset text came with no offset at tol < 2e-13)
-        for sl, _ in self.var_slices.values():
+        for sl in self.part_slices.values():
             if sl.stop > sl.start:
                 xs = np.abs(x[sl])
                 mfree = float(np.where(self._mean[sl], 0.0, xs).max())

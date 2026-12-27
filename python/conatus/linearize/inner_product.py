@@ -22,7 +22,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from ..ir.maps import is_mapped
-from ..errors import OptionError
+from ..errors import OptionError, UnsupportedError
 
 __all__ = ["InnerProduct", "chebyshev_gram", "basis_gram"]
 
@@ -55,7 +55,6 @@ def basis_gram(basis, n: int) -> np.ndarray:
     from scipy.special import eval_gegenbauer, eval_jacobi
 
     from ..discretize.jacobi_family import gauss_legendre
-    from ..errors import UnsupportedError
     from ..ir.bases import (Chebyshev, CompoundChebyshev, Hermite, Jacobi, Laguerre, Legendre,
                             Ultraspherical)
     if is_mapped(basis):
@@ -95,9 +94,25 @@ def basis_gram(basis, n: int) -> np.ndarray:
 
 
 class InnerProduct:
-    """Weighted L² inner product on the field unknowns of a plan group."""
+    """Weighted L² inner product on the field unknowns of a plan group (Cartesian domains)."""
 
     def __init__(self, plan, weights: Mapping[str, float] | None = None) -> None:
+        # the Gram below reads the Fourier x bounded-axis layout of a Cartesian plan; the plans of
+        # curvilinear domains have none (their Gram would carry the measure r dr or r^2 sin(theta))
+        if getattr(plan, "layout", None) is None:
+            from ..ir.coords import CartesianCoordinates
+            names = ", ".join(plan.domain.coordsys.names)
+            # a Cartesian plan without this layout is a terrain-following map (cn.MappedBox)
+            kind = "mapped" if isinstance(plan.domain.coordsys, CartesianCoordinates) else "curvilinear"
+            raise UnsupportedError(
+                f"no exact Gram matrix on the {kind} coordinates ({names})",
+                where="InnerProduct, on which optimal_gain, floquet, resolvent, h2_norm, hinf_norm "
+                      "and periodic_operator are built",
+                why="the energy norm is implemented for Cartesian domains only (Fourier axes and at "
+                    "most one bounded axis), not with the volume element of mapped boxes, "
+                    "disks, annuli, cylinders, spheres, shells and balls",
+                fix="on this geometry, eigenvalues(...) gives the growth rates; these methods run "
+                    "on a cn.Box")
         self.plan = plan
         names = [v.name for v in plan.variables]
         taus = {t.name for t in plan.taus}

@@ -59,6 +59,29 @@ tau row, a constraint such as ``lap(psi) + w = 0``. An unknown whose columns of 
    the solve), so the dynamics are unchanged. SBDF and RK111 collocate at the new time
    (``theta = 0``): unchanged. Before, CNAB1/2, CNLF2 and RKGFY returned ``2 P - p_n``, wrong by
    about 100 % every step, and RK222/RK443/RKSMR the stage value (first order, unstated).
+
+   **The rows that the solve imposed are imposed again on what is written.** Some combinations of
+   these unknowns are no multipliers: an imposed row (rule 1) fixes them by itself. Examples: the
+   level of the pressure (``integ(p) = 0``), and in the group k = 0 of ``dt(lap(q)) = lap(lap(q))`` the
+   taus that stand alone in the last rows. The solve returns their value ``d`` at the new time and
+   the step mean is meaningless for them: with CNLF2, ``P_n+1 = (d + p_n-1)/2`` and the written
+   ``p_n+1 = 2 P_n+1 - P_n`` give, for ``d = 0``,
+
+       ``p_n+1 = p_n-1 - p_n-2 / 2``,  roots of ``z^3 - z + 1/2``: -1.19 and 0.60 +- 0.26i,
+
+   so rounding grew by 1.19 per step until the run stopped (0.5.1 and 0.5.2). (CNAB1/2 and RKGFY:
+   ``z^2 - 3z/4 + 1/4``, modulus 1/2: no growth.) Which combinations are fixed is read from the
+   entries of ``L`` in the imposed rows, group by group (:func:`fixed_part`), not from the names
+   of the unknowns; on them the value of the solve is kept, in the solver, the ensembles
+   and the flow maps alike (:func:`fixed_mean`, :func:`extrapolate`).
+
+   **The projection of the step applies to the mean too.** On curvilinear geometries the solve is
+   followed by a projection (m = 0 coefficients of real fields, a shift-reflect class:
+   ``IVPSolver._solve_state``), which no row of ``L`` shows. It sets the part it removes to zero in
+   the new solve only; the older levels of ``P`` keep theirs, which is the case ``d = 0`` above. So
+   the mean is projected as well (:func:`projected_mean`): every multiplier written is then a
+   combination of projected ones. The test of both statements needs no list of causes: a solve
+   whose history holds only free multipliers must return them (``tests/ivp/test_free_multipliers.py``).
 """
 from __future__ import annotations
 
@@ -66,6 +89,8 @@ import warnings
 from typing import Any
 
 import numpy as np
+
+from ..errors import DtypeError
 
 #: relative change of each unknown with a time derivative (on its own size) below which the start
 #: correction only fills the algebraic unknowns (rule 2); above it the given state violates the
@@ -82,10 +107,124 @@ ROW_FLOOR = 1e-6
 #: this rounding (a wall violation of 1 under T0 = 1e10 passed as
 #: consistent, CNAB2 error x700)
 OFFSET_ROUNDING = 1000.0
-# A basis holds a constant (per component) when the unit field comes back from its coefficients
-# to this rounding (4 x OFFSET_ROUNDING eps, ~1e-12): Hermite, Laguerre and curvilinear components
-# miss it by O(1); the offset of such an unknown is not removed
-UNIT_ROUND_TRIP = 4 * OFFSET_ROUNDING * float(np.finfo(float).eps)
+#: a basis holds a constant (per component) when the unit field comes back from its coefficients to
+#: this error: Hermite and Laguerre axes and the angular components at a centre or a pole miss it by
+#: O(1), the transforms of a disk or a ball only by their rounding, which grows with the resolution
+UNIT_ROUND_TRIP = 1e-8
+#: the rounding of a row under an offset is also this many times the error of that unit field, where
+#: the transforms round more than OFFSET_ROUNDING allows
+UNIT_MARGIN = 10.0
+
+
+#: singular values of the imposed rows on the multipliers, in units of their own (:func:`_scales`),
+#: relative to the largest, below which a combination of multipliers is not fixed by them
+FIXED_RANK_TOL = 1e-10
+
+
+def _scales(B, unknown):
+    """One factor per column of the dense block ``B``, the same for all the columns of one unknown: with
+    one more factor per row, the entries (largest of each row and unknown) are as near 1 as they can
+    be, in the least squares of their logarithms. A change of units of an unknown or of an equation
+    shifts these logarithms and is taken back exactly: ``eps`` in ``eps*lap(phi) + q = 0`` is the
+    unit of ``phi`` and must not decide whether the row counts."""
+    names, k = np.unique(unknown, return_inverse=True)
+    if names.size == 1:
+        return np.ones(B.shape[1])
+    top = np.stack([np.abs(B[:, k == j]).max(axis=1) for j in range(names.size)], axis=1)
+    has = (top > 0).astype(float)
+    logs = np.where(top > 0, np.log(np.where(top > 0, top, 1.0)), 0.0)
+    n = has.sum(axis=1, keepdims=True)
+    # one equation per (row, unknown in it), the row factors eliminated
+    A = (has[:, :, None] * (np.eye(names.size) - (has / n)[:, None, :])).reshape(-1, names.size)
+    rhs = -(has * (logs - (logs.sum(axis=1, keepdims=True) / n))).ravel()
+    return np.exp(np.linalg.lstsq(A, rhs, rcond=None)[0])[k]
+
+
+def fixed_part(B, unknown=None):
+    """Projector ``C`` (sparse) whose kernel is that of ``B``: ``C p`` is the part of ``p`` that the equations
+    ``B p = g`` fix, and the rest ``p - C p`` changes none of them. None when ``B`` has no entry. ``B``:
+    imposed rows x multipliers; ``unknown``: a label per column, the unknown it belongs to (default:
+    one for all). Computed on each connected set of rows and columns, so that it never mixes two
+    groups; orthogonal in the units of :func:`_scales`, so Hermitian when a set holds one unknown."""
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components
+    B = sp.csr_matrix(B)
+    B.eliminate_zeros()
+    B = B[np.diff(B.indptr) > 0]
+    if B.nnz == 0:
+        return None
+    m, n = B.shape
+    unknown = np.zeros(n, int) if unknown is None else np.asarray(unknown)
+    pat = sp.csr_matrix((np.ones(B.nnz), B.indices, B.indptr), shape=B.shape)
+    _, lab = connected_components(sp.bmat([[None, pat], [pat.T, None]]), directed=False)
+    rows, cols = np.argsort(lab[:m], kind="stable"), np.argsort(lab[m:], kind="stable")
+    lr, lc = lab[:m][rows], lab[m:][cols]
+    I, J, C = [], [], []
+    for k in np.unique(lr):
+        r = rows[np.searchsorted(lr, k):np.searchsorted(lr, k, "right")]
+        c = cols[np.searchsorted(lc, k):np.searchsorted(lc, k, "right")]
+        D = B[r][:, c].toarray()
+        w = _scales(D, unknown[c])
+        D = D * w
+        _, sg, Vh = np.linalg.svd(D / np.abs(D).max(axis=1)[:, None], full_matrices=False)
+        V = Vh[sg > FIXED_RANK_TOL * sg[0]]
+        # all fixed: exactly the identity, no rounding of one unknown into another
+        Ck = np.eye(c.size) if V.shape[0] == c.size else w[:, None] * (V.conj().T @ V) / w
+        I.append(np.repeat(c, c.size))
+        J.append(np.tile(c, c.size))
+        C.append(Ck.ravel())
+    out = sp.csr_matrix((np.concatenate(C), (np.concatenate(I), np.concatenate(J))), shape=(n, n))
+    out.eliminate_zeros()
+    return out
+
+
+def _imposed_rows(s, d) -> np.ndarray:
+    """Host rows that a solve sets to ``beta g``: the constant algebraic rows (rule 1) and those
+    of time-dependent boundary data imposed at the stage times."""
+    r = [] if d["rows"] is None else [np.asarray(d["rows"])]
+    if getattr(s, "time_parameter", None) and hasattr(s, "_td_rows") and s._td_rows() is not None:
+        r.append(np.asarray(s._bc_data()[1]))
+    return np.unique(np.concatenate(r)) if r else np.zeros(0, int)
+
+
+def _apply(C, d):
+    """``C d`` on the last axis of ``d``: one state, (members, n), or (members, tangents, n)."""
+    if d.ndim == 1:
+        return C @ d
+    return (C @ d.reshape(-1, d.shape[-1]).T).T.reshape(d.shape)
+
+
+def fixed_mean(C, raw, P):
+    """The step mean ``P`` of the multipliers with the part fixed by the imposed rows (projector
+    ``C``, :func:`fixed_part`) taken from the solve (``raw``). ``P`` itself when ``C`` is None. The last
+    axis runs over the multipliers."""
+    return P if C is None else P + _apply(C, raw - P)
+
+
+def projected_mean(C, proj, X, mc, P):
+    """:func:`fixed_mean` of the multipliers ``mc`` of the solve's output ``X``, then the projection
+    ``proj`` that the solver applies after every solve (None: none). ``X`` is not changed."""
+    P = fixed_mean(C, X[mc], P)
+    if proj is None:
+        return P
+    Y = X.copy()
+    Y[mc] = P
+    # record=False: what is removed here is not a departure of the step from the symmetry class
+    return (proj.apply(Y, False) if hasattr(proj, "s") else proj.apply(Y))[mc]
+
+
+def step_projection(s):
+    """The projection solver ``s`` applies after every solve, or None."""
+    pr = getattr(s, "_m0proj", None)
+    return pr if getattr(pr, "active", False) else None
+
+
+def extrapolate(C, P, P_prev, w):
+    """Rule 3: ``P`` extrapolated with weight ``w`` from ``P_prev``, two values of :func:`projected_mean`,
+    without the part that the imposed rows fix: that one is already at the new time.
+    The solver, the ensembles and the flow map all write the multipliers with these two functions."""
+    D = P - P_prev
+    return P + w * (D if C is None else D - _apply(C, D))
 
 
 def _host(s):
@@ -114,7 +253,8 @@ def info(s) -> dict:
         # in the changelog), its steps are unchanged
         d = {"const_eqs": (), "state_eqs": (), "rows": None, "rows_dev": None, "G": None,
              "G_dev": None, "mult_vars": [], "det_vars": [], "tied_free_vars": [],
-             "mult_cols": None, "det_cols": None, "diff_cols": None}
+             "mult_cols": None, "det_cols": None, "diff_cols": None, "mult_fixed": None,
+             "mult_fixed_T": None}
         s.__dict__["_alg_info"] = d
         return d
     host = _host(s)
@@ -201,6 +341,16 @@ def info(s) -> dict:
     d["mult_cols"] = _dev(s, mc) if mc.size else None
     d["det_cols"] = _dev(s, dc) if dc.size else None
     d["diff_cols"] = _dev(s, dif) if dif.size else None
+    d["mult_fixed"], d["mult_fixed_T"], d["n_fixed"] = None, None, 0
+    if mc.size:
+        C = fixed_part(host.L.tocsr()[_imposed_rows(s, d)][:, mc], cols_obj[mc])
+        if C is not None:
+            d["n_fixed"] = int(round(float(C.diagonal().real.sum())))
+            CT = C.T.tocsr()                           # for the adjoint of the flow map
+            if s.xp is not np:
+                from .device import DeviceCsr          # usable while a CUDA graph is captured
+                C, CT = DeviceCsr(C, host.dtype), DeviceCsr(CT, host.dtype)
+            d["mult_fixed"], d["mult_fixed_T"] = C, CT
     s.__dict__["_alg_info"] = d
     return d
 
@@ -264,13 +414,44 @@ def start(s) -> None:
            "annihilate the wall layer of such data, and the multistep history starts after them"
            if damp else "the scheme's implicit part annihilates the wall layer of such data "
                         "(R(infinity) = 0)")
+    names = _row_unknowns(s, d, worst)
+    of = f" of {', '.join(names)}" if names else ""
     s._start_note = (f"Start: the initial state violates the algebraic rows (boundary conditions, "
-                     f"constraints) by {rn:.2e} (relative {rn / max(scale, 1e-300):.1e}); it is "
+                     f"constraints) by {rn:.2e} (relative {rn / max(scale, 1e-300):.1e}, "
+                     f"in a row{of}); it is "
                      "kept as given, not projected, and every step imposes the rows at its new "
                      f"time, so the state satisfies them from the first step on; {how}")
     warnings.warn(s._start_note + ". The first steps then carry the layer of the mismatch; give "
                   "initial data that satisfy the boundary conditions and constraints to avoid it.",
                   InitialDataWarning, stacklevel=4)
+
+
+def _row_unknowns(s, d, i: int) -> list[str]:
+    """Names of the unknowns (taus left out) that the i-th constant algebraic row involves, so that
+    the Start line says whose rows the state violates (D0.5 finding D05H-7: a decoupled
+    spectator of amplitude 1e-12 printed a violation that named no unknown). Empty when the
+    system does not say which columns belong to which unknown."""
+    rv = d.get("row_vars")
+    host = _host(s)
+    variables = getattr(host, "variables", None)
+    if rv is None or variables is None or i >= rv.shape[0]:
+        return []
+    taus = {getattr(t, "name", t) for t in (getattr(getattr(s, "plan", None), "taus", None) or ())}
+    return [v.name for k, v in enumerate(variables)
+            if k < rv.shape[1] and rv[i, k] and v.name not in taus]
+
+
+def _transforms(plan):
+    """(coefficients -> grid values, grid values -> coefficients) of an unknown of ``plan``, or None.
+    On a disk, annulus, cylinder, sphere, ball or shell they are those of its space, without the check
+    that a real field has no imaginary part: the start rule reads the state, it does not judge it."""
+    if hasattr(plan, "_to_coeffs"):
+        return (lambda v, c: plan.to_grid(v.name, c)), (lambda v, g: plan._to_coeffs(g, v.domain, v.rank))
+    space = getattr(plan, "space", None)
+    if space is None:
+        return None
+    return ((lambda v, c: space.backward(c, v.domain, v.rank, False, real_tol=np.inf)),
+            (lambda v, g: space.forward(g, v.domain, v.rank, False)))
 
 
 def _offsets(s, d, Xh):
@@ -281,62 +462,60 @@ def _offsets(s, d, Xh):
     Vectors and tensors per component (mean-free per component, review r052j_adv
     R4: a velocity U0 e_x + cos(pi z) e_x with walls U0 e_x passed as consistent from U0 = 1e10,
     the scalar fault). Tau variables, and unknowns whose basis does not hold a
-    constant component (Hermite, Laguerre; curvilinear components: checked by a round trip of
-    each unit field) keep no offset (zeros): their rows are judged with their whole size."""
-    host, plan = _host(s), getattr(s, "plan", None)
-    if plan is None or not hasattr(host, "gather_state"):
-        return None
+    constant component (Hermite, Laguerre, most components in curvilinear coordinates: checked by a
+    round trip of each unit field) keep no offset (zeros): their rows are judged with their whole
+    size. So are all the rows of a batch of states (None). Any other error is raised.
+
+    Returned with the largest error of the unit fields removed, the rounding of the transforms."""
+    host, views = _host(s), _transforms(getattr(s, "plan", None))
+    if Xh.ndim != 1 or not hasattr(host, "gather_state") or views is None:
+        return None, 0.0
+    plan, (to_grid, to_coeffs) = s.plan, views
     taus = set(getattr(plan, "taus", None) or ())
     units = d.setdefault("_units", {})
-    try:
-        parts = host.scatter(Xh)
-    except Exception:  # noqa: BLE001 -- a batched state: no offset removed
-        return None
-    out, found = [], False
+    parts = host.scatter(Xh)
+    out, found, error = [], False, 0.0
     for v, c in zip(host.variables, parts, strict=True):
         z = np.zeros(c.shape, dtype=c.dtype)
-        try:
-            if v in taus or not c.size:
-                out.append(z)
-                continue
-            rank = int(getattr(v, "rank", 0))
-            g = np.asarray(plan.to_grid(v.name, c))
-            ncomp = int(np.prod(g.shape[:rank])) if rank else 1
-            gc = g.reshape(ncomp, -1)
-            mids = 0.5 * (gc.real.max(axis=1) + gc.real.min(axis=1))
-            if np.iscomplexobj(g):
-                mids = mids + 0.5j * (gc.imag.max(axis=1) + gc.imag.min(axis=1))
-            if not np.any(mids != 0):
-                out.append(z)
-                continue
-            if v.name not in units:              # unit constant field of each component
-                us = []
-                for i in range(ncomp):
-                    e = np.zeros((ncomp,) + g.shape[rank:])
-                    e[i] = 1.0
-                    e = e.reshape(g.shape)
-                    u = np.asarray(plan._to_coeffs(e, v.domain, rank))
-                    back = np.asarray(plan.to_grid(v.name, u))
-                    ok = u.size == c.size and back.shape == g.shape and \
-                        float(np.max(np.abs(back - e))) <= UNIT_ROUND_TRIP
-                    us.append(u.reshape(c.shape) if ok else None)
-                units[v.name] = us
-            off = z.astype(np.result_type(z.dtype, mids.dtype))
-            used = False
-            for m, u in zip(mids, units[v.name], strict=True):
-                if u is not None and m != 0:
-                    off = off + m * u
-                    used = True
-            out.append(off if used else z)
-            found = found or used
-        except Exception:  # noqa: BLE001 -- a plan without these views: no offset removed
+        if v in taus or not c.size:
             out.append(z)
+            continue
+        rank = int(getattr(v, "rank", 0))
+        g = np.asarray(to_grid(v, c))
+        ncomp = int(np.prod(g.shape[:rank])) if rank else 1
+        gc = g.reshape(ncomp, -1)
+        mids = 0.5 * (gc.real.max(axis=1) + gc.real.min(axis=1))
+        if np.iscomplexobj(g):
+            mids = mids + 0.5j * (gc.imag.max(axis=1) + gc.imag.min(axis=1))
+        if not np.any(mids != 0):
+            out.append(z)
+            continue
+        if v.name not in units:              # unit constant field of each component
+            us = []
+            for i in range(ncomp):
+                e = np.zeros((ncomp,) + g.shape[rank:])
+                e[i] = 1.0
+                e = e.reshape(g.shape)
+                u = np.asarray(to_coeffs(v, e))
+                back = np.asarray(to_grid(v, u))
+                same = u.size == c.size and back.shape == g.shape
+                miss = float(np.max(np.abs(back - e))) if same else np.inf
+                us.append((u.reshape(c.shape), miss) if miss <= UNIT_ROUND_TRIP else None)
+            units[v.name] = us
+        off = z.astype(np.result_type(z.dtype, mids.dtype))
+        used = False
+        for m, u in zip(mids, units[v.name], strict=True):
+            if u is not None and m != 0:
+                off = off + m * u[0]
+                used, error = True, max(error, u[1])
+        out.append(off if used else z)
+        found = found or used
     if not found:
-        return None
+        return None, 0.0
     try:
-        return np.asarray(host.gather_state(out, check_subspace=False))
-    except Exception:  # noqa: BLE001 -- e.g. a complex offset in a real system
-        return None
+        return np.asarray(host.gather_state(out, check_subspace=False)), error
+    except DtypeError:                      # a complex offset in a real system
+        return None, 0.0
 
 
 def _row_violation(s, d, X, res):
@@ -359,7 +538,7 @@ def _row_violation(s, d, X, res):
     G = np.asarray(host(d["G_dev"])).ravel() if d["G_dev"].size else np.zeros_like(rh)
     gh = np.abs(G)
     full = np.maximum(gh, terms) if rh.size else rh       # the row's size, offsets included
-    C = _offsets(s, d, Xh) if rh.size and "Lr" in d else None
+    C, unit_error = _offsets(s, d, Xh) if rh.size and "Lr" in d else (None, 0.0)
     Xa = np.abs(Xh) if C is None else np.abs(Xh - C)
     if C is None:
         raw = full
@@ -402,7 +581,7 @@ def _row_violation(s, d, X, res):
             row_size = np.max(np.where(rv, sizes[None, :], 0.0), axis=1)
             lmax = np.asarray(d["absL"].max(axis=1).toarray()).ravel()
             rnd = np.maximum(full, lmax * row_size)
-        row_scale = np.maximum(row_scale, OFFSET_ROUNDING * eps * rnd / RESIDUAL_TOL)
+        row_scale = np.maximum(row_scale, max(OFFSET_ROUNDING * eps, UNIT_MARGIN * unit_error) * rnd / RESIDUAL_TOL)
     rel = rh / row_scale if rh.size else rh
     return rel, rh, row_scale
 
@@ -427,7 +606,7 @@ def _fills_only_algebraic(s, d, X, corr) -> bool:
     difh = np.asarray(host(dif))
     var = np.asarray(_host(s).cols_obj)[difh]
     Xh = np.asarray(host(X))
-    C = _offsets(s, d, Xh)
+    C, _ = _offsets(s, d, Xh)
     xa = np.abs(Xh[difh])
     xf = np.abs(Xh[difh] - C[difh]) if C is not None else xa
     ca = np.abs(np.asarray(host(corr[dif])))
@@ -532,10 +711,9 @@ def finish(s, Xnew, P, theta: float, t_new: float, h: float, span: float | None 
     w = None
     if prev is not None and prev["X"] is s.X and prev["it"] == s.iteration and theta != 0:
         w = ext_weight(lag, h if span is None else span, prev_lag(s, prev))
-    if w is not None:
-        Xnew[mc] = P + w * (P - prev["P"])
-    else:
-        Xnew[mc] = P
+    C = info(s)["mult_fixed"]
+    P = projected_mean(C, step_projection(s), Xnew, mc, P)
+    Xnew[mc] = P if w is None else extrapolate(C, P, prev["P"], w)
     # w: the extrapolation weight used (None: the step mean as is); read by the flow map, whose
     # tangent and adjoint apply the same extrapolation to the map's output (r051c3), and by
     # run_graph, whose captured step applies it (r051c4)
@@ -624,6 +802,9 @@ def text(s) -> str:
         ntau = len(d["mult_vars"]) - len(named)
         if ntau:
             named.append(f"{ntau} tau unknown{'s' if ntau > 1 else ''}")
+        if d["n_fixed"]:
+            how += (f"; {d['n_fixed']} combination(s) of them that the imposed rows fix (a pressure "
+                    "level, taus alone in a row) keep the value of the solve")
         out.append("unknowns without time derivative fixed by the evolution rows (multipliers): "
                    + ", ".join(named) + ": " + how)
     nt = neutral_tau_mode(s)

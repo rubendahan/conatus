@@ -209,7 +209,18 @@ class _Tok:
     pos: int
 
 
+# Unicode accepted in equation text, read as its ASCII operator (one character for one, so columns
+# are unchanged): the middle dot of u·grad(u) and the minus sign. The native layer rewrites them
+# before parsing (model/_compile_base.py); every other string entry (sim.evaluate, the expert
+# layer) refused them (review c0 R3).
+_UNICODE_OPERATORS = {"\u00b7": "@", "\u2212": "-"}
+_UNICODE_TABLE = str.maketrans(_UNICODE_OPERATORS)
+
+
 def _tokenize(text: str) -> list[_Tok]:
+    # matching runs on the rewritten copy (1:1 characters, so positions agree); an error quotes
+    # what the user typed
+    src, text = text, text.translate(_UNICODE_TABLE)
     toks, i = [], 0
     while i < len(text):
         m = _TOKEN.match(text, i)
@@ -225,7 +236,7 @@ def _tokenize(text: str) -> list[_Tok]:
                          "point (0.5)"}.get(
                 ch, "this character is not part of the grammar: write the term with the "
                     "operators of guide/equations (+ - * / ** @, calls f(u))")
-            raise EquationSyntaxError(f"unexpected character {ch!r}", text=text, position=i,
+            raise EquationSyntaxError(f"unexpected character {ch!r}", text=src, position=i,
                                       doc="docs/site/guide/equations.md", why="it is not part of the declared grammar "
                                           "(conatus.ir.parse.GRAMMAR)", fix=hint)
         kind = m.lastgroup
@@ -476,6 +487,8 @@ class _Parser:
             name = ref.name
             user = self.ns.values.get(name, _MISSING)
             if name in OPERATORS or name in _DEDALUS_ONLY or _derivative_coord(name, self.ns):
+                if user is _MISSING:
+                    self._refuse_operator_named_derivative(name, f.pos, args)
                 if user is not _MISSING and user is not OPERATORS.get(name, (None,))[0]:
                     if callable(user) and not isinstance(user, (Expr, Basis)):
                         self.used_shadowed.add(name)
@@ -506,6 +519,25 @@ class _Parser:
             # unknown name or unusable value: _value raises the right error
             return self._trace(_Pos(self._value(f), f.pos, name), args, lp)
         return self._trace(f, args, lp)
+
+    def _refuse_operator_named_derivative(self, name: str, pos: int, args) -> None:
+        """Native layer: the derivative along a coordinate c is written dc(u). For a coordinate
+        named t (iv, ot, iff) that name is the operator dt (div, dot, diff): dt(dt(u)) was read as
+        time derivatives without a word, and a condition at the walls of t then had no equation
+        to close. Refused where it is written, with both readings; diff(u, t) stays available."""
+        if (self.ns.layer != "native" or name not in OPERATORS or not name.startswith("d")
+                or len(args) != 1):          # dot(a, b), diff(u, x): never a one-argument derivative
+            return
+        c = self.ns.coordinate(name[1:])
+        if c is None:
+            return
+        what = "the time derivative" if name == "dt" else f"the operator {name}()"
+        raise self._err(
+            f"'{name}' is ambiguous: {what}, or the derivative along the coordinate '{c.name}'", pos,
+            why=f"the equations write the derivative along a coordinate c as dc(u); for the "
+                f"coordinate {c.name} that name is already {what}",
+            fix=f"write diff(u, {c.name}) for the derivative along {c.name}; to use {name}() as "
+                f"{what}, rename the coordinate in the geometry (e.g. {c.name}{c.name})")
 
     def _call_user(self, name: str, fn: Callable, args, pos: int) -> _Pos:
         pos_args, kw = [], {}
@@ -557,6 +589,18 @@ class _Parser:
             vals.append(self._read(kind, a, name))
         kwv = {k: self._read("i", a, name) for k, a in kw.items()}
         if name == "integ" and len(vals) > 1:
+            # a repeated coordinate, integ(u, z, z) or integ(u, (x, x)), was read as one integral
+            # along it (the Python API keeps each coordinate once), not the double integral the
+            # text shows: refused, naming the coordinate
+            seen: dict = {}
+            for (_, a, _t), c in zip(pos_args[1:], vals[1:], strict=True):
+                if c in seen:
+                    raise self._err(
+                        f"integ: the coordinate '{c.name}' is given twice", a.pos,
+                        why="an integral is taken once along each coordinate: the repeat would "
+                            "be dropped and the text would not mean what it shows",
+                        fix=f"write each coordinate once, e.g. integ(u, {c.name})")
+                seen[c] = a
             vals = [vals[0], tuple(vals[1:])]
         if name == "lift" and isinstance(vals[1], LiftBasis):
             lb = vals[1]
@@ -578,7 +622,14 @@ class _Parser:
                             why="a call on a field or an expression is a trace and takes "
                                 "keyword arguments only: u(z=0), u(z=left)",
                             fix="write u(z=value); for a product write '*' (a*(b), not a(b))")
+        seen: set[str] = set()
         for key, a, t in args:
+            if key in seen:          # u(z=0, z=1): the second trace was of a z-constant, kept silently
+                raise self._err(f"trace: the coordinate '{key}' is given twice", t.pos,
+                                why="a trace fixes each coordinate once; the second position would "
+                                    "be dropped",
+                                fix=f"write one position for {key}, e.g. u({key}=0)")
+            seen.add(key)
             c = self._coord(key, t.pos)
             p = self._read("p", a, "trace")
             try:
@@ -666,6 +717,16 @@ class _Parser:
                 raise self._err(f"{opname}: expected an integer", a.pos)
             return int(np.real(val))
         if kind == "p":
+            if isinstance(v, _NameRef) and v.name in _POSITIONS and v.name in self.ns.values:
+                # u(z=left) names the wall; a value declared under the same name made it a trace
+                # at that value without a word: the name must mean one thing
+                raise self._err(
+                    f"'{v.name}' is a wall position and also a name of the namespace "
+                    f"({v.name} = {_short(self.ns.values[v.name])})", a.pos,
+                    why=f"in a trace, {v.name} names the wall; a declared value with the same "
+                        "name would make the text mean two things",
+                    fix=f"write '{v.name}' in quotes for the wall, or rename the namespace entry "
+                        f"({v.name}_) to trace at its value")
             if isinstance(v, _Str) or (isinstance(v, _NameRef) and v.name in _POSITIONS
                                        and v.name not in self.ns.values):
                 s = v.s if isinstance(v, _Str) else v.name

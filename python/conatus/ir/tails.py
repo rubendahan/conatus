@@ -1,5 +1,5 @@
 """Spectral-tail measures of coefficient arrays: the one place where each tail is
-defined. Three measures are in use, each for its own question; they are not
+defined. Four measures are in use, each for its own question; they are not
 interchangeable, and every message that prints a tail names its measure.
 
 * **coefficient tail** (:func:`coefficient_tail`), an *amplitude*: ``max |a[-k:]| / max |a|``,
@@ -13,10 +13,18 @@ interchangeable, and every message that prints a tail names its measure.
   (:func:`mode_envelope`) and ``n_tail = max(TAIL_MIN_MODES, ceil(TAIL_FRACTION M))``
   (:func:`tail_window`). Used by ``conatus.resolution`` (``TAIL_TARGET``, ``TAIL_MARGINAL``) and
   by the run-time check of the time steppers (``RUN_TAIL_TOL``).
+* **wall tail** (:func:`wall_tail`), an *amplitude*: what the last coefficients of a Chebyshev or
+  Legendre axis can add up to at a wall, where every polynomial is +-1 (the envelope tail is one
+  coefficient, not their sum). Used by the run-time check beside the envelope tail
+  (``RUN_WALL_TAIL_TOL``).
 * **energy tail** (:func:`energy_tails`), an *energy fraction*: the energy of the last
   ``SPURIOUS_TAIL_FRACTION`` of the wall-normal coefficients of an eigenvector over its energy
   (``SPURIOUS_TAIL_TOL``, ``UNRESOLVED_TAIL_TOL``). An energy tail t corresponds to an amplitude of
   about sqrt(t).
+
+The amplitudes of one direction are read by :func:`axis_envelopes`, for every basis: one envelope for a
+Fourier, Jacobi, Hermite or Laguerre axis, one per piece for a compound axis. The boundary-value solves
+and the time steppers both call it, so the same coefficients get the same tail.
 
 Mode numbers (:func:`mode_numbers`): the polynomial degree for Chebyshev/Legendre/Jacobi;
 ``|n|`` for Fourier (RealFourier pair index; ComplexFourier ``|fftfreq|`` with the always-zero
@@ -35,7 +43,7 @@ from ..tolerances import OFFSET_ROUNDING, SPURIOUS_SIGNIFICANT, SPURIOUS_TAIL_FR
 __all__ = ["coefficient_tail", "mode_numbers", "mode_envelope", "tail_window", "envelope_tail",
            "VARIATION_FLOOR", "OFFSET_ROUNDING", "offset_rounding", "envelope_floor", "judge_envelope",
            "TailJudgement", "judge_tails", "ROUNDING_SHOWN",
-           "energy_tails", "TAIL_FRACTION", "TAIL_MIN_MODES"]
+           "wall_tail", "AxisEnvelope", "axis_readable", "axis_envelopes", "energy_tails", "TAIL_FRACTION", "TAIL_MIN_MODES"]
 
 TAIL_FRACTION = 0.10       # the envelope-tail window is the last 10 % of the mode numbers ...
 TAIL_MIN_MODES = 2         # ... and at least 2 mode numbers
@@ -155,6 +163,106 @@ def envelope_tail(E: np.ndarray, emax: float | None = None) -> float:
     if M < 2 or not float(E[1]) > 0:
         return 0.0
     return float(E[M - tail_window(M)]) / float(E[1])
+
+
+def wall_tail(E: np.ndarray) -> float:
+    """Wall tail (an amplitude) of the envelope ``E`` of a polynomial axis, over the variation
+    ``E[1]``: an estimate of the error at a wall. There every polynomial is +-1, so the omitted
+    coefficients add up, and the envelope tail (one coefficient) can be 10 to 120 times below the
+    error (an impulsive wall layer on a shell).
+
+    With ``s4`` and ``s3`` the sums of ``E`` over the last and the third quarter of the modes, the
+    omitted sum is about ``s4`` if the decay stops at N and ``s4 (s4 / s3)`` if it goes on as over the
+    last quarter; the value is their geometric mean, ``s4 sqrt(min(1, s4 / s3))``, at most M times the
+    envelope tail (a spectrum that falls to rounding inside the window). An estimate, calibrated and
+    not a bound: on shell wall layers, the heat layer of a step and erfc, exp, tanh and Gaussian
+    profiles every error above 3e-3 of the variation gave more than 1e-3
+    (the development test suite). It misses an algebraic decay (a square root at a
+    wall, error 6e-3)."""
+    M = E.size
+    if M < 4 or not float(E[1]) > 0:
+        return 0.0
+    q = max(TAIL_MIN_MODES, M // 4)
+    s4, s3 = float(np.sum(E[M - q:])), float(np.sum(E[M - 2 * q:M - q]))
+    est = s4 * math.sqrt(min(1.0, s4 / s3)) if s3 > 0 else 0.0
+    return min(est / float(E[1]), M * envelope_tail(E))
+
+
+class AxisEnvelope:
+    """The envelope of the coefficients along one direction (:func:`axis_envelopes`), in the form
+    :func:`judge_envelope` and :func:`wall_tail` read: ``E[0]`` the mean, ``E[1]`` the variation the
+    tail is relative to. ``where`` names the piece of a compound axis (else ""); ``size`` its number of
+    coefficients and ``modes`` its number of mode numbers; ``window`` the number of coefficients in the
+    tail window; ``adds_up`` True where the coefficients left out can add up at one point (every
+    function has the same sign and size there), so that the wall tail applies."""
+
+    __slots__ = ("E", "where", "size", "modes", "window", "adds_up")
+
+    def __init__(self, E: np.ndarray, where: str, size: int, modes: int, window: int, adds_up: bool):
+        self.E, self.where, self.size, self.modes = E, where, int(size), int(modes)
+        self.window, self.adds_up = int(window), bool(adds_up)
+
+    @property
+    def judgeable(self) -> bool:
+        """The window leaves the mean and at least one mode of the variation out."""
+        return self.E.size - tail_window(self.E.size) >= 1
+
+    @property
+    def largest(self) -> float:
+        """The largest coefficient."""
+        return float(self.E[0]) if self.E.size else 0.0
+
+
+def axis_readable(basis: Any) -> bool:
+    """Whether :func:`axis_envelopes` can read a direction of this basis (or stand-in of a basis that
+    carries its own mode numbers ``mnum`` and ``M``)."""
+    from .bases import CompoundChebyshev, Hermite, Laguerre
+    if hasattr(basis, "mnum") or isinstance(basis, (CompoundChebyshev, Hermite, Laguerre)):
+        return True
+    try:
+        basis_family(basis)
+    except UnsupportedError:
+        return False
+    return True
+
+
+def axis_envelopes(basis: Any, a: np.ndarray) -> list[AxisEnvelope]:
+    """The envelopes of the amplitudes ``a`` (one per coefficient index of ``basis``, the largest over
+    the other axes); UnsupportedError for a basis that :func:`axis_readable` refuses.
+
+    * Fourier, Chebyshev, Legendre, Jacobi: :func:`mode_envelope` over the mode numbers;
+    * compound Chebyshev: one envelope per piece, whose tail is relative to the largest variation of
+      all pieces (on a piece where the unknown is nearly constant, the rounding is not a tail);
+    * Hermite, Laguerre: the index is the mode number and no function is a constant, so the reference
+      is the largest coefficient, mode 0 included (a Gaussian of the declared scale is mode 0 alone).
+      Their functions decay slowly in n where the solution lies (at the wall of a half line every
+      Laguerre function is 1), so what is left out adds up as at a wall."""
+    from .bases import CompoundChebyshev, Hermite, Laguerre
+    a = np.asarray(a)
+
+    def window(mnum, M):
+        return np.count_nonzero(mnum >= M - tail_window(M))
+    if isinstance(basis, (Hermite, Laguerre)):
+        n = a.size
+        E = mode_envelope(a, np.arange(n), n)
+        return [AxisEnvelope(np.concatenate([E[:1], E]), "", n, n, tail_window(n + 1), True)]
+    if isinstance(basis, CompoundChebyshev):
+        parts = [(mode_envelope(a[o:o + n], np.arange(n), n), n, ends)
+                 for o, n, ends in zip(basis.offsets, basis.sizes, basis.pieces, strict=True)]
+        ref = max((float(E[1]) for E, n, _ in parts if n > 1), default=0.0)
+        top = max((float(E[0]) for E, _n, _ in parts), default=0.0)
+        out = []
+        for E, n, (lo, hi) in parts:
+            E[0] = top
+            if n > 1:
+                E[1] = ref
+            out.append(AxisEnvelope(E, f" on [{lo:g}, {hi:g}]", n, n, tail_window(n), True))
+        return out
+    if hasattr(basis, "mnum"):
+        mnum, M, adds = basis.mnum, basis.M, bool(getattr(basis, "chebyshev", False))
+    else:
+        (mnum, M), adds = mode_numbers(basis), basis_family(basis) == "poly"
+    return [AxisEnvelope(mode_envelope(a, mnum, M), "", basis.size, M, window(mnum, M), adds)]
 
 
 class TailJudgement:

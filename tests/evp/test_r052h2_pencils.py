@@ -226,7 +226,7 @@ def test_refinement_keeps_spurious_orr_sommerfeld_pairs_in_their_basin(monkeypat
     827523.79i (QZ) was refined onto its neighbour 816455.21i. No refined value moves more than
     half the distance from its QZ value to the nearest other QZ eigenvalue."""
     import conatus as cn
-    import conatus.solvers.evp as E
+    import conatus._kernels.pencil as E   # the module that reads the constant
     m = cn.problems.native.orr_sommerfeld(Re=1e4, alpha=1.0, flow="poiseuille")
     r = m.eigenvalues(N=300)
     monkeypatch.setattr(E, "REFINE_RESIDUAL", np.inf)

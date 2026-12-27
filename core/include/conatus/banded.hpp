@@ -25,6 +25,26 @@
 // S = I + V^T B^{-1} U of the row border: with a bulk row in the border, A00 << s and that form
 // loses digits in I + (A00/s - I) (measured 1e-11 .. 1e-8 relative on the shell, against 1e-15
 // for the Schur form). Exact (no approximation); X stores the raw entries A_ik.
+//
+// Verdict (CPU class, once per factorisation). The interior block (the band without the border rows
+// and the first r columns) can be nearly singular although the whole system is well conditioned: at
+// small diffusivity times dt, or where a coefficient is small. B is then singular too, the solve
+// returns with few or no right digits, and refinement does not contract. With W1 = A11^{-1} A10
+// (rows and columns scaled), |A11^{-1}| <= (1 + r max|W1|) |A^{-1}|: W1, which the factorisation
+// holds, tells how much worse the interior is. Each elimination is judged by check solves whose solution
+// is known: b = A x0, one x0 of mixed signs, one smooth, both of size 1 in the unknowns' balanced units
+// (unit_scaling). Error against x0, and the backward error row by row, |b - A x| / (|A||x| + |b|), which no
+// scaling can change. This elimination is kept, bit for bit, when max|W1| <= BORDER_GROWTH_MAX and the
+// check solves are right to CHECK_ERROR_SMALL. Otherwise the whole system is also factored, with row pivoting
+// (pivoted.hpp), and the better one is kept, unknown by unknown (keep_border). W1 is needed because two right
+// solves do not bound the error of a third.
+// unit_scaling costs more than the elimination. A caller that changes its time step often may give the
+// factors of the same operators at a neighbouring step (Scaling): the same checks are then made with
+// them, and they can only accept, by a margin (GROWTH_MARGIN, ERROR_MARGIN), an elimination whose matrix they still
+// balance (scaling_holds). In every other case the factors of the matrix itself are computed and decide.
+// The two check solves can both be right when another one loses all its digits, the transposed ones first: it happens
+// when an unknown is in an extreme unit. A caller that has measured it (python/conatus/timestep/spread_probe.py) asks for the
+// pivoted elimination (whole_first), which is then kept unless it gives no solution.
 #pragma once
 
 #include <algorithm>
@@ -35,10 +55,12 @@
 #include <stdexcept>
 #include <string>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <vector>
 
 #include "conatus/lapack.hpp"
+#include "conatus/pivoted.hpp"
 
 namespace conatus {
 
@@ -54,6 +76,34 @@ inline void lapack_check(int info, const char* routine, const char* where) {
         throw std::runtime_error(std::string(where) + ": LAPACK " + routine + " returned info = " +
                                  std::to_string(info));
 }
+
+// Largest entry of the scaled A11^{-1} A10, and largest error of its check solves, for which a system keeps the
+// bordered elimination without a comparison.
+inline constexpr double BORDER_GROWTH_MAX = 100.0;
+inline constexpr double CHECK_ERROR_SMALL = 1e-12;
+// Margins below these two limits within which factors taken from a neighbouring time step do not decide.
+inline constexpr double GROWTH_MARGIN = 2.0;
+inline constexpr double ERROR_MARGIN = 2.0;
+// The comparison is made unknown by unknown: a pressure that no elimination can give to more than 1e-7
+// must not hide a temperature that one of them loses. The bordered elimination is kept unless the error of some
+// unknown is more than BORDER_KEEP times the other one (rounding alone moves both by such a factor), errors
+// below CHECK_ERROR_FLOOR counting as equal. If each elimination is the worse one somewhere, the larger
+// ratio decides. On an ill-conditioned system both errors are large and say nothing of the elimination; the
+// residual does: a bordered one with a backward error above REFUSED_BACKWARD is left when the pivoted one is below.
+inline constexpr double BORDER_KEEP = 2.0;
+inline constexpr double CHECK_ERROR_FLOOR = 1e-15;
+// Lost by the bordered elimination, and not by the system's own conditioning: an unknown whose error is
+// more than BORDER_LOST times the one of the pivoted elimination.
+inline constexpr double BORDER_LOST = 10.0;
+// Refused: the better of the two has an error above REFUSED_ERROR although its residual shows
+// (backward error above REFUSED_BACKWARD) that the system's conditioning is not the reason.
+inline constexpr double REFUSED_ERROR = 1e-6;
+inline constexpr double REFUSED_BACKWARD = 1e-12;
+
+// Neither elimination solves the system to rounding: NumericalError on the Python side.
+struct InaccurateSolve : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 
 template <class T>
 inline bool finite_entry(const T& v) {
@@ -252,12 +302,33 @@ BorderedLayout<T> make_bordered_layout(const Csr<T>& A, const std::vector<int>& 
     return Lo;
 }
 
+// Row and column factors as unit_scaling gives them, of size n; empty: none.
+struct Scaling {
+    std::vector<double> d, c;
+};
+
 template <class T>
 class BorderedBanded {
 public:
     // col_border: see "Column border" at the top of this file (the first r columns leave the band).
-    BorderedBanded(const Csr<T>& A, const std::vector<int>& border_rows, bool col_border = false)
+    // unknown: per column, the number of its unknown, -1 for one whose error does not count (a tau);
+    // empty: one unknown. pivot = false: the bordered elimination does no row exchange in the band, as the GPU
+    // kernels when asked so; it is then judged as such. refuse = false: the caller has checks of its own to make
+    // before check_accuracy(). near: the factors of a neighbour of A; whole_first: the pivoted elimination without
+    // a comparison (see "Verdict" for both).
+    BorderedBanded(const Csr<T>& A, const std::vector<int>& border_rows, bool col_border = false,
+                   std::vector<int> unknown = {}, bool pivot = true, bool refuse = true,
+                   const Scaling& near = {}, bool whole_first = false)
         : n_(A.n) {
+        if (!unknown.empty() && static_cast<int>(unknown.size()) != n_)
+            throw std::invalid_argument("BorderedBanded: one unknown number per column expected");
+        if (near.d.size() != near.c.size() || (!near.d.empty() && static_cast<int>(near.d.size()) != n_))
+            throw std::invalid_argument("BorderedBanded: one factor per row and per column expected");
+        const int last = unknown.empty() ? -1 : *std::max_element(unknown.begin(), unknown.end());
+        if (last >= 0) {
+            unknown_ = std::move(unknown);
+            n_unknowns_ = last + 1;
+        }
         BorderedLayout<T> Lo = make_bordered_layout(A, border_rows, 0, 0, col_border);
         col_border_ = col_border;
         xptr_ = std::move(Lo.xptr);
@@ -273,38 +344,84 @@ public:
         ab_ = std::move(Lo.ab);
         Vt_ = std::move(Lo.Vt);
         ipiv_.assign(n_, 0);
-        int info = lapack::gbtrf(n_, kl_, ku_, ab_.data(), ldab_, ipiv_.data());
-        if (info < 0)       // an illegal argument: a layout bug, never a usable factorization
-            throw std::logic_error("BorderedBanded: gbtrf rejected argument " + std::to_string(-info));
-        if (info > 0)
-            throw std::runtime_error(
-                "BorderedBanded: banded part is singular at pivot " + std::to_string(info) +
-                "; the non-border rows must form an invertible banded operator "
-                "(check the row/column ordering of the plan)");
-        if (r_ > 0) {
-            W_.assign(static_cast<std::size_t>(n_) * r_, T(0));
-            if (col_border_) {
-                // W = [-I; W1], W1 = A11^{-1} A10 (B is block diagonal: the top stays 0, then -I);
-                // S = A00 - A01 W1 = A00 + V^T[:, r:] W1 (Schur complement, see the top)
-                for (int k = 0; k < r_; ++k)
-                    for (int q = xptr_[k]; q < xptr_[k + 1]; ++q)
-                        W_[static_cast<std::size_t>(k) * n_ + xrow_[q]] = xval_[q];
-                lapack_check(lapack::gbtrs('N', n_, kl_, ku_, r_, ab_.data(), ldab_, ipiv_.data(), W_.data(), n_),
-                             "gbtrs", "BorderedBanded (column border)");
-                for (int k = 0; k < r_; ++k)
-                    for (int i = 0; i < r_; ++i) W_[static_cast<std::size_t>(k) * n_ + i] = (i == k) ? T(-1) : T(0);
-                S_ = schur(W_);
-            } else {
-                // W = B^{-1} U, U = first r unit vectors.
-                for (int k = 0; k < r_; ++k) W_[static_cast<std::size_t>(k) * n_ + k] = T(1);
-                lapack_check(lapack::gbtrs('N', n_, kl_, ku_, r_, ab_.data(), ldab_, ipiv_.data(), W_.data(), n_),
-                             "gbtrs", "BorderedBanded (border)");
-                S_ = capacitance(Vt_, W_);
+        std::string failure = factor_border(pivot);   // empty, or why it is not usable
+        if (r_ == 0 && pivot) {                        // a band LU with its own row pivoting
+            if (!failure.empty()) throw std::runtime_error(failure);
+            return;
+        }
+        growth_ = std::numeric_limits<double>::infinity();
+        if (!whole_first && failure.empty() && !near.d.empty() && scaling_holds(A, near.d.data(), near.c.data())) {
+            growth_ = interior_growth(near.c);
+            if (growth_ * GROWTH_MARGIN <= BORDER_GROWTH_MAX) {
+                border_check_ = check_solves(A, near.c);
+                if (border_check_.error * ERROR_MARGIN <= CHECK_ERROR_SMALL) return;
             }
-            sipiv_.assign(r_, 0);
-            cond_ = factor_small(S_, sipiv_);
+        }
+        rescaled_ = true;
+        std::vector<double> d, c;
+        unit_scaling(A, d, c);
+        if (!failure.empty()) {
+            border_check_ = useless();
+        } else {
+            growth_ = interior_growth(c);
+            border_check_ = check_solves(A, c);
+            if (!whole_first && growth_ <= BORDER_GROWTH_MAX && border_check_.error <= CHECK_ERROR_SMALL) return;
+        }
+        auto whole = std::make_unique<PivotedBordered<T>>();
+        const bool usable = whole->factor(A, perm_, r_, col_border_, d, c);
+        // the bordered elimination met an exact zero, and so (nearly) does this one: singular
+        if (!failure.empty() &&
+            (!usable || whole->smallest_pivot() <= n_ * std::numeric_limits<double>::epsilon()))
+            throw std::runtime_error(failure);
+        if (usable) {
+            whole_ = std::move(whole);
+            whole_check_ = check_solves(A, c);
+            if (failure.empty() && (whole_first ? !std::isfinite(whole_check_.error) : keep_border())) {
+                whole_.reset();
+            } else {
+                for (int u = 0; u < n_unknowns_; ++u)
+                    if (!(border_check_.unknowns[u] <= BORDER_LOST * whole_check_.unknowns[u]))
+                        border_error_ = std::max(border_error_, border_check_.unknowns[u]);
+            }
+        }
+        const Check& k = whole_ ? whole_check_ : border_check_;
+        if (!failure.empty() && !(k.error <= REFUSED_ERROR) && !(k.backward <= REFUSED_BACKWARD))
+            throw std::runtime_error(failure);
+        if (refuse) check_accuracy();
+        if (whole_) release_border();
+    }
+
+    // Throws InaccurateSolve when the elimination in use does not solve the system to rounding.
+    void check_accuracy() const {
+        const Check& k = whole_ ? whole_check_ : border_check_;
+        if (!(k.error <= REFUSED_ERROR) && !(k.backward <= REFUSED_BACKWARD)) {
+            char e[80];
+            std::snprintf(e, sizeof e, "relative error %.1e, relative residual %.1e", k.error, k.backward);
+            throw InaccurateSolve(std::string("a system of size ") + std::to_string(n_) +
+                                  " is not solved to rounding, not even with row pivoting over the whole "
+                                  "system (check solve: " + e + ")");
         }
     }
+
+    // true: solved by the row-pivoted elimination of the whole system
+    bool pivoted() const { return static_cast<bool>(whole_); }
+    // true: judged with the factors of the matrix itself, not with those of a neighbour
+    bool rescaled() const { return rescaled_; }
+    // max|W1| (0 without border rows; inf when the interior block is exactly singular)
+    double border_growth() const { return growth_; }
+    // check solves of the factorisation in use: backward error (0 without border rows)
+    double check_backward() const { return whole_ ? whole_check_.backward : border_check_.backward; }
+    // error of the check solves, largest over the unknowns: by the elimination in use, by the bordered one
+    // and by the pivoted one (inf: not usable; -1: not computed)
+    double check_error() const { return whole_ ? whole_check_.error : std::max(0.0, border_check_.error); }
+    double error_bordered() const { return border_check_.error; }
+    double error_pivoted() const { return whole_check_.error; }
+    // the same, one entry per unknown (empty: not computed)
+    const std::vector<double>& errors_bordered() const { return border_check_.unknowns; }
+    const std::vector<double>& errors_pivoted() const { return whole_check_.unknowns; }
+    // what a solver that has only the bordered elimination (the GPU kernels) loses: its largest error over the
+    // unknowns that the pivoted one gives much better (BORDER_LOST); 0 if there is none or if it is kept
+    double border_error() const { return border_error_; }
 
     int n() const { return n_; }
     int kl() const { return kl_; }
@@ -316,6 +433,10 @@ public:
 
     // Solve A X = B in place; b holds nrhs column vectors of length n contiguously.
     void solve(T* b, int nrhs) const {
+        if (whole_) {
+            for (int c = 0; c < nrhs; ++c) whole_->solve(b + static_cast<std::size_t>(c) * n_);
+            return;
+        }
         std::vector<T> y(n_);
         std::vector<T> z(r_);
         for (int c = 0; c < nrhs; ++c) {
@@ -350,6 +471,10 @@ public:
     // Solve A^T X = B in place (plain transpose, no conjugation): the discrete adjoint path.
     // A = P^T (Bt + U V^T)  =>  A^T x = b  <=>  (Bt^T + V U^T) y = b, x = P^T y.
     void solve_transpose(T* b, int nrhs) const {
+        if (whole_) {
+            for (int c = 0; c < nrhs; ++c) whole_->solve_transpose(b + static_cast<std::size_t>(c) * n_);
+            return;
+        }
         ensure_transpose();
         std::vector<T> y(n_);
         std::vector<T> z(r_);
@@ -374,6 +499,146 @@ public:
     }
 
 private:
+    struct Check {
+        double error = -1.0, backward = 0.0;
+        std::vector<double> unknowns;
+    };
+
+    // The bordered elimination: band LU of B, W = B^{-1} U, LU of the capacitance. Returns why it
+    // cannot be used (an exactly singular block), or an empty string.
+    std::string factor_border(bool pivot) {
+        int info = pivot ? lapack::gbtrf(n_, kl_, ku_, ab_.data(), ldab_, ipiv_.data()) : gbtrf_unpivoted();
+        if (info < 0)       // an illegal argument: a layout bug, never a usable factorization
+            throw std::logic_error("BorderedBanded: gbtrf rejected argument " + std::to_string(-info));
+        if (info > 0)
+            return "BorderedBanded: banded part is singular at pivot " + std::to_string(info) +
+                   "; the non-border rows must form an invertible banded operator "
+                   "(check the row/column ordering of the plan)";
+        if (r_ == 0) return "";
+        W_.assign(static_cast<std::size_t>(n_) * r_, T(0));
+        if (col_border_) {
+            // W = [-I; W1], W1 = A11^{-1} A10 (B is block diagonal: the top stays 0, then -I);
+            // S = A00 - A01 W1 = A00 + V^T[:, r:] W1 (Schur complement, see the top)
+            for (int k = 0; k < r_; ++k)
+                for (int q = xptr_[k]; q < xptr_[k + 1]; ++q)
+                    W_[static_cast<std::size_t>(k) * n_ + xrow_[q]] = xval_[q];
+            lapack_check(lapack::gbtrs('N', n_, kl_, ku_, r_, ab_.data(), ldab_, ipiv_.data(), W_.data(), n_),
+                         "gbtrs", "BorderedBanded (column border)");
+            for (int k = 0; k < r_; ++k)
+                for (int i = 0; i < r_; ++i) W_[static_cast<std::size_t>(k) * n_ + i] = (i == k) ? T(-1) : T(0);
+            S_ = schur(W_);
+        } else {
+            // W = B^{-1} U, U = first r unit vectors.
+            for (int k = 0; k < r_; ++k) W_[static_cast<std::size_t>(k) * n_ + k] = T(1);
+            lapack_check(lapack::gbtrs('N', n_, kl_, ku_, r_, ab_.data(), ldab_, ipiv_.data(), W_.data(), n_),
+                         "gbtrs", "BorderedBanded (border)");
+            S_ = capacitance(Vt_, W_);
+        }
+        sipiv_.assign(r_, 0);
+        return factor_small(S_, sipiv_, cond_);
+    }
+
+    // max |W1| with the columns scaled by c. Row border: W = B^{-1} U has the top diag(1/s) and the
+    // rest -W1 diag(1/s).
+    double interior_growth(const std::vector<double>& c) const {
+        double g = 0.0;
+        for (int k = 0; k < r_; ++k) {
+            const T* wk = W_.data() + static_cast<std::size_t>(k) * n_;
+            const double top = std::abs(wk[k]);              // 1 with a column border
+            for (int i = r_; i < n_; ++i) {
+                const double v = std::abs(wk[i]) / top * (c[k] / c[i]);
+                if (!std::isfinite(v)) return std::numeric_limits<double>::infinity();
+                g = std::max(g, v);
+            }
+        }
+        return g;
+    }
+
+    // +-1 for the entry i of a fixed vector
+    static double sign(int i) {
+        std::uint64_t h = 0x9E3779B97F4A7C15ull * (static_cast<std::uint64_t>(i) + 1);
+        h ^= h >> 29;
+        h *= 0xBF58476D1CE4E5B9ull;
+        return h >> 63 ? 1.0 : -1.0;
+    }
+
+    // The verdict on an elimination that gives no solution
+    Check useless() const {
+        const double inf = std::numeric_limits<double>::infinity();
+        return {inf, inf, std::vector<double>(n_unknowns_, inf)};
+    }
+
+    // The two check solves, by the elimination in use: worst error, of each unknown and of all, and worst
+    // backward error.
+    Check check_solves(const Csr<T>& A, const std::vector<double>& c) const {
+        Check out{0.0, 0.0, std::vector<double>(n_unknowns_, 0.0)};
+        std::vector<T> x0(n_), b(n_), x(n_);
+        for (int kind = 0; kind < 2; ++kind) {
+            for (int i = 0; i < n_; ++i) {
+                const double s = 1.0 + 20.0 * i / n_;
+                x0[i] = T(c[i] * (kind == 0 ? sign(i) : 1.0 / (s * s * s * s)));
+            }
+            A.matvec(x0.data(), b.data());
+            x = b;
+            solve(x.data(), 1);
+            for (int i = 0; i < n_; ++i) {
+                const double e = std::abs(x[i] - x0[i]) / c[i];
+                T res = b[i];
+                double size = std::abs(b[i]);
+                for (int p = A.indptr[i]; p < A.indptr[i + 1]; ++p) {
+                    const T t = A.data[p] * x[A.indices[p]];
+                    res -= t;
+                    size += std::abs(t);
+                }
+                const double w = size > 0.0 ? std::abs(res) / size : 0.0;
+                if (!std::isfinite(e) || !std::isfinite(w)) return useless();
+                out.backward = std::max(out.backward, w);
+                const int u = unknown_.empty() ? 0 : unknown_[i];
+                if (u >= 0) out.unknowns[u] = std::max(out.unknowns[u], e);
+            }
+        }
+        for (double e : out.unknowns) out.error = std::max(out.error, e);
+        return out;
+    }
+
+    // Is the bordered elimination as good as the pivoted one, unknown by unknown?
+    bool keep_border() const {
+        if (!std::isfinite(whole_check_.error)) return true;
+        if (!std::isfinite(border_check_.error)) return false;
+        if (!(border_check_.backward <= REFUSED_BACKWARD) && whole_check_.backward <= REFUSED_BACKWARD) return false;
+        double loss = 0.0, gain = 0.0;
+        for (int u = 0; u < n_unknowns_; ++u) {
+            const double eb = std::max(border_check_.unknowns[u], CHECK_ERROR_FLOOR);
+            const double ew = std::max(whole_check_.unknowns[u], CHECK_ERROR_FLOOR);
+            loss = std::max(loss, eb / ew);
+            gain = std::max(gain, ew / eb);
+        }
+        return loss <= BORDER_KEEP || loss <= gain;
+    }
+
+    // Band LU without row exchange, in the layout of gbtrf (what the GPU kernel does with pivot = false).
+    int gbtrf_unpivoted() {
+        for (int j = 0; j < n_; ++j) {
+            T* d = ab_.data() + static_cast<std::size_t>(j) * ldab_ + (kl_ + ku_);
+            ipiv_[j] = j + 1;
+            if (*d == T(0)) return j + 1;
+            const int m = std::min(kl_, n_ - 1 - j);
+            for (int i = 1; i <= m; ++i) d[i] /= *d;
+            for (int k = 1; k <= std::min(ku_, n_ - 1 - j); ++k) {
+                T* e = ab_.data() + static_cast<std::size_t>(j + k) * ldab_ + (kl_ + ku_ - k);    // entry (j, j + k)
+                if (*e == T(0)) continue;
+                for (int i = 1; i <= m; ++i) e[i] -= detail::mul(d[i], *e);
+            }
+        }
+        return 0;
+    }
+
+    // The memory of the bordered elimination, not used once the whole system is factored.
+    void release_border() {
+        for (auto* v : {&ab_, &Vt_, &W_, &S_, &xval_, &A00_, &sd_}) std::vector<T>().swap(*v);
+        for (auto* v : {&ipiv_, &sipiv_}) std::vector<int>().swap(*v);
+    }
+
     // S = I + Vt W (r x r, column-major).
     std::vector<T> capacitance(const std::vector<T>& Vt, const std::vector<T>& W) const {
         std::vector<T> S(static_cast<std::size_t>(r_) * r_, T(0));
@@ -402,8 +667,9 @@ private:
         return S;
     }
 
-    // LU-factor S in place; return its 1-norm condition number (explicit inverse, r is small).
-    double factor_small(std::vector<T>& S, std::vector<int>& piv) const {
+    // LU-factor S in place; cond: its 1-norm condition number (explicit inverse, r is small).
+    // Returns why S cannot be used (exactly singular), or an empty string.
+    std::string factor_small(std::vector<T>& S, std::vector<int>& piv, double& cond) const {
         auto norm1 = [&](const std::vector<T>& X) {
             double m = 0.0;
             for (int b = 0; b < r_; ++b) {
@@ -418,23 +684,22 @@ private:
         if (info < 0)
             throw std::logic_error("BorderedBanded: getrf rejected argument " + std::to_string(-info));
         if (info > 0)
-            throw std::runtime_error(
-                "BorderedBanded: capacitance matrix is singular: the boundary rows are not "
-                "independent of the banded operator (ill-posed or rank-deficient BCs)");
+            return "BorderedBanded: capacitance matrix is singular: the boundary rows are not "
+                   "independent of the banded operator (ill-posed or rank-deficient BCs)";
         std::vector<T> inv(static_cast<std::size_t>(r_) * r_, T(0));
         for (int k = 0; k < r_; ++k) inv[static_cast<std::size_t>(k) * r_ + k] = T(1);
         lapack_check(lapack::getrs('N', r_, r_, S.data(), piv.data(), inv.data()), "getrs",
                      "BorderedBanded (capacitance inverse)");
         const double c = nS * norm1(inv);
         // finite input (checked in make_bordered_layout) gives a finite or +inf condition (inf:
-        // singular to working precision, reported as such); NaN would be an internal error
-        if (std::isnan(c))
-            throw std::runtime_error("BorderedBanded: capacitance condition number is NaN");
-        return c;
+        // singular to working precision, reported as such); NaN: the interior solves overflowed
+        if (std::isnan(c)) return "BorderedBanded: capacitance condition number is NaN";
+        cond = c;
+        return "";
     }
 
     void ensure_transpose() const {
-        if (tr_ready_ || r_ == 0) return;
+        if (tr_ready_ || r_ == 0 || whole_) return;
         St_.assign(static_cast<std::size_t>(r_) * r_, T(0));
         if (col_border_) {
             // Wt = [-I; Wt1], Wt1 = A11^{-T} A01^T (A01 = -V^T[:, r:]); St = diag(1/s) S^T with
@@ -463,17 +728,23 @@ private:
                         (a == b ? T(1) : T(0)) + Wt_[static_cast<std::size_t>(b) * n_ + a];
         }
         stipiv_.assign(r_, 0);
-        factor_small(St_, stipiv_);
+        double cond = 0.0;
+        const std::string failure = factor_small(St_, stipiv_, cond);
+        if (!failure.empty()) throw std::runtime_error(failure);
         tr_ready_ = true;
     }
 
     int n_ = 0, r_ = 0, kl_ = 0, ku_ = 0, ldab_ = 1;
-    bool col_border_ = false;
+    bool col_border_ = false, rescaled_ = false;
     std::vector<int> xptr_, xrow_;      // column border (see the top of this file)
     std::vector<T> xval_, A00_, sd_;
     std::vector<int> perm_, ipiv_, sipiv_;
     std::vector<T> ab_, Vt_, W_, S_;
-    double cond_ = 1.0;
+    double cond_ = 1.0, growth_ = 0.0, border_error_ = 0.0;
+    std::vector<int> unknown_;                    // of each column, -1: not judged; empty: one for all
+    int n_unknowns_ = 1;
+    Check border_check_, whole_check_;
+    std::unique_ptr<PivotedBordered<T>> whole_;   // set: the bordered elimination is not used
     mutable bool tr_ready_ = false;
     mutable std::vector<T> Wt_, St_;
     mutable std::vector<int> stipiv_;

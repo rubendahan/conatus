@@ -1,3 +1,2 @@
 linear optimal gains G = 0.0894397759, 0.0894397759
-NLOPState: 0 iterations, alpha = 0.5, J = 8.943977593512499e-12
-  it   0  gain 8.94397759e-02  residual 5.05e-08  accepted alpha -  stop: residual
+NLOP: 0 iterations, gain 8.94397759e-02, stop: residual, residual below rtol: True

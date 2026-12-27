@@ -291,7 +291,8 @@ class NewtonKrylovHookstep:
                 pred = res - float(_norm(e1 - H @ y))
                 Rt = residual(z + dz)
                 rt = float(_norm(Rt))
-                rho = (res - rt) / pred if pred > 0 else -1.0
+                # a trial that is not finite (a run that blew up) is a failed step: smaller radius
+                rho = (res - rt) / pred if pred > 0 and np.isfinite(rt) else -1.0
                 if rho < self.rho_bad and delta > delta_min:
                     delta = max(delta_min, 0.5 * min(delta, float(_norm(y))))
                     continue                             # retry on the same Krylov space
@@ -306,7 +307,7 @@ class NewtonKrylovHookstep:
             if log:
                 log(f"it {it}: ‖R‖={res:.3e} → {rt:.3e}, gmres {H.shape[1]} ({gres:.1e}), "
                     f"{kind}, Δ={delta:.2e}, ρ={rho:.2f}")
-            if rt >= res and delta <= delta_min:
+            if not rt < res and delta <= delta_min:
                 raise self._not_converged(
                     f"no decrease at the minimal trust radius Δ={delta:g} (‖R‖={res:.3e}); "
                     + NewtonKrylovResult(z, res, rel, it, hist, trust).explain(),

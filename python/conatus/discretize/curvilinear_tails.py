@@ -46,9 +46,11 @@ from typing import Any
 
 import numpy as np
 
+from ..errors import ConatusError
+
 __all__ = ["CurvilinearLayout", "CurvilinearAxis", "RaggedRows", "UnitFactors", "is_curvilinear",
            "eigen_layout", "array_axes", "radial_rows", "ragged_tail", "short_rows_text", "state_axes",
-           "forcing_terms",
+           "ForcingTerms", "mode_ties", "run_units",
            "unit_factors"]
 
 #: Fewer coefficients than this along a line: the line is not a tail to judge (the Cartesian
@@ -83,13 +85,15 @@ class CurvilinearAxis:
     """Mode numbers of one direction of a curvilinear coefficient array (``mnum`` per index, -1 =
     excluded; ``M`` mode numbers; ``size`` coefficients), the stand-in of a basis for the run-time
     check; ``rows``: the :class:`RaggedRows` of a radial axis whose rows differ in length (None
-    otherwise: one window for the whole axis)."""
+    otherwise: one window for the whole axis); ``chebyshev``: the radial axis of a shell or an
+    annulus, Chebyshev between two walls (measured by the wall tail too)."""
 
-    __slots__ = ("mnum", "M", "size", "rows")
+    __slots__ = ("mnum", "M", "size", "rows", "chebyshev")
 
-    def __init__(self, mnum: np.ndarray, M: int, size: int, rows: RaggedRows | None = None) -> None:
+    def __init__(self, mnum: np.ndarray, M: int, size: int, rows: RaggedRows | None = None,
+                 chebyshev: bool = False) -> None:
         self.mnum, self.M, self.size = np.asarray(mnum, dtype=int), int(M), int(size)
-        self.rows = rows
+        self.rows, self.chebyshev = rows, bool(chebyshev)
 
 
 def is_curvilinear(plan: Any) -> bool:
@@ -203,21 +207,24 @@ def eigen_layout(plan: Any, group: Any, reduced: bool) -> tuple[CurvilinearLayou
 class UnitFactors(dict):
     """Unit factor of each unknown whose unit the left-hand side ties to another unknown's
     (name -> factor), with ``cls`` (name -> class): two unknowns are compared only in the same
-    class (their columns are joined by rows of the group pencil)."""
+    class (their columns are joined by rows of the group pencil). ``mass``, ``feeds``, ``push``: see :func:`run_units`."""
 
     cls: dict
+    mass: dict
+    feeds: dict
+    push: dict
 
 
-def _lhs_classes(gm: Any) -> dict:
+def _lhs_classes(gm: Any, columns: bool = False) -> dict:
     """Class of each unknown of the group matrices ``gm``: the connected component of its columns
     in the graph of the pencil's (row group, column group) blocks with an entry of L or M, tau and
     lift columns left out (the blocks the unit fit of ``unit_column_factors`` uses). The fit fixes
     the units of the unknowns of one component relative to each other and nothing across two
     components (each can be rescaled alone without changing the fit). An unknown whose columns
-    lie in several components gets a class of its own."""
+    lie in several components gets a class of its own. ``columns``: instead, {unknown: {component: its columns}}."""
     import scipy.sparse as sp
 
-    from ..solvers.evp import _lift_columns, pencil_groups
+    from .._kernels.pencil import _lift_columns, pencil_groups
     aL = abs(sp.csc_matrix(gm.L))
     aM = abs(sp.csc_matrix(gm.M))
     lift = _lift_columns(aL, aM)
@@ -242,7 +249,9 @@ def _lhs_classes(gm: Any) -> dict:
     comps: dict = {}
     for i, col in enumerate(gm.cols):
         if col[2] != "tau" and not lift[i]:
-            comps.setdefault(col[0], set()).add(find(nr + int(cg[i])))
+            comps.setdefault(col[0], {}).setdefault(find(nr + int(cg[i])), []).append(i)
+    if columns:
+        return comps
     out, alone = {}, -1
     for name, cs in comps.items():
         if len(cs) == 1:
@@ -252,9 +261,126 @@ def _lhs_classes(gm: Any) -> dict:
     return out
 
 
+def _mode_kind(group: Any) -> tuple:
+    """What decides which unknowns a mode ties, never its size or its place in the list: the wavenumbers that are zero
+    (Fourier), m = 0, 1 or more with the axial wavenumber or the degree (disk, cylinder, sphere, ball)."""
+    if isinstance(group, tuple):
+        return tuple(getattr(g, "k", 1.0) == 0 for g in group)
+    ells = getattr(group, "ells", None) or (2,)
+    return (min(abs(int(getattr(group, "m", 0))), 2), getattr(group, "kz", 0.0) == 0, min(int(ells[0]), 2))
+
+
+def _influences(gm: Any) -> dict | None:
+    """{name: names whose columns enter the equations that determine it} for one mode, taus included; None when the pattern
+    of the matrices gives no equation to each unknown. Each column is paired with a row (a structural matching), and that
+    row names what the unknown depends on. A tie may go one way only: in dt(b) = .., dt(c) + b = .. the size of c says
+    nothing about b. What is reached through chains of these links does not depend on the matching chosen."""
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import maximum_bipartite_matching
+    A = sp.csr_matrix(abs(sp.csr_matrix(gm.L)) + abs(sp.csr_matrix(gm.M)))
+    A.eliminate_zeros()
+    if A.shape[0] != A.shape[1]:
+        return None
+    row = maximum_bipartite_matching(A, perm_type="row")
+    if np.any(row < 0):
+        return None
+    names = [c[0] for c in gm.cols]
+    out: dict = {n: set() for n in names}
+    for j, r in enumerate(row):
+        out[names[j]].update(names[c] for c in A.indices[A.indptr[r]:A.indptr[r + 1]])
+    return out
+
+
+def _pushes(gm: Any, comps: dict) -> dict:
+    """{(n, m): largest coefficient of m on the left-hand side of the equation of dt(n)} for one mode."""
+    import scipy.sparse as sp
+    L, M = abs(sp.csr_matrix(gm.L)), abs(sp.csr_matrix(gm.M)).tocsc()
+    cols = {n: [i for c in cs.values() for i in c] for n, cs in comps.items()}
+    out = {}
+    for n, own in cols.items():
+        rows = np.unique(M[:, own].tocoo().row)
+        if rows.size:
+            block = L[rows].tocsc()
+            out.update({(n, m): float(block[:, other].max()) for m, other in cols.items() if m != n and block[:, other].nnz})
+    return out
+
+
+def mode_ties(plan: Any) -> tuple[list, dict, list, dict]:
+    """([(place of the kind, {unknown: log factor})], mass): for the first mode of each kind, one entry per set of two
+    unknowns or more that the left-hand sides tie, with their units relative to each other. Then the directions of the
+    ties of each mode (:func:`_influences`) and the largest coefficients (:func:`_pushes`)."""
+    from .._kernels.pencil import pencil_groups, unit_column_factors
+    first: dict = {}
+    for g in plan.groups:
+        first.setdefault(_mode_kind(g), g)
+    ties, mass, ways, push = [], {}, [], {}
+    for k, kind in enumerate(sorted(first)):            # the general mode (no zero wavenumber) comes first on a box
+        try:
+            gm = plan.matrices(first[kind], False)
+            if gm.L.shape[1] == 0:
+                continue
+            comps = _lhs_classes(gm, columns=True)
+            f = np.asarray(unit_column_factors(gm.L, gm.M, pencil_groups(gm), every=True), float)
+        except (ConatusError, np.linalg.LinAlgError):   # a group refused by the assembly, or no fit
+            continue
+        M = abs(gm.M).tocsc()
+        together: dict = {}
+        for name, cs in comps.items():
+            for c, cols in cs.items():
+                together.setdefault(c, {})[name] = cols
+                mass[name] = max(mass.get(name, 0.0), float(M[:, cols].max()) if M.nnz else 0.0)
+        ways.append(_influences(gm))
+        for pair, x in _pushes(gm, comps).items():
+            push[pair] = max(push.get(pair, 0.0), x)
+        if f.shape != (gm.L.shape[1],) or not np.all(np.isfinite(f)) or not np.all(f > 0):
+            continue
+        ties += [(k, {n: float(np.log(np.median(f[c]))) for n, c in names.items()})
+                 for names in together.values() if len(names) > 1]
+    return ties, mass, ways, push
+
+
+def run_units(plan: Any) -> UnitFactors:
+    """The units of the unknowns for the check of a run: the union of the ties of every kind of mode (:func:`mode_ties`).
+    One mode is not enough: the mean mode of a channel ties the pressure to the wall-normal velocity only, and a tie may
+    exist in the modes of one direction alone. The components of a vector share one unit, so ties that hold the same
+    unknown are one class. Largest ties first; a later one only adds the unknowns that are not yet in the class.
+    ``mass``: largest coefficient of the time derivative of each unknown (an equation may be written times any constant).
+    ``feeds``: for each unknown, those its own equations depend on, through any chain; all of its class when no mode tells."""
+    out = UnitFactors()
+    ties, out.mass, ways, out.push = mode_ties(plan)
+    logs: dict = {}
+    out.cls = {}
+    for _k, tie in sorted(ties, key=lambda q: (-len(q[1]), q[0], sorted(q[1]))):
+        new = dict(tie)
+        for c in sorted({out.cls[n] for n in tie if n in out.cls}):       # the classes this tie joins, brought to its unit
+            held = [n for n in out.cls if out.cls[n] == c]
+            shift = float(np.median([tie[n] - logs[n] for n in held if n in tie]))
+            new.update({n: logs[n] + shift for n in held})
+        logs.update(new)
+        label = min(new)
+        out.cls.update(dict.fromkeys(new, label))
+    out.update({n: float(np.exp(v)) for n, v in logs.items()})
+    links: dict = {}
+    for way in ways:
+        for n, on in (way or {}).items():
+            links.setdefault(n, set()).update(on)
+    out.feeds = {}
+    for n in out:
+        if n not in links:
+            out.feeds[n] = {m for m in out if out.cls[m] == out.cls[n]}
+            continue
+        seen, todo = set(), [n]
+        while todo:
+            new = links.get(todo.pop(), set()) - seen
+            seen |= new
+            todo += new
+        out.feeds[n] = seen
+    return out
+
+
 def unit_factors(plan: Any) -> UnitFactors:
     """Unit factor of each unknown (its scale, never unit 1): the column factors of the group pencil
-    that holds the most unknowns (``conatus.solvers.evp.unit_column_factors``, every factor), median
+    that holds the most unknowns (``conatus._kernels.pencil.unit_column_factors``, every factor), median
     over the unknown's columns, for the unknowns whose unit that pencil ties to another unknown's
     (``UnitFactors.cls``: compared only within one class). An unknown absent from that group, alone
     in its class (coupled to the others only on the right-hand side, or not at all: the fit gives
@@ -267,7 +393,7 @@ def unit_factors(plan: Any) -> UnitFactors:
     for g in plan.groups:
         try:
             gm = plan.matrices(g, False)
-        except Exception:  # noqa: BLE001 -- a group that cannot be assembled is not the reference
+        except (ConatusError, np.linalg.LinAlgError):       # a group refused by the assembly is not the reference
             continue
         names = {c[0] for c in gm.cols if c[2] != "tau"}
         if len(names) > best_n:
@@ -276,11 +402,11 @@ def unit_factors(plan: Any) -> UnitFactors:
             break
     if best is None or best.L.shape[1] == 0:
         return out
-    from ..solvers.evp import pencil_groups, unit_column_factors
+    from .._kernels.pencil import pencil_groups, unit_column_factors
     try:
         f = np.asarray(unit_column_factors(best.L, best.M, pencil_groups(best), every=True), float)
         classes = _lhs_classes(best)
-    except Exception:  # noqa: BLE001 -- no factor: the unknowns are judged on their own only
+    except (ConatusError, np.linalg.LinAlgError):           # no factor: the unknowns are judged on their own only
         return out
     if f.shape != (best.L.shape[1],) or not np.all(np.isfinite(f)) or not np.all(f > 0):
         return out
@@ -392,39 +518,65 @@ def ragged_tail(H: np.ndarray, rows: RaggedRows, judged: Any, threshold: float) 
     return judge_tails(raw, ref, rnd, threshold, at), short
 
 
-def forcing_terms(plan: Any, name: str, data: dict, evaluator: Any, params: dict) -> float | None:
-    """Largest additive term (max |coefficient|) of the right-hand sides of the equations that hold
-    ``dt(name)``, evaluated by the solver's own ``evaluator`` on its own ``data`` (NCC and state
-    coefficients, {Field: array}, on the solver's device: a user function sees the array type of
-    the solve, and only the scalar maxima come back to the host) and ``params``; None
-    when no equation holds dt(name) (an algebraic unknown) or a term cannot be evaluated. In the
-    units of dt(name): an unknown driven only by these terms, over a time tau, is at most about
-    their size x tau, and their rounding, OFFSET_ROUNDING eps x that size, accumulates to at most
-    that factor of it (the run-time check uses it for an unknown the left-hand side ties to no
-    other: its size is compared with the rounding of its own forcing, never with another
-    unknown)."""
-    from ..ir import expr as E
-    from ..ir.expr_calculus import TimeDerivative
-    rpow = getattr(plan, "rhs_rpow", None)
-    out = None
-    for i, eq in enumerate(plan.problem.equations):
-        if not any(isinstance(n, TimeDerivative) and any(getattr(f, "name", None) == name
-                                                         for f in n.free_fields())
-                   for n in eq.lhs.walk()):
-            continue
-        terms = eq.rhs.args if isinstance(eq.rhs, E.Add) else (eq.rhs,)
-        for t in terms:
+class ForcingTerms:
+    """The additive terms of the right-hand sides at one check of a run, evaluated by the solver's own ``evaluator`` on its
+    own ``data`` (NCC and state coefficients, {Field: array}, on the solver's device: a user function sees the array type of
+    the solve, and only the scalar maxima come back to the host) and ``params``. Each term is read once per check, and again
+    only when an unknown it holds has been found to be round-off since: the cost stays that of a few right-hand sides,
+    whatever the number of unknowns. Only maxima are kept, never the arrays."""
+
+    def __init__(self, plan: Any, data: dict, evaluator: Any, params: dict) -> None:
+        self.plan, self.data, self.evaluator, self.params = plan, data, evaluator, params
+        self._sizes: dict = {}        # (equation, term) -> max |coefficient|
+        self._changes: dict = {}      # (equation, term, round-off unknowns it holds) -> its largest change without them
+        self._of: dict = {}           # unknown -> its terms
+
+    def _terms(self, name: str) -> list:
+        from ..ir import expr as E
+        from ..ir.expr_calculus import TimeDerivative
+        if name not in self._of:
+            out = []
+            for i, eq in enumerate(self.plan.problem.equations):
+                if any(isinstance(n, TimeDerivative) and any(getattr(f, "name", None) == name for f in n.free_fields())
+                       for n in eq.lhs.walk()):
+                    terms = eq.rhs.args if isinstance(eq.rhs, E.Add) else (eq.rhs,)
+                    out += [(i, k, t, frozenset(getattr(f, "name", None) for f in t.free_fields())
+                             if isinstance(t, E.Expr) else frozenset()) for k, t in enumerate(terms)]
+            self._of[name] = out
+        return self._of[name]
+
+    def _value(self, i: int, term: Any, data: dict) -> Any:
+        rpow = getattr(self.plan, "rhs_rpow", None)
+        more = (rpow[i],) if getattr(self.plan, "is_sphere", False) and rpow is not None else ()
+        return self.evaluator.evaluate(term, data, self.params, *more)
+
+    def read(self, name: str, noise: frozenset = frozenset()) -> tuple[float, float] | None:
+        """(largest term, max |coefficient|, of the equations that hold ``dt(name)``; largest change of a term when the unknowns
+        ``noise``, known to be round-off, are set to zero: what they feed is round-off too). None when no equation holds
+        dt(name) (an algebraic unknown) or a term cannot be evaluated. In the units of dt(name): an unknown driven only by
+        these terms, over a time tau, is at most about their size x tau, and their rounding accumulates to at most
+        OFFSET_ROUNDING eps x that size. It is never compared with another unknown."""
+        largest, fed, terms = 0.0, 0.0, self._terms(name)
+        if not terms:
+            return None
+        for i, k, term, held in terms:
             try:
-                if getattr(plan, "is_sphere", False) and rpow is not None:
-                    v = evaluator.evaluate(t, data, params, rpow[i])
-                else:
-                    v = evaluator.evaluate(t, data, params)
-                # on the device array itself: one scalar to the host
-                size = float(abs(v).max()) if getattr(v, "size", 1) else 0.0
+                if (i, k) not in self._sizes:
+                    v = self._value(i, term, self.data)
+                    # on the device array itself: one scalar to the host
+                    self._sizes[i, k] = float(abs(v).max()) if getattr(v, "size", 1) else 0.0
+                size = self._sizes[i, k]
+                quiet = held & noise
+                if quiet and size > 0:
+                    if (i, k, quiet) not in self._changes:
+                        still = {f: a * 0.0 if getattr(f, "name", None) in quiet else a for f, a in self.data.items()}
+                        change = self._value(i, term, self.data) - self._value(i, term, still)
+                        self._changes[i, k, quiet] = float(abs(change).max())
+                    fed = max(fed, self._changes[i, k, quiet])
             except Exception:  # noqa: BLE001 -- a refinement only: without it, judged as before
                 return None
-            out = size if out is None else max(out, size)
-    return out
+            largest = max(largest, size)
+        return largest, fed
 
 
 def short_rows_text(rows: RaggedRows, short: list[int]) -> str:
@@ -442,5 +594,9 @@ def state_axes(plan: Any, v: Any, shape: tuple) -> list[tuple[str, int, Curvilin
     radial axis of the disk and the ball carries its :class:`RaggedRows`."""
     rank = int(getattr(v, "rank", 0) or 0)
     rows = radial_rows(plan, rank, tuple(shape))
-    return [(name, axis, CurvilinearAxis(mnum, M, size, rows if name == "r" else None))
+    S = plan.space
+    cheb = (bool(getattr(S, "shell", False)) if getattr(plan, "is_sphere", False)
+            else getattr(getattr(S, "ops", None), "kind", "") == "annulus")
+    return [(name, axis, CurvilinearAxis(mnum, M, size, rows if name == "r" else None,
+                                         cheb and name == "r"))
             for name, axis, mnum, M, size in array_axes(plan, rank, tuple(shape))]

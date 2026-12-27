@@ -601,8 +601,10 @@ class _Checker:
             e = _error(err, self.path)
             e["line"] = line
             self.report["refusals"].append(e)
-        except TypeError:          # an argument the signature lacks: already in "missing"
-            pass
+        except TypeError as err:   # an argument the signature lacks is already in "missing"
+            if not any(x["call"] == label for x in self.report["missing"]):
+                done = self.report["validated"][-1]
+                done["values"], done["checked"] = "not checked", f"{attr} stopped: TypeError: {err}"
 
     def _arguments(self, label: str, orig: Any, args: tuple, kwargs: dict) -> dict:
         """Arguments as given; record missing required arguments and tolerances."""
@@ -637,8 +639,10 @@ class _Checker:
 
     def _collect_simulation(self, sim: Any, given: dict) -> None:
         rep = self.report
-        with contextlib.suppress(Exception):
+        try:
             rep["explain"]["simulation"] = full_explain(sim)
+        except Exception as err:  # noqa: BLE001 -- a report is still written: said in it
+            rep["explain"]["simulation"] = f"explain() failed: {type(err).__name__}: {err}"
         plan = getattr(sim, "plan", None)
         if plan is not None and hasattr(plan, "explain"):
             rep["explain"]["plan"] = plan.explain()
@@ -673,8 +677,11 @@ class _Checker:
             elif label == "eigenvalues" and obj is not None:
                 plan = obj
             elif "." in label and obj is not None and hasattr(obj, "explain"):
-                with contextlib.suppress(Exception):      # NewtonSolver, FlowMap, NLOP, ...
-                    rep["explain"][label.split(".")[0].lower()] = obj.explain()
+                key = label.split(".")[0].lower()         # NewtonSolver, FlowMap, NLOP, ...
+                try:
+                    rep["explain"][key] = obj.explain()
+                except Exception as err:  # noqa: BLE001 -- a report is still written: said in it
+                    rep["explain"][key] = f"explain() failed: {type(err).__name__}: {err}"
             if plan is not None and hasattr(plan, "explain"):
                 rep["explain"]["plan"] = plan.explain()
                 groups = getattr(plan, "groups", None)

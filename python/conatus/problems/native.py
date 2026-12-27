@@ -32,6 +32,7 @@ from .._deprecation import former_names as _former_names
 
 from ..model import Box, Linearization, Model, Pipe, Shell, TaylorCouette, periodic, walls
 from ..model.conditions import free_slip
+from .cylinders import _mode_period
 
 __all__ = ["rayleigh_benard", "kuramoto_sivashinsky", "swift_hohenberg", "channel", "plane_couette",
            "orr_sommerfeld", "pipe", "taylor_couette", "couette_profile", "kolmogorov", "rotating_shell_convection", "rotating_shell_convection_evp",
@@ -285,8 +286,10 @@ def rayleigh_benard_evp(*, k: float, Ra: float, Pr: float) -> Linearization:
     exp(i k x + s t): ``lin.eigenvalues(N, k=k)``. Same eigenvalues as
     :func:`conatus.problems.rayleigh_benard_evp` to round-off (matrices equal to 4e-16, the
     expert writes i k by hand). Validation: Reid & Harris (1958), Ra_c = 1707.762 at k_c = 3.117;
-    s = 5.5425059 at Ra = 2500, k = pi, Pr = 1."""
-    m = Model(Box(x=periodic(2 * np.pi / k, complex=True), z=walls(-0.5, 0.5)),
+    s = 5.5425059 at Ra = 2500, k = pi, Pr = 1. The uniform mode k = 0 has no vertical velocity and
+    diffuses: s = -Pr (n pi)^2 (horizontal velocity) and s = -(n pi)^2 (temperature), whatever Ra
+    (the period of x is then 2 pi)."""
+    m = Model(Box(x=periodic(_mode_period(k, "rayleigh_benard_evp()"), complex=True), z=walls(-0.5, 0.5)),
               name="Rayleigh-Benard 2D", Ra=Ra, Pr=Pr)
     m.velocity("u")
     m.pressure("p")
@@ -307,8 +310,10 @@ def pipe_evp(*, k: float, Re: float) -> Linearization:
     ``k`` is the axial wavenumber (``alpha=`` is its deprecated v0.1 name).
     Same eigenvalues as :func:`conatus.problems.pipe_evp` to round-off (2e-13 on the ten least
     stable modes, N_r = 32). Validation: Meseguer & Trefethen (2003), Table 1, Re = 1000,
-    (m, k) = (1, 1): s = -0.0708640053 - 0.8467498288i (the table lists the conjugate)."""
-    m = pipe(length=2 * np.pi / k, Re=Re, pressure_gradient=4 / Re)
+    (m, k) = (1, 1): s = -0.0708640053 - 0.8467498288i (the table lists the conjugate). At k = 0
+    (length 2 pi) s = -j^2/Re, j the zeros of the Bessel functions J_m and J_(m+1); for m = 0 this
+    is not the limit k -> 0 (the axial flux is free at k = 0, zero at any k > 0)."""
+    m = pipe(length=_mode_period(k, "pipe_evp()"), Re=Re, pressure_gradient=4 / Re)
     return m.linearize(about={"u": lambda r: np.stack([0 * r, 0 * r, 1 - r * r])})
 
 
@@ -319,8 +324,10 @@ def taylor_couette_evp(*, eta: float, mu: float, k: float, Re: float) -> Lineari
     :func:`conatus.problems.taylor_couette_evp` to round-off (1e-14 on the four least stable
     modes, N_r = 24 to 40; the native annulus recipe carries the divergence tau, the expert one
     does not: both converge to the same spectrum). Validation: eta = 0.5, mu = 0: Re_c = 68.19 at
-    k_c = 3.16 (Recktenwald, Luecke & Mueller 1993)."""
-    return taylor_couette(eta=eta, mu=mu, length=2 * np.pi / k, Re=Re).linearize(about={"u": 0})
+    k_c = 3.16 (Recktenwald, Luecke & Mueller 1993). k = 0: the modes that do not depend on z
+    (length 2 pi)."""
+    length = _mode_period(k, "taylor_couette_evp()")
+    return taylor_couette(eta=eta, mu=mu, length=length, Re=Re).linearize(about={"u": 0})
 
 
 # 0.1 showed the decorator as `renames`: it still resolves, with a DeprecationWarning (L8).

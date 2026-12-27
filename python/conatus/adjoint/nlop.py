@@ -50,7 +50,7 @@ import scipy.linalg as sla
 from scipy.sparse.csgraph import connected_components
 import scipy.sparse as sp
 
-from .._constraints import eliminate_other_columns
+from .._constraints import eliminate_other_columns, rank_against
 from .._deprecation import renames
 from ..errors import OptionError
 from ..ir.bases import Chebyshev, ComplexFourier, RealFourier
@@ -238,6 +238,9 @@ class AdmissibleProjector:
         A = sp.coo_matrix((np.ones(rows.size), (rows, cols)), shape=(n + nr + nk,) * 2)
         ncomp, lab = connected_components(A, directed=False)
         pos = {int(c): i for i, c in enumerate(ip.vcols)}
+        names = np.array([v.name for v in host.variables], dtype=object)[host.cols_obj]
+        from ..bifurcation.system import _component_ids
+        eqs = _component_ids(host, "rows_obj", "rows_flat", "eq_shapes", [e.lhs.rank for e in ip.solver.plan.problem.equations])
         self.groups = []
         drop_max, keep_min, ranks = 0.0, np.inf, []
         Csr = C.tocsr()
@@ -257,11 +260,12 @@ class AdmissibleProjector:
             Rinv = Rinv / np.sqrt(ip.wf[ii])[None, :]
             # state constraints N^T D Cv R^-1 (N: left null space of Co), ranked relative to the
             # original rows, not to the projected ones (GP1 of the 0.5.0 review, _constraints)
-            K, ref, _ = eliminate_other_columns(Cv, Co, rank_tol, right=Rinv)
+            K, ref, _ = eliminate_other_columns(Cv, Co, rank_tol, right=Rinv, names=(names[vc], names[oc]),
+                                                equations=None if eqs is None else eqs[alg[rg]])
             if K.shape[0] == 0 or ref == 0:
                 continue
             _, s, Vt = np.linalg.svd(K, full_matrices=False)
-            keep = s > rank_tol * ref
+            keep = np.arange(s.size) < rank_against(s, ref, rank_tol)
             if not keep.any():
                 continue
             if (~keep).any():

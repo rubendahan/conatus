@@ -345,7 +345,16 @@ def integ(x: Any, coords: Coordinate | Iterable[Coordinate] | None = None) -> Ex
     elif isinstance(coords, Coordinate):
         coords = (coords,)
     coords = tuple(coords)
+    seen: set[Coordinate] = set()
     for c in coords:
+        # integ(b, (x, x)) used to collapse to integ(b, x) silently; refused as the parser does
+        if c in seen:
+            raise CoordinateError(f"integ: the coordinate '{c.name}' is given twice",
+                                  why="an integral is taken once along each coordinate: the repeat "
+                                      "would be dropped and the text would not mean what it shows",
+                                  fix=f"write each coordinate once, e.g. integ(u, {c.name})",
+                                  doc="docs/site/guide/operators.md")
+        seen.add(c)
         if not x.domain.has(c):
             raise CoordinateError(f"cannot integrate along {c.name}: the expression has no basis "
                                   "along it (length unknown)",

@@ -56,6 +56,36 @@ The report also gives:
 - when a velocity and `dt` are known, the advective CFL number $\Delta t\,\max\sum_i |u_i|/\Delta
   x_i$. It estimates a stability-limited time step. Estimate the integration error separately.
 
+### Data that do not fit a gauge constant
+
+A problem that fixes an unknown only up to a constant (Neumann conditions, a pressure) is closed by
+a gauge constant, `lap(p) + tc = f` with `integ(p) = 0`. The problem has a solution only when the
+data satisfy a compatibility condition, and `tc` is what is missing. After a boundary-value solve
+its size is read against the largest varying term of its equation:
+
+| Size of the constant | What is said |
+|---|---|
+| rounding | nothing |
+| ≤ `SOLVE_TAIL_TOL` = 1e-4 | named in `sol.explain()`, no warning |
+| above | `CorrectnessWarning`, and a line in `sol.explain()` |
+
+Such a constant has two possible causes, data that are incompatible or data that the resolution
+does not hold; if it falls when N is raised, it was the resolution. An incompatibility smaller
+than 1e-4 is therefore only named in `sol.explain()`.
+
+The check has limits. A problem written in first order (`T' = q`, `q' + tc = g`) is named in
+`sol.explain()` only, without a warning, whatever the size. Not covered, so that neither a warning
+nor `sol.explain()` shows the defect:
+
+- time stepping;
+- a constant that is a term of a depth-integrated equation;
+- a constant whose value depends on an integral condition of another unknown: its gauge, or a given
+  flow rate;
+- a constant that depends on a coordinate and is added to a wall condition;
+- a defect in an equation whose terms are all below 1.4e-14 of the largest datum of the problem.
+
+In these cases look at the value of the constant yourself.
+
 A recommendation such as "increase Nz from 24 to ~36" is text. The report leaves the plan, the
 bases and the solver unchanged (tested).
 
@@ -64,3 +94,24 @@ estimate of about 170 modes; $\sin(\pi x)$ on 32 is resolved, with no recommenda
 
 Tau variables are skipped unless `include_taus=True`. Polar and spherical plans are refused with
 `UnsupportedError` rather than approximated.
+
+### Coefficients that the data do not determine
+
+`dz(rho)/rho` is known less well than `rho`. The derivative of given data is known to the rounding of their largest value,
+and to what their series loses by stopping at N; the division amplifies both where `rho` is small. Conatus moves
+the coefficients by that much, solves again, and compares. Above 1e-8 a `CorrectnessWarning` gives the
+error and the terms concerned. Above a limit the result is refused (`RankError`):
+
+| Result | Refused from | Why this limit |
+|---|---|---|
+| a direct solve | 3e-4 of an unknown | the answer is final: from this figure the measured errors reached 1e-4 and more |
+| eigenvalues | 1e-2 of the largest rate judged | an error above 1 % of the rates can hide whether a slow mode grows |
+| a time run | 1e-1 of an unknown or of the rates | the error grows with the length of the run, which is not known when the solver is built: the warning gives it per unit of time. Every run that blew up because the data vary by a large factor was above |
+
+Write `dz(log(rho))` in a box, or give the ratio itself as data: neither has this error. The figure is an estimate, and it
+does not contain the error of a solution that is not resolved: compare two resolutions for that. At a wall where the diffusion
+vanishes it says nothing about false growing modes: for `div(z**1.25*grad(q))` with `q = 0` it was 0.002 beside a growth rate
+of 887 that the equation does not have. There, follow the warning that names the wall ({doc}`boundary_conditions`).
+
+An unknown that is exactly zero because two terms cancel, as in `dz(rho)/rho*u + 5*u` with `rho = exp(-5*z)`, is refused
+at any density ratio: what is computed for it is only the error of the coefficient. Leave these two terms out.

@@ -49,7 +49,7 @@ import scipy.fft as sfft
 
 from .bases import _REQUIRED, Basis, Chebyshev
 from .coords import Coordinate
-from ..errors import CoordinateError, OptionError, ResolutionError
+from ..errors import CoordinateError, OptionError, ResolutionError, check_real
 from .tails import coefficient_tail
 
 __all__ = ["CoordinateMap", "TanhMap", "TanMap", "RationalMap", "MappedChebyshev", "is_mapped"]
@@ -75,8 +75,9 @@ class CoordinateMap:
     infinite = True                # both ends at infinity (else [y0, inf))
 
     def __init__(self, L: float, origin: float = 0.0, contour: float = 0.0) -> None:
-        if not L > 0:
-            raise OptionError(f"map scale L must be > 0, got {L}", fix='a positive map scale, e.g. L=1.0')
+        L = check_real(L, "L", f"{type(self).__name__}: map scale", positive=True)   # inf: a metric of zeros
+        origin = check_real(origin, "origin", type(self).__name__)
+        contour = check_real(contour, "contour", type(self).__name__)
         if contour and not self.infinite:
             raise OptionError("contour deformation is implemented for infinite maps only",
                               fix="deform the contour of an infinite map only")

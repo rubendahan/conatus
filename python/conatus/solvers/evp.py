@@ -20,11 +20,15 @@ from dataclasses import field as dc_field
 from typing import Any
 
 import numpy as np
-import scipy.linalg as sl
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from .._deprecation import renames
+from .._kernels.arnoldi import nearest_first, start_vector
+from .._kernels.pencil import (INF_TOL, backward_residual, balance_base, balance_factors, balance_pencil,
+                               decoupled_parts, eigen_scale, finite_split, norm1, pencil_groups,
+                               qz_pairs, qz_parts, refine_pairs, row_residual, undecided,
+                               unit_column_factors, unsettled_mass_rows)
 from ..tolerances import REQUIRED, require
 
 __all__ = ["EVPResult", "solve_dense", "solve_sparse", "drift_filter", "sensitivity",
@@ -32,7 +36,20 @@ __all__ = ["EVPResult", "solve_dense", "solve_sparse", "drift_filter", "sensitiv
            "eigen_scale", "balance_pencil", "pencil_groups", "drift_floors",
            "unit_column_factors"]
 
-INF_TOL = 1e3 * np.finfo(float).eps     # |beta| <= INF_TOL |alpha| (scaled) -> infinite eigenvalue
+# The balanced pencil, QZ, the finite/infinite split and the residuals live in
+# conatus._kernels.pencil (one implementation for every dense solve). The names below were defined
+# in this module before; they stay importable from here for one release.
+from .._kernels.pencil import BALANCE_FREE, COLUMN_FREE, SPLIT_SPAN  # noqa: E402,F401
+from .._kernels.pencil import JORDAN_GAP, UNIT_FLOOR, UNIT_FLOOR_MIN_ROWS  # noqa: E402,F401
+from .._kernels.pencil import PENCIL_SHIFTS, REFINE_BASIN, REFINE_MAX  # noqa: E402,F401
+from .._kernels.pencil import REFINE_RESIDUAL, REFINE_STEPS, _jordan_pairs  # noqa: E402,F401
+from .._kernels.pencil import numerically_singular_pencil, pencil_sigma_ratio  # noqa: E402,F401
+from .._kernels.pencil import refuse_singular_pencil  # noqa: E402,F401
+
+_norm1, _residuals, _row_residuals = norm1, backward_residual, row_residual
+_finite_eigenvalues, _refine_pairs = finite_split, refine_pairs
+_qz, _qz_parts, _decoupled_parts = qz_pairs, qz_parts, decoupled_parts
+
 # ARPACK stopping tolerance of shift-invert (declared default): 0 = machine precision, the
 # strictest; every returned mode carries its residual (conatus.tolerances.DECLARED).
 ARNOLDI_TOL = 0.0
@@ -221,15 +238,11 @@ def check_drift_tol(tol: Any, where: str, name: str = "drift_tol") -> float:
     return float(tol)
 
 
-def _norm1(A) -> float:
-    if sp.issparse(A):
-        return float(abs(A).sum(axis=0).max()) if A.nnz else 0.0
-    return float(np.linalg.norm(A, 1))
-
-
 @dataclass
 class EVPResult:
-    """Eigenvalues sigma of (L + sigma M) x = 0 for one group, with residuals and a filter log."""
+    """Eigenvalues sigma of (L + sigma M) x = 0 for one group, with residuals and a filter log.
+    ``values`` is in the order of the solver, flagged modes included: ``values[order()]`` is ranked,
+    least stable first, flagged ones last. The largest entry of ``values`` may be a tau mode."""
 
     values: np.ndarray
     vectors: np.ndarray | None               # right eigenvectors (columns), or None
@@ -264,8 +277,8 @@ class EVPResult:
     # moduli |alpha/beta| of the pairs removed as infinite only because M is numerically singular
     # (singular values of the row-equilibrated M below n eps sigma_max, no exactly zero row or column
     # behind them): in floating point they cannot be told from finite eigenvalues of that size;
-    # empty when every removed pair is proven infinite (beta = 0, or a zero
-    # row/column of M)
+    # empty when every removed pair is proven infinite: a zero row or column of M, or the second
+    # eigenvalue of a constraint without its multiplier (div u = 0 and the pressure)
     infinite_ambiguous: np.ndarray = dc_field(default_factory=lambda: np.zeros(0), repr=False,
                                               compare=False)
     # eigenvalue unit of the balanced pencil the dense solve used (eigen_scale after the column
@@ -283,6 +296,19 @@ class EVPResult:
     # the sentence saying that the eigenvalue reported first is ill-conditioned: its backward
     # residual times its condition number exceeds ACCURACY_WARN_TOL; "" otherwise
     accuracy_note: str = ""
+    # per kept mode: True when the finite/infinite split could not tell it from the second
+    # eigenvalue of a Jordan block at infinity (no gap in |beta|/|alpha|), or from the infinite
+    # root of a row of M at rounding level; None when none is
+    values_ambiguous: np.ndarray | None = dc_field(default=None, repr=False, compare=False)
+    # per kept mode of a drift test: True when more kept modes than finer eigenvalues stand at its
+    # place, so that it may be on the eigenvalue of another mode
+    # (conatus.solvers.spurious.check_drift_modes); None when they were not counted (method other
+    # than dense, said in the log). drift_note: the sentence when one is marked
+    drift_unconfirmed: np.ndarray | None = dc_field(default=None, repr=False, compare=False)
+    drift_note: str = ""
+    # per kept mode of a drift test: spectral tail of the finer mode it was matched with (None: no
+    # tail test)
+    drift_tails: np.ndarray | None = dc_field(default=None, repr=False, compare=False)
 
     @property
     def flagged(self) -> np.ndarray:
@@ -295,13 +321,14 @@ class EVPResult:
     @property
     def unresolved(self) -> np.ndarray:
         """Indices of the modes that pass the spectral-tail flag but whose tail exceeds the
-        stricter ``conatus.tolerances.UNRESOLVED_TAIL_TOL`` (under-resolved physical modes). Empty if the tail test did not run. Kept and ranked as any mode: the result
+        stricter ``conatus.tolerances.UNRESOLVED_TAIL_TOL`` (under-resolved physical modes;
+        ``UNRESOLVED_TAIL_TOL_PIECES`` for an equation of order four or more on an interval in pieces). Empty if the tail test did not run. Kept and ranked as any mode: the result
         says it (``unresolved_note``) when the selected mode ``order()[0]`` is one of them."""
         if self.tails is None:
             return np.zeros(0, dtype=int)
-        from ..tolerances import UNRESOLVED_TAIL_TOL
+        from .spurious import tail_level
         ok = np.ones(self.values.size, bool) if self.spurious is None else ~self.spurious
-        return np.nonzero(ok & (self.tails > UNRESOLVED_TAIL_TOL))[0]
+        return np.nonzero(ok & (self.tails > (getattr(self, "_tail_level", None) or tail_level(None))[1]))[0]
 
     def mode(self, i: int):
         """Eigenfunction ``i`` on the grid (:class:`conatus.solvers.evp_modes.EVPMode`): named
@@ -371,6 +398,9 @@ class EVPResult:
         out.set_aside, out.set_aside_note = self.set_aside, self.set_aside_note
         out.drift_floored = take(self.drift_floored)
         out.accuracy_note = self.accuracy_note
+        out.values_ambiguous = take(self.values_ambiguous)
+        out.drift_unconfirmed, out.drift_note = take(self.drift_unconfirmed), self.drift_note
+        out.drift_tails = take(self.drift_tails)
         return out
 
     def __repr__(self) -> str:
@@ -389,6 +419,8 @@ class EVPResult:
             head += ", A MODE SET ASIDE IS LESS STABLE"
         if self.accuracy_note:
             head += ", SELECTED EIGENVALUE ILL-CONDITIONED"
+        if self.drift_unconfirmed is not None and self.drift_unconfirmed.any():
+            head += f", {int(self.drift_unconfirmed.sum())} ON AN EIGENVALUE OF ANOTHER MODE"
         return head + "; .explain() for the log)"
 
     def _repr_html_(self) -> str:       # Jupyter display (conatus.notebook)
@@ -414,8 +446,11 @@ class EVPResult:
             lines.append("  WARNING: " + self.set_aside_note)
         if self.accuracy_note:
             lines.append("  WARNING: " + self.accuracy_note)
+        if self.drift_note:
+            lines.append("  WARNING: " + self.drift_note)
         # short text: the filters, and every check that was skipped (a warning)
-        log = self.log if full else [s for s in self.log if s.startswith("kept ") or "skipped" in s]
+        log = self.log if full else [s for s in self.log if s.startswith("kept ") or "skipped" in s
+                                       or "far mode(s) of larger growth" in s]
         lines += ["  " + s for s in log]
         if self.growth_note:
             lines.append("  growth: " + self.growth_note)
@@ -430,9 +465,24 @@ class EVPResult:
         lines.append(f"  modes {rule}:")
         e = self.eigenvalue
         flagged = set(self.flagged.tolist())
-        for i in [j for j in self.order(key) if j not in flagged][:n]:
-            d = "" if self.drift is None else f", drift {self.drift[i]:.1e}"
+        listed = [j for j in self.order(key) if j not in flagged][:n]
+        # with a drift test the drift is the evidence, not the tail
+        bad = set(self.unresolved.tolist()) if self.drift is None else set()
+        for i in listed:
+            d = f", drift {self.drift[i]:.1e}" if self.drift is not None else (
+                "" if self.tails is None else f", tail {self.tails[i]:.1e}" + (" UNDER-RESOLVED" if i in bad else ""))
+            if self.drift_unconfirmed is not None and self.drift_unconfirmed[i]:
+                d += " (more modes here than finer eigenvalues)"
             lines.append(f"  {e} = {self.values[i]: .12e}  residual {self.residuals[i]:.1e}{d}")
+        if bad:
+            from .spurious import tail_level
+            name, level = getattr(self, "_tail_level", None) or tail_level(None)
+            lines.append(f"  {len(bad.intersection(listed))} of the {len(listed)} modes listed under-resolved, {len(bad)} in all "
+                         f"(res.unresolved: tail > {name} = {level:g}): their values can be "
+                         "wrong; raise N")
+        if self.drift is None and self.tails is not None and listed:
+            lines.append("  a small tail does not prove a value right: it measures the resolution only. The sensitivity to "
+                         "rounding is checked for the first mode at most, and only by a dense solve; drift=3N/2 tests the others")
         if flagged:
             lines.append(f"  flagged spurious or unresolved (energy in the last coefficients; kept, ranked last; "
                          f"spurious='none' turns the flag off), {len(flagged)} mode(s):")
@@ -445,18 +495,6 @@ class EVPResult:
             lines.append(f"  ({len(self.log) - len(log)} more log line(s): pencil and "
                          "infinite-eigenvalue checks, solver settings: explain(full=True))")
         return "\n".join(lines)
-
-
-def _residuals(L, M, w, V) -> np.ndarray:
-    """Relative backward residual ||L x + w M x|| / ((||L|| + |w| ||M||) ||x||). When ||L|| +
-    |w| ||M|| vanishes (w = 0 in a group where L = 0: the k = 0 mode of a periodic advection-
-    diffusion operator) the scale is ||M|| instead: the residual of such a mode was 0/0 = NaN
-    (Y3); M = 0 is refused before any solve."""
-    nL, nM = _norm1(L), _norm1(M)
-    R = L @ V + (M @ V) * w[None, :]
-    scale = nL + np.abs(w) * nM
-    scale = np.where(scale > 0, scale, nM)
-    return np.linalg.norm(R, axis=0) / (scale * np.linalg.norm(V, axis=0))
 
 
 def _require_mass(M, L=None) -> None:
@@ -475,463 +513,9 @@ def _require_mass(M, L=None) -> None:
                                  why="eigenvalues of a NaN matrix mean nothing",
                                  fix="check the parameters and coefficients the matrices were "
                                      "built with")
-    if _norm1(M) == 0.0:
+    if norm1(M) == 0.0:
         raise EquationError("M is identically zero: the eigenvalue appears in no equation "
                             "(see EVP.check())")
-
-
-#: independent points of the regularity test of L + s M (times ||L||/||M||). A regular pencil is
-#: singular at its eigenvalues, so one singular sample proves nothing.
-PENCIL_SHIFTS = (0.3719 + 0.6153j, -0.5827 + 0.2391j, 0.1643 - 0.8761j)
-
-
-def pencil_sigma_ratio(L: np.ndarray, M: np.ndarray, shift: complex) -> float:
-    """sigma_min / sigma_max of L + s M at s = shift ||L||/||M||, rows and columns equilibrated
-    (two sweeps), so that bad scaling is not read as singularity."""
-    nL, nM = _norm1(L), _norm1(M)
-    A = np.asarray(L + shift * (nL / max(nM, 1e-300) if nL > 0 else 1.0) * M, dtype=complex)
-    for _ in range(2):
-        A = A / np.maximum(np.abs(A).max(axis=1, keepdims=True), 1e-300)
-        A = A / np.maximum(np.abs(A).max(axis=0, keepdims=True), 1e-300)
-    sv = np.linalg.svd(A, compute_uv=False)
-    return float(sv[-1] / sv[0]) if sv.size and sv[0] > 0 else 0.0
-
-
-def numerically_singular_pencil(L: np.ndarray, M: np.ndarray, tol: float,
-                                groups=None) -> tuple[bool, float]:
-    """(L + s M rank-deficient at every shift of PENCIL_SHIFTS, the largest ratio). The rank is
-    numerical: the answer holds to the tolerance ``tol`` on sigma_min / sigma_max. The samples are
-    taken on the balanced pencil (:func:`balance_pencil` with every factor), so the shifts are in
-    the unit of the eigenvalue and the unknowns in comparable units (the wave equation
-    s u = v, s v = c^2 u'' was sampled 2e7 frequencies away from its spectrum at c = 3e5 and refused
-    as singular, with a suggestion to add a gauge)."""
-    L = L.toarray() if sp.issparse(L) else np.asarray(L)
-    M = M.toarray() if sp.issparse(M) else np.asarray(M)
-    if _norm1(M) > 0:
-        L, M, *_ = balance_pencil(L, M, free=1.0, groups=groups)
-    best = 0.0
-    for s in PENCIL_SHIFTS:
-        best = max(best, pencil_sigma_ratio(L, M, s))
-        if best >= tol:
-            return False, best
-    return True, best
-
-
-def refuse_singular_pencil(L: np.ndarray, M: np.ndarray, a: np.ndarray, b: np.ndarray,
-                           label: str = "") -> None:
-    """Refuse a pencil whose determinant vanishes for every s.
-
-    A QZ pair with alpha and beta both at rounding level of the pencil is indeterminate, neither a
-    finite nor an infinite eigenvalue. Such a pair is only a candidate: a regular pencil near
-    singularity can show one, so the sampled rank of L + s M decides. A regular pencil with
-    infinite eigenvalues has beta = 0 and alpha != 0, and is not concerned."""
-    from ..errors import RankError
-    n = a.size
-    eps = np.finfo(float).eps
-    size = max(float(np.abs(a).max(initial=0.0)), float(np.abs(b).max(initial=0.0)))
-    if not n or not np.any((np.abs(a) <= 100 * n * eps * size) & (np.abs(b) <= 100 * n * eps * size)):
-        return
-    singular, ratio = numerically_singular_pencil(L, M, 10 * n * eps)
-    if singular:
-        raise RankError(f"pencil L + s M{f' [{label}]' if label else ''} is singular: "
-                        f"sigma_min/sigma_max <= {ratio:.1e} at {len(PENCIL_SHIFTS)} independent s",
-                        why="its determinant vanishes for every s, so it has no discrete spectrum: "
-                            "QZ returns an indeterminate pair alpha = beta = 0, and the other "
-                            "pairs depend on rounding",
-                        fix="an unknown is undetermined or two equations are dependent: add the "
-                            "missing condition or gauge")
-
-
-def _row_max(A, mask=None) -> np.ndarray:
-    """Largest |entry| of each row of A (dense or sparse), over the columns of ``mask`` if given."""
-    if sp.issparse(A):
-        A = abs(sp.csr_matrix(A))
-        if mask is not None:
-            A = A[:, np.flatnonzero(mask)]
-        return np.asarray(A.max(axis=1).toarray()).ravel() if A.shape[1] else np.zeros(A.shape[0])
-    A = np.abs(np.asarray(A))
-    if mask is not None:
-        A = A[:, mask]
-    return A.max(axis=1, initial=0.0)
-
-
-def _col_nonzero(A) -> np.ndarray:
-    return (np.asarray(abs(sp.csc_matrix(A)).max(axis=0).toarray()).ravel() > 0 if sp.issparse(A)
-            else np.asarray(A).any(axis=0))
-
-
-#: A row whose ratio |L| / |M| is below UNIT_FLOOR times the median ratio of its row group does
-#: not set the eigenvalue unit: the last rows of a truncated Chebyshev operator hold
-#: only the zeroth-order term, so s u = u'' + a u with a = 1e-16 (or (r - 20) u at r = 20, where the
-#: coefficient cancels to rounding) set the unit to |a| and every finite mode was removed.
-#: Applied only within the row groups of a model's pencil (``pencil_groups``), never to a bare pencil.
-UNIT_FLOOR = 1e-8
-#: UNIT_FLOOR applies to a row group only when at least UNIT_FLOOR_MIN_ROWS of its rows carry an M
-#: entry above rounding (n eps of the group's largest M row); the median is taken over those rows.
-#: With fewer, the group keeps every row as a bare pencil does (review r052h4_adv, A: F733's pencil
-#: J = -I, M = diag(1, 1e-17) given as one group had its median set by the noise row; the genuine
-#: rate 1 fell under the floor, the unit rose to the noise ratio and -1e17 came back finite, silent).
-UNIT_FLOOR_MIN_ROWS = 3
-
-
-def _lift_columns(aL, aM) -> np.ndarray:
-    """Mask of the columns without M that enter only the rows with M (tau and lift unknowns)."""
-    n = aL.shape[1]
-    P = np.diff(sp.csr_matrix(aM).indptr) > 0
-    Q = np.diff(sp.csc_matrix(aM).indptr) > 0
-    outside = np.diff(sp.csc_matrix(sp.csr_matrix(aL)[np.flatnonzero(~P)]).indptr) > 0 \
-        if (~P).any() else np.zeros(n, bool)
-    return ~Q & ~outside
-
-
-def _abs_csc(A):
-    a = abs(sp.csc_matrix(A)) if sp.issparse(A) else sp.csc_matrix(np.abs(np.asarray(A)))
-    a.eliminate_zeros()
-    return a
-
-
-def eigen_scale(L, M, row_groups=None) -> float:
-    """Unit of the eigenvalue of L + s M: the smallest, over the rows where M has an entry, of
-    (largest |L| entry over the columns where M has an entry) / (largest |M| entry).
-
-    The tau and boundary rows (no M) and the tau columns (no M) are left out, so the number scales
-    as the eigenvalue does: exactly by c when the physical rows of L are multiplied by c (a change of
-    time unit), by 1/H^2 for a diffusion operator whose coordinate is stretched by H, and not at all
-    when an equation is multiplied by a constant (the ratio is taken row by row).
-
-    A row with M whose L entries all lie on columns without M (s u = kappa dz(q) with q = dz(u), a
-    first-order form) takes its ratio over the columns without M that are not tau or
-    lift columns: it gave no ratio before, and the unit was 1.0 in any units. A row whose ratio is
-    below UNIT_FLOOR times the median ratio of its row group (``row_groups``: one integer per row;
-    all rows with M form one group when not given; the median over the rows whose M is above
-    rounding, and only when UNIT_FLOOR_MIN_ROWS of them remain) is left out: a truncation row that holds only a
-    near-zero zeroth-order coefficient is not the slowest physical rate. Without
-    ``row_groups`` (a bare pencil) no row is left out: the rows share no physical rate, so a median
-    means nothing. 1.0 when no row gives a ratio. The unit is invariant under a scaling of the columns of each unknown only
-    after :func:`unit_column_factors` (``balance_factors`` applies them first)."""
-    aL, aM = _abs_csc(L), _abs_csc(M)
-    Q = np.diff(aM.indptr) > 0
-    mq = _row_max(aM)
-    P = mq > 0
-    lq = _row_max(aL, Q)
-    if (P & (lq == 0)).any():
-        other = ~Q & ~_lift_columns(aL, aM)
-        if other.any():
-            lo = _row_max(aL, other)
-            lq = np.where(lq > 0, lq, lo)
-    rho = np.full(mq.shape, np.nan)
-    rho[P] = lq[P] / mq[P]
-    ok = P & (rho > 0) & np.isfinite(rho)
-    if not ok.any():
-        return 1.0
-    keep = ok.copy()
-    if row_groups is not None:
-        # the floor needs rows that share one physical rate (the rows of one equation component);
-        # the rows of a bare pencil share nothing, and a median over two or three of them is set by
-        # the fast rows: L = -diag(1, 1e16), M = I lost its slow row and kept 1e16 as finite, and a
-        # rounding-noise row of M (5e16) and a genuine 1e13 row discarded the genuine rate 1, so the
-        # infinite eigenvalue of the noise row came back finite
-        # the median over the rows whose M is above rounding of the group's M only, and only with
-        # UNIT_FLOOR_MIN_ROWS of them: a noise row of M (a huge ratio) or a lone fast row set the
-        # median of a small group otherwise (review r052h4_adv, A); a group without enough
-        # genuine rows keeps every row, as a bare pencil
-        g = np.asarray(row_groups)
-        n_eps = mq.shape[0] * np.finfo(float).eps
-        for gid in np.unique(g[ok]):
-            sel = ok & (g == gid)
-            genuine = sel & (mq > n_eps * float(mq[sel].max()))
-            if int(genuine.sum()) < UNIT_FLOOR_MIN_ROWS:
-                continue
-            med = float(np.median(rho[genuine]))
-            keep[sel] = rho[sel] >= UNIT_FLOOR * med
-    # the smallest ratio: the slowest physical row sets the unit, so the rule (a row of M
-    # below n eps of its L row, after balancing, is numerically zero) now reads "an eigenvalue more
-    # than 1/(n eps) times the slowest scale cannot be told from infinity". A row of M at rounding
-    # level (1e-17 where the exact M has a zero row, a huge ratio) never sets the unit, even
-    # beside a genuine 1e13 row (test_f7: a median there made the noise row count as mass)
-    return float(rho[keep].min())
-
-
-#: Column groups whose unit factors (from :func:`unit_column_factors`) span no more than
-#: COLUMN_FREE are left as given: a pencil whose unknowns are in
-#: comparable units is solved as before, bit for bit. Measured: an impedance of 1e6
-#: between two unknowns lost nothing, 1e7 lost 10 of 16 modes.
-COLUMN_FREE = 1e4
-
-
-def pencil_groups(gm) -> tuple[np.ndarray, np.ndarray]:
-    """(row groups, column groups) of a ``GroupMatrices``: one integer per row for each (equation,
-    component, kind) and per column for each (unknown, component, kind), the blocks a change of
-    unit or a factor on an equation scales as a whole."""
-    def ids(items):
-        keys: dict = {}
-        return np.array([keys.setdefault((a, tuple(np.ravel(b)) if b is not None else b, c),
-                                         len(keys)) for a, b, c in items], dtype=np.int64)
-    return ids(gm.rows), ids(gm.cols)
-
-
-def _infer_groups(aL, aM) -> tuple[np.ndarray, np.ndarray]:
-    """Groups of a bare pencil: rows with and without M; columns with M, tau/lift columns, and the
-    other columns without M (auxiliary unknowns such as a flux, a pressure)."""
-    P = np.diff(sp.csr_matrix(aM).indptr) > 0
-    Q = np.diff(aM.indptr) > 0
-    lift = _lift_columns(aL, aM)
-    rg = np.where(P, 0, 1).astype(np.int64)
-    cg = np.where(Q, 0, np.where(lift, 1, 2)).astype(np.int64)
-    return rg, cg
-
-
-def unit_column_factors(L, M, groups=None, *, every: bool = False) -> np.ndarray:
-    """Factor of each column of L + s M that puts the column groups in comparable units.
-
-    A two-sided balance of the group blocks by a least-squares fit of logarithms: with
-    the largest |entry| of each block (row group I, column group J) of L and of M, the logarithms
-    r_I, c_J and m that best fit log max|L_IJ| = r_I + c_J and log max|M_IJ| = r_I + c_J - m (least
-    squares) are found; the factor of group J is exp(c_J) relative to the median group carrying M,
-    applied to every group when the factors span more than COLUMN_FREE, to none otherwise. A
-    change of unit of an unknown, a factor on an equation or a
-    change of time unit shifts r, c and m exactly, so the balanced pencil does not depend on them
-    (velocity and stress of a steel rod in SI units, impedance 4e7, lost every leading
-    mode). Using the largest entry of each block keeps near-zero coefficients (rounding residues,
-    1e-16 terms) from moving the fit. Tau and lift columns are left to :func:`balance_factors`.
-    ``groups``: (row groups, column groups) from :func:`pencil_groups`; inferred from the structure
-    of M when not given (:func:`_infer_groups`), which separates auxiliary unknowns without M but not
-    two unknowns that both carry M. ``every``: the factors whatever their span (no COLUMN_FREE
-    band): the exact unit of each unknown, for judgements that must not depend on units at all
-    (the significance of an unknown in the spectral-tail test)."""
-    aL, aM = _abs_csc(L), _abs_csc(M)
-    n = aL.shape[1]
-    rg, cg = _infer_groups(aL, aM) if groups is None else (np.asarray(groups[0]),
-                                                            np.asarray(groups[1]))
-    lift = _lift_columns(aL, aM)
-    _, rg = np.unique(rg, return_inverse=True)
-    _, cg = np.unique(cg, return_inverse=True)
-    nr, nc = int(rg.max(initial=-1)) + 1, int(cg.max(initial=-1)) + 1
-    out = np.ones(n)
-    if nc < 2:
-        return out
-
-    def cells(a):
-        c = a.tocoo()
-        ok = ~lift[c.col] & (c.data > 0)
-        key = rg[c.row[ok]] * nc + cg[c.col[ok]]
-        mx = np.zeros(nr * nc)
-        np.maximum.at(mx, key, c.data[ok])
-        idx = np.flatnonzero(mx)
-        return idx // nc, idx % nc, np.log(mx[idx])
-
-    rows, rhs = [], []
-    for (I, J, v), with_m in ((cells(aL), 0.0), (cells(aM), -1.0)):
-        for i, j, x in zip(I, J, v, strict=True):
-            e = np.zeros(nr + nc + 1)
-            e[i], e[nr + j], e[-1] = 1.0, 1.0, with_m
-            rows.append(e)
-            rhs.append(x)
-    if not rows:
-        return out
-    sol = np.linalg.lstsq(np.array(rows), np.array(rhs), rcond=None)[0]
-    c = sol[nr:nr + nc]
-    used = np.zeros(nc, bool)
-    used[np.unique(cg[~lift])] = True
-    withM = np.zeros(nc, bool)
-    withM[np.unique(cg[np.diff(aM.indptr) > 0])] = True
-    ref_set = c[used & withM] if (used & withM).any() else c[used]
-    if not ref_set.size:
-        return out
-    # all or nothing: the full factors when the groups in use span more than COLUMN_FREE, none
-    # otherwise (a band applied to each group about the median left an impedance of 1e8 split
-    # as 1e4 on each side, unbalanced)
-    span = float(np.exp(c[used].max() - c[used].min()))
-    if span <= COLUMN_FREE and not every:
-        return out
-    ref = float(np.median(ref_set))
-    f = np.where(used, np.exp(c - ref), 1.0)
-    return f[cg]
-
-
-#: Scale factors of :func:`balance_pencil` within [1/BALANCE_FREE, BALANCE_FREE] are not applied,
-#: and larger ones only beyond it: a pencil already in units near its own is solved as in 0.3.0,
-#: bit for bit. Measured: applying every factor moved a marginal index-2 Jordan pair at
-#: infinity of pipe flow (m = 0) across the n eps rank line, where it came back as a finite pair
-#: +-8e12; with 1e4 a residual imbalance cost up to 3e-9 relative on s u = c u'' (Neumann, SI
-#: lengths) and 5e-10 on a random pencil; with 1e2 (1e4 on the lift columns, which move such
-#: Jordan pairs most) the worst of 42 scalings is 1.6e-11.
-BALANCE_FREE = 1e2
-
-
-def _beyond(f: float, free: float = BALANCE_FREE) -> float:
-    """The part of a scale factor beyond [1/free, free] (1.0 inside it)."""
-    return float(f / min(max(f, 1.0 / free), free))
-
-
-def balance_factors(L, M, free: float = BALANCE_FREE,
-                    groups=None) -> tuple[float, np.ndarray, np.ndarray]:
-    """(mu, dc, r) of :func:`balance_pencil`, for a dense or sparse pencil; ``free``: an eigenvalue
-    unit within [1/free, free] is not applied, nor a lift-column factor within [1/free^2, free^2]
-    (1.0: every factor). The lift columns get the wider band: a factor of 127 on them was enough
-    to move a marginal Jordan pair at infinity of the pipe-flow tutorial (m = k = 1) from removed
-    to kept as an ambiguous finite 2.6e13. The column groups are first put in comparable units
-    (:func:`unit_column_factors`, ``groups``), with their own band COLUMN_FREE whatever ``free``.
-    ``groups = (row groups, None)``: the row groups set the unit only (UNIT_FLOOR of
-    :func:`eigen_scale`), the columns are grouped as for a bare pencil (the pencil of a
-    ``DynamicalSystem`` built from a model, whose rows are known but not its column kinds)."""
-    n = L.shape[0]
-    def beyond(f: float) -> float:
-        return _beyond(f, free)
-    aL, aM = _abs_csc(L), _abs_csc(M)
-    dg = unit_column_factors(aL, aM, None if groups is None or groups[1] is None else groups)
-    if np.any(dg != 1.0):
-        inv = sp.diags(1.0 / dg)
-        aL, aM = (aL @ inv).tocsc(), (aM @ inv).tocsc()
-    mu = beyond(eigen_scale(aL, aM, None if groups is None else groups[0]))
-    P = np.diff(aM.tocsr().indptr) > 0              # rows with an M entry
-    Q = np.diff(aM.indptr) > 0                      # columns with an M entry
-    dc = np.ones(n)
-    if P.any() and (~Q).any():
-        # typical size of each row: its largest entry over the columns with M (and mu M on the
-        # rows with M); rows without any such entry (a gauge on a Lagrange unknown) do not count
-        t = _row_max(aL, Q)
-        t[P] = np.maximum(t[P], mu * _row_max(aM)[P])
-        # only the columns that enter the rows with M alone (tau and lift unknowns); a column that
-        # also enters a row without M (pressure, in the continuity row) is left as given
-        lift = np.flatnonzero(_lift_columns(aL, aM))
-        if lift.size:
-            tt = np.where(t > 0, t, np.inf)
-            sub = sp.diags(1.0 / tt) @ aL[:, lift]
-            v = np.asarray(sub.max(axis=0).toarray()).ravel()
-            dc[lift] = [_beyond(x, free * free) if x > 0 else 1.0 for x in v]
-    rL = _row_max(aL @ sp.diags(1.0 / dc))
-    rM = mu * _row_max(aM @ sp.diags(1.0 / dc))
-    r = np.maximum(rL, rM)
-    return mu, dc * dg, np.where(r > 0, r, 1.0)
-
-
-def balance_pencil(Ld: np.ndarray, Md: np.ndarray, free: float = BALANCE_FREE, groups=None):
-    """(Le, Me, mu, dc, r): the dense pencil L + s M written as R^-1 (L + (mu sigma) M) C^-1, with
-    s = mu sigma, Le = R^-1 L C^-1 and Me = mu R^-1 M C^-1, every row of [Le, Me] of largest entry 1.
-
-    QZ is backward stable in the norm of the whole pencil. Rows are equilibrated (audit invariance: an equation written times 1e-8 lost 8 digits), but with the eigenvalue in its own
-    unit a physical row of size kappa/H^2 sat beside O(1) tau and boundary rows: s T = kappa T'' in
-    SI units lost 3 digits (kappa = 1.4e-7, H = 4 km), and with s = c u'' at c = 1e16 the M rows fell
-    below n eps of the L rows and every finite mode was removed as infinite (hunt).
-    Four steps, so that the balanced pencil is the same, to rounding, after multiplying an
-    equation by a constant, rescaling the eigenvalue, changing the unit of an unknown or
-    stretching a coordinate: the column groups (unknowns) are put in comparable units
-    (:func:`unit_column_factors`); mu = eigen_scale(L, M) puts the eigenvalue in the
-    unit of the slowest physical row; each column without M that enters only the rows with M (a
-    tau or lift unknown, whose size is free) is divided by its largest entry relative to the
-    typical size of those rows (their largest entry on the columns with M, and mu M), so it
-    follows the eigenvalue unit; each row is then divided by its largest entry. A column without M
-    that also enters a row without M (pressure, in the continuity row) is left to the first step.
-    Each factor is applied only beyond its band (BALANCE_FREE, COLUMN_FREE; :func:`_beyond`), so
-    a pencil in units near its own is solved as in 0.3.0. Within a group the columns that carry M
-    are left as given (their equilibration compounds the range of M on Chebyshev operators). Right
-    vectors of L + s M are C^-1 y = y / dc; left vectors are R^-1 z = z / r."""
-    mu, dc, r = balance_factors(Ld, Md, free, groups)
-    r = r[:, None]
-    return Ld / dc / r, (mu * Md) / dc / r, mu, dc, r
-
-
-def _row_residuals(Lf, Mf, sigma, Y) -> np.ndarray:
-    """Largest row-wise backward residual of each balanced pair: max_i |((Lf + sigma Mf) y)_i| /
-    ((||Lf_i||_1 + |sigma| ||Mf_i||_1) ||y||_inf) (the residual relative to the whole
-    pencil could not see an error that lived in rows 1e-8 of its norm)."""
-    if not Y.shape[1]:
-        return np.zeros(0)
-    R = np.abs(Lf @ Y + (Mf @ Y) * sigma[None, :])
-    nl = np.abs(Lf).sum(axis=1)[:, None]
-    nm = np.abs(Mf).sum(axis=1)[:, None]
-    den = (nl + np.abs(sigma)[None, :] * nm) * np.abs(Y).max(axis=0)[None, :]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        q = np.where(den > 0, R / den, 0.0)
-    return q.max(axis=0)
-
-
-#: Decoupled parts of a pencil (blocks of a block-diagonal form under row and column
-#: permutations) whose eigenvalue units differ by more than SPLIT_SPAN are solved one by one.
-SPLIT_SPAN = 1e4
-
-
-def _decoupled_parts(L, M) -> list[tuple[np.ndarray, np.ndarray]] | None:
-    """[(rows, columns)] of the connected parts of the pattern of |L| + |M| (rows and columns as
-    the two sides of a bipartite graph), or None when there is one part or a part is not square."""
-    from scipy.sparse.csgraph import connected_components
-    n = L.shape[0]
-    B = sp.csr_matrix((_abs_csc(L) + _abs_csc(M)) > 0, dtype=float)
-    G = sp.bmat([[None, B], [B.T, None]]).tocsr()
-    k, lab = connected_components(G, directed=False)
-    if k < 2:
-        return None
-    parts = []
-    for c in range(k):
-        rows = np.flatnonzero(lab[:n] == c)
-        cols = np.flatnonzero(lab[n:] == c)
-        if rows.size != cols.size:
-            return None
-        if rows.size:
-            parts.append((rows, cols))
-    return parts if len(parts) > 1 else None
-
-
-def _qz(Ld, Md, left, label, groups):
-    """Every QZ pair of the dense pencil, on the pencil balanced by :func:`balance_pencil`:
-    (alpha in the caller's unit, beta, right vectors, left vectors or None, mu, dc), with
-    s = alpha / beta. A singular pencil is refused (:func:`refuse_singular_pencil`)."""
-    Le, Me, mu, dc, r = balance_pencil(Ld, Md, groups=groups)
-    out = sl.eig(-Le, Me, left=left, right=True, homogeneous_eigvals=True)
-    (a, b), *vecs = out
-    if left:
-        VL, VR = vecs
-        VL = VL / r            # y^H (L + s M) = 0  <=>  (D^-1 y)^H D (L + s M) = 0, D = 1/r
-    else:
-        VL, VR = None, vecs[0]
-    VR = VR / dc[:, None]      # (L + s M) C^-1 y = 0  <=>  x = C^-1 y
-    refuse_singular_pencil(Le, Me, a, b, label)
-    return a * mu, b, VR, VL, mu, dc
-
-
-def _qz_parts(Ld, Md, parts, left, label, groups):
-    """Every QZ pair of a block-diagonal pencil, part by part (the eigenvalues of a block-diagonal
-    pencil are those of its blocks), in the indexing of the whole pencil: (alpha, beta, right
-    vectors, left vectors or None, log lines); None when a part has no M (its determinant is
-    constant: the whole-pencil path decides between regular and singular) or when the units of
-    the parts lie within SPLIT_SPAN of each other. Only the QZ runs part by part: which pairs are
-    infinite is decided afterwards on the whole pencil (:func:`solve_dense`), since the rank of M
-    is a property of the whole pencil in one eigenvalue unit (judged part by part, the
-    root 1e16 of L = -diag(1, 1e16), M = I was finite in its own part's unit, while the same
-    pencil written L = -I, M = diag(1, 1e-16) is numerically singular)."""
-    n = Ld.shape[0]
-    if any(not Md[np.ix_(r, c)].any() for r, c in parts):
-        return None
-    sub = []
-    for r, c in parts:
-        g = None if groups is None else (np.asarray(groups[0])[r], np.asarray(groups[1])[c])
-        Lp, Mp = Ld[np.ix_(r, c)], Md[np.ix_(r, c)]
-        sub.append((Lp, Mp, g, balance_factors(Lp, Mp, free=1.0, groups=g)[0]))
-    units = [u for *_, u in sub]
-    if max(units) / max(min(units), np.finfo(float).tiny) <= SPLIT_SPAN:
-        return None
-    a = np.zeros(n, dtype=complex)
-    b = np.zeros(n, dtype=complex)
-    VR = np.zeros((n, n), dtype=complex)
-    VL = np.zeros((n, n), dtype=complex) if left else None
-    log = [f"{len(parts)} decoupled parts (block-diagonal under row and column permutations) "
-           f"with eigenvalue units {min(units):.3e} .. {max(units):.3e}, QZ run on each part (more "
-           "than SPLIT_SPAN apart: one QZ in a single unit would lose the fast or the slow modes); "
-           "the finite/infinite split is decided on the whole pencil"]
-    pos = 0
-    for i, ((r, c), (Lp, Mp, g, u)) in enumerate(zip(parts, sub, strict=True)):
-        ap, bp, vr, vl, mu, _dc = _qz(Lp, Mp, left, label, g)
-        k = ap.size
-        cols = np.arange(pos, pos + k)
-        a[cols], b[cols] = ap, bp
-        VR[np.ix_(c, cols)] = vr
-        if left:
-            VL[np.ix_(r, cols)] = vl
-        log.append(f"part {i + 1} ({r.size} rows): eigenvalue unit {u:.3e}"
-                   + (f", QZ ran on s / {mu:.3e}" if mu != 1.0 else ""))
-        pos += k
-    return a, b, VR, VL, log
 
 
 def solve_dense(L, M, *, left: bool = False, label: str = "", groups=None,
@@ -940,15 +524,17 @@ def solve_dense(L, M, *, left: bool = False, label: str = "", groups=None,
     (:func:`balance_pencil`), infinite ones counted and removed. ``groups``: (row groups, column
     groups) of the pencil (:func:`pencil_groups`), for the balance of the units of the unknowns.
     Decoupled parts whose units are more than SPLIT_SPAN apart go through QZ one by one; the
-    finite/infinite split is always decided on the whole pencil (:func:`_finite_eigenvalues`).
+    finite/infinite split is always decided on the whole pencil
+    (:func:`conatus._kernels.pencil.finite_split`).
     ``_split`` (internal): False runs one QZ on the whole pencil."""
     Ld = L.toarray() if sp.issparse(L) else np.asarray(L)
     Md = M.toarray() if sp.issparse(M) else np.asarray(M)
     _require_mass(Md, Ld)
-    parts = _decoupled_parts(Ld, Md) if _split else None
-    split = None if parts is None else _qz_parts(Ld, Md, parts, left, label, groups)
+    parts = decoupled_parts(Ld, Md) if _split else None
+    split = None if parts is None else qz_parts(Ld, Md, parts, left, label, groups)
+    base = balance_base(Ld, Md, groups)              # shared by the two balances below
     if split is None:
-        a, b, VR, VL, mu, dc = _qz(Ld, Md, left, label, groups)
+        a, b, VR, VL, mu, dc = qz_pairs(Ld, Md, left, label, groups, base)
         head = []
     else:
         a, b, VR, VL, head = split
@@ -956,267 +542,29 @@ def solve_dense(L, M, *, left: bool = False, label: str = "", groups=None,
     # the finite/infinite split on the whole pencil balanced with every factor (free = 1): QZ ran
     # with the factors beyond BALANCE_FREE only, but the split must not depend on the units at all
     # (a mass row at rounding level beside its L row is judged in the unit of the slowest row)
-    Lf, Mf, muf, dcf, _rf = balance_pencil(Ld, Md, free=1.0, groups=groups)
-    finite, note, amb, _kept = _finite_eigenvalues(a / muf, b, Lf, Mf, Md, unit=muf)
+    Lf, Mf, muf, dcf, rf = balance_pencil(Ld, Md, free=1.0, groups=groups, base=base)
+    split_info: dict = {}
+    # a row whose mass may be rounding noise beside a slow row left out of the unit: ambiguous
+    unsettled = None if groups is None else unsettled_mass_rows(Lf * rf, Mf * rf, groups[0])
+    finite, note, amb, _kept = finite_split(a / muf, b, Lf, Mf, Md, unit=muf, info=split_info,
+                                            unsettled=unsettled)
     if mu != 1.0:
         note += f"; QZ ran on s / {mu:.3e} (balance_pencil)"
     if dc is not None and np.any(dc != 1.0) and np.any(unit_column_factors(Ld, Md, groups) != 1.0):
         note += "; unknowns put in comparable units first (unit_column_factors)"
     w = a[finite] / b[finite]
     V = VR[:, finite]
-    res = np.maximum(_residuals(Ld, Md, w, V), _row_residuals(Lf, Mf, w / muf, V * dcf[:, None]))
-    w, V, res, rnote = _refine_pairs(Ld, Md, Lf, Mf, muf, dcf, w, V, res)
+    res = np.maximum(backward_residual(Ld, Md, w, V), row_residual(Lf, Mf, w / muf, V * dcf[:, None]))
+    w, V, res, rnote = refine_pairs(Ld, Md, Lf, Mf, muf, dcf, w, V, res)
     r = EVPResult(w, V, res, "dense QZ (scipy.linalg.eig)", label, int((~finite).sum()),
                   VL[:, finite] if left else None)
-    r.infinite_ambiguous = amb
+    r.infinite_ambiguous = undecided(amb, split_info, int((~finite).sum()))
+    amb_kept = split_info.get("ambiguous_kept")
+    if amb_kept is not None and amb_kept.any():
+        r.values_ambiguous = np.asarray(amb_kept)[finite]
     r.unit = muf
     r.log += head + [note] + ([rnote] if rnote else [])
     return r
-
-
-#: A finite QZ pair whose row-wise backward residual (:func:`_row_residuals`) exceeds this is
-#: refined by Newton on the pencil equilibrated at its own eigenvalue (:func:`_refine_pairs`).
-REFINE_RESIDUAL = 1e-10
-#: At most this many pairs are refined in one solve (each costs one dense factorisation).
-REFINE_MAX = 16
-#: Newton steps per refined pair.
-REFINE_STEPS = 4
-#: A refined value that moved more than this fraction of the distance from its QZ value to the
-#: nearest other eigenvalue left the basin of the pair QZ meant: the refinement is rejected.
-REFINE_BASIN = 0.5
-
-
-def _refine_pairs(Ld, Md, Lf, Mf, muf, dcf, w, V, res):
-    """(w, V, residuals, log sentence or ""): the finite pairs whose row residual exceeds
-    REFINE_RESIDUAL, refined by Newton on the eigenpair (bordered system, normalisation fixed by
-    the QZ vector) on the fully balanced pencil with its rows equilibrated at that eigenvalue.
-
-    QZ is backward stable in the norm of the whole balanced pencil, in one eigenvalue unit (the
-    slowest row): an eigenvalue far beyond that unit carries an error of rounding times the ratio
-    of the units (review r051s2_adv, C3: a genuine 1e-8 mass row, L = -diag(1, 2, 1e5) V,
-    M = diag(1, 1, 1e-8) V, gave 9.9997e12 for 1e13 at t = 1 and 1e12, exact at t = 1e-12). Each
-    row equilibrated at the eigenvalue itself (|L_i| + |s| |M_i|) puts the pair in its own unit,
-    so Newton restores the digits in every unit. A step is kept only when the row residual
-    decreases; pairs QZ resolved (the usual case) are returned bit for bit.
-
-    Newton converges to the eigenpair nearest its start, which is not the one QZ meant when the
-    QZ error exceeds the gap to a neighbour (review r052h_adv, 2a: the cluster
-    1e13 (1, 1 + 1e-9, 1 + 2e-9) at unit 1e-12 gave two pairs on 1 + 2e-9 and lost 1 + 1e-9; 2b:
-    a spurious Orr-Sommerfeld pair jumped onto its neighbour). A refined value is rejected, and
-    the QZ pair kept with its own residual, when it moved more than half the distance from its
-    QZ value to the nearest other eigenvalue, or when it lands within its uncertainty of another
-    eigenvalue (that uncertainty: the larger of its move and n times its row residual times
-    |s|). The refinement runs in complex arithmetic (a real QZ vector of a real pencil may
-    refine to a complex one). The sentence names the pairs left above REFINE_RESIDUAL (beyond
-    REFINE_MAX, or rejected) with their worst residual."""
-    over = np.flatnonzero(res > REFINE_RESIDUAL)
-    if not over.size:
-        return w, V, res, ""
-    over = over[np.argsort(-res[over], kind="stable")]
-    bad, skipped = over[:REFINE_MAX], over[REFINE_MAX:]
-    w_in, V_in = w, V
-    w0 = np.asarray(w, dtype=complex)
-    w, V, res = w0.copy(), np.asarray(V, dtype=complex).copy(), res.copy()
-    n = Lf.shape[0]
-    aL = np.abs(Lf).max(axis=1)
-    aM = np.abs(Mf).max(axis=1)
-    before, done = float(res[bad].max()), []
-    new = {}
-    for i in bad:
-        sig = complex(w[i]) / muf
-        y = V[:, i] * dcf
-        nrm = float(np.linalg.norm(y))
-        if not nrm > 0 or not np.isfinite(sig):
-            continue
-        c = y / nrm ** 2                                  # c^H y = 1 fixes the scale
-        best = (float(res[i]), sig, y)
-        for _ in range(REFINE_STEPS):
-            d = 1.0 / np.maximum(aL + abs(sig) * aM, np.finfo(float).tiny)
-            K = np.zeros((n + 1, n + 1), dtype=complex)
-            K[:n, :n] = (Lf + sig * Mf) * d[:, None]
-            K[:n, n] = (Mf @ y) * d
-            K[n, :n] = c.conj()
-            rhs = -np.concatenate([((Lf + sig * Mf) @ y) * d, [c.conj() @ y - 1.0]])
-            try:
-                step = np.linalg.solve(K, rhs)
-            except np.linalg.LinAlgError:
-                break
-            if not np.all(np.isfinite(step)):
-                break
-            y, sig = y + step[:n], sig + step[n]
-            rr = float(_row_residuals(Lf, Mf, np.array([sig]), y[:, None])[0])
-            if rr < best[0]:
-                best = (rr, sig, y)
-            if abs(step[n]) <= 4 * np.finfo(float).eps * abs(sig):
-                break
-        if best[0] < res[i]:
-            new[int(i)] = best
-    # the basin and distinctness checks, against the QZ values and the other refined values
-    rejected = []
-    final = w0.copy()
-    for i, (_rr, sig, _y) in new.items():
-        final[i] = sig * muf
-    for i, (rr, sig, y) in new.items():
-        wi = sig * muf
-        move = abs(wi - w0[i])
-        others = np.delete(np.arange(w0.size), i)
-        if others.size:
-            gap = float(np.abs(w0[others] - w0[i]).min())
-            unc = max(move, n * rr * abs(wi))
-            near = float(np.abs(final[others] - wi).min())
-            if move > REFINE_BASIN * gap or near <= unc:
-                rejected.append(int(i))
-                final[i] = w0[i]
-                continue
-        x = y / dcf
-        res[i] = max(float(_residuals(Ld, Md, np.array([wi]), x[:, None])[0]), rr)
-        w[i], V[:, i] = wi, x * (np.linalg.norm(V[:, i]) / np.linalg.norm(x))
-        done.append(int(i))
-    parts = []
-    if done:
-        parts.append(f"{len(done)} eigenvalue(s) refined by Newton on the pencil with its rows "
-                     f"equilibrated at the eigenvalue itself (row residual of QZ up to {before:.1e} "
-                     f"> REFINE_RESIDUAL = {REFINE_RESIDUAL:g}, after {float(res[done].max()):.1e})")
-    if rejected:
-        parts.append(f"{len(rejected)} refinement(s) rejected (Newton moved more than half the "
-                     "distance to the nearest other eigenvalue, or landed within its uncertainty "
-                     "of another eigenvalue: a cluster closer than the QZ error); their QZ values "
-                     f"are kept with row residual up to {float(res[rejected].max()):.1e}")
-    stuck = [int(i) for i in bad if int(i) not in new]
-    if stuck:
-        parts.append(f"{len(stuck)} pair(s) above REFINE_RESIDUAL whose Newton refinement did not "
-                     f"lower the residual, kept as QZ gives them (row residual up to "
-                     f"{float(res[stuck].max()):.1e})")
-    if skipped.size:
-        parts.append(f"{skipped.size} pair(s) above REFINE_RESIDUAL not refined (REFINE_MAX = "
-                     f"{REFINE_MAX}), row residual up to {float(res[skipped].max()):.1e}")
-    if not done:
-        # nothing changed: the values and vectors as given (bit for bit)
-        return w_in, V_in, res, "; ".join(parts)
-    return w, V, res, "; ".join(parts)
-
-
-def _finite_eigenvalues(a: np.ndarray, b: np.ndarray, Le: np.ndarray, Me: np.ndarray,
-                        Md: np.ndarray, unit: float = 1.0, info: dict | None = None):
-    """(mask of the finite eigenvalues alpha/beta of the QZ pairs, the sentence for the log, the
-    moduli of the pairs removed as infinite on numerical rank alone, the moduli of the pairs kept
-    as finite although they are ambiguous).
-
-    A pair is "under the threshold" when beta = 0 exactly, or when |beta| <= INF_TOL |alpha|
-    after scaling by ||L|| / ||M|| (rows equilibrated). A regular pencil has at least
-    n - rank(M) infinite eigenvalues (more with Jordan blocks at infinity) and none when M is
-    nonsingular, so the threshold alone does not decide (earlier versions: L = -diag(1, 1e13),
-    M = I lost its exact eigenvalue 1e13 as infinite).
-
-    The numerical rank of M counts the singular values of Me above n eps sigma_max(Me), where Me
-    is M with each row divided by the largest entry of that row in L or M (the rows of the pencil
-    equilibrated together, as for QZ). D (L + s M) has the eigenvalues of L + s M for every positive
-    diagonal D and gives the same Me, so the rank no longer depends on the scale of each equation.
-    Two earlier versions did: the rank of M as given
-    depended on the scale of each equation, so L = -I, M = diag(1, 1e-17) lost its
-    root 1e17 while the same pencil with its second row times 1e17 kept it; the rank of M with each
-    row divided by its own largest M entry turned a row of rounding noise
-    (1e-17 ||M|| where the exact M has a zero row) into a row of order one. A row of M that is
-    below n eps of the L entries of its row is numerically zero in either scaling; the pair it
-    removes is reported as ambiguous (a finite eigenvalue that large cannot be told from infinity
-    in double precision), with its modulus, in the log and in ``EVPResult.infinite_ambiguous``.
-    Pairs with beta = 0, or removed by an exactly zero row or column of M, are infinite.
-
-    With M of full rank every pair with beta != 0 is finite; the pairs under the threshold are
-    named in the log. With M singular, a pair is infinite when beta = 0, when it is one of the
-    n - rank(M) pairs of smallest |beta| / |alpha| under the threshold, or when its scaled
-    |beta| / |alpha| is below n eps (the rank tolerance). The other pairs under the threshold
-    (|beta| / |alpha| between n eps and INF_TOL) are kept as finite and named as ambiguous with
-    their modulus. When fewer pairs are under the threshold than n - rank(M), the pairs of
-    smallest |beta| / |alpha| that the rank says should be infinite are kept and named too.
-    ``unit``: the eigenvalue unit of the balanced pencil (alpha / beta times ``unit`` is the
-    eigenvalue); the moduli in the sentence and in the returned arrays are in the caller's unit.
-
-    ``info`` (a dict, optional) receives ``nonsingular``: True when M has full numerical rank on
-    the equilibrated pencil, so that no pair can be infinite (a caller then keeps
-    every root, recomputing those QZ deflated to beta = 0)."""
-    n = a.size
-    eps = np.finfo(float).eps
-    scale = max(_norm1(Le), 1e-300) / max(_norm1(Me), 1e-300)
-    ratio = np.abs(b) * scale / np.maximum(np.abs(a), np.finfo(float).tiny)
-    under = (b == 0) | (np.abs(b) * scale <= INF_TOL * np.abs(a))
-    sv = sl.svdvals(Me) if n else np.zeros(0)
-    rank_tol = n * eps
-    rank = int(np.count_nonzero(sv > rank_tol * sv[0])) if n and sv[0] > 0 else 0
-    deficiency = n - rank
-    # null directions of M that are exact: zero rows or zero columns of M as given
-    structural = max(int(np.count_nonzero(~Md.any(axis=1))), int(np.count_nonzero(~Md.any(axis=0)))) if n else 0
-    rule = (f"|beta| <= {INF_TOL:.1e} |alpha| after scaling by ||L||/||M||, rows equilibrated; "
-            f"M has numerical rank {rank} of {n} (singular values of M with the rows of the pencil "
-            "equilibrated, above n eps sigma_max)")
-    none = np.zeros(0)
-    if info is not None:
-        info["nonsingular"] = deficiency == 0
-    if deficiency == 0:
-        infinite = b == 0
-        kept = under & ~infinite
-        note = (f"{int(infinite.sum())} infinite eigenvalue(s) removed (beta = 0); M is "
-                f"nonsingular ({rule}), so no other pair is infinite"
-                + (f": {int(kept.sum())} pair(s) under the threshold kept as finite eigenvalues "
-                   f"(|sigma| >= {unit * np.abs(a[kept] / b[kept]).min():.3e})" if kept.any() else ""))
-        # beta = 0 with M nonsingular is a contradiction, not a proof: QZ deflated a pair whose
-        # finite eigenvalue lies beyond the range of this unit (review r051s2_adv, B: four fast
-        # modes, one unstable, were dropped with nothing reported). Named, and reported in the
-        # ambiguous array with an unknown (infinite) modulus, so an unstable count is never
-        # presented as exact
-        amb_inf = np.full(int(infinite.sum()), np.inf) if infinite.any() else none
-        if infinite.any():
-            note += (f"; {int(infinite.sum())} of them with beta = 0 although M is nonsingular: "
-                     "ambiguous (a finite eigenvalue beyond what QZ resolves in this unit cannot "
-                     "be told from an infinite one; EVPResult.infinite_ambiguous)")
-        return ~infinite, note, amb_inf, none
-    order = np.argsort(np.where(under, ratio, np.inf), kind="stable")
-    by_rank = np.zeros(n, bool)
-    by_rank[order[:min(deficiency, int(under.sum()))]] = True
-    infinite = (b == 0) | by_rank | (under & (ratio <= rank_tol))
-    note = f"{int(infinite.sum())} infinite eigenvalue(s) removed ({rule})"
-    # pairs removed on numerical rank alone: beyond the exact null directions (zero rows or columns
-    # of M). A pair with beta = 0 exactly counts too when no exact null direction accounts for it:
-    # QZ deflates beta to 0 for a finite eigenvalue far beyond the unit (J = diag(c, 1 + c, 1e8 + c)
-    # V, M = V at c = 1e-12 removed 1e8 with nothing reported: review r051s2_adv, C1);
-    # its modulus is then unknown (inf)
-    soft = infinite
-    n_soft = max(0, int(infinite.sum()) - structural)
-    amb_inf = none
-    if n_soft:
-        idx = np.nonzero(soft)[0]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            mod = np.where(b[idx] != 0, np.abs(a[idx] / np.where(b[idx] != 0, b[idx], 1.0)), np.inf)
-        # an exact zero row gives beta at rounding level (the largest moduli): the smallest moduli
-        # are the ones only the numerical rank removed
-        order_ = np.argsort(mod, kind="stable")[:n_soft]
-        amb_inf = unit * np.sort(mod[order_])
-        note += (f"; {n_soft} of them removed on numerical rank alone (M has {deficiency} "
-                 f"direction(s) below n eps, {structural} exact zero row(s)/column(s)): ambiguous, "
-                 "a finite eigenvalue of modulus "
-                 f"{amb_inf.min():.3e} .. {amb_inf.max():.3e} cannot be told from an infinite one "
-                 "in double precision (EVPResult.infinite_ambiguous)")
-    amb = np.nonzero(under & ~infinite)[0]
-    kept = none
-    if amb.size:
-        sizes = unit * np.abs(a[amb] / b[amb])
-        kept = np.sort(sizes)
-        note += (f"; {amb.size} pair(s) under the threshold beyond n - rank(M) = {deficiency}, with "
-                 f"|beta|/|alpha| above n eps = {rank_tol:.1e}, are ambiguous (finite eigenvalues, "
-                 "or a Jordan block at infinity) and are kept as finite eigenvalues of modulus "
-                 f"{sizes.min():.3e} .. {sizes.max():.3e}")
-    short = deficiency - int(under.sum())
-    if short > 0:
-        rest = np.argsort(np.where(infinite, np.inf, ratio), kind="stable")[:short]
-        rest = rest[~infinite[rest]]
-        if rest.size:
-            sizes = unit * np.abs(a[rest] / b[rest])
-            kept = np.sort(np.concatenate([kept, sizes]))
-            note += (f"; M has {deficiency} null direction(s) but only {int(under.sum())} pair(s) "
-                     f"are under the threshold: the {rest.size} pair(s) of smallest |beta|/|alpha| "
-                     f"(modulus {sizes.min():.3e} .. {sizes.max():.3e}) are ambiguous and kept as "
-                     "finite eigenvalues")
-    return ~infinite, note, amb_inf, kept
 
 
 def check_target(target: Any) -> None:
@@ -1242,6 +590,10 @@ def solve_sparse(L, M, target: complex, n_modes: int = 6, *, label: str = "",
 
     Works for singular, non-symmetric M (no M-inner product assumed): the
     standard problem  -(L + s M)^{-1} M x = nu x  has nu = 1 / (sigma - s).
+
+    The start vector is fixed (:func:`~conatus._kernels.arnoldi.start_vector`), so two identical
+    calls return the same bits; the modes are sorted by distance to ``target``, and at equal
+    distance (a conjugate pair about a real target) the larger imaginary part comes first.
     """
     from ..errors import OptionError, check_count
     L = sp.csc_matrix(L, dtype=complex)
@@ -1272,12 +624,13 @@ def solve_sparse(L, M, target: complex, n_modes: int = 6, *, label: str = "",
     mu, dc, rr = balance_factors(L, M, groups=groups)
     Ls = (sp.diags(1.0 / rr) @ L @ sp.diags(1.0 / dc)).tocsc()
     Ms = (sp.diags(mu / rr) @ M @ sp.diags(1.0 / dc)).tocsc()
+    v0 = start_vector(n, complex)
     for attempt in range(2):
         try:
             lu = spla.splu((Ls + (shift / mu) * Ms).tocsc())
             op = spla.LinearOperator((n, n), matvec=lambda x, lu=lu: -lu.solve(Ms @ x),
                                      dtype=complex)
-            nu, V = spla.eigs(op, k=n_modes, which="LM", tol=tol)
+            nu, V = spla.eigs(op, k=n_modes, which="LM", tol=tol, v0=v0)
             nu = nu / mu                      # 1/(s - shift) in the caller's unit
             V = V / dc[:, None]
         except RuntimeError as exc:          # "Factor is exactly singular"
@@ -1318,7 +671,7 @@ def solve_sparse(L, M, target: complex, n_modes: int = 6, *, label: str = "",
                                    "those found, not certified (method='dense' for all)")
                 break
             kk = min(2 * kk + 2, n - 2)
-            nu, V = spla.eigs(op, k=kk, which="LM", tol=tol)
+            nu, V = spla.eigs(op, k=kk, which="LM", tol=tol, v0=v0)
             nu = nu / mu
             V = V / dc[:, None]
             scale = max(np.abs(nu).max(initial=0.0), 1e-300)
@@ -1326,9 +679,9 @@ def solve_sparse(L, M, target: complex, n_modes: int = 6, *, label: str = "",
             w = shift + 1.0 / nu[keep]
             V = V[:, keep]
             n_inf = int((~keep).sum())
-        sel = np.argsort(np.abs(w - complex(target)), kind="stable")[:n_modes]
-        w, V = w[sel], V[:, sel]
-    res = _residuals(L, M, w, V)
+    sel = nearest_first(w, complex(target))[:n_modes]
+    w, V = w[sel], V[:, sel]
+    res = backward_residual(L, M, w, V)
     r = EVPResult(w, V, res, f"shift-invert Arnoldi (scipy eigs), target {target}", label, n_inf)
     r.log.append(f"ARPACK tol = {tol:g}" + (" (machine precision, declared default ARNOLDI_TOL)"
                                              if tol == 0 else " (given)"))
@@ -1368,6 +721,8 @@ def drift_filter(lo: EVPResult, hi: EVPResult, tol: float = REQUIRED) -> EVPResu
     (:func:`drift_ratios`: no unit of sigma enters). Spurious tau modes move by
     orders of magnitude between resolutions; resolved physical modes do not. An under-resolved
     physical mode also moves: a removed mode is not converged by this test, not necessarily spurious.
+    Eigenvalues only: ``eigenvalues(drift_plan=)`` also compares the eigenvectors
+    (:func:`~conatus.solvers.spurious.check_drift_modes`).
     """
     tol = check_drift_tol(tol, "drift_filter()", "tol")      # given and in range
     if hi.values.size == 0:
@@ -1386,6 +741,7 @@ def drift_filter(lo: EVPResult, hi: EVPResult, tol: float = REQUIRED) -> EVPResu
     out.drift = d[keep]
     out.drift_floored = floored[keep]
     out.set_aside = np.asarray(lo.values)[np.setdiff1d(np.arange(lo.values.size), keep)]
+    out._kept_index = keep                          # places in ``lo``, read by plan_evp._faster_with
     out.unit = lo.unit
     return out
 

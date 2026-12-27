@@ -171,8 +171,35 @@ def _backward_error(L, M, sigma: complex, v: np.ndarray, *, left: bool) -> float
     return float(np.linalg.norm(rv) / ((np.linalg.norm(L, 1) + abs(sigma) * np.linalg.norm(M, 1)) * nv))
 
 
+def _allowed_error(pevp, mode, L, M, x: np.ndarray) -> float:
+    """Error that rounding allows on the eigenvalue: its condition number times the backward residual
+    (:func:`~conatus.solvers.spurious.eigenvalue_error`), over the largest of |sigma| and of what a parameter
+    p contributes to it, |p d sigma/dp| (sigma = 0 at a critical point is no small number to be relative to).
+    When that error is as large as this size, sigma is zero to rounding whatever the parameters (the mean of a
+    conserved quantity), and the size is the slowest rate of the equations (the ``mu`` of
+    :func:`~conatus._kernels.pencil.balance_pencil`, in the unit of sigma). inf when no condition number exists: a zero or
+    non-finite vector, or a defective eigenvalue."""
+    from .._kernels.pencil import balance_pencil, pencil_groups
+    from ..solvers.spurious import eigenvalue_error
+    size = abs(complex(mode.sigma))
+    if mode.y is not None:
+        for p in pevp.params:
+            size = max(size, abs(mode.values[p.name] * pevp.sensitivity(mode, p.name)))
+    if not (np.isfinite(size) and np.isfinite(x).all() and x.any()):
+        return float("inf")
+    groups = pencil_groups(pevp.gm0) if hasattr(pevp.gm0, "rows") else None
+    rate = abs(float(balance_pencil(np.asarray(L), np.asarray(M), free=1.0, groups=groups)[2]))
+    eps = np.finfo(float).eps
+    s = complex(mode.sigma) or complex(eps * max(size, rate))
+    found = eigenvalue_error(L, M, s, x, [s], groups)
+    error = float("inf") if found is None else found[0] * max(found[1], eps) * abs(s)
+    if not np.isfinite(error):
+        return float("inf")
+    return error / (size if error < size else max(size, rate))
+
+
 def verify(pevp, mode, critical=None, *, rel_h: float = 1e-4) -> VerificationReport:
-    """Residuals, rank, reconstruction, spectral tail, sensitivity Taylor test, critical point."""
+    """Residuals, rank, reconstruction, conditioning of the eigenvalue, spectral tail, sensitivity Taylor test, critical point."""
     r = VerificationReport()
     r.checks.append(Check("pencil reconstruction", pevp.recon_error, RECONSTRUCTION_TOL,
                           "parametric L(p), M(p) vs a directly assembled plan"))
@@ -200,6 +227,11 @@ def verify(pevp, mode, critical=None, *, rel_h: float = 1e-4) -> VerificationRep
         r.checks.append(Check("left residual", _backward_error(L, M, mode.sigma, y, left=True),
                               RESIDUAL_TOL, "||y^H (L + sigma M)|| backward error, measured on "
                               "the current vector"))
+    from ..solvers.spurious import ACCURACY_WARN_TOL
+    r.checks.append(Check("eigenvalue conditioning", _allowed_error(pevp, mode, L, M, x), ACCURACY_WARN_TOL,
+                          "condition number x backward residual: relative error that rounding allows on the "
+                          "eigenvalue. Large for a strongly non-normal operator (advection or shear dominated), "
+                          "whatever the resolution, the residuals and the spectral tail; inf for a defective one"))
     r.checks.append(Check("spectral tail", _tail(pevp, x), TAIL_TOL,
                           "last 4 coefficients / max along the non-periodic axis, per component, "
                           "Fourier line and piece of each unknown (NaN: not measured). A small "

@@ -7,7 +7,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from ._loader import _core
-from .banded import _factor_dtype, csr_args, solve_operand
+from .banded import _factor_dtype, check_text, csr_args, solve_operand, solver_errors
 
 __all__ = ["ImexIntegrator", "SCHEMES"]
 
@@ -68,7 +68,8 @@ class ImexIntegrator:
                                   "silently",
                               fix="call reset() to start a new trajectory (lower-order startup "
                                   "again), or pass the (x, t) returned by the previous run")
-        x, t = self._s.run(x0, float(t0), nsteps)
+        with solver_errors("ImexIntegrator.run"):
+            x, t = self._s.run(x0, float(t0), nsteps)
         x = np.asarray(x)
         self._last = (value_key(x), float(t)) if self.history_length else None
         return x, t
@@ -88,4 +89,5 @@ class ImexIntegrator:
                 f"F={'callback' if self._F else 'none'}, factorizations cached={self.n_factorizations}, "
                 f"history levels={self.history_length}: a next run() continues from the returned "
                 "(x, t), reset() starts a new trajectory); "
-                "LHS a0 M + L (SBDF) or M + dt H_ii L (RK), bordered banded solve in C++")
+                "LHS a0 M + L (SBDF) or M + dt H_ii L (RK), bordered banded solve in C++"
+                + (f"; the solution of a step is {text}" if (text := check_text(self._s.check_error)) else ""))

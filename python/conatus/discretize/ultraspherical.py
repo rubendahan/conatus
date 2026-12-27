@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import math
 import numbers
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,8 +25,9 @@ import scipy.sparse as sp
 from scipy.special import eval_gegenbauer
 
 from ..ir.tails import VARIATION_FLOOR, coefficient_tail
-from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL
-from ..errors import DiscretizationError, OptionError, scalar_of
+from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL, OFFSET_ROUNDING
+from .rounding import CoefficientRounding, rounding_window
+from ..errors import DiscretizationError, OptionError, UnderResolvedWarning, scalar_of, warn_user
 
 __all__ = [
     "check_lam", "conversion", "conversion_chain", "differentiation", "multiplication_by_t",
@@ -103,6 +107,8 @@ class NCCReport:
     exact: bool = False      # exact polynomial coefficients (no sampling, so no tail to measure)
     tail_tol: float = NCC_TAIL_TOL   # refusal threshold of the sampled tail (declared)
     rounding: float = 0.0    # > 0: the tail is at this rounding level of its computation (not judged)
+    constant: bool = False   # its variation is below VARIATION_FLOOR of its constant part
+    hidden: bool = False     # the rounding of a large constant hides the threshold (warned)
 
     @property
     def accepted_tail(self) -> float:
@@ -111,7 +117,10 @@ class NCCReport:
 
     @property
     def resolved(self) -> bool:
-        """True when the NCC is exact, rounding-level, or its tail is within the accepted level."""
+        """True when the NCC is exact, rounding-level, or its tail is within the accepted level;
+        False when a large constant hides whether it is (``hidden``)."""
+        if self.hidden:
+            return False
         return self.exact or self.rounding > 0 or self.tail <= self.accepted_tail
 
     def floor_tails(self) -> list[tuple[float, str]]:
@@ -119,7 +128,7 @@ class NCCReport:
         each represented coefficient, ``[(tail, name)]``; empty when exact or at rounding level.
         Every report class stored in a plan's ``ncc_reports`` implements it (the
         compound, mapped-metric and polynomial reports had no ``tail`` and explain() raised)."""
-        if self.exact or self.rounding > 0:
+        if self.exact or (self.rounding > 0 and not self.hidden):
             return []
         return [(max(float(self.tail), float(self.dropped_max or 0.0)), self.name)]
 
@@ -133,7 +142,13 @@ class NCCReport:
         else:
             s += (f", declared ncc_cutoff={self.cutoff:g} dropped terms up to "
                   f"{self.dropped_max:.2e}")
-        if self.rounding > 0:
+        if self.constant:
+            s += (f", its variation is below {VARIATION_FLOOR:g} of its constant part: kept, "
+                  "but not judged")
+        elif self.hidden:
+            s += (f", within the rounding of its evaluation, set by a large constant in its data (<= {self.rounding:.1e} "
+                  "absolute): whether N resolves it cannot be judged, not judged")
+        elif self.rounding > 0:
             s += (f", tail at the rounding level of its computation (<= {self.rounding:.1e} "
                   "absolute: numerically zero or exact up to rounding), not judged")
         elif not self.exact:
@@ -229,8 +244,9 @@ def _round_up(x: float) -> float:
 
 def _ncc_coeffs(a_T: np.ndarray, name: str, cutoff: float | None, *,
                 tail_tol: float | None = None, exact: bool = False,
-                axis: str | None = None, floor: float = 0.0,
-                mean_free: bool = True) -> tuple[np.ndarray, NCCReport]:
+                axis: str | None = None, floor: float | CoefficientRounding = 0.0,
+                mean_free: bool = True,
+                mean_rounding: float = OFFSET_ROUNDING) -> tuple[np.ndarray, NCCReport]:
     """Chebyshev coefficients of an NCC, truncated at the declared ``cutoff`` (None: all kept),
     with their report.
 
@@ -241,18 +257,26 @@ def _ncc_coeffs(a_T: np.ndarray, name: str, cutoff: float | None, *,
     coefficient, its tail, the resolution predicted to resolve it and the cutoff to declare
     instead; nothing is truncated or used silently. ``exact=True``: the coefficients are an exact
     polynomial (not a grid sample), there is no tail to measure (e.g. the polar metric r, r^2).
-    ``axis``: name of the sampled direction (for the message). ``floor``: absolute rounding level
-    of the computation of the coefficient (``Plan``: ``NCC_ROUNDING`` x its data scale x the
-    amplification of its derivatives); a tail at or below it is rounding, not under-resolution
-    (e.g. U'' of a linear U, numerically zero): not judged, and the report says so.
+    ``axis``: name of the sampled direction (for the message). ``floor``: a number, the
+    absolute level below which the coefficient is zero to rounding; or the measured rounding of its
+    evaluation (``rounding.CoefficientRounding``), asked for only when the tail is above the accepted
+    level: a tail above it is refused; within it, warned, or only said by the report when nothing
+    can be hidden (U'' of a linear U; ``CoefficientRounding.verdict``).
 
     ``mean_free`` (default; ``a_T[0]`` is the coefficient of the constant function): the tail and
     the cutoff are relative to the variation, the largest coefficient above ``a_T[0]`` (before 0.5.1,
     relative to max |a|: U = 1e8 + tanh(z / 0.05) at N = 32 was accepted with a tail of
-    1e-11 and its eigenvalues were wrong; the same U without the mean is refused). The rounding
-    of the mean itself, ``NCC_ROUNDING`` x eps x |a_T[0]|, then also counts as rounding (U = 1e8 + z
-    has coefficients of ~1e-8 from the rounding of its samples). ``mean_free=False`` where the
-    first function is not a constant (the radial series of l > 0 on the sphere, spin components)."""
+    1e-11 and its eigenvalues were wrong; the same U without the mean is refused).
+    ``mean_free=False`` where the first function is not a constant (the radial series of l > 0 on
+    the ball, a derivative of data).
+
+    ``mean_rounding``: rounding that a constant ``a_T[0]`` leaves in the other coefficients of this
+    basis, in eps x ``|a_T[0]|`` (measured per basis; ``OFFSET_ROUNDING`` for a Chebyshev series).
+    A tail above the accepted level then has two outcomes: above that rounding it is refused,
+    whatever the constant; within it, the coefficient is accepted with an ``UnderResolvedWarning``
+    and the report says that it cannot be judged
+    (before 0.5.3 the rounding was taken as ``NCC_ROUNDING`` x eps x ``|a_T[0]|`` and the
+    coefficient accepted silently: an unresolved layer passed under a constant of 1e6)."""
     tol = NCC_TAIL_TOL if tail_tol is None else tail_tol
     a = np.asarray(a_T)
     n_given = a.size
@@ -261,17 +285,30 @@ def _ncc_coeffs(a_T: np.ndarray, name: str, cutoff: float | None, *,
     mean_free = mean_free and n_given > 1
     # the reference of tail and cutoff: the variation (mean left out) or the largest coefficient
     ref = float(np.max(np.abs(a[1:]))) if mean_free else amax
-    if mean_free and not ref > VARIATION_FLOOR * abs(complex(a[0])):
+    constant = mean_free and ref > 0 and not ref > VARIATION_FLOOR * abs(complex(a[0]))
+    if constant:
         ref = 0.0                 # a constant to rounding: nothing to judge or truncate
     last = float(np.max(np.abs(a[-3:]))) if a.size else 0.0
+    measured = floor if isinstance(floor, CoefficientRounding) else None
+    floor = 0.0 if measured is not None else float(floor)
     rounding = not exact and amax > 0 and last <= floor
-    if not exact and ref > 0 and not rounding:
+    hidden = False
+    if not exact and ref > 0:
         given_tail = coefficient_tail(a, mean_free=mean_free)
-        mean_rounding = NCC_ROUNDING * np.finfo(float).eps * abs(complex(a[0])) if mean_free else 0.0
-        if not given_tail <= accepted and last <= mean_rounding:
-            floor, rounding = mean_rounding, True        # the rounding of the mean, not judged
-        elif not given_tail <= accepted:
-            raise _unresolved(a, name, given_tail, accepted, tol, axis)
+        if not rounding and not given_tail <= accepted:
+            a0 = abs(complex(a[0])) if mean_free else 0.0
+            level = whole = mean_rounding * np.finfo(float).eps * a0
+            if measured is not None:
+                env = measured.level
+                level, whole = max(level, float(np.max(env[rounding_window(n_given)]))), max(level, float(np.max(env)))
+                said = measured.verdict(last, level, ref, whole, a0, accepted)
+            else:
+                said = "hidden" if last <= level else "refused"
+            if said == "refused":
+                raise _unresolved(a, name, given_tail, accepted, tol, axis)
+            floor, rounding, hidden = whole if said == "rounding" else level, True, said == "hidden"
+        if hidden:
+            say_hidden(name, _hidden_text(name, given_tail, accepted, float(floor), axis, n_given))
     keep = n_given
     dropped = 0.0
     if cutoff is not None and amax > 0:
@@ -285,7 +322,8 @@ def _ncc_coeffs(a_T: np.ndarray, name: str, cutoff: float | None, *,
         tail = float(np.max(np.abs(a[-3:]))) / ref if a.size > 1 else 0.0
     else:
         tail = float(np.max(np.abs(a[-3:]))) / amax
-    rep = NCCReport(name, keep, n_given, tail, dropped, cutoff, exact, tol, floor if rounding else 0.0)
+    rep = NCCReport(name, keep, n_given, tail, dropped, cutoff, exact, tol,
+                    float(floor) if rounding else 0.0, constant and not exact, hidden)
     return a, rep
 
 
@@ -296,6 +334,54 @@ def has_derivative(f) -> bool:
     from ..ir import expr as E
     kinds = (E.Differentiate, E.Gradient, E.Divergence, E.Curl, E.Laplacian)
     return any(isinstance(x, kinds) for x in f.walk())
+
+
+def component_rounding(size: float) -> float:
+    """Rounding level of a component of a tensor coefficient whose components are all at most
+    ``size``: ``NCC_ROUNDING`` x eps x ``size``, with no factor for derivatives (a worst-case
+    bound such as n^2 per derivative is far above the rounding the data actually carry, and a
+    component of real content under it would never be judged). A component no larger than this
+    is zero to the rounding of the whole coefficient (u_r / r of a solid-body rotation A r e_phi,
+    V' + V / r of the potential vortex B / r: 1e-14 against 2): it is not judged. Any other
+    component is judged against its own size, never against another component (a constant
+    c e_z, or the -4c e_z of lap(c (1 - r^2) e_z), must not hide an unresolved layer in u_phi)."""
+    return NCC_ROUNDING * np.finfo(float).eps * size
+
+
+_HELD: ContextVar[dict | None] = ContextVar("conatus_hidden_coefficients", default=None)
+
+
+@contextmanager
+def held_hidden() -> Iterator[dict]:
+    """The warnings "cannot be judged" of the ``with`` block go to the dict it gives, the last one of each
+    coefficient by name: a Newton solve, which assembles its coefficients at every step, warns once."""
+    texts: dict = {}
+    token = _HELD.set(texts)
+    try:
+        yield texts
+    finally:
+        _HELD.reset(token)
+
+
+def say_hidden(name: str, text: str) -> None:
+    """Warn that the rounding of a large constant hides the resolution of the coefficient ``name``
+    (:func:`held_hidden`)."""
+    held = _HELD.get()
+    if held is None:
+        warn_user(text, UnderResolvedWarning)
+    else:
+        held[name] = text
+
+
+def _hidden_text(name: str, tail: float, accepted: float, level: float, axis: str | None, n: int) -> str:
+    """The warning on an NCC whose resolution the rounding of a large constant hides."""
+    along = f" along {axis}" if axis else ""
+    return (f"the resolution of the non-constant coefficient {name}{along} cannot be judged: its relative "
+            f"tail {tail:.1e} ({n} grid coefficients, over its variation) is above the accepted {accepted:g} "
+            f"but within the rounding of its evaluation, set by a large constant (or linear part) in its data "
+            f"(about {level:.1e} absolute). Its relative error is at least about {tail:.0e}; this is not a bound: "
+            "an unresolved part, of another term too, would not be seen. Write the constant as a separate term (a "
+            f"parameter times the unknown) and keep the variation alone in {name}")
 
 
 def _unresolved(a: np.ndarray, name: str, given_tail: float, accepted: float, tol: float,
@@ -328,7 +414,7 @@ def _unresolved(a: np.ndarray, name: str, given_tail: float, accepted: float, to
 def multiplication(a_T: np.ndarray, N: int, lam: int, *, name: str = "a",
                    cutoff: float | None = None, tail_tol: float | None = None,
                    exact: bool = False, axis: str | None = None,
-                   floor: float = 0.0) -> tuple[sp.csr_matrix, NCCReport]:
+                   floor: float | CoefficientRounding = 0.0) -> tuple[sp.csr_matrix, NCCReport]:
     """M_lam[a]: multiplication by a(t) = sum_k a_k T_k(t) acting on C^(lam) coefficients.
 
     Built as sum_k a^(lam)_k C^(lam)_k(X_lam) (Olver–Townsend) on an extended space of size

@@ -45,8 +45,8 @@ def _adaptive(sim, e, t_end, cap=CAP):
 
 
 def _other(ws):
-    """The warnings other than 'held only to the rounding of its offset'."""
-    return [w for w in ws if "held only to the rounding of its offset" not in w]
+    """The warnings other than the one of an unknown held to its rounding."""
+    return [w for w in ws if "no more than what rounding does to it" not in w]
 
 
 def _plus(c, f, a):

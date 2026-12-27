@@ -53,6 +53,10 @@ class _MatProxy:
     def __matmul__(self, B):
         return self._probe._call("matvec", self._A.__matmul__, B)
 
+    def __rmul__(self, a):
+        """a A, the plain matrix: a new factorization during a profile checks a M + b L."""
+        return a * self._A
+
     def __getattr__(self, name):
         return getattr(self._A, name)
 

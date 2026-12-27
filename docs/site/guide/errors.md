@@ -28,7 +28,7 @@ them: the base residual of a linearization, the group in a result's header, and 
 
 | Warning | When |
 |---|---|
-| `BaseStateWarning` | no longer emitted: since 0.3 `m.linearize(about=...)` about a base whose steady residual exceeds `BASE_RESIDUAL_TOL` raises `OptionError` unless `base_residual="accept"`. The class stays importable |
+| `BaseStateWarning` | `m.linearize(about=..., period=P)` about a base that does not solve the time-dependent equations of the model (residual above `BASE_RESIDUAL_TOL`): the base is held by a force that the model does not contain. A force that does not depend on the unknowns changes neither exponents nor gains: write it in the equations or pass `base_residual="accept"`. Also given when no equation can be judged because an evolving unknown is missing from `about=`. A steady base that is not a solution is refused with `OptionError` |
 | `GroupWarning` | no longer emitted: since 0.3 `eigenvalues()` without `k=` on a periodic model, or without `m=` on a curvilinear one, raises `OptionError`. The class stays importable |
 
 Resolution detections are `ResolutionWarning`, `UnderResolvedWarning`, `InitialDataWarning` and

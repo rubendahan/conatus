@@ -13,7 +13,9 @@ otherwise (so reduced domains broadcast naturally).
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+import linecache
+import numbers
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,13 +26,44 @@ from ..ir import expr as E
 from ..ir.bases import Basis, Chebyshev, ComplexFourier, RealFourier
 from ..ir.coords import Coordinate
 from ..ir.domain import Domain
-from ..errors import EquationError, OptionError
+from ..errors import EquationError, InputTypeError, OptionError
 from .._repr import compact_repr
 from .transforms import _family as _fam
 
 __all__ = ["FieldData", "ReferenceEvaluator", "evaluate"]
 
 LAYOUTS = ("grid", "coeff")
+
+
+def _inexact(a):
+    """``a`` as float (complex if it holds complex values) when it is an integer, boolean or object
+    value: int64 sums, products and powers wrap around silently (5e18 + 5e18, 10**10 squared), and
+    a Python int of 2**63 or more or a Fraction gives an object array that ``np.isfinite`` cannot
+    test. Applied where a number enters an evaluation (field data, parameters, the values of a
+    user function), so no integer arithmetic runs after it. Float and complex values are returned
+    unchanged, scalars stay scalars."""
+    arr = np.asarray(a)
+    if arr.dtype.kind not in "biuO":
+        return a
+    try:
+        try:
+            out = arr.astype(float)
+        except TypeError:                   # an object array holding complex values
+            out = arr.astype(complex)
+    except OverflowError:                   # a Python int beyond the float range (10**400)
+        raise OptionError("a number of the expression is beyond the float range: refused, not clipped",
+                          fix="rescale the parameter or the data (values are never clipped)") from None
+    return out if isinstance(a, np.ndarray) else out[()]
+
+
+def _exponent(p):
+    """The exponent of a Power as a Python int (exact integer powers, below 2**53) or float/complex:
+    a Fraction or an object exponent would make an object array."""
+    if isinstance(p, numbers.Integral) and abs(int(p)) < 2 ** 53:
+        return int(p)
+    if isinstance(p, numbers.Real):
+        return float(p)
+    return complex(p)
 
 
 @dataclass(frozen=True)
@@ -50,6 +83,71 @@ class FieldData:
         """Field name, array shape and dtype, declared layout."""
         return (f"FieldData of '{self.field.name}': array {tuple(np.shape(self.data))} "
                 f"{np.asarray(self.data).dtype}, layout '{self.layout}' (declared, never inferred)")
+
+
+def stacked(raw: Any) -> np.ndarray:
+    """What a function of the grid gave as one array: the components of a list, ``[r*sin(theta), 0, 0]``, broadcast together."""
+    return np.stack(np.broadcast_arrays(*raw)) if isinstance(raw, (tuple, list)) and len(raw) else np.asarray(raw)
+
+
+def _written(f: Any) -> tuple[str, str] | None:
+    """(arguments, value) of the function ``f`` as the user wrote it: the body of a lambda, the call of a named function. None
+    when this cannot be read (a function typed in an interpreter that keeps no text, one with bound arguments)."""
+    if getattr(f, "__qualname__", "").startswith("_on_all_grids."):      # lambda z: ... of a box in (x, z)
+        f = next((c.cell_contents for c in f.__closure__ or () if callable(c.cell_contents)), None)
+    code = getattr(f, "__code__", None)
+    if code is None or code.co_flags & 0x0C or getattr(f, "__self__", None) is not None:       # *args, **kwargs, a method
+        return None
+    names = ", ".join(code.co_varnames[:code.co_argcount])
+    if f.__name__ != "<lambda>":
+        return names, f"{f.__name__}({names})"
+    places = [p for p in code.co_positions() if None not in p and p[1] > 0 and p[3] > 0]
+    lines = {p[0] for p in places} | {p[1] for p in places}
+    if len(lines) != 1:                          # over several lines, or without positions
+        return None
+    line = linecache.getline(code.co_filename, lines.pop()).encode()
+    text = line[min(p[2] for p in places):max(p[3] for p in places)].decode(errors="replace").strip()
+    return (names, text) if text else None
+
+
+def on_grid(raw: Any, rank: int, shape: tuple, what: Any, source: Any = None, layout: str = "grid") -> np.ndarray:
+    """What the function ``source`` of the given field ``what`` (or its name), or its array of values, gave, on
+    ``shape`` (the components first). The components of a vector may have different shapes, ``[r*sin(theta), 0, 0]``: each is broadcast to the grid; an
+    array that holds the components alone, ``np.array([1, 0])``, is a uniform vector. Another number of components is refused,
+    one value for all of them included (it was copied into each); zero is zero for all. With one coordinate a vector has one
+    component, and one value is that component. ``layout="coeff"``: coefficients, where a number is not a uniform field."""
+    grid, points = shape[rank:], layout == "grid"
+    if rank == 0:
+        return np.broadcast_to(np.asarray(raw), shape)
+    if rank == 1 and isinstance(raw, (tuple, list)):
+        if len(raw) == shape[0]:
+            return np.stack([np.broadcast_to(np.asarray(c), grid) for c in raw])
+        got = f"{len(raw)} component{'s' if len(raw) > 1 else ''}"
+    else:
+        a = np.asarray(raw)
+        if a.ndim == len(shape) and a.shape[:rank] == shape[:rank]:
+            return np.broadcast_to(a, shape)
+        if points and a.shape == shape[:rank]:
+            return np.broadcast_to(a.reshape(a.shape + (1,) * len(grid)), shape)
+        if points and all(n == 1 for n in shape[:rank]) and a.ndim <= len(grid):
+            return np.broadcast_to(a, shape)
+        if a.dtype.kind in "biufc" and not np.any(a):
+            return np.zeros(shape, dtype=a.dtype)
+        number = a.ndim == 0 and a.dtype.kind in "biufc"
+        got = f"an array of shape {a.shape}" if a.ndim else "one number" if number else f"a {type(raw).__name__}"
+    name, coords = (what, None) if isinstance(what, str) else (f"data for {what.name}", ", ".join(what.tensorsig[0].names))
+    parts, own = [f"f{i + 1}" for i in range(shape[0])], None
+    if rank == 1 and not isinstance(raw, (tuple, list)) and (number or a.ndim == len(grid)):
+        own = (coords, repr(a[()].item())) if number else _written(source)
+    if own:
+        parts = [own[1]] + ["0"] * (shape[0] - 1)
+    writing = (f"lambda {own[0]}: " if own and own[0] else "") + f"[{', '.join(parts)}]"
+    count = " x ".join(str(n) for n in shape[:rank])
+    raise InputTypeError(
+        f"{name}: {count} components are needed, {got} given",
+        why="one value for all the components would be copied into each of them, which is rarely the field meant",
+        fix=(f"one value per component, zeros included: {writing}" + (" for the first component alone" if own else "") if rank == 1 else
+             f"an array whose first axes are the components, of shape {shape}"))
 
 
 def _is_fourier(b: Basis) -> bool:
@@ -81,8 +179,10 @@ def _tnodes(b: Basis) -> np.ndarray:
 class ReferenceEvaluator:
     """Grid evaluator over a global domain (union of all node domains)."""
 
-    def __init__(self, domain: Domain) -> None:
+    def __init__(self, domain: Domain, perturb: Callable | None = None) -> None:
         self.domain = domain
+        #: ``perturb(values, rank)`` applied to every node (discretize.rounding), or None
+        self.perturb = perturb
         self.coords = domain.coordsys.coords
         self.ndim = len(self.coords)
 
@@ -96,10 +196,24 @@ class ReferenceEvaluator:
         return ("ReferenceEvaluator (dense NumPy oracle, test use only; Fourier by FFT, Chebyshev "
                 "by Vandermonde on Gauss–Chebyshev nodes): " + "; ".join(parts))
 
+    def _basis(self, coord: Coordinate) -> Basis:
+        """The basis of the evaluation domain along ``coord``; a typed refusal when it has none (an
+        expression on a larger domain than the one given: integ(b, z) evaluated on a domain without
+        z raised a bare AttributeError)."""
+        b = self.domain.basis(coord) if self.domain.has(coord) else None
+        if b is None:
+            raise EquationError(
+                f"the evaluation domain has no basis along {coord.name}",
+                why="the expression has a term along this coordinate (a field, an integral, a trace "
+                    "or a derivative): its grid is not known on this domain",
+                fix="evaluate on a domain that holds every coordinate of the expression (by default "
+                    "the union of the domains of its terms: evaluate(e, data) without domain=)")
+        return b
+
     # grids ------------------------------------------------------------------
     def grid(self, coord: Coordinate) -> np.ndarray:
         """Nodes of ``coord``, shaped to broadcast along its axis."""
-        b = self.domain.basis(coord)
+        b = self._basis(coord)
         i = self.coords.index(coord)
         shape = [1] * self.ndim
         shape[i] = b.size
@@ -108,7 +222,7 @@ class ReferenceEvaluator:
     def shape_of(self, e: E.Expr) -> tuple[int, ...]:
         """Array shape of ``e``: tensor component axes, then one axis per coordinate (1 if absent)."""
         comps = tuple(cs.dim for cs in e.tensorsig)
-        grid = tuple(self.domain.basis(c).size if (e.domain is not None and e.domain.has(c))
+        grid = tuple(self._basis(c).size if (e.domain is not None and e.domain.has(c))
                      else 1 for c in self.coords)
         return comps + grid
 
@@ -145,11 +259,15 @@ class ReferenceEvaluator:
         shape[axis] = v.size
         return v.reshape(shape)
 
+    def _stopped(self, c: np.ndarray, pieces: tuple | None = None) -> np.ndarray:
+        """The series of a value to differentiate, with what it loses by stopping there when that is asked for."""
+        return c if self.perturb is None else self.perturb.stopped(c, pieces=pieces)
+
     def _diff(self, f: np.ndarray, coord: Coordinate, rank: int, order: int = 1) -> np.ndarray:
         axis = self._axis(coord, rank)
         if f.shape[axis] == 1:
             return np.zeros_like(f)
-        b = self.domain.basis(coord)
+        b = self._basis(coord)
         if _is_fourier(b):
             fh, k = self._fourier_coeffs(f, b, axis)
             out = np.fft.ifft(fh * self._bshape((1j * k) ** order, axis, f.ndim), axis=axis)
@@ -158,23 +276,23 @@ class ReferenceEvaluator:
         fam = _fam(b)
         if fam is not None:
             c = fam.forward(f, axis, dealias=False)
-            c = np.moveaxis(c, axis, 0)
+            c = self._stopped(np.moveaxis(c, axis, 0), getattr(fam, "sizes", None))
             for _ in range(order):
                 c = fam.diff_coeffs(c)
             return fam.backward(np.moveaxis(c, 0, axis), axis, dealias=False)
         if getattr(b, "map", None) is not None:       # chain rule d/dy = mu(xi) d/dxi, per order
             mu = self._bshape(b.map.metric(_tnodes(b)), axis, f.ndim)
             for _ in range(order):
-                f = mu * self._cheb_eval(C.chebder(self._cheb_coeffs(f, b, axis), axis=0), b, axis)
+                f = mu * self._cheb_eval(C.chebder(self._stopped(self._cheb_coeffs(f, b, axis)), axis=0), b, axis)
             return f
-        c = self._cheb_coeffs(f, b, axis)
+        c = self._stopped(self._cheb_coeffs(f, b, axis))
         for _ in range(order):
             c = C.chebder(c, axis=0) * (2 / b.length)
         return self._cheb_eval(c, b, axis)
 
     def _integrate(self, f: np.ndarray, coord: Coordinate, rank: int) -> np.ndarray:
         axis = self._axis(coord, rank)
-        b = self.domain.basis(coord)
+        b = self._basis(coord)
         if _is_fourier(b):
             return f.mean(axis=axis, keepdims=True) * b.length
         fam = _fam(b)
@@ -191,7 +309,7 @@ class ReferenceEvaluator:
     def _interp(self, f: np.ndarray, coord: Coordinate, pos: float, rank: int,
                 side: str | None = None) -> np.ndarray:
         axis = self._axis(coord, rank)
-        b = self.domain.basis(coord)
+        b = self._basis(coord)
         fam = _fam(b)
         if fam is not None:
             c = np.moveaxis(fam.forward(f, axis, dealias=False), axis, 0)
@@ -217,6 +335,8 @@ class ReferenceEvaluator:
             if x in cache:
                 return cache[x]
             r = self._eval_node(x, ev, bindings, params)
+            if self.perturb is not None:
+                r = self.perturb(r, x.rank)
             cache[x] = r
             return r
 
@@ -232,7 +352,7 @@ class ReferenceEvaluator:
                 if d.layout != "grid":
                     raise NotImplementedError("reference evaluator takes grid-layout data only")
                 d = d.data
-            d = np.asarray(d)
+            d = np.asarray(_inexact(np.asarray(d)))
             try:
                 return np.broadcast_to(d, self.shape_of(x))
             except ValueError:
@@ -249,7 +369,7 @@ class ReferenceEvaluator:
                                      why="expressions are evaluated with numbers",
                                      fix=f"give it a value, Parameter('{x.name}', ...), or pass "
                                          f"params={{'{x.name}': ...}}")
-            return np.asarray(v)
+            return np.asarray(_inexact(v))
         if isinstance(x, E.UnitVector):
             out = np.zeros((x.coordsys.dim,) + (1,) * self.ndim)
             out[x.index] = 1.0
@@ -269,11 +389,22 @@ class ReferenceEvaluator:
                 out = out * ev(a)
             return out
         if isinstance(x, E.Power):
-            return ev(x.args[0]) ** x.exponent
+            # as UnaryFunction below: a power that leaves the reals or overflows ((-1)**0.5, 0**-1)
+            # is refused, not returned as NaN with a RuntimeWarning
+            a = ev(x.args[0])           # float or complex: numbers are converted where they enter
+            with np.errstate(all="ignore"):
+                out = a ** _exponent(x.exponent)
+            if not np.all(np.isfinite(out) | ~np.isfinite(a)):
+                raise OptionError(f"{x}: non-finite values (a fractional power of a negative "
+                                  "number, a negative power of zero, or overflow): refused, "
+                                  "not clipped",
+                                  fix="check the range of the base of the power in the expression "
+                                      "(values are never clipped)")
+            return out
         if isinstance(x, E.UnaryFunction):
             a = ev(x.args[0])
             with np.errstate(all="ignore"):
-                out = x.numpy_func(a)
+                out = _inexact(x.numpy_func(a))    # a user function may return integers or booleans
             if not np.all(np.isfinite(out)):
                 raise OptionError(f"{x}: non-finite values (e.g. log/sqrt of a non-positive "
                                   "argument or overflow) — refused, not clipped",

@@ -11,17 +11,29 @@ What is reused, and what is not:
 
 * reused: the full-space ``GroupMatrices`` (``L``, ``M``, row and column labels) of each group,
   copied (never shared: a solver may scale its own copy), and the NCC expansion reports;
+* reused: the group assembled again with its variable coefficients at rounding distance
+  (``Plan._at_rounding_distance``; read, never modified, so shared). What it says about the answer
+  is computed again, with its warning: it depends on ``dt``;
 * always rebuilt: the compiled IR problem (cheap, and it evaluates every data callable again),
   the plan object, the time-stepper factorisation (it depends on ``scheme`` and ``dt``), the
   explicit right-hand side, the state.
 
-The key (:func:`plan_key`) is everything the operators depend on: the geometry object, the
-unknowns, the equations, operators and conditions as written, the eigenvalue declaration, every
-parameter value (bit-exact: ``float.hex``), the per-call overrides, the resolution, the
-dealiasing, the NCC options, and a SHA-256 digest of every given-field / boundary data array as
-evaluated by *this* compilation (so a callable whose closure changed is seen). Anything that
-cannot be digested (a data function kept unevaluated, a non-Cartesian plan, a mapped domain)
-disables the reuse for that build, and ``sim.explain()`` says why. ``CN_PLAN_CACHE=0`` disables it
+Reuse is decided in two steps.
+
+1. The key (:func:`plan_key`): the compiled left-hand sides themselves (structure, constants,
+   domains, resolution, dealiasing and the declaration behind every user function name), the values
+   the plan holds for its parameters (bit-exact: ``float.hex``, with the type), its NCC options, a
+   SHA-256 digest of every given-field data array as evaluated by *this* compilation, and the model
+   as written (geometry object, unknowns, equations, operators, conditions, declared values).
+2. The coefficients (:func:`_coefficients`): no key can describe what a function will return (its
+   closure, a global variable, an attribute of an object, a default argument, a random number). So
+   every coefficient that entered the stored matrices is kept with them, and a build with the same
+   key evaluates each of them again on its own grids: the matrices are reused only when all are
+   equal bit for bit. A function that returns something else, whatever the reason, is a new build;
+   one that differs at every call (random, time of day) is never reused.
+
+Anything that cannot be digested (a data function kept unevaluated, a non-Cartesian plan, a mapped
+domain) disables the reuse for that build, and ``sim.explain()`` says why. ``CN_PLAN_CACHE=0`` disables it
 everywhere. Nothing is ever reused silently: ``sim.explain()`` prints whether the operators were
 built or reused, and from which key.
 
@@ -35,12 +47,16 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import numbers
 import os
 import threading
 from collections import OrderedDict
 from typing import Any
 
 import numpy as np
+
+from .._arrays import value_key
+from ..ir.expr_base import Expr
 
 __all__ = ["PLAN_CACHE_SIZE", "plan_key", "plan_for", "remember", "clear"]
 
@@ -63,6 +79,20 @@ def _num(v: Any) -> Any:
     if isinstance(v, (complex, np.complexfloating)):
         return (complex(v).real.hex(), complex(v).imag.hex())
     return None
+
+
+def _values(params: Any, what: str) -> tuple:
+    """Hashable form of parameter values: name, type (a float32 multiplies in its own precision)
+    and exact value; a value without an exact form is refused."""
+    out = []
+    for k, v in sorted(dict(params or {}).items()):
+        n = _num(v)
+        if n is None and v is not None:
+            if not isinstance(v, numbers.Rational):      # repr() of an array rounds its entries
+                raise _Uncacheable(f"{what} {k} of type {type(v).__name__} cannot be compared")
+            n = (int(v.numerator), int(v.denominator))
+        out.append((k, type(v).__name__, n))
+    return tuple(out)
 
 
 def _digest(v: Any, what: str) -> Any:
@@ -98,6 +128,13 @@ def plan_key(comp: Any, plan: Any, ncc_kw: dict) -> tuple:
     m = comp.model
     if getattr(m.geometry, "terrain", None) is not None:
         raise _Uncacheable("mapped domain (terrain)")
+    pb = plan.problem
+    held = {p.name: p.value for eq in pb.equations for p in eq.lhs.free_parameters()}
+    operators = (type(pb).__name__, tuple(v._key for v in pb.variables),
+                 tuple((eq.lhs._key, None if eq.domain is None else eq.domain.key)
+                       for eq in pb.equations),
+                 _values(held, "parameter"), _values(plan.params, "parameter"),
+                 repr(plan.ncc_cutoff), repr(plan.ncc_tail_tol), plan.assembly)
     ncc = []
     data = getattr(plan, "_ncc_data", None)
     if data is None:
@@ -110,18 +147,36 @@ def plan_key(comp: Any, plan: Any, ncc_kw: dict) -> tuple:
                    _digest(c.into, "into")) for c in m.conditions)
     givens = tuple((g.name, getattr(g, "rank", 0), _digest(g.value, f"given {g.name}"))
                    for g in m.givens)
-    return (id(m.geometry),
+    return (operators, id(m.geometry),
             tuple((u.name, u.rank, u.role) for u in m.unknowns),
             tuple(m.eqs), tuple(x[3] for x in m.macros), tuple(sorted(m.functions)),
             conds, givens, m.eig, repr(m.eig_growth),
-            tuple(sorted((k, _num(v) if _num(v) is not None else repr(v))
-                         for k, v in m.params.items())),
-            tuple(sorted((k, _num(v) if _num(v) is not None else repr(v))
-                         for k, v in comp.overrides.items())),
+            _values(m.params, "parameter"), _values(comp.overrides, "parameter"),
             tuple(sorted((str(k), repr(v)) for k, v in comp.N.items())),
             tuple(sorted((str(k), repr(v)) for k, v in comp.dealias.items())),
             tuple(sorted((k, repr(v)) for k, v in ncc_kw.items())),
             tuple(ncc))
+
+
+def _coefficients(plan: Any) -> tuple:
+    """((expression, component), bits) of every non-constant coefficient that ``plan`` evaluated
+    while it assembled its matrices (``Plan._ncc_coeffs`` evaluates each once and keeps it, and
+    every coefficient of the operators goes through it): what the matrices were built from."""
+    return tuple((k, value_key(v)) for k, v in plan._cache.items()
+                 if isinstance(k, tuple) and len(k) == 2 and isinstance(k[0], Expr))
+
+
+def _same_coefficients(plan: Any, coeffs: tuple) -> bool:
+    """True when every stored coefficient, evaluated again by ``plan``, has the same bits. The
+    values stay in ``plan``: if they differ, its assembly uses these, not a second evaluation. An
+    evaluation that fails is left to the assembly, which refuses it with its own message."""
+    for (f, comp), bits in coeffs:
+        try:
+            if value_key(plan._ncc_coeffs(f, comp)) != bits:
+                return False
+        except Exception:  # noqa: BLE001 -- raised again, in its place, by the assembly
+            return False
+    return True
 
 
 def _store(model: Any) -> OrderedDict:
@@ -154,28 +209,45 @@ def plan_for(comp: Any, ncc_kw: dict) -> tuple[Any, str, Any]:
         return plan, f"operators assembled (not kept for reuse: {why})", None
     with _LOCK:
         st = _store(comp.model)
-        entry = st.get(key)
-        if entry is None or entry["geometry"] is not comp.model.geometry:
-            return plan, (f"operators assembled (kept for reuse by the next identical simulate(); "
-                          f"cache of {PLAN_CACHE_SIZE} per model)"), key
-        st.move_to_end(key)
+        near = [(k, e) for k, e in reversed(st.items())
+                if k[0] == key and e["geometry"] is comp.model.geometry]
+    # user code runs here, outside the lock
+    hit = next(((k, e) for k, e in near if _same_coefficients(plan, k[1])), None)
+    if hit is None:
+        why = ("a coefficient has new values since the last one with this text; " if near else "")
+        return plan, (f"operators assembled ({why}kept for reuse by the next identical simulate(); "
+                      f"cache of {PLAN_CACHE_SIZE} per model)"), key
+    entry = hit[1]
+    with _LOCK:
+        if hit[0] in st:
+            st.move_to_end(hit[0])
         entry["hits"] += 1
     for k, gm in entry["groups"].items():  # the entry's matrices are never modified: copy outside
         plan._cache[k] = _copy(gm)
+    plan._cache.update(entry["rounded"])
     plan.ncc_reports.update(entry["ncc_reports"])
     return plan, (f"operators reused from an earlier simulate() of this model ({len(entry['groups'])}"
                   f" groups, {entry['mib']:.1f} MiB; same equations, conditions, data, parameters, "
-                  "N and dealiasing; the factorisation for this scheme and dt is new)"), key
+                  "functions, N and dealiasing; the factorisation for this scheme and dt is new)"), key
+
+
+def _rounded(plan: Any) -> dict:
+    """The matrices of ``plan`` with its coefficients at rounding distance."""
+    return {k: v for k, v in plan._cache.items() if isinstance(k, tuple) and k[0] == "rounded"}
 
 
 def remember(comp: Any, plan: Any, key: Any) -> None:
-    """Keep a copy of the assembled group matrices of ``plan`` under ``key`` (LRU)."""
+    """Keep a copy of the assembled group matrices of ``plan`` under ``key`` and the coefficients
+    they were built from (LRU)."""
     if key is None:
         return
+    key = (key, _coefficients(plan))
     with _LOCK:
         st = _store(comp.model)
         if key in st:
             st.move_to_end(key)
+            # judged again with another reduced=, or with a warning at this dt
+            st[key]["rounded"] = {**st[key]["rounded"], **_rounded(plan)}
             return
     groups = {k: _copy(v) for k, v in plan._cache.items()
               if isinstance(k, tuple) and len(k) == 2 and k[0] == "full"}
@@ -184,7 +256,7 @@ def remember(comp: Any, plan: Any, key: Any) -> None:
     mib = sum(g.L.data.nbytes + g.L.indices.nbytes + g.M.data.nbytes + g.M.indices.nbytes
               for g in groups.values()) / 2 ** 20
     with _LOCK:
-        st[key] = {"geometry": comp.model.geometry, "groups": groups,
+        st[key] = {"geometry": comp.model.geometry, "groups": groups, "rounded": _rounded(plan),
                    "ncc_reports": dict(plan.ncc_reports), "mib": mib, "hits": 0}
         while len(st) > PLAN_CACHE_SIZE:
             st.popitem(last=False)

@@ -31,7 +31,7 @@ import numpy as np
 from ..ir import Add, Constant, Field, Mul, Parameter
 from ..ir.expr_algebra import Power, neg
 from ..ir.expr_calculus import Curl, Differentiate, Divergence, Gradient, Laplacian, TimeDerivative
-from ..errors import IllPosedWarning
+from ..errors import IllPosedWarning, UnsupportedError
 
 __all__ = ["vanishing_terms", "check_ill_posed"]
 
@@ -103,20 +103,37 @@ def _symbol(e: Any, u: Field, coord: Any) -> dict[int, complex] | None:
     return None
 
 
+def _points(domain: Any) -> list[np.ndarray]:
+    """Points inside ``domain``, as many as the size of its basis along each coordinate (one along a
+    coordinate it does not hold), shaped to broadcast. For a question that any points answer; their
+    offset in each cell is irrational, so that a wave of the grid size is not zero on all of them."""
+    coords = list(domain.coordsys.coords)
+    out = []
+    for i, c in enumerate(coords):
+        b = domain.basis(c)
+        g = np.ones(1) if b is None else b.bounds[0] + b.length * (np.arange(b.size) + 0.5 * (np.sqrt(5) - 1)) / b.size
+        out.append(g.reshape([-1 if j == i else 1 for j in range(len(coords))]))
+    return out
+
+
 def _given_zero(e: Any, given: Mapping[Any, Any], sample: Any = None) -> bool:
     """A given field identically zero: a number or an array, or a callable (the compiled form of
     every native given) that is zero on the grids ``sample()``."""
     if not isinstance(e, Field) or e not in given:
         return False
     data = given[e]
-    try:
-        if callable(data):
-            if sample is None:
-                return False
-            data = data(*sample())
-        return bool(np.all(np.asarray(data) == 0))
-    except Exception:  # noqa: BLE001 -- user callable: a failure here is not this check's to report
-        return False
+    if callable(data):
+        if sample is None:
+            return False
+        try:
+            grids = sample()                   # the library's own grids: a fault there is not hidden
+        except UnsupportedError:               # a curved domain has no grid of one axis at a time
+            grids = _points(e.domain)
+        try:
+            data = data(*grids)
+        except Exception:  # noqa: BLE001 -- user callable: the assembly calls it too and reports it
+            return False
+    return bool(np.all(np.asarray(data) == 0))
 
 
 def vanishing_terms(lhs: Any, coord: Any, f: Field, *, given: Mapping[Any, Any] | None = None,

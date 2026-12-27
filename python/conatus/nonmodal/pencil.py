@@ -8,7 +8,7 @@ import numpy as np
 import scipy.linalg as sla
 
 from ..errors import OptionError, SpectralError
-from ..solvers.evp import refuse_singular_pencil
+from .._kernels.pencil import finite_split, qz, refuse_singular_pencil
 
 __all__ = ["reduce_pencil"]
 
@@ -20,7 +20,7 @@ def reduce_pencil(M: np.ndarray, L: np.ndarray, cols: np.ndarray, F: np.ndarray,
     The pencil is put in units where every state column has the energy weight of one (the column
     norms of ``F``), then balanced as in ``solve_dense`` (``balance_pencil``: rows, lift and
     multiplier columns, the eigenvalue unit mu). The finite/infinite split is the rule of
-    ``solve_dense`` (``_finite_eigenvalues``: numerical rank of M on the balanced pencil). Before
+    ``solve_dense`` (``finite_split``: numerical rank of M on the balanced pencil). Before
     0.5.1 the split was |beta| > infinite_tol |alpha| on the pencil divided by its largest entry,
     an absolute bound on |s|: the finite eigenvalue 1e12 of (L, M) = (diag(-1, 1), diag(1e-12, 1))
     and four of the eight finite eigenvalues of a two-rate system with M = I were removed as
@@ -42,7 +42,6 @@ def reduce_pencil(M: np.ndarray, L: np.ndarray, cols: np.ndarray, F: np.ndarray,
     if not infinite_tol > 0:
         raise OptionError("infinite_tol must be > 0 (mandatory: it is compared with the "
                           "finite/infinite split of the QZ pairs)")
-    from ..solvers.evp import _finite_eigenvalues, balance_pencil
     cols = np.asarray(cols, dtype=int)
     Ld, Md = np.array(L, dtype=complex), np.array(M, dtype=complex)
     n = Ld.shape[0]
@@ -57,11 +56,11 @@ def reduce_pencil(M: np.ndarray, L: np.ndarray, cols: np.ndarray, F: np.ndarray,
                             fix="every state unknown needs a positive energy weight")
     Ld[:, cols] /= e
     Md[:, cols] /= e
-    Le, Me, mu, dc, _r = balance_pencil(Ld, Md, free=1.0)
-    ab = sla.eigvals(-Le, Me, homogeneous_eigvals=True)
-    a0, b0 = ab[0], ab[1]
+    q = qz(Ld, Md, vectors=False, free=1.0)
+    Le, Me, mu, dc = q.Le, q.Me, q.mu, q.dc
+    a0, b0 = q.alpha, q.beta
     refuse_singular_pencil(Le, Me, a0, b0)
-    fin0, split_note, _amb_r, _amb_k = _finite_eigenvalues(a0, b0, Le, Me, Md, unit=mu)
+    fin0, split_note, _amb_r, _amb_k = finite_split(a0, b0, Le, Me, Md, unit=mu)
     k = int(fin0.sum())
     if k == 0:
         raise SpectralError("state space: no finite eigenvalue (" + split_note + ")",

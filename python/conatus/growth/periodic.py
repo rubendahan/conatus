@@ -30,7 +30,8 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -39,6 +40,8 @@ from ..errors import OptionError
 from ..floquet.hill_general import HillBlocks, harmonic_matrices, hill_from_blocks
 from ..tolerances import NCC_TAIL_TOL, REQUIRED, require
 from .propagator import GainResult, gain, propagator
+from .steady_propagator import (NO_DIGIT, PencilPropagator, _SingularPencil,
+                                steady_propagator)
 from .._deprecation import renames
 from .._repr import compact_repr
 
@@ -71,6 +74,25 @@ MONODROMY_NEGLIGIBLE = 1e-6
 #: eigenvalues of a nonnormal Hill pencil (x' = (diag(d) + K N) x, K = 1e4 .. 1e5) passed
 #: residual_max with residuals 1e-10 and moved by 1e-3 .. 4e-2 between windows and targets.
 HILL_NH_DRIFT_TOL = 1e-7
+#: optimal gain about a time-dependent base: G is computed again with 2 x steps; a relative change
+#: above GAIN_STEP_TOL warns (ResolutionWarning) and is stated in explain(). The same rule as
+#: low with no word; the discrete gain converges at the order of the scheme, so the change from
+#: steps to 2 x steps estimates the time-step error of the returned G).
+GAIN_STEP_TOL = 1e-4
+#: The error of an exponent about a base that is not resolved in t (a table), relative to max(|mu|, omega),
+#: is ESTIMATED as this times the change of its harmonics: the largest of 200 variants measured against an ODE.
+#: Not a bound: near a stability boundary 19 times the change was measured.
+BASE_CHANGE_FACTOR = 2.8
+#: optimal gain about a steady base (growth.steady_propagator): the same number is the accuracy a
+#: gain is allowed silently. The measured difference between two propagators (step h and h/2) plus
+#: the frame-offset part below is ``OptimalGain.rounding``; above it a CorrectnessWarning is given.
+#:
+#: A frame offset c (a uniform translation of base and walls) adds i k c to every rate. It is
+#: shifted out of the exponential exactly, but the operator is assembled with entries of size
+#: |k c| = |w|, whose rounding stays: about FRAME_OFFSET_ROUNDING x eps |w| T of G (relative).
+#: Measured (Couette and Poiseuille, c 1e6 to 1e12): 0.3 to 32 x eps |k c| T. Above GAIN_STEP_TOL
+#: the gain is refused, naming the offset.
+FRAME_OFFSET_ROUNDING = 50.0
 #: Balancing of the Hill pencil: per-equation and per-unknown scales (powers of 2, the same on
 #: every harmonic) are bounded by 2**HILL_BALANCE_MAX_EXP; at most HILL_BALANCE_SWEEPS sweeps.
 HILL_BALANCE_MAX_EXP = 256
@@ -102,6 +124,25 @@ class PeriodicOperator:
     notes: list[str] = field(default_factory=list)
     _Z: np.ndarray | None = field(default=None, repr=False)
     _rank: str = field(default="", repr=False)
+    # (equation index, component, kind) of each row, for the scaling of the equations
+    _rows: list | None = field(default=None, repr=False)
+    # True when the coefficient of a velocity tau in the continuity equation is the compiler's own
+    # choice (native walls), not part of the user's equations: _free_divergence_tau
+    _free_tau: bool = field(default=False, repr=False)
+    # the line of the given callables sampled off the grid ("" without one)
+    _probed: str = field(default="", repr=False)
+    # largest change of a harmonic of the base, relative, between two samplings in t (0: resolved)
+    _base_change: float = field(default=0.0, repr=False)
+
+    def _exponent_accuracy(self, stated: float, mu: complex) -> dict:
+        """The line of ``details`` for a base not resolved in t: the larger of the ``stated`` accuracy of an
+        exponent (relative to max(|mu|, omega)) and what the harmonics of the base allow."""
+        if not self._base_change > 0:
+            return {}
+        rel = max(stated, BASE_CHANGE_FACTOR * self._base_change)
+        size = rel * max(abs(mu), 2 * np.pi / self.period)
+        return {"estimated error of the leading exponent": f"{size:.1e} ({rel:.1e} of max(|mu|, omega); the "
+                f"harmonics of the base are known to {self._base_change:.1e})"}
 
     @property
     def n(self) -> int:
@@ -123,6 +164,13 @@ class PeriodicOperator:
             out = out + np.exp(2j * np.pi * m * t / self.period) * Bm
         return out
 
+    def _row_labels(self, rows: np.ndarray) -> np.ndarray | None:
+        """A number per (equation, component, bulk or wall) of the ``rows``; None when they are not recorded."""
+        if not self._rows or len(self._rows) != self.M.shape[0]:
+            return None
+        seen: dict = {}
+        return np.array([seen.setdefault(str(self._rows[i]), len(seen)) for i in rows], int)
+
     def admissible_basis(self) -> np.ndarray:
         """Z (state coordinates, orthonormal columns) spanning the admissible states.
 
@@ -138,7 +186,9 @@ class PeriodicOperator:
         alg = np.nonzero(~np.any(self.M != 0, axis=1))[0]
         Cs = self.L0[np.ix_(alg, self.state_cols)]
         Co = self.L0[np.ix_(alg, self.other_cols)]
-        A, smax, _ = eliminate_other_columns(Cs, Co, self.rank_tol)
+        A, smax, _ = eliminate_other_columns(
+            Cs, Co, self.rank_tol, names=tuple([self.cols[j][0] for j in c] for c in (self.state_cols, self.other_cols)),
+            equations=self._row_labels(alg))
         if A.shape[0] == 0:
             A = np.zeros((1, len(self.state_cols)), dtype=self.L0.dtype)
         _, s, Vh = np.linalg.svd(A, full_matrices=True)
@@ -196,7 +246,8 @@ def periodic_operator_from_plan(make_plan: Callable[[Mapping[Any, Any]], Any],
                                 group: Any = None, label: str = "periodic base flow",
                                 linearity_tol: float = 1e-12,
                                 rank_tol: float = 1e-10,
-                                steady: bool = False) -> PeriodicOperator:
+                                steady: bool = False,
+                                instants: Mapping[Any, list] | None = None) -> PeriodicOperator:
     """:class:`PeriodicOperator` of the plan ``make_plan(ncc)`` (ncc = base-flow data).
 
     ``base[field][m]``: harmonic U_m of each base field (callable on the grid, like any NCC).
@@ -204,6 +255,10 @@ def periodic_operator_from_plan(make_plan: Callable[[Mapping[Any, Any]], Any],
     (E = 1/2 Σ w_f ∫ |f|²); every prognostic unknown that is not listed gets weight 0, which
     :meth:`PeriodicOperator.energy_factor` users see refused if it leaves admissible states
     without energy. ``group``: the group of the plan (Fourier wavenumbers), None for a 1D plan.
+
+    The base flow and the other callable coefficients are sampled off the grid, as for
+    ``eigenvalues`` (UnderResolvedWarning when the grid does not represent them). ``instants``:
+    the base fields at a few instants ({field: [callable]}); default: summed from ``base``.
     """
     from ..linearize.inner_product import InnerProduct
     if not (isinstance(period, (int, float)) and period > 0 and math.isfinite(period)):
@@ -220,8 +275,21 @@ def periodic_operator_from_plan(make_plan: Callable[[Mapping[Any, Any]], Any],
     if not base and not steady:
         raise OptionError("no base-flow harmonics", why="the base flow U(y, t) defines the "
                           "problem", fix="base_harmonics={'U': {1: U_p, -1: U_m}}", doc=_DOC)
-    M, L0, B, cols = harmonic_matrices(make_plan, base, group=group, linearity_tol=linearity_tol)
+    rows: list = []
+
+    def keep_rows(ncc):
+        """The plan, reduced to what harmonic_matrices reads, with the row labels of its group kept."""
+        built = make_plan(ncc)
+
+        def matrices(grp):
+            gm = built.matrices(grp)
+            rows[:] = gm.rows
+            return gm
+        return SimpleNamespace(matrices=matrices)
+    M, L0, B, cols = harmonic_matrices(keep_rows, base, group=group, linearity_tol=linearity_tol)
     plan = make_plan({f: _zero_like(f) for f in base})
+    from ..resolution import base_at_phases, base_state_probe
+    probed = base_state_probe(plan, base_at_phases(base) if instants is None else instants)
     names = [c[0] for c in cols]
     var_names = list(dict.fromkeys(names))
     unknown = sorted(set(weights) - set(var_names))
@@ -261,12 +329,15 @@ def periodic_operator_from_plan(make_plan: Callable[[Mapping[Any, Any]], Any],
     if zero_w:
         notes.append(f"Evolved fields outside the energy (weight 0): {', '.join(zero_w)}.")
     if steady:
-        notes.append("Steady base: it is part of L0, implicit in the propagator (B = 0).")
+        notes.append("Steady base: it is part of L0 (B = 0); optimal_gain uses the "
+                     "propagator of M X' + L0 X = 0.")
     else:
         notes.append("Base-flow terms (every harmonic, m = 0 included) are explicit in the "
                      "propagator; L0 = L(U := 0) is implicit.")
+    if probed:
+        notes.append(probed[0].upper() + probed[1:] + ".")
     return PeriodicOperator(M, L0, B, list(cols), state, other, W, float(period), weights, label,
-                            float(rank_tol), notes)
+                            float(rank_tol), notes, _rows=rows, _probed=probed)
 
 
 def _base_by_name(problem, base_harmonics: Mapping[Any, Mapping[int, Any]]) -> dict:
@@ -346,6 +417,17 @@ class OptimalGain:
     backend: str
     operator: PeriodicOperator
     seconds: float
+    # "exact" (steady base: propagator of the pencil, no time step to choose) or "time stepping"
+    # (time-dependent base, or the declared fallback of a steady one)
+    method: str = "time stepping"
+    # time stepping: relative change of G from nsteps to 2 x nsteps (None: not measured)
+    step_change: float | None = None
+    # sentences of the method (steady propagator, fallback reason), restated by explain()
+    accuracy: str = ""
+    # steady base: measured relative difference of G between two propagators (step h and h/2) plus
+    # FRAME_OFFSET_ROUNDING eps |w| T. An estimate, not a bound (explain()); above GAIN_STEP_TOL
+    # warned; None when time-stepped
+    rounding: float | None = None
 
     def field(self, name: str, which: str = "seed") -> np.ndarray:
         """Coefficients of one unknown in the seed (``which="seed"``) or the response."""
@@ -359,15 +441,24 @@ class OptimalGain:
 
     def explain(self) -> str:
         op = self.operator
-        return (f"Optimal energy gain G = {self.G:.10g} over t in [{self.t0:g}, {self.t0 + self.T:g}] "
-                f"({self.scheme}, {self.nsteps} steps, dt = T/steps = {self.T / self.nsteps:.6g} "
-                f"exactly, backend {self.backend}, {self.seconds:.1f} s); next gains "
-                + ", ".join(f"{g:.6g}" for g in self.gains[1:4])
-                + ". G = largest squared singular value of F Phi Z R^-1 (F: energy factor, Z: "
-                "admissible inputs, R: energy-orthonormalisation), i.e. max E(t0 + T)/E(t0) over "
-                "admissible initial states. The discrete gain converges in dt at the order of the "
-                "scheme on the algebraic part (observed 2-3 for RK443): report a convergence "
-                "study.\n" + op.explain())
+        nxt = ", ".join(f"{g:.6g}" for g in self.gains[1:4])
+        head = (f"Optimal energy gain G = {self.G:.10g} over t in [{self.t0:g}, "
+                f"{self.t0 + self.T:g}] ")
+        what = ("G = max E(t0 + T)/E(t0) over admissible initial states (largest squared "
+                "singular value of the propagator in the energy norm). ")
+        if self.method == "exact":
+            return (head + f"({self.seconds:.1f} s); next gains {nxt}. " + what + self.accuracy
+                    + "\n" + op.explain())
+        if self.step_change is None:
+            acc = "time-step error not measured"
+        else:
+            acc = (f"relative change of G from {self.nsteps} to {2 * self.nsteps} steps "
+                   f"{self.step_change:.1e} (an estimate of the time-step error of G; above "
+                   f"GAIN_STEP_TOL = {GAIN_STEP_TOL:g} it is warned)")
+        return (head + f"({self.scheme}, {self.nsteps} steps, dt = T/steps = "
+                f"{self.T / self.nsteps:.6g} exactly, backend {self.backend}, {self.seconds:.1f} s); "
+                f"next gains {nxt}. " + what + f"Time-stepped propagator: {acc}. "
+                + self.accuracy + "\n" + op.explain())
 
 
 def check_gain_args(t0: Any, T: Any, steps: Any, backend: Any) -> None:
@@ -401,13 +492,49 @@ def operator_gain(op: PeriodicOperator, t0: float, T: float, steps: int, scheme:
     number of leading gains kept in ``.gains`` (``k=``: deprecated former name)."""
     check_gain_args(t0, T, steps, backend)
     t = time.perf_counter()
+    from .propagator import _tableau
     try:
-        Phi = propagator(op, float(t0), float(T), int(steps), scheme, backend)
+        _tableau(scheme)                   # the scheme is checked even when the base is steady
     except ValueError as e:
         raise OptionError(str(e), doc=_DOC) from None
+    L = _steady_operator(op)
+    fallback = ""
+    if L is not None:
+        # steady base: no time step. Time stepping put i k c dt of a frame offset c on the
+        # imaginary axis of the implicit stages: Couette at c = 100 gave G 51 % low, Poiseuille
+        # 1e-175 for 20.36, with no warning
+        if not np.any(op.M[:, op.other_cols] != 0):
+            return _steady_gain(op, L, float(t0), float(T), int(steps), scheme, backend, n_modes, t)
+        fallback = ("Steady base: a non-state unknown has a time derivative, which the steady "
+                    "propagator does not handle; the gain is time-stepped instead.")
     Z = op.admissible_basis()
     F = op.energy_factor()
-    FZ = F @ Z
+    _check_energy(F @ Z)
+    Phi = _stepped(op, t0, T, steps, scheme, backend)
+    r: GainResult = gain(Phi, F, Z)
+    seed = r.v_opt / np.linalg.norm(F @ r.v_opt)
+    resp = Phi @ seed
+    # gave G 11 % low and explain() only advised a convergence study): G again with 2 x steps
+    G2 = gain(_stepped(op, t0, T, 2 * int(steps), scheme, backend), F, Z).G
+    change = abs(G2 - r.G) / G2 if G2 > 0 else float("inf")
+    if not change <= GAIN_STEP_TOL:                       # NaN warns too
+        from ..errors import ResolutionWarning, _warn_user
+        _warn_user(f"optimal gain: G = {r.G:.6g} changes by {change:.1e} (relative) from "
+                   f"{steps} to {2 * int(steps)} steps of {scheme} (G = {G2:.6g}), above "
+                   f"GAIN_STEP_TOL = {GAIN_STEP_TOL:g}: the time integration is not resolved; "
+                   "raise steps until the change is small", ResolutionWarning)
+    if op._base_change > 0:          # G ~ e^(2 s T): an error of the rate s is 2 T times larger on G
+        rate = max(abs(np.log(r.G)) / (2 * float(T)) if r.G > 0 else 0.0, 2 * np.pi / op.period)
+        size = max(float(change), 2 * float(T) * rate * BASE_CHANGE_FACTOR * op._base_change)
+        fallback = (fallback + f" Estimated relative error of G: {size:.1e} (the harmonics of the base are known "
+                               f"to {op._base_change:.1e}).").strip()
+    return OptimalGain(r.G, (r.sigmas[:n_modes] ** 2), seed, resp, float(t0), float(T), int(steps),
+                       scheme, backend, op, time.perf_counter() - t, "time stepping",
+                       float(change), fallback)
+
+
+def _check_energy(FZ: np.ndarray) -> None:
+    """Refuse admissible states without energy (``FZ``: energy factor times the admissible basis)."""
     sv = np.linalg.svd(FZ, compute_uv=False)
     if sv.size == 0 or sv[-1] <= 1e-12 * sv[0]:
         raise OptionError("some admissible states carry no energy",
@@ -415,11 +542,265 @@ def operator_gain(op: PeriodicOperator, t0: float, T: float, steps: int, scheme:
                               "constrained by the others, so the gain is unbounded",
                           fix="give every evolved field a weight in fields=, or remove it from "
                               "the problem", doc=_DOC)
-    r: GainResult = gain(Phi, F, Z)
-    seed = r.v_opt / np.linalg.norm(F @ r.v_opt)
-    resp = Phi @ seed
-    return OptimalGain(r.G, (r.sigmas[:n_modes] ** 2), seed, resp, float(t0), float(T), int(steps),
-                       scheme, backend, op, time.perf_counter() - t)
+
+
+def _steady_operator(op: PeriodicOperator) -> np.ndarray | None:
+    """L0 + B_0 when the base does not depend on t (no harmonic m != 0, or all of them exactly
+    zero), else None. A steady base given as the harmonic m = 0 of the expert API is steady too."""
+    if any(m != 0 and np.any(Bm != 0) for m, Bm in op.harmonics.items()):
+        return None
+    B0 = op.harmonics.get(0)
+    return op.L0 if B0 is None else op.L0 + B0
+
+
+def _stepped(op: PeriodicOperator, t0: float, T: float, steps: int, scheme: str,
+             backend: str) -> np.ndarray:
+    try:
+        return propagator(op, float(t0), float(T), int(steps), scheme, backend)
+    except ValueError as e:
+        raise OptionError(str(e), doc=_DOC) from None
+
+
+#: The divergence tau (see _free_divergence_tau) may feed back on the momentum equation at a rate of
+#: at most this / T: its effect on the state over T is then below 1e-6 even in the last mode.
+DIVERGENCE_TAU_RATE = 2.0 ** -20
+
+
+def _free_divergence_tau(op: PeriodicOperator, L: np.ndarray, T: float) -> np.ndarray:
+    """``L`` with the free coefficient of the divergence tau chosen from the equations.
+
+    The native compiler adds the last velocity tau to the continuity equation, b div(u) + tau = 0
+    in its last mode, with coefficient 1 whatever the factor b and the factor a of the momentum
+    equation, a dt(u) + ... + tau = 0, where the same tau stands. Eliminating it leaves
+    a dt(u) = b div(u) in the last mode: a feedback at the rate (b/a) N^2, which viscosity damps for
+    b/a near 1 and which is a growing mode of the discrete problem for b/a >= 300 (G = 4e6 to 1e306
+    for 6.79; Poiseuille, N 32 to 48). The coefficient belongs to the discretization, not to the
+    problem; here it is set so that the rate is DIVERGENCE_TAU_RATE / T. The admissible states do not
+    depend on it. ``L`` itself is returned when no coefficient changes (no divergence tau)."""
+    if not op._free_tau or not op._rows:
+        return L
+    dyn = np.any(op.M != 0, axis=1)
+    eq = np.array([r[0] for r in op._rows])
+    given = L
+    for name in dict.fromkeys(c[0] for c in op.cols if c[2] == "tau"):
+        tau = np.array([j for j, c in enumerate(op.cols) if c[0] == name])
+        rows = np.any(L[:, tau] != 0, axis=1)
+        mom = rows & dyn
+        for e in np.unique(eq[rows & ~dyn]) if np.any(mom) else ():
+            con = (eq == e) & ~dyn
+            if np.any(dyn[eq == e]):
+                continue                        # a row of the momentum equation without mass
+            size = np.abs(L[np.ix_(con, op.state_cols)]).max(initial=0.0) / np.abs(L[np.ix_(con, tau)]).max()
+            back = np.abs(L[np.ix_(mom, tau)]).max() / np.abs(op.M[mom]).max()
+            power = round(math.log2(size * back * T / DIVERGENCE_TAU_RATE)) if size > 0 else 0
+            if power:
+                L = L.copy() if L is given else L
+                L[np.ix_(con, tau)] *= 2.0 ** power
+    return L
+
+
+def _scaled_steady(op: PeriodicOperator, L: np.ndarray, T: float
+                   ) -> tuple[PeriodicOperator, np.ndarray]:
+    """(operator in scaled equations and unknowns, column factors of the state).
+
+    Powers of two. An unknown of the energy is measured by its own energy, so that a unit energy is
+    of size 1 in each of them; one common factor for all of them, one per other unknown and one per
+    equation are then fitted on |M| + T |L| (:func:`conatus.discretize.equation_scale.block_scale`).
+    The ranks decided on the result depend neither on the factor an equation was multiplied by, nor
+    on the unit of an unknown, nor on the unit of time. Without it a continuity equation times 1e-12
+    was hidden behind its own O(1) tau, and its constraint on the states was lost. A factor per
+    energy unknown is not fitted: a one-way coupling (a passive scalar forced by q v) fits any q
+    exactly, the scalar was measured in units of q, and its energy was lost in rounding."""
+    from ..discretize.equation_scale import block_scale, equation_of_rows, unknown_of_cols
+    n = op.n
+    labels = SimpleNamespace(rows=op._rows, cols=op.cols)
+    var = unknown_of_cols(labels, n)
+    de = np.ones(n)
+    if var is not None:
+        size = np.zeros(n)
+        size[op.state_cols] = np.sqrt(np.abs(np.diag(op.W)))
+        one = var.copy()
+        for v in np.unique(var):
+            top = float(size[var == v].max())
+            if top > 0:
+                de[var == v] = 2.0 ** -round(math.log2(top))
+                one[var == v] = var.max() + 1
+        var = one
+    s = block_scale((np.abs(op.M) + T * np.abs(L)) * de, equation_of_rows(labels, n), var)
+    dr, dc = (np.ones(n), de) if s is None else (s[0], s[1] * de)
+    ds = dc[op.state_cols]
+    sop = replace(op, M=dr[:, None] * op.M * dc, L0=dr[:, None] * L * dc, harmonics={},
+                  W=ds[:, None] * op.W * ds, _Z=None, _rank="")
+    return sop, ds
+
+
+def _uncoupled_groups(op: PeriodicOperator, alg: np.ndarray) -> list[tuple[np.ndarray, ...]]:
+    """Groups (state indices, algebraic rows, other columns) that neither an algebraic row nor the
+    energy couples. The coefficients of one unknown stay together."""
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components
+    from ..discretize.equation_scale import unknown_of_cols
+    ns, na, no = op.state_cols.size, alg.size, op.other_cols.size
+    Cs, Co = op.L0[np.ix_(alg, op.state_cols)], op.L0[np.ix_(alg, op.other_cols)]
+    var = unknown_of_cols(op, op.n)
+    same = sp.csr_matrix((ns, ns))
+    if var is not None:
+        _, first, inv = np.unique(var[op.state_cols], return_index=True, return_inverse=True)
+        same = sp.csr_matrix((np.ones(ns), (np.arange(ns), first[inv])), shape=(ns, ns))
+    graph = sp.bmat([[sp.csr_matrix(op.W != 0).astype(float) + same, None, None],
+                     [sp.csr_matrix((Cs != 0).astype(float)), sp.csr_matrix((na, na)),
+                      sp.csr_matrix((Co != 0).astype(float))],
+                     [None, None, sp.csr_matrix((no, no))]])
+    lab = connected_components(graph, directed=False)[1]
+    of, ofr, ofo = lab[:ns], lab[ns:ns + na], lab[ns + na:]
+    first = dict.fromkeys(of.tolist())
+    return [(np.nonzero(of == g)[0], alg[ofr == g], op.other_cols[ofo == g]) for g in first]
+
+
+def _energy_basis(op: PeriodicOperator) -> tuple[np.ndarray, np.ndarray, str]:
+    """(Zq, proj, text): the admissible states (columns of Zq, state coordinates) orthonormal in the
+    energy, the energy-orthogonal projection on them, and the ranks for explain().
+
+    Computed group by group (:func:`_uncoupled_groups`), so that unknowns joined by the evolution
+    only have exact zeros between them: with dt(a) = 1e13 b, a rounding error of b in a column of a
+    would otherwise come back multiplied by 1e13."""
+    alg = np.nonzero(~np.any(op.M != 0, axis=1))[0]
+    ns = op.state_cols.size
+    cols, rows, texts = [], [], []
+    for st, ar, oc in _uncoupled_groups(op, alg):
+        jc = np.concatenate([op.state_cols[st], oc])
+        sub = replace(op, M=np.zeros((ar.size, jc.size)), L0=op.L0[np.ix_(ar, jc)], cols=[op.cols[j] for j in jc],
+                      _rows=[op._rows[i] for i in ar] if op._rows and len(op._rows) == op.n else None,
+                      state_cols=np.arange(st.size), other_cols=np.arange(st.size, jc.size),
+                      W=op.W[np.ix_(st, st)], _Z=None, _rank="")
+        Z, F = np.asarray(sub.admissible_basis()), sub.energy_factor()
+        texts.append(sub._rank)
+        if Z.shape[1] == 0:
+            continue
+        FZ = F @ Z
+        _check_energy(FZ)
+        Q, R = np.linalg.qr(FZ)
+        zq = np.zeros((ns, Z.shape[1]), dtype=complex)
+        pr = np.zeros((Z.shape[1], ns), dtype=complex)
+        zq[st] = np.linalg.solve(R.T, Z.T).T
+        pr[:, st] = Q.conj().T @ F
+        cols.append(zq)
+        rows.append(pr)
+    if not cols:
+        raise OptionError("no admissible state", why="the algebraic equations (constraints and "
+                          "boundary conditions) leave no evolved state free", doc=_DOC)
+    Zq = np.hstack(cols)
+    text = texts[0] if len(texts) == 1 else (
+        f"admissible states: {Zq.shape[1]} of {ns} state coefficients, in {len(texts)} groups that no "
+        "algebraic row couples: " + "; ".join(texts[:4]) + ("; ..." if len(texts) > 4 else ""))
+    return Zq, np.vstack(rows), text
+
+
+def _steady_pencil(op: PeriodicOperator, L: np.ndarray, T: float
+                   ) -> tuple[PencilPropagator, np.ndarray, str, bool]:
+    """(pencil in scaled variables, its basis of admissible states in the variables of ``op``, unit
+    energy, text of the ranks, whether the coefficient of a divergence tau was changed)."""
+    Lt = _free_divergence_tau(op, L, T)
+    sop, ds = _scaled_steady(op, Lt, T)
+    Zq, proj, text = _energy_basis(sop)
+    return (PencilPropagator(sop.M, sop.L0, op.state_cols, op.other_cols, Zq, proj), ds[:, None] * Zq, text,
+            Lt is not L)
+
+
+def _steady_growth_rate(op: PeriodicOperator, T: float) -> float:
+    """Growth rate (real part) of the leading mode of a steady operator, as the gain over T sees it."""
+    L = _steady_operator(op)
+    return _steady_pencil(op, op.L0 if L is None else L, T)[0].survey(T)[0].real
+
+
+def _steady_gain(op: PeriodicOperator, L: np.ndarray, t0: float, T: float, steps: int,
+                 scheme: str, backend: str, n_modes: int, t_start: float) -> OptimalGain:
+    """Optimal gain about a steady base from the propagator of M X' + L X = 0.
+
+    In energy-orthonormal coordinates q of the admissible states, G = sigma_1(e^{A T})^2 with
+    e^{A T} = e^{s T} E from :mod:`conatus.growth.steady_propagator` (solves with the pencil, A
+    never formed; s: growth rate of the leading mode and mid frequency). |e^{i Im(s) T}| = 1, so G
+    does not see a frame offset."""
+    from ..errors import CorrectnessWarning, EquationError, ResolutionError, _warn_user
+    pencil, to_state, ranks, tau_set = _steady_pencil(op, L, T)
+    # the same admissible states for explain() and every later use of the operator
+    op._Z, op._rank = np.linalg.qr(to_state)[0], ranks
+    eps = np.finfo(float).eps
+
+    def offset_part(w):
+        """Rounding of the operator entries of a frame offset, which no check on E can lower."""
+        return FRAME_OFFSET_ROUNDING * eps * abs(w) * T
+    try:
+        s, rho = pencil.survey(T)
+        off = offset_part(s.imag)
+        if not off <= GAIN_STEP_TOL:
+            raise ResolutionError(
+                f"optimal gain about a steady base: the mean frequency w = {s.imag:.6g} of the modes "
+                f"turns the phase by |w| T = {abs(s.imag) * T:.2g} (a frame offset c adds k c to w), "
+                f"and the rounding of the operator entries of that size, FRAME_OFFSET_ROUNDING eps "
+                f"|w| T = {off:.1e} of G, exceeds GAIN_STEP_TOL = {GAIN_STEP_TOL:g}",
+                why="a uniform translation of the base (a frame offset) does not change G, but the "
+                    "digits of the base are lost behind it",
+                fix="remove the uniform translation from the base and the boundary values (G does "
+                    "not depend on the frame)")
+        r = steady_propagator(pencil, T, GAIN_STEP_TOL, s=s, rho=rho)
+    except _SingularPencil as e:
+        raise EquationError(f"optimal gain: the equations do not determine the evolution of the "
+                            f"state ({e})",
+                            why="every admissible state must have one time derivative",
+                            fix="check that each evolved unknown has its equation and that no "
+                                "equation is repeated or contradicts another") from e
+    if not r.change <= NO_DIGIT:
+        raise ResolutionError(
+            f"optimal gain about a steady base: two computations of the propagator over T = {T:g} "
+            f"(steps {2 * r.h:.3g} and {r.h:.3g}) differ by {r.change:.1e} (relative, on G): no digit "
+            "of G is known",
+            why="the propagator is too sensitive to rounding on this grid and over this horizon",
+            fix="a shorter T, or a grid no finer than the gain needs")
+    _U, sg, Vh = np.linalg.svd(r.E)
+    # G = sigma_1^2 e^{2 Re(s) T}: refused when it leaves the floating-point range (never 0 or inf)
+    log10G = (2 * math.log(sg[0]) + 2 * s.real * T) / math.log(10)
+    if not np.log10(np.finfo(float).tiny) < log10G < np.log10(np.finfo(float).max):
+        refusal = ResolutionError(f"optimal gain: G = 10^{log10G:.1f} over T = {T:g} is outside the "
+                                  "floating-point range",
+                                  fix="a shorter T; the leading growth rate of the energy is "
+                                      f"{2 * s.real:.6g}")
+        refusal.growth_rate = s.real             # read by Linearization.optimal_gain
+        raise refusal
+    amp = math.exp(s.real * T)
+    gains = (sg[:n_modes] * amp) ** 2
+    G = float(gains[0])
+    rounding = r.change + off
+    if not rounding <= GAIN_STEP_TOL:
+        _warn_user(f"optimal gain about a steady base: G = {G:.6g} is known to about {rounding:.1e} "
+                   f"(relative), above GAIN_STEP_TOL = {GAIN_STEP_TOL:g}: that is the difference "
+                   "between two computations of the propagator (step h with coefficients changed in "
+                   "their last digit, and step h/2), plus the rounding of a frame offset; a "
+                   "measured difference, not a bound. A shorter T lowers it", CorrectnessWarning)
+    v = Vh[0].conj()
+    seed = to_state @ v
+    resp = np.exp(1j * s.imag * T) * amp * (to_state @ (r.E @ v))
+    acc = ("Steady base: G is the largest squared singular value of the propagator e^(A T) of the "
+           f"linearized operator on its {pencil.k} admissible states, in energy coordinates. "
+           f"steps = {steps} and scheme = {scheme} are not used for a steady base. A is not formed: "
+           "e^(A h) is the [7/8] Pade approximant of the exponential, applied by solves with "
+           f"M + b h L, then squared {r.m} times (h = {r.h:.4g}, T = 2^{r.m} h). The growth rate "
+           f"{s.real:.6g} of the leading mode and the mean frequency w = {s.imag:.6g} (a frame "
+           "offset c adds k c to w) are factored out; h is set by the modes that have not decayed "
+           f"over T, whose distance to that shift is at most {r.rho:.3g}. "
+           + ("" if not tau_set else "The coefficient of the divergence tau, free in the "
+              "discretization, is set from the sizes of the equations, so that multiplying one of "
+              "them by a number does not change G. ") + f"Measured: G changes by "
+           f"{r.change:.1e} (relative) between that propagator and the one of step 2h computed "
+           "from coefficients changed at random in their last digit. OptimalGain.rounding = that "
+           f"change + FRAME_OFFSET_ROUNDING eps |w| T = {off:.1e} for the rounding of a frame "
+           f"offset = {rounding:.1e}"
+           + (f", above GAIN_STEP_TOL = {GAIN_STEP_TOL:g}: warned" if not rounding <= GAIN_STEP_TOL
+              else "")
+           + ". It is a measured difference, not a bound: the true error can be several times "
+             "larger, and it says nothing about the resolution (compare two N).")
+    return OptimalGain(G, gains, seed, resp, t0, T, steps, scheme, backend, op,
+                       time.perf_counter() - t_start, "exact", None, acc, rounding)
 
 
 @renames("conatus.growth.periodic:optimal_gain")
@@ -929,6 +1310,8 @@ def operator_floquet(op: PeriodicOperator, *, method: str, Nh: int | None = None
                                      f"(equations), {int(np.log2(c_scales).min())}.."
                                      f"{int(np.log2(c_scales).max())} (unknowns), {n_sweeps} sweeps",
                                  "balancing used for the eigensolves": balancing_used,
+                                 **({"base flow": op._probed} if op._probed else {}),
+                                 **op._exponent_accuracy(max(HILL_NH_DRIFT_TOL, drift_rel), mu1),
                                  "Hill": H.explain()}, tails, note)
     if method == "monodromy":
         if steps is None or scheme is None:
@@ -994,7 +1377,11 @@ def operator_floquet(op: PeriodicOperator, *, method: str, Nh: int | None = None
                                  "residual": "the larger of the eigen-residual of the computed "
                                              "monodromy on Z (relative to ||A||_2) and the "
                                              "relative change of the multiplier with 2 x steps "
-                                             "(an estimate of the time-integration error)"},
+                                             "(an estimate of the time-integration error)",
+                                 **({"base flow": op._probed} if op._probed else {}),
+                                 # a relative change of a multiplier is |change of mu| P
+                                 **(op._exponent_accuracy(worst / op.period / max(abs(mus[order][0]), 2 * np.pi / op.period),
+                                                          mus[order][0]) if order.size else {})},
                                 truncation_note=note)
     raise OptionError(f"method = {method!r}", fix="method='hill' (continuous in time, Nh "
                       "harmonics) or method='monodromy' (eigenvalues of the discrete Phi(t0, P))",

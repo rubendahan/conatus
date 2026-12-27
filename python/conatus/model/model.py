@@ -22,6 +22,7 @@ from ..errors import (BoundaryConditionError, EquationError, InputTypeError, Opt
                       check_count, did_you_mean)
 from .compiler import Compiled, compile_model
 from .geometry import DEFAULT_DEALIAS, Geometry
+from .._calls import one_session
 from .._keywords import keyword_hint, keyword_names
 from ..ir import pointwise
 
@@ -133,6 +134,50 @@ def _size_total(n: Any) -> int | None:
     if isinstance(n, (tuple, list)) and all(isinstance(v, numbers.Integral) for v in n):
         return int(sum(n))
     return None
+
+
+#: Smallest size of a piece of the wall axis on the coarser grid of :func:`coarser_size`.
+COARSER_MIN = 8
+
+
+def coarser_size(N: Any, geometry: Any) -> Any:
+    """The resolution ``N`` with about 2/3 of the coefficients across the walls (each piece), the other axes unchanged:
+    the grid of the extra solve that judges a far mode without ``drift=``
+    (:func:`~conatus.solvers.spurious.faster_modes`). None when there is none (no wall axis, or already COARSER_MIN)."""
+    wall, names = geometry.bounded_coord, list(geometry.coord_names)
+    if wall is None:
+        return None
+
+    def cut(n: Any) -> Any:
+        return tuple(cut(v) for v in n) if isinstance(n, (tuple, list)) else max(2 * int(n) // 3, COARSER_MIN)
+
+    def smaller(n: Any) -> Any:
+        total, small = _size_total(n), cut(n)
+        return None if total is None or _size_total(small) >= total else small
+    if len(names) == 1 and not isinstance(N, Mapping):
+        return smaller(N)
+    if isinstance(N, Mapping):
+        small = smaller(N[wall]) if wall in N else None
+        return None if small is None else {**N, wall: small}
+    if not isinstance(N, (tuple, list)) or len(N) != len(names):
+        return None
+    small, at = smaller(N[names.index(wall)]), names.index(wall)
+    return None if small is None else tuple(small if i == at else n for i, n in enumerate(N))
+
+
+def quietly(owner: Any, build: Any) -> Any:
+    """``build()`` without its warnings and without its lines in ``owner.notes``: the coarser grid of
+    :func:`coarser_size` only judges a mode, nothing of it is returned."""
+    import warnings
+    notes = getattr(owner, "notes", None)
+    kept = None if notes is None else list(notes)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return build()
+    finally:
+        if kept is not None:
+            notes[:] = kept
 
 
 def _check_drift_finer(N: Any, drift: Any) -> None:
@@ -329,7 +374,7 @@ def _wavenumber_or_count(fourier: list[str], k: Any, n_modes: Any, method: str) 
     return k, n_modes
 
 
-def _negative_k_refusal(want: Mapping[str, float], groups: list[Mapping[str, float]]) -> None:
+def _negative_k_refusal(want: Mapping[str, float], groups: list, names: list[str]) -> None:
     """The refusal of a negative wavenumber whose opposite has a group (``k=-pi`` was
     "no group" here while ``parametric`` took it). The groups of a real Fourier axis hold k >= 0
     only; nothing is substituted, since the modes at -k are the conjugates of those at k only
@@ -337,15 +382,15 @@ def _negative_k_refusal(want: Mapping[str, float], groups: list[Mapping[str, flo
     if not any(v < 0 for v in want.values()):
         return
     flipped = {c: abs(v) for c, v in want.items()}
-    for ks in groups:
-        if all(abs(ks[c] - v) <= 1e-12 * max(1.0, abs(v)) for c, v in flipped.items()):
-            raise ResolutionError(
-                f"k = {dict(want)!r}: the groups of a real periodic axis hold k >= 0 only",
-                why="a real field's Fourier coefficients at -k are the conjugates of those at k, "
-                    "so one group stands for both; for a real operator the modes at -k are the "
-                    "complex conjugates of the modes at k, and for a complex one they differ",
-                fix=f"k={dict(flipped)!r} (and conjugate the eigenvalues if the operator is real), "
-                    "or parametric(...), which takes any real k", doc=_DOC)
+    from ..solvers.plan_evp import groups_of_k
+    if groups_of_k(groups, names, flipped):
+        raise ResolutionError(
+            f"k = {dict(want)!r}: the groups of a real periodic axis hold k >= 0 only",
+            why="a real field's Fourier coefficients at -k are the conjugates of those at k, "
+                "so one group stands for both; for a real operator the modes at -k are the "
+                "complex conjugates of the modes at k, and for a complex one they differ",
+            fix=f"k={dict(flipped)!r} (and conjugate the eigenvalues if the operator is real), "
+                "or parametric(...), which takes any real k", doc=_DOC)
 
 
 def _select_group(plan: Any, fourier: list[str], k: Any, which: Mapping[str, Any]) -> Any:
@@ -357,12 +402,11 @@ def _select_group(plan: Any, fourier: list[str], k: Any, which: Mapping[str, Any
     if k is not None:
         want = _k_map(k, fourier)
         names = [d.coord.name for d in plan.layout.fdirs]
-        for g in groups:
-            ks = dict(zip(names, (it.k for it in g), strict=True))
-            if all(abs(ks[c] - v) <= 1e-12 * max(1.0, abs(v)) for c, v in want.items()):
-                return g
-        avail = sorted({round(float(it.k), 10) for g in groups for it in g})
-        _negative_k_refusal(want, [dict(zip(names, (it.k for it in g), strict=True)) for g in groups])
+        from ..solvers.plan_evp import groups_of_k
+        for g in groups_of_k(groups, names, want):
+            return g
+        avail = sorted({float(f"{float(it.k):.10g}") for g in groups for it in g})
+        _negative_k_refusal(want, groups, names)
         raise ResolutionError(f"no group with k = {k!r} at this resolution",
                               why="the wavenumbers of a periodic axis of length L are 2 pi n / L, "
                                   "|n| below half its size",
@@ -975,6 +1019,7 @@ class Model:
         d.pop("_plan_cache", None)
         return d
 
+    @one_session
     def solve(self, N: Any, *, dealias: Any = None, **kw: Any):
         """Solution of a linear boundary-value model (LBVP: no dt(), linear in the unknowns) at
         resolution ``N``: the ``LBVPSolution`` of ``discretize(N).solve()``, given fields as data
@@ -1000,16 +1045,21 @@ class Model:
         ``base_residual``: ``"check"`` (default) evaluates the steady equations and boundary
         conditions at a steady base when the problem is compiled and prints the residual in
         ``explain()``; above ``conatus.tolerances.BASE_RESIDUAL_TOL`` the base is not a steady
-        solution (refused). ``"accept"``
-        declares a base that knowingly is not one (a frozen or forced profile)."""
+        solution (refused). With ``period=`` the time-dependent equations are evaluated (dU/dt
+        included, boundary conditions left out), and a base above the tolerance gives a
+        ``BaseStateWarning``. ``"accept"`` declares a base that knowingly is not a solution (a
+        frozen or forced profile)."""
         from .run import Linearization
         return Linearization(self, about, eigenvalue, period, base_residual)
 
+    @one_session
     def eigenvalues(self, N: Any, *, dealias: Any = None, drift: Any = None, k: Any = None,
                     n_modes: int | None = None, **kw: Any):
         """Eigenvalues of an EVP model (``m.eigenvalue("c", growth="imag")``); ``drift=N2`` keeps only the modes
         found again at resolution N2 (conatus.eigenvalues(drift_plan=)); a mode that moves is not
         converged by this test (a tau mode, or a physical mode N does not resolve) and is set aside.
+        ``res.values`` is in the order of the solver, tau modes included without ``drift=``: the
+        least stable mode is ``res.values[res.order()[0]]``, not the largest of ``res.values``.
 
         ``k``: the wavenumber of the periodic direction(s) (one number, a tuple in coordinate
         order or a dict by name), as in ``lin.eigenvalues(N, k=)``: each wavenumber is its own
@@ -1018,7 +1068,7 @@ class Model:
         modes of ``method="shift-invert"`` (the former meaning of an integer ``k`` on a model
         without a periodic direction, refused since 0.3).
         ``m=``, ``kz=``, ``ell=``: the group of a curvilinear geometry (disk, pipe, sphere)."""
-        from ..solvers.plan_evp import eigenvalues
+        from ..solvers.plan_evp import group_eigenvalues
         if not self.eig:
             raise OptionError("eigenvalues(): no eigenvalue declared",
                               fix="m.eigenvalue('s', growth='real') before the equations, or m.linearize(about=...)"
@@ -1067,9 +1117,12 @@ class Model:
         plan.problem.growth = self.eig_growth      # ordering of the result
         if drift is not None:
             kw["drift_plan"] = self.discretize(drift, dealias, **dkw)
+        small = coarser_size(N, self.geometry)
+        if small is not None:
+            kw["coarser"] = lambda: quietly(self, lambda: self.discretize(small, dealias, **dkw))
         if n_modes is not None and kw.get("method") == "shift-invert":
             kw["n_modes"] = n_modes                 # (a v0.1 count with 'dense': warned, unused)
-        return eigenvalues(plan, g, **kw)
+        return group_eigenvalues(plan, g, **kw)
 
     def parametric(self, N: Any, over: Any, *, dealias: Any = None, drift: Any = None,
                    drift_tol: Any = None, **kw: Any):
@@ -1122,4 +1175,7 @@ class Model:
         P = pencil(N)
         if drift is not None:
             P.set_drift(pencil(drift), drift_tol=drift_tol)
+        small = coarser_size(N, self.geometry)
+        if small is not None:
+            P._coarser = lambda: quietly(self, lambda: pencil(small))
         return P

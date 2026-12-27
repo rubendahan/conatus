@@ -147,10 +147,10 @@ def weak_operator(desc, quad_points: int | None = None):
                                        "and read short-time growth with care")
         Q2, P2 = _weak_forms(desc, q2)
         dq = np.linalg.norm(Q2 - Q) / max(np.linalg.norm(Q2), 1e-300)
-        dp = max((np.linalg.norm(P2[m] - P[m]) / max(np.linalg.norm(P2[m]), 1e-300) for m in P),
-                 default=0.0)
+        dp = float(np.max([np.linalg.norm(P2[m] - P[m]) / max(np.linalg.norm(P2[m]), 1e-300)
+                           for m in P], initial=0.0))
         Q, P, q = Q2, P2, q2
-        if max(dq, dp) <= QUADRATURE_TOL:
+        if dq <= QUADRATURE_TOL and dp <= QUADRATURE_TOL:       # both false for NaN; max(dq, nan) is dq
             return Q, P, q
 
 

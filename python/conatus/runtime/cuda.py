@@ -14,7 +14,7 @@ import scipy.sparse as sp
 from ..ir.bases import Basis, Chebyshev, ComplexFourier, RealFourier
 from ..reference.transforms import grid_size
 from ._loader import _core
-from .banded import _factor_dtype, csr_args, solve_operand
+from .banded import DeviceAccuracy, _factor_dtype, csr_args, solve_operand
 
 __all__ = ["available", "device_name", "synchronize", "to_device", "forward", "backward",
            "BandedBatch", "Imex", "pool_stats", "pool_trim"]
@@ -279,6 +279,12 @@ class Imex:
         self.dtype = np.complex128 if _is_complex(dt_) else np.float64
         cls = cu.ImexZ if self.dtype == np.complex128 else cu.ImexD
         self.scheme, self.dt = scheme, float(dt)
+        # every implicit coefficient of the schemes lies in [dt/4, dt]: judged once, at dt/2
+        self.accuracy = DeviceAccuracy()
+        lhs = [sp.csr_matrix(M) + 0.5 * self.dt * sp.csr_matrix(L) for M, L in zip(Ms, Ls, strict=True)]
+        names = [f"system {k}" for k in range(len(lhs))]
+        self.accuracy.judge(self.accuracy.factor_errors(lhs, border_rows, self.dtype, labels=names, pivot=bool(pivot)),
+                            names)
         self._s = cls([csr_args(A, self.dtype) for A in Ms], [csr_args(A, self.dtype) for A in Ls],
                       [int(i) for i in border_rows], scheme, self.dt, bool(pivot))
         def conv(a):    # a complex g/h into a real integrator is refused, not cut
@@ -306,4 +312,5 @@ class Imex:
         """Scheme, dt, explicit term and factorizations of the device integrator, one line."""
         return (f"cuda.Imex(scheme={self.scheme}, dt={self.dt:g}, constant step, "
                 f"F={'g*X+h' if self._pointwise else 'none'}, factorizations={self.n_factorizations}); "
-                "state resident on the device, batched bordered banded solves")
+                "state resident on the device, batched bordered banded solves"
+                + (f"; {note}" if (note := self.accuracy.explain()) else ""))

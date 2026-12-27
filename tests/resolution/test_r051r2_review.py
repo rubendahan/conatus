@@ -14,6 +14,7 @@
   was refused at U0 = 0 and accepted at large U0. Now mean-free there.
 """
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -78,7 +79,8 @@ XO = np.sort(np.random.default_rng(1).uniform(0, 2 * np.pi, 301))
 
 def _misfit(f):
     v, p = f(XG), f(XO)
-    return R._misfit(v, p, R._interpolate_fourier(v, 0.0, 2 * np.pi, XO))
+    b = R._LineBasis(SimpleNamespace(bounds=(0.0, 2 * np.pi), periodic=True), XG)
+    return R._misfit(v, p, b.at(b.series(v), XO, True))
 
 
 @pytest.mark.parametrize("big", [1.0, 1e3, 1e8, 1e12])

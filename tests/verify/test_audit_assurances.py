@@ -172,14 +172,14 @@ def test_parametric_reconstruction_nan_is_no_pass(monkeypatch):
     passed the 'exact reconstruction' check."""
     from conatus.errors import ProblemError
     from conatus.solvers.parametric import ParametricEVP
-    orig = ParametricEVP.matrices
+    orig = ParametricEVP._evaluate
 
-    def nan_mass(self, **values):
-        L, M = orig(self, **values)
+    def nan_mass(self, values):
+        L, M = orig(self, values)
         M = np.array(M, dtype=complex)
         M[0, 0] = np.nan
         return L, M
 
-    monkeypatch.setattr(ParametricEVP, "matrices", nan_mass)
+    monkeypatch.setattr(ParametricEVP, "_evaluate", nan_mass)
     with pytest.raises(ProblemError, match="reconstruction error nan"):
         sh_pencil()

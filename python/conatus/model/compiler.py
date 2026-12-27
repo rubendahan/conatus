@@ -33,13 +33,14 @@ from typing import Any
 
 import numpy as np
 
+from ..discretize.divergence_tau import attach
 from ..errors import (BoundaryConditionError, DefaultChoiceWarning, EquationError, NonlinearLHSError,
                       warn_user, did_you_mean)
 from ..ir import (EVP, IVP, LBVP, NLBVP, Add, Constant, Domain, Field, Mul, Parameter, TimeDerivative,
                   VectorField, add, as_expr, integ, mul, neg)
 from ..ir import Conj
 from ..ir.expr_algebra import split_coeff
-from ..ir.bases import Hermite, Laguerre
+from ..ir.bases import AnnulusBasis, Hermite, Laguerre
 from ..ir.parse import Namespace, parse_equation, parse_expr
 from . import sincos as _sincos
 from ..ir.expr_base import NONPOLY
@@ -48,7 +49,7 @@ from ._compile_base import (  # noqa: F401 (re-export: moved to _compile_base.py
     TauRecord, _DOC, _UNICODE, _coord_args, _g, _on_all_grids, _text,
 )
 from .taus import (  # noqa: F401 (re-export: moved to taus.py)
-    _RULES, _TRACE_SAFE, _condition_exprs, _curved_wall_tensors, _interface_conditions, _lift_for,
+    _RULES, _TRACE_SAFE, _condition_exprs, _curved_wall_tensors, _interface_conditions,
     _merge_component_conditions, _normal_mode_pressure_like, _occurrences, _place_taus,
     _pressure_like, _resolve_into, _symbolic_value, _takes_time, _wall_traces,
 )
@@ -103,6 +104,45 @@ def _integ_part(node, t):
     return integ(t, have) if have else t
 
 
+# D7 (0.5.3 findings D05H-1/-2): the structural rules of the compiler (the taus'
+# lap(f) of the shell recipe, the pressure seen only through grad(p), the constraint div(u) of
+# a velocity) read the operator applied to an unknown. An unknown written in another unit,
+# lap(u/1e12), grad(p/a), div(u/a), hid it behind a number: the same model was refused as soon as
+# one unknown changed unit. The rules now read a VIEW of the equations in which a numeric factor
+# of an operand that holds an unknown is taken out of every linear operator (lap(c*u) is exactly
+# c*lap(u); conj(c*u) is conj(c)*conj(u); a product dot/cross/outer only when it is linear), so
+# that no decision depends on the unit of an unknown. The equations themselves are not rewritten
+# (review u53_adv B3: the identity hash of a checkpoint is that of the equations as compiled, so
+# rewriting dt(u) - div(0.01*grad(u)) refused the restart of a 0.5.1 checkpoint); only an equation
+# that a rule could not read as written (the shell's lap(u/a), refused before) takes the view.
+_PULL_MULTILINEAR = frozenset({"Dot", "Cross", "Outer"})
+
+
+def _pull_numbers(e, V):
+    """``e`` with the numeric factor of every operand that holds an unknown of ``V`` taken out of
+    the linear operator applied to it (comment above). Returns ``e`` itself when nothing moves."""
+    if not e.args:
+        return e
+    new = [_pull_numbers(a, V) for a in e.args]
+    if not all(n is a for n, a in zip(new, e.args, strict=True)):
+        e = e.rebuild(new)
+    name = type(e).__name__
+    if name not in _UNARY_LINEAR and name not in _PULL_MULTILINEAR:
+        return e
+    if name in _PULL_MULTILINEAR and sum(a.depends_on(V) for a in e.args) != 1:
+        return e                    # a nonlinear product (u.grad(u)) keeps its written form
+    c: complex = 1
+    args = list(e.args)
+    for i, a in enumerate(args):
+        if isinstance(a, Mul) and isinstance(a.args[0], Constant) and a.depends_on(V):
+            k, rest = split_coeff(a)
+            c *= np.conj(k) if name == "Conj" else k
+            args[i] = rest
+    if all(n is a for n, a in zip(args, e.args, strict=True)):
+        return e
+    return mul(c, e.rebuild(args))
+
+
 def _distribute(e, V):
     """``e`` with every linear operator applied to a sum of mixed degrees in the unknowns ``V``
     distributed over that sum (W1; module comment above ``_UNARY_LINEAR``)."""
@@ -148,8 +188,8 @@ def _distribute_side(side, V, own: str, dist: str):
     for term in terms:
         d = _distribute(term, V)
         tag = own if d is term else dist
-        for p in _terms(d):
-            key = split_coeff(p)[1]
+        for q in _terms(d):
+            key = split_coeff(q)[1]
             origins[key] = origins.get(key, frozenset()) | {tag}
         parts.append(d)
     if all(d is t for d, t in zip(parts, terms, strict=True)):
@@ -252,6 +292,8 @@ class Compiled:
     unknown_degree = 1
     nonpoly: list = dc_field(default_factory=list)      # terms not polynomial in unknowns/givens
     overrides: dict = dc_field(default_factory=dict)    # per-call parameter values (simulate(Ra=))
+    # equation number -> its divergence tau rule; not a constructor argument (frozen API surface)
+    divergence_taus: dict = dc_field(default_factory=dict, init=False, repr=False)
     parity: list = dc_field(default_factory=list)       # sine/cosine axis: parity of each unknown
     symmetry: Any = None                                # its SymmetrySubspace (None otherwise)
     time: Any = None              # the time Parameter "t" when the model uses it, else None
@@ -509,7 +551,7 @@ def dealias_rule_text(degree: int, bases: Mapping | None = None,
                       unknown_degree: int | None = None) -> str:
     """The sentence explain() prints for a default dealiasing factor; ``bases`` (coordinate ->
     basis) names the Hermite/Laguerre axes, where it is approximate (and floored at 2 for
-    products of the unknowns)."""
+    products of the unknowns), and the radius of an annulus, where a derivative brings 1/r."""
     f = _frac(dealias_factor(degree))
     p = max(int(degree), 1)
     text = (f"declared default {f} of the native layer: max(3/2, (p+1)/2) for the highest "
@@ -517,6 +559,10 @@ def dealias_rule_text(degree: int, bases: Mapping | None = None,
             "on Fourier and polynomial bases a product of p fields, each truncated at the N "
             "modes of the resolution, is then computed without aliasing (a given field that is "
             "not resolved at N modes is truncated first: check its spectral tail)")
+    rings = [str(c) for c, b in (bases or {}).items() if isinstance(b, AnnulusBasis)]
+    if rings:
+        text += (f"; along {', '.join(rings)} (annulus) that holds for products without a derivative: a derivative "
+                 "brings 1/r, not a polynomial, and leaves a small aliasing that a larger padding reduces (dealias=2)")
     weighted = _weighted_axes(bases)
     if weighted:
         fw = _frac(dealias_factor(degree, True, unknown_degree))
@@ -597,7 +643,7 @@ def compile_model(model, N, dealias=None, *, check_conditions: bool = True,
             else default_dealias_map(geo, degree, getattr(model, "_unknown_degree", None)))
     cs, bases, D = geo.build(res, deal)
     names = geo.coord_names
-    fields, unknowns, ncc = _declare_fields(model, geo, res, deal, cs, bases, D)
+    fields, unknowns, ncc, pending = _declare_fields(model, geo, res, deal, cs, bases, D)
     V = frozenset(unknowns)
     overrides = dict(params or {})
     params = {k: Parameter(k, overrides.get(k, v),
@@ -638,6 +684,7 @@ def compile_model(model, N, dealias=None, *, check_conditions: bool = True,
                     overrides=overrides)
     comp._time_candidate = tpar
     comp.unknown_degree = qdeg
+    _sincos.settle_parity(comp, pending, eqs, varying, probe=not check_conditions)
     if not check_conditions:
         return comp
     if kind == "IVP":                # backward diffusion / negative viscosity
@@ -651,8 +698,9 @@ def compile_model(model, N, dealias=None, *, check_conditions: bool = True,
 
 
 def _declare_fields(model, geo, res, deal, cs, bases, D):
-    """(fields by name, unknowns, given-field data): the IR fields of the unknowns and of the
-    given fields, a given on a sine/cosine axis with its checked parity."""
+    """(fields by name, unknowns, given-field data, fields without an exact parity): the IR fields
+    of the unknowns and of the given fields, a given on a sine/cosine axis with its checked parity
+    (``sincos.settle_parity`` decides on the last)."""
     names = geo.coord_names
     fields: dict[str, Field] = {}
     unknowns: list[Field] = []
@@ -661,6 +709,7 @@ def _declare_fields(model, geo, res, deal, cs, bases, D):
         fields[h.name] = f
         unknowns.append(f)
     ncc: dict = {}
+    pending: dict = {}
     sincos = geo.sincos_coord
     probe = Compiled(model, res, deal, "?", None, {}, {}, {}, None, cs, bases, D, [])
     for g in model.givens:
@@ -670,15 +719,18 @@ def _declare_fields(model, geo, res, deal, cs, bases, D):
             data = _on_all_grids(g.value, args, names)
         else:
             dom, data = Domain(cs, []), (lambda v: (lambda *grids: np.asarray(v)))(g.value)
-        sym = None
+        sym = left = None
         if sincos is not None:       # a coefficient on a sine/cosine axis has a checked parity
             R = _sincos.reflection(geo, cs)
-            sym = {R: _sincos.data_parity(probe, data, g.rank, f"given {g.name}", R=R)}
+            p, data, left = _sincos.data_parity(probe, data, g.rank, f"given {g.name}", R=R)
+            sym = {R: p}
         f = (VectorField(g.name, dom, symmetry=sym) if g.rank == 1
              else Field(g.name, dom, symmetry=sym))
         fields[g.name] = f
         ncc[f] = data
-    return fields, unknowns, ncc
+        if left is not None:
+            pending[f] = left
+    return fields, unknowns, ncc, pending
 
 
 def _native_values(model, names, params, eig, fields, markers):
@@ -775,6 +827,7 @@ def _build_problem(comp, model, kind, eig, eqs, unknowns, V, ns):
         pb = NLBVP(variables, name=name, symmetry=sym)
     for lhs, rhs in equations:
         pb.add_equation((lhs, rhs))
+    attach(pb, comp.divergence_taus)
     return pb
 
 

@@ -91,7 +91,7 @@ def test_spatially_constant_unknown_judged_on_its_size():
     """u(t) = 300 + sin(3t)/3, uniform at t0: its scale is its size 300 (decision r052j2 on
     review r052j_adv R1: the change of a step as the scale stalled at turning points). Its
     error is then tol x 300 per step, as up to 0.5.1; scales= cannot lower it, a variable
-    without the constant (u - 300) can."""
+    without the constant (u - 300) can. The offset hides that error from tol: said once."""
     m = cn.Model(cn.Box(x=cn.periodic(2 * np.pi)), name="clock", w=W)
     m.scalar("u")
     m.equations("dt(u) = cos(w*t)")
@@ -104,7 +104,8 @@ def test_spatially_constant_unknown_judged_on_its_size():
         while sim.solver.t < 2.0:
             e.step()
             n += 1
-    assert not [x for x in w if "EmbeddedError" in str(x.message)]
+    ws = [str(x.message) for x in w if "EmbeddedError" in str(x.message)]
+    assert len(ws) == 1 and "spatial mean of unknown 'u' is not held to tol" in ws[0], ws
     err = float(np.abs(np.asarray(sim.grid("u")) - 300 - np.sin(W * sim.solver.t) / W).max())
     assert err < 300 * 1e-5 and n < 200 and e.rejected <= 10, (err, n, e.rejected)
     assert not e.unjudged

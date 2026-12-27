@@ -57,12 +57,14 @@ dense solver), restricted to the box, with three additions:
   eigenvalue, which rounding splits into a small circle of values, is returned once, at their
   mean). The half-side of each square is in `res.contour.enclosure`.
 
-The count is that of the *discrete* pencil, spurious modes of the discretisation included. Filter
-them as usual (`drift=N2, drift_tol=1e-6`); `res.count` still gives how many the box held before
-the filter. Only the eigenvalues in the box are computed, which on a large problem costs much less
-than the full spectrum. With `region=` the method is the contour method: leave `method=` out (or
-write `method="contour"`). `method="dense"`, `method="shift-invert"`, `target=` and `left=True`
-contradict a region and raise an error.
+The count is that of the *discrete* pencil, spurious modes of the discretisation included. A grid
+too coarse for the box gives another number: this problem has 9 eigenvalues in the box, found from
+N = 80 on, while N = 64 counts 11. Compare the counts at two values of N. Filter the modes as
+usual (`drift=N2, drift_tol=1e-6`); `res.count` still gives how many the box held before the filter.
+Only the eigenvalues in the box are computed, which on a large problem costs much less than the full
+spectrum. With `region=` the method is the contour method: leave `method=` out (or write
+`method="contour"`). `method="dense"`, `method="shift-invert"`, `target=` and `left=True` contradict
+a region and raise an error.
 
 ## Any operator: `cn.contour.count` and `cn.contour.beyn`
 

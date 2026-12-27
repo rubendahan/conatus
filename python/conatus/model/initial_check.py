@@ -33,11 +33,36 @@ data are refused or accepted as given. A callable that does not return the same 
 (random noise) is not judged on its resolution (it has none; said by ``explain()``); its
 finiteness is checked.
 
-Not checked (declared by ``explain()``): curved geometries (disk, annulus, sphere, ...),
-sine/cosine axes, mapped and compound axes, Hermite/Laguerre axes; numbers and arrays (an array
-of grid values carries no information beyond the grid; its finiteness is checked).
-Cost: two extra evaluations of the callable on its grid (determinism, ends of the periodic axes)
-and one per checked axis on twice the grid.
+A feature narrower than the spacing of the doubled grid is still invisible to that tail, so each
+checked axis is also sampled along two lines at ``SOLVE_DATA_PROBE_POINTS`` points
+(``conatus.resolution``, the probe of the given data): a misfit above ``SOLVE_DATA_PROBE_TOL`` is
+warned.
+
+**Curved geometries** (disk, annulus, pipe, sphere, ball, shell): the data are projected on the
+basis exactly as the run does, and the projection is evaluated between the points it was made from
+(one axis at a time on twice the data grid) and compared with the callable there. The largest
+difference over the variation of the data is the **misfit**; above ``INITIAL_TAIL_TOL`` it is
+warned, never refused. It sees what the basis cannot hold in any direction, regularity at the
+centre included (a blob of width 0.2 on a disk of radius 2 at N = (32, 16) started 3 % off
+without a word).
+
+**The check does not change the start of the run.** Every callable is first evaluated on the grid of the
+run, in the order of ``set_state`` (:func:`first_values`), and the run starts from those values, whatever
+state the callable hides. The random generators it holds (its closure, its globals, its attributes, the
+functions it calls) and the global NumPy and Python random states are put back after the check, so what
+is drawn next is what ``check=False`` draws. Other hidden state (a counter, a file being read) has seen
+the calls of the check: ``explain()`` says so. A callable that raises between the grid points is "not
+checked", never an error.
+
+**Mapped, compound, Hermite and Laguerre axes** have no doubled grid here: only the two lines are compared
+(warned above ``SOLVE_DATA_PROBE_TOL``, never refused). Up to 0.5.2 nothing was: a Gaussian of width 0.1 on the
+line at N = 96 started 30 % off without a word.
+
+Not checked (declared by ``explain()``): sine/cosine axes, mapped boxes; numbers and arrays (an array of grid values carries no
+information beyond the grid; its finiteness is checked).
+Cost: two extra evaluations of the callable on its grid (determinism, ends of the periodic axes),
+one per checked axis on twice the grid, and the line samples; on a curved geometry one projection
+and one evaluation per axis on twice the grid.
 """
 from __future__ import annotations
 
@@ -45,11 +70,11 @@ from typing import Any
 
 import numpy as np
 
-from ..errors import InputTypeError, ResolutionError
+from ..errors import InputTypeError, ResolutionError, require_finite
 from ..ir.bases import Jacobi, FourierBasis
 from ..tolerances import DATA_ROUNDING, OFFSET_ROUNDING
 
-__all__ = ["INITIAL_TAIL_TOL", "INITIAL_TAIL_REFUSE", "check_callable"]
+__all__ = ["INITIAL_TAIL_TOL", "INITIAL_TAIL_REFUSE", "check_callable", "first_values"]
 
 #: Relative tail of callable initial data (module docstring) above which they are not fully
 #: resolved: warned (InitialDataWarning) and recorded by explain(). The part of the data the
@@ -65,6 +90,90 @@ INITIAL_TAIL_REFUSE = 1e-2
 # eps x the mean coefficient; below it a coefficient is the rounding of an offset, not a tail. One
 # constant with the spectral tails and the step-error control.
 _DOC = "docs/site/guide/timesteppers.md"
+#: Rounding of a projection on a curved basis and back, in eps x the largest value of the data: a
+#: misfit below it is not one (the level of the data probe's ``SOLVE_DATA_PROBE_ROUNDING``).
+INITIAL_MISFIT_ROUNDING = 1e3
+#: Points of one refined grid of the curved check above which it is not made (memory).
+INITIAL_MISFIT_MAX_POINTS = 1 << 24
+#: Levels of functions and containers searched for a random generator (:func:`_generators`).
+_GENERATOR_DEPTH = 8
+#: Objects visited by that search at most.
+_GENERATOR_OBJECTS = 2000
+
+
+class _NotEvaluated(Exception):
+    """The callable raised, or returned another shape, off the grid of the run."""
+
+
+def _generators(fn: Any) -> list:
+    """The random generators ``fn`` can reach: its closure, the globals it names, its defaults, bound
+    object, attributes and ``partial`` arguments, and those of the functions found there."""
+    from functools import partial
+    from random import Random
+    kinds = (np.random.Generator, np.random.RandomState, np.random.BitGenerator, Random)
+    found, seen, todo = [], {}, [(fn, 0)]
+    while todo and len(seen) < _GENERATOR_OBJECTS:
+        x, depth = todo.pop(0)                         # nearest first
+        if x is None or id(x) in seen or depth > _GENERATOR_DEPTH:
+            continue
+        seen[id(x)] = x                                # kept alive: an id is not used twice
+        kind = type(x)
+        code = getattr(x, "__code__", None)
+        if isinstance(x, kinds):
+            found.append(x)
+            continue
+        inside: list = []
+        if isinstance(x, dict):
+            inside += list(x.values())
+        elif isinstance(x, (list, tuple, set)):
+            inside += list(x)
+        elif isinstance(x, partial):
+            inside += [x.func, x.args, x.keywords]
+        elif code is not None:                         # a function or a bound method
+            for cell in getattr(x, "__closure__", None) or ():
+                try:
+                    inside.append(cell.cell_contents)
+                except ValueError:                     # an empty cell
+                    pass
+            names = getattr(x, "__globals__", {})
+            inside += [names[n] for n in _names(code) if n in names]
+            inside += [getattr(x, k, None) for k in ("__defaults__", "__kwdefaults__", "__self__", "__dict__")]
+        elif isinstance(x, type) or kind.__module__.split(".")[0] in ("builtins", "numpy", "conatus"):
+            continue                                   # modules, numbers, arrays, models: no user state
+        else:                                          # an object of the user: its attributes, its call
+            call = getattr(kind, "__call__", None)     # noqa: B004 -- the method itself, not a test
+            inside += [getattr(x, "__dict__", None), call]
+        todo += [(y, depth + 1) for y in inside]
+    return found
+
+
+def _names(code: Any) -> set:
+    """Global names a code object and the functions written inside it read."""
+    out = set(code.co_names)
+    for c in code.co_consts:
+        if hasattr(c, "co_names"):
+            out |= _names(c)
+    return out
+
+
+def _saved_state(g: Any) -> Any:
+    """The state of a random generator, for :func:`_put_back`."""
+    from random import Random
+    if isinstance(g, Random):
+        return g.getstate()
+    if isinstance(g, np.random.RandomState):
+        return g.get_state()
+    return (g.bit_generator if isinstance(g, np.random.Generator) else g).state
+
+
+def _put_back(g: Any, state: Any) -> None:
+    from random import Random
+    if isinstance(g, Random):
+        g.setstate(state)
+    elif isinstance(g, np.random.RandomState):
+        g.set_state(state)
+    else:
+        (g.bit_generator if isinstance(g, np.random.Generator) else g).state = state
 
 
 def _axis_kind(b: Any) -> str | None:
@@ -131,7 +240,16 @@ class _Sampler:
         self.name, self.ir_fn, self.coords, self.grids, self.comps = name, ir_fn, coords, grids, comps
 
     def __call__(self, i: int | None = None, pts: np.ndarray | None = None) -> np.ndarray:
-        """Values of the callable on the grids (axis ``i`` replaced by ``pts``)."""
+        """Values of the callable on the grids (axis ``i`` replaced by ``pts``: whatever it raises
+        there is ``_NotEvaluated``, since the run never evaluates it off its grid)."""
+        if i is None:
+            return self._values(None, None)
+        try:
+            return self._values(i, pts)
+        except Exception as err:  # noqa: BLE001 -- user code off its grid: stated as not checked
+            raise _NotEvaluated(type(err).__name__) from err
+
+    def _values(self, i: int | None, pts: np.ndarray | None) -> np.ndarray:
         coords, comps = self.coords, self.comps
         use = [pts if j == i else g for j, g in enumerate(self.grids)]
         gs = []
@@ -161,15 +279,10 @@ class _Sampler:
 
 def _refuse_non_finite(name: str, v0: np.ndarray) -> None:
     """Refuse NaN or inf on the grid of the field."""
-    bad = ~np.isfinite(v0)
-    if bad.any():
-        raise InputTypeError(
-            f"initial({name}=<callable>): {int(bad.sum())} non-finite value(s) (NaN or inf) on "
-            f"the grid of {name}",
-            why="the run would start from a state with NaN/inf (an array with such values is "
-                "refused as well); the finite-state check would only stop it after steps",
-            fix="check the function on the whole box (e.g. a logarithm or a division by zero at "
-                "a grid point)", doc=_DOC)
+    require_finite(v0, f"initial({name}=<callable>) on the grid of {name}",
+                   cause="the function is not defined at some point of the grid (e.g. a logarithm or a "
+                         "division by zero), and the run would start from a state with NaN or inf",
+                   fix="check the function on the whole box", doc=_DOC)
 
 
 def _data_rounding(v0: np.ndarray) -> float:
@@ -267,6 +380,130 @@ def _check_axis(name: str, sample: _Sampler, i: int, c: Any, b: Any, kind: str, 
             f"INITIAL_TAIL_REFUSE = {INITIAL_TAIL_REFUSE:g})")
 
 
+def _narrow_feature(sample: _Sampler, i: int, b: Any, axis: int) -> Any:
+    """Misfit (with the reason when there is none) along axis ``i`` of the data against the interpolant of its grid values, on the dense
+    points of the given-data probe (``conatus.resolution``), along two lines through the grid."""
+    from ..resolution import _probe_direction
+    grids = sample.grids
+
+    def ev(x: np.ndarray, line: float) -> np.ndarray:
+        on = [x if j == i else g[int(line * g.size)][None] for j, g in enumerate(grids)]
+        v = _Sampler(sample.name, sample.ir_fn, sample.coords, on, sample.comps)()
+        return np.moveaxis(v, axis, 0).reshape(x.size, -1)
+    return _probe_direction(ev, b, grids[i], {"repeatable": True})
+
+
+def _not_repeatable(name: str) -> str:
+    return (f"initial data of {name}: the callable does not return the same values twice (random?): "
+            "finiteness checked, resolution not judged")
+
+
+def _finer(space: Any, i: int) -> Any:
+    """``space`` with twice the points of its data grid along axis ``i`` (its own caches: the
+    matrices of the refined grid are not kept)."""
+    import copy
+    out = copy.copy(space)
+    out._cache = {}
+    for part in ("ops", "H"):
+        p = getattr(space, part, None)
+        if hasattr(p, "_cache"):
+            p = copy.copy(p)
+            p._cache = dict(p._cache)
+            setattr(out, part, p)
+    sizes = space.sizes
+
+    def finer(dealias: Any) -> tuple:
+        return tuple(2 * n if j == i and dealias == "data" else n
+                     for j, n in enumerate(sizes(dealias)))
+    out.sizes = finer
+    return out
+
+
+def _check_curved(sim: Any, name: str, field: Any, ir_fn: Any) -> tuple[list[str], list[str]]:
+    """The check on a polar, cylindrical or spherical geometry (module docstring): the projection
+    the run starts from against the data, off the points it was made from."""
+    plan = sim.plan
+    S, dom = plan.space, field.domain
+    coords = list(plan.domain.coordsys.coords)
+    theta = getattr(S, "theta", None)
+
+    def points(space: Any) -> list:
+        out = []
+        for c, g in zip(coords, space.grids("data"), strict=True):
+            if dom is not None and dom.has(c):
+                out.append(np.asarray(g, dtype=float).ravel())
+            else:                       # the value coeffs_from_data gives an absent coordinate
+                out.append(np.array([0.0 if c == S.phi else np.pi / 2 if theta is not None and c == theta
+                                     else float(S.br.bounds[1]) if c == S.r else float(S.bz.bounds[0])]))
+        return out
+    comps = (S.nc,) * int(field.rank)
+    base = points(S)
+    sample = _Sampler(name, ir_fn, coords, base, comps)
+    v0 = sample()
+    _refuse_non_finite(name, v0)
+    if not np.array_equal(v0, sample()):
+        return [_not_repeatable(name)], []
+    top = max((_variation(v0[c]) for c in np.ndindex(*comps)), default=0.0)
+    coeffs = plan.coeffs_from_data(field, ir_fn)
+    worst, skipped, largest = 0.0, [], float(np.abs(v0).max(initial=0.0))
+    for i, c in enumerate(coords):
+        if base[i].size < 2:
+            continue
+        if 2 * v0.size > INITIAL_MISFIT_MAX_POINTS:
+            skipped.append(c.name)
+            continue
+        fine = _finer(S, i)
+        try:
+            v = sample(i, points(fine)[i])
+        except _NotEvaluated as err:
+            skipped.append(f"{c.name} ({err})")
+            continue
+        if not np.all(np.isfinite(v)):
+            skipped.append(c.name)
+            continue
+        q = fine.backward(coeffs, dom, int(field.rank), "data", real_tol=S.state_real_tol)
+        worst = max(worst, float(np.abs(np.asarray(q) - v).max()))
+        largest = max(largest, float(np.abs(v).max()))
+        top = max(top, max(_variation(v[c]) for c in np.ndindex(*comps)))
+    notes = ([f"initial data of {name}: not compared with their projection along {', '.join(skipped)} "
+              "(an error or non-finite values between the grid points, or a grid too large)"] if skipped else [])
+    rnd = INITIAL_MISFIT_ROUNDING * float(np.finfo(float).eps) * largest
+    if not worst > INITIAL_TAIL_TOL * top or (not top > 0 and not worst > rnd):
+        return notes, []                  # resolved, or a constant to rounding
+    if not worst - rnd > INITIAL_TAIL_TOL * top:
+        return notes + [f"initial data of {name}: not judged, the misfit {worst:.1e} against their "
+                        f"projection ({worst / top:.1e} of their variation) cannot be told from the "
+                        f"rounding of their largest value ({largest:.1e}, rounding up to {rnd:.1e}); "
+                        "write the unknown about its mean to have it judged"], []
+    size = f"misfit {worst / top:.1e} of their variation" if top > 0 else f"misfit {worst:.1e}"
+    N = ", ".join(str(n) for n in S.sizes(False))
+    return notes, [f"{name}: {size} between the data and their projection on the basis, off the "
+                   f"grid, at N = ({N}) (above INITIAL_TAIL_TOL = {INITIAL_TAIL_TOL:g})"]
+
+
+class _Taken(Exception):
+    """Raised once a callable has been evaluated on the grid of the run: its projection is not needed."""
+
+
+def first_values(sim: Any, data: Any, start: Any) -> None:
+    """Evaluate the callables of ``data`` on the grid of the run, in the order of ``set_state``, and keep
+    the values in the session ``start`` (``conatus._calls.Session``): ``set_state`` in that session uses
+    them, so the start of the run does not depend on the calls the check makes in between."""
+    evaluate = getattr(sim.plan, "coeffs_from_data", None) or sim.plan._as_grid
+    for v in sim.solver.system.variables:
+        fn = data.get(v)
+        if not callable(fn):
+            continue
+
+        def take(*grids: Any, fn: Any = fn) -> Any:
+            start.value(fn, grids)
+            raise _Taken
+        try:
+            evaluate(v, take)
+        except _Taken:
+            pass
+
+
 def check_callable(sim: Any, name: str, fn: Any, field: Any,
                    ir_fn: Any) -> tuple[list[str], list[str]]:
     """Check callable data for unknown ``name`` (module docstring). Refuses non-finite values and
@@ -274,10 +511,40 @@ def check_callable(sim: Any, name: str, fn: Any, field: Any,
     of a periodic axis); returns ``(notes, warned)``: the explain() notes of what could not be
     checked, and the text of each axis whose tail lies between INITIAL_TAIL_TOL and
     INITIAL_TAIL_REFUSE (the caller warns once). ``ir_fn`` is the callable in the IR convention
-    (every coordinate grid, in coordinate order)."""
+    (every coordinate grid, in coordinate order). The random generators ``fn`` holds and the global
+    random states are left as they were."""
+    from ..resolution import _random_states, _restore_random_states
+    held = [(g, _saved_state(g)) for g in _generators([fn, ir_fn])]
+    states = _random_states()
+    try:
+        notes, warned = _check(sim, name, field, ir_fn)
+    finally:
+        _restore_random_states(states)
+        for g, state in held:
+            _put_back(g, state)
+    if _not_repeatable(name) in notes and not held and not _draws_globally(fn, ir_fn):
+        notes.append(f"initial data of {name}: no random generator found in the callable: the run starts "
+                     "from its first values, but if they depend on how often it was called, the calls of "
+                     "the check have changed the next ones (initial(..., check=False) makes none)")
+    return notes, warned
+
+
+def _draws_globally(*fns: Any) -> bool:
+    """A callable whose code names the global NumPy or Python random module."""
+    codes = [getattr(f, "__code__", None) for f in fns]
+    return any("random" in _names(c) for c in codes if c is not None)
+
+
+def _check(sim: Any, name: str, field: Any, ir_fn: Any) -> tuple[list[str], list[str]]:
+    """The body of :func:`check_callable`, inside its restored random states."""
+    from ..resolution import probed_basis
     comp = sim.compiled
+    space = getattr(getattr(sim, "plan", None), "space", None)
+    if comp.symmetry is None and comp.coordsys.curvilinear and hasattr(space, "backward") \
+            and hasattr(space, "sizes") and hasattr(sim.plan, "coeffs_from_data"):
+        return _check_curved(sim, name, field, ir_fn)
     if comp.coordsys.curvilinear or comp.symmetry is not None:
-        return ([f"initial data of {name}: not checked on this geometry (curved or sine/cosine "
+        return ([f"initial data of {name}: not checked on this geometry (mapped box or sine/cosine "
                  "axis: finiteness and resolution; module conatus.model.initial_check)"], [])
     coords = list(comp.coordsys.coords)
     bases = [field.domain.basis(c) if field.domain is not None else None for c in coords]
@@ -288,23 +555,41 @@ def check_callable(sim: Any, name: str, fn: Any, field: Any,
     v0 = sample()
     _refuse_non_finite(name, v0)
     if not np.array_equal(v0, sample()):           # random noise: no resolution to measure
-        return ([f"initial data of {name}: the callable does not return the same values twice "
-                 "(random?): finiteness checked, resolution not judged"], [])
+        return [_not_repeatable(name)], []
     top = _variation(v0)
-    unchecked, warned = [], []
+    unchecked, failed, warned = [], [], []
     for i, (c, b) in enumerate(zip(coords, bases, strict=True)):
         if b is None or b.size <= 1:
             continue
         kind = _axis_kind(b)
-        if kind is None:
+        axis = v0.ndim - len(coords) + i
+        if kind is None and not (probed_basis(b) and b.size >= 4):
             unchecked.append(c.name)
             continue
-        text = _check_axis(name, sample, i, c, b, kind, v0.ndim - len(coords) + i, top,
-                           _data_rounding(v0))
+        try:                          # without a finer grid of the same family: the dense lines only
+            text = None if kind is None else _check_axis(name, sample, i, c, b, kind, axis, top,
+                                                         _data_rounding(v0))
+        except _NotEvaluated as err:
+            failed.append(f"{c.name} ({err})")
+            continue
+        if text is None and b.size >= 4:
+            from ..resolution import SOLVE_DATA_PROBE_TOL
+            probe = _narrow_feature(sample, i, b, axis)
+            lost = probe.misfit
+            if probe.reason:
+                failed.append(f"{c.name} on a dense line ({probe.reason})")
+            if lost > SOLVE_DATA_PROBE_TOL:
+                text = (f"{name} along {c.name}: misfit {lost:.1e} of the variation between the grid "
+                        f"points (N = {int(b.size)}, above SOLVE_DATA_PROBE_TOL = "
+                        f"{SOLVE_DATA_PROBE_TOL:g}): a feature narrower than the grid spacing"
+                        + ("" if kind else ", or a function these modes do not hold"))
         if text is not None:
             warned.append(text)
     notes = []
     if unchecked:
         notes.append(f"initial data of {name}: resolution not checked along "
-                     f"{', '.join(unchecked)} (mapped, compound, Hermite or Laguerre axis)")
+                     f"{', '.join(unchecked)} (no line to compare on this axis)")
+    if failed:
+        notes.append(f"initial data of {name}: resolution not checked along {', '.join(failed)}: the "
+                     "callable could not be evaluated off the grid of the run")
     return notes, warned

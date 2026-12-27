@@ -405,9 +405,10 @@ class CorrectnessWarning(UserWarning):
 
 
 class BaseStateWarning(CorrectnessWarning):
-    """A linearization about a base state that is not a steady solution: its steady residual
-    exceeds ``BASE_RESIDUAL_TOL`` and ``base_residual='accept'`` was not given, so the modes are
-    not the normal modes of a flow that exists. Since 0.3 this is refused; the class stays importable."""
+    """A linearization about a time-periodic base state that does not solve the time-dependent equations
+    of the model: its residual exceeds ``BASE_RESIDUAL_TOL`` and ``base_residual='accept'`` was not
+    given, so the exponents and gains are those of a flow held by a force. A steady base that is not
+    a steady solution is refused (since 0.3)."""
 
 
 class GroupWarning(CorrectnessWarning):
@@ -527,6 +528,31 @@ def check_real(value, name: str, where: str, *, positive: bool = False,
                           why="a numerical setting must be a finite real number",
                           fix=f"a finite float for {name}" + (f" {need}" if need else ""))
     return float(value)
+
+
+def require_finite(values, what: str, *, cause: str, fix: str | None = None,
+                   error: type[Exception] = InputTypeError, doc: str | None = None) -> None:
+    """Refuse ``values`` (NumPy or CuPy) that hold a NaN or an inf: what is not finite, how many
+    values and where the first one is, and the likely cause.
+
+    A comparison with NaN is false, so a test of size, tolerance or convergence takes one of its
+    branches whatever the data: a term is dropped, a step accepted, a member given a verdict. Data
+    are therefore checked where they enter, once, and not in the comparisons."""
+    import numpy as np
+
+    from ._arrays import array_module, host_array
+    xp = array_module(values)
+    a = xp.asarray(values)
+    ok = xp.isfinite(a)
+    if bool(ok.all()):
+        return
+    bad = ~host_array(ok)
+    nan = int(np.count_nonzero(np.isnan(host_array(a))))
+    n = int(np.count_nonzero(bad))
+    at = tuple(int(i) for i in np.unravel_index(int(np.argmax(bad)), bad.shape))
+    where = f", the first at index {at[0] if len(at) == 1 else at}" if at else ""
+    raise error(f"{what}: {n} non-finite value(s) of {bad.size} ({nan} NaN, {n - nan} infinite){where}",
+                why=cause, fix=fix, doc=doc)
 
 
 def warn_user(message: str, category: type[Warning]) -> None:

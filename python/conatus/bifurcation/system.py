@@ -48,11 +48,14 @@ def _is_pointwise(e: E.Expr) -> bool:
 
 
 def _compile(e: E.Expr) -> Callable[[Mapping[E.Field, np.ndarray], Mapping[str, float]], np.ndarray]:
-    """Vectorised numpy function of a pointwise IR expression (fields -> arrays, params -> floats)."""
+    """Vectorised numpy function of a pointwise IR expression (fields -> arrays, params -> floats).
+    Parameters and the values of user functions, which may be integers, become floats here; the
+    mapping of parameters itself is not changed."""
+    from ..discretize.param_keys import parameter_number
     if isinstance(e, E.Field):
         return lambda d, p: d[e]
     if isinstance(e, E.Parameter):
-        return lambda d, p: p[e.name] if e.name in p else e.value
+        return lambda d, p: parameter_number(p[e.name] if e.name in p else e.value, e.name)
     if isinstance(e, E.Constant):
         v = e.value
         return lambda d, p: v
@@ -76,7 +79,8 @@ def _compile(e: E.Expr) -> Callable[[Mapping[E.Field, np.ndarray], Mapping[str, 
         return lambda d, p: kids[0](d, p) ** ex
     if isinstance(e, E.UnaryFunction):
         fn = e.numpy_func
-        return lambda d, p: fn(kids[0](d, p))
+        # a user function may return integers or booleans: float before any arithmetic on them
+        return lambda d, p: parameter_number(fn(kids[0](d, p)), e)
     raise UnsupportedError(f"pointwise compiler: {type(e).__name__} is not pointwise")
 
 
@@ -120,10 +124,14 @@ class DynamicalSystem:
         self.identity_mass = M is None or _is_identity(self.M)
         self.notes = list(notes)
         self.n_G = 0
+        # J_error(x, par): how far each entry of J can be from the derivative of G, when J is not exact
+        self.J_error: Callable | None = None
         # the equation (and component) of each row, set by ir_system: the spectrum of (J, M) then
         # takes its unit as solve_dense does for a model's pencil; None for a system
         # built by hand (a bare pencil)
         self.row_groups: np.ndarray | None = None
+        # the unknown (and component) of each column, likewise: its unit in that spectrum
+        self.col_groups: np.ndarray | None = None
 
     # ------------------------------------------------------------------ parameters
     def par(self, **values) -> dict:
@@ -267,7 +275,7 @@ class DynamicalSystem:
                  f"dG/dp: {'analytic' if dfdp else f'central FD, h = {fd_p:g}'}; d2G/dp2 and "
                  f"dJ/dp: central FD, h = {fd_p if fd_p is not None else fd_x:g}"]
 
-        def J(x, par):
+        def J(x, par, fd_x=fd_x):
             if jac is not None:
                 return np.asarray(jac(x, par), float)
             out = np.empty((n, n))
@@ -301,9 +309,12 @@ class DynamicalSystem:
         def C(x, u, v, w, par):
             return (B(x + fd_x * w, u, v, par) - B(x - fd_x * w, u, v, par)) / (2 * fd_x)
 
-        return cls(n, params=params, origin=f"{name} (callables, not IR)",
-                   G=lambda x, par: np.asarray(f(x, par), float), J=J, Gp=Gp, JF_dir=None,
-                   B=B, C=C, Jp=Jp, notes=notes)
+        out = cls(n, params=params, origin=f"{name} (callables, not IR)",
+                  G=lambda x, par: np.asarray(f(x, par), float), J=J, Gp=Gp, JF_dir=None,
+                  B=B, C=C, Jp=Jp, notes=notes)
+        if jac is None:
+            out.J_error = lambda x, par: np.abs(J(x, par, 2 * fd_x) - J(x, par))
+        return out
 
     # ------------------------------------------------------------------ report
     def explain(self) -> str:
@@ -359,6 +370,7 @@ def ir_system(problem, parameters: Sequence[str | E.Parameter], *,
     enters non-polynomially.
     """
     from ..discretize import discretize
+    from ..discretize.param_keys import parameter_number
     from ..solvers.parametric import laurent_exponents
     from ..timestep import IVPSolver
 
@@ -378,6 +390,13 @@ def ir_system(problem, parameters: Sequence[str | E.Parameter], *,
             raise ParameterError(f"ir_system: parameter {n!r} has no value", fix=f"values={{'{n}': ...}}")
     base_params = {**{k: q.value for k, q in declared.items() if q.value is not None},
                    **(values or {})}
+
+    # the matrices are fitted in the parameters: the divergence tau keeps the coefficient of the
+    # reference values, and LM warns at a value that needs a larger one
+    from ..discretize.divergence_tau import at_values, frozen, warn_if_outside
+    problem = at_values(problem, {**base_params, **vals}, ncc)
+    tau_rules, tau_said = getattr(problem, "divergence_taus", {}), []
+    problem = frozen(problem)
 
     def build(pv: Mapping[str, float]):
         plan = discretize(problem, ncc=ncc, params={**base_params, **pv})
@@ -418,7 +437,7 @@ def ir_system(problem, parameters: Sequence[str | E.Parameter], *,
     lhs_coef = {}
     if lhs_params:
         exps = [sorted(lhs_exp[nm] | {0}) for nm in lhs_params]
-        p0 = {nm: (vals[nm] if vals[nm] != 0 else 1.0) for nm in lhs_params}
+        p0 = {nm: (parameter_number(vals[nm], nm) if vals[nm] != 0 else 1.0) for nm in lhs_params}
         grids = [_sample_points(len(e)) for e in exps]
         samples = {}
         for idx in itertools.product(*(range(len(e)) for e in exps)):
@@ -478,6 +497,8 @@ def ir_system(problem, parameters: Sequence[str | E.Parameter], *,
     def LM(par):
         if not lhs_coef:
             return L0, M0
+        if tau_rules and not tau_said and warn_if_outside(tau_rules, {**base_params, **par}, "ir_system"):
+            tau_said.append(True)
         for nm, negative in mass_range.items():
             w = abs(par[nm] / p0[nm])
             if w > MASS_PROBE or (negative and 0 < w < 1.0 / MASS_PROBE):
@@ -647,7 +668,7 @@ def ir_system(problem, parameters: Sequence[str | E.Parameter], *,
             f = [fun(qq) for qq in q]
             return (f[2] - f[0]) / (2 * h) if order == 1 else (f[2] - 2 * f[1] + f[0]) / h ** 2
         exps = sorted(er | {0})
-        pc = par[nm] if par[nm] != 0 else 1.0
+        pc = parameter_number(par[nm], nm) if par[nm] != 0 else 1.0      # pc**order: not in int64
         t = _sample_points(len(exps))
         vals_ = []
         for tk in t:
@@ -711,7 +732,7 @@ def ir_system(problem, parameters: Sequence[str | E.Parameter], *,
         ds._Gp_many = Gp_many
     ds.solver, ds.problem, ds.pointwise = solver, problem, bool(pointwise)
     ds.lm = LM
-    ds.row_groups = _row_groups(sysm, eqs)
+    ds.row_groups, ds.col_groups = _row_groups(sysm, eqs), _col_groups(sysm)
     return ds
 
 
@@ -719,14 +740,26 @@ def _row_groups(sysm, eqs) -> np.ndarray | None:
     """One integer per row of the discretized system for each (equation, tensor component): the
     rows that share one physical rate (``solvers.evp.pencil_groups`` for a model's EVP).
     None when the system does not record which equation a row belongs to."""
-    ro, rf = getattr(sysm, "rows_obj", None), getattr(sysm, "rows_flat", None)
-    shapes = getattr(sysm, "eq_shapes", None)
+    return _component_ids(sysm, "rows_obj", "rows_flat", "eq_shapes", [eq.lhs.rank for eq in eqs])
+
+
+def _col_groups(sysm) -> np.ndarray | None:
+    """One integer per column for each (unknown, tensor component): the columns that share one
+    unit. None when the system does not record which unknown a column belongs to."""
+    return _component_ids(sysm, "cols_obj", "cols_flat", "var_shapes",
+                          [v.rank for v in sysm.variables])
+
+
+def _component_ids(sysm, obj: str, flat: str, shape: str, ranks) -> np.ndarray | None:
+    """Group number of each row (column) from the object it belongs to and its flat position in
+    the coefficient array of that object, tensor components first."""
+    ro, rf, shapes = (getattr(sysm, name, None) for name in (obj, flat, shape))
     if ro is None or rf is None or shapes is None or len(ro) != sysm.n:
         return None
     keys: dict = {}
     out = np.empty(len(ro), dtype=np.int64)
     for i, (k, fl) in enumerate(zip(ro, rf, strict=True)):
-        per = int(np.prod(shapes[k][eqs[k].lhs.rank:]))
+        per = int(np.prod(shapes[k][ranks[k]:]))
         out[i] = keys.setdefault((int(k), int(fl) // max(per, 1)), len(keys))
     return out
 

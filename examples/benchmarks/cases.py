@@ -170,7 +170,8 @@ def _rb_growth(three_d: bool, N: tuple, dt: float, t1: float, t2: float) -> dict
     m, u, T = _rb_model(three_d)
     lin = m.linearize(about={u: 0, T: lambda z: -z})
     kk = (np.pi, 0.0) if three_d else np.pi
-    sigma_evp = float(lin.eigenvalues(N=24, k=kk).values.real.max())
+    modes = lin.eigenvalues(N=24, k=kk)
+    sigma_evp = float(modes.values[modes.order()[0]].real)
     t_evp = time.perf_counter() - t0
     sim = m.simulate(N=N, scheme="RK443", dt=dt)
     if three_d:

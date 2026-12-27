@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .._kernels.arnoldi import largest_first, start_vector
 from ..adjoint.rhs_transpose import LinearizedRHS
 from ..errors import DiscretizationError, NewtonNotConverged, OptionError, SymmetryError
 from .newton import NewtonKrylovHookstep, NewtonKrylovResult
@@ -422,9 +423,10 @@ def _isotypic_spectrum(solver, X, group, dt, *, T, nsteps, k, tol, ncv, branch_s
             return np.asarray(host(W[idx_d]))
         op = spla.LinearOperator((idx.size, idx.size), matvec=mv, dtype=float)
         k_used[ch] = min(k, idx.size - 2)              # ARPACK: k < n - 1 (reported)
-        mu, vec = spla.eigs(op, k=k_used[ch], which="LM", tol=tol, ncv=ncv)
+        mu, vec = spla.eigs(op, k=k_used[ch], which="LM", tol=tol, ncv=ncv,
+                            v0=start_vector(idx.size))
         lam = np.log(mu.astype(complex)) / T
-        order = np.argsort(-lam.real)
+        order = largest_first(mu, np.abs(mu))     # |mu| = exp(T Re lambda)
         out[ch] = lam[order]
         if fs is not None:
             est = []

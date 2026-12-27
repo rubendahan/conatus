@@ -411,14 +411,18 @@ def hill_from_plan(build: Callable[[Mapping[Any, Any]], Any], base: Mapping[Any,
     any NCC); a missing harmonic is zero. Harmonic m of L is L(U := U_m) - L(U := 0); linearity
     in U is checked (L(2U_m) - L(0) = 2 (L(U_m) - L(0))) and a non-linear dependence is refused
     (:func:`harmonic_matrices`). The diagonal block of harmonic n is L_0 + (μ + i n ω) M.
-    An IVP plan works too: M X' + L X = 0 is the same pencil.
+    An IVP plan works too: M X' + L X = 0 is the same pencil. The base flow is sampled off the grid
+    and an UnderResolvedWarning says when the grid does not represent it.
     """
+    from ..resolution import base_at_phases, base_state_probe
     Mm, L0z, blocks, _ = harmonic_matrices(build, base, group=group, linearity_tol=linearity_tol)
     fields = list(base)
+    probed = base_state_probe(build({f: (lambda *X: 0.0 * X[0]) for f in fields}), base_at_phases(base))
     return hill_from_blocks(Mm, L0z, blocks, Nh=Nh, omega=omega, label=label,
                             note=("Blocks from the discretized plan (EVP convention (L + σM)x = 0); "
                                   f"base-flow harmonics of {', '.join(str(f) for f in fields)} "
-                                  "entered as NCC, linearity checked."))
+                                  "entered as NCC, linearity checked."
+                                  + (f" {probed[0].upper()}{probed[1:]}." if probed else "")))
 
 
 def hill_from_blocks(M: np.ndarray, L0: np.ndarray, blocks: Mapping[int, np.ndarray], *, Nh: int,
@@ -486,7 +490,7 @@ def exponents_dense(hill: HillBlocks, *, finite_cap: float) -> np.ndarray:
     B = np.kron(np.eye(K), hill.mass)
     # balanced pencil (hunt): the exponents in their own unit beside O(1) tau rows
     # lost digits in SI units; same balancing as solvers.evp.solve_dense
-    from ..solvers.evp import balance_pencil
+    from .._kernels.pencil import balance_pencil
     Ae, Be, mu, _dc, _r = balance_pencil(np.asarray(A), np.asarray(B))
     with np.errstate(divide="ignore", invalid="ignore"):
         w = mu * sla.eigvals(Ae, -Be)

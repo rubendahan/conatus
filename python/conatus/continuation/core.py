@@ -385,7 +385,7 @@ class PseudoArclength:
         x0 = real_state(x0, "PseudoArclength.run")
         g0 = np.asarray(self.G(x0, p0))
         r0 = self._rel(g0, x0, p0)
-        if r0 > 10 * cfg.tolerance:
+        if not r0 <= 10 * cfg.tolerance:                        # a residual that is NaN too
             # an input refusal (OptionError, a ValueError as before), not a corrector failure
             raise OptionError(f"starting point is not converged: |G|/scale = {r0:.2e}",
                               fix="converge the starting point first (Newton), then continue")

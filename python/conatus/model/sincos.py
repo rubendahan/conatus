@@ -26,12 +26,15 @@ import numbers
 
 import numpy as np
 
-from ..errors import BoundaryConditionError, EquationError, InputTypeError, UnsupportedError
-from ..ir import (EVEN, ODD, Add, Differentiate, Divergence, Domain, Field, Integrate, Mul, Reflection,
-                  SymmetrySubspace, as_expr, integ)
-from ..ir.symmetry import SymmetryBreakingError, SymmetryError, component_parity, parity_of
+from ..errors import (BoundaryConditionError, EquationError, InputTypeError, UnsupportedError,
+                      require_finite)
+from ..ir import (EVEN, ODD, Add, Constant, Differentiate, Divergence, Domain, Field, Integrate, Mul,
+                  Parameter, Reflection, SymmetrySubspace, as_expr, integ)
+from ..ir.symmetry import (SymmetryBreakingError, SymmetryError, component_parity, drop_wrong_parity,
+                           parity_of, rounding_of_data)
 from .conditions import WallCondition, free_slip, no_slip
 from ..ir.parse import parse_equation
+from ..reference.evaluate import on_grid, stacked
 
 __all__ = ["reflection", "place_parity", "data_parity", "series_name", "extend_to_period",
            "physical_slice", "physical_length", "physical_evaluator"]
@@ -382,6 +385,9 @@ def _check_condition_counts(comp, eqs, unknowns, recs) -> None:
         q = max((lhs.order_in(coord, [f]) for lhs, _ in eqs), default=0)
         mine = [r for r in recs if r["f"] == f]
         if q == 0 and mine:
+            from .taus import _refuse_explicit_only
+            _refuse_explicit_only(comp, eqs, comp.labels, f, coord, mine[0]["text"],
+                                  mine[0]["where"])
             raise BoundaryConditionError(
                 f"{f.name} is not differentiated along {wall} in any implicit term: the "
                 f"condition '{mine[0]['text']}' has nothing to constrain", where=mine[0]["where"],
@@ -467,12 +473,13 @@ def _deduced_parities(comp, eqs, unknowns, parity, R) -> dict:
 def _gauge_constraint(comp, eqs, q, V) -> int:
     """Index of the one constraint equation (a divergence of a velocity of q's momentum
     equations) that pairs with pressure ``q``."""
+    from .taus import _operand
     mom = _equations_using(eqs, q)
     ws = {w for i in mom for w in (eqs[i][0].free_fields() & V) if w.rank == 1}
     cons = [i for i, (lhs, _) in enumerate(eqs)
             if i not in mom and lhs.rank == 0 and lhs.time_order() == 0
             and not (comp.eigenvalue is not None and comp.eigenvalue in lhs.free_parameters())
-            and {n.args[0] for n in lhs.walk() if isinstance(n, Divergence)} & ws]
+            and {_operand(n) for n in lhs.walk() if isinstance(n, Divergence)} & ws]
     if len(cons) != 1:
         raise BoundaryConditionError(
             f"{q.name} enters only through grad({q.name}) but "
@@ -548,9 +555,21 @@ def _doubled_grids(comp):
     return grids
 
 
+#: a field has a parity when the part without it is at most this fraction of the field
+PARITY_ROUNDING = 1e-10
+
+
+def _finite(val, what: str) -> None:
+    require_finite(val, what, cause="the function is not defined at some point (e.g. a logarithm or a "
+                                    "division by zero)",
+                   fix="check the function on the whole box", doc=_DOC)
+
+
 def data_parity(comp, data, rank: int, what: str, *, R=None):
-    """Parity (EVEN/ODD) of a callable of all coordinate grids (IR convention) on the doubled
-    period of the sine/cosine axis: f(2a - z) = p R_* f(z) checked on the grid, else refused."""
+    """(parity, data, pending) of a callable of all coordinate grids (IR convention) on the doubled
+    period of the sine/cosine axis: f(2a - z) = p R_* f(z) checked on the grid. ``pending`` is None
+    when the parity holds. Otherwise it is (size of the part without the parity, the error to raise
+    if that is not rounding), for ``settle_parity``, and the data returned are without that part."""
     geo = comp.model.geometry
     wall = geo.sincos_coord
     a, b = geo._axes[wall].bounds
@@ -558,36 +577,86 @@ def data_parity(comp, data, rank: int, what: str, *, R=None):
     iz = names.index(wall)
     R = R or reflection(geo, comp.coordsys)
     grids = _doubled_grids(comp)
-    val = np.asarray(data(*grids), dtype=complex)
     dim = len(names)
     shape = (dim,) * rank + tuple(g.size for g in grids)
-    val = np.broadcast_to(val, shape)
+    val = on_grid(data(*grids), rank, shape, what, data).astype(complex)
+    _finite(val, f"{what} on the doubled grid of the sine/cosine axis")   # a parity of NaN is no parity
     n2 = grids[iz].size
     mirror = np.take(val, (-np.arange(n2)) % n2, axis=rank + iz)
-    scale = max(1.0, float(np.abs(val).max()))
+    scale = float(np.abs(val).max())      # of the data: max(1, .) passed any data below 1e-10
     sig = (comp.coordsys,) * rank
+    parts = []
     for p in (EVEN, ODD):
         sgn = np.ones(shape[:rank]) if rank else np.ones(())
         for idx in np.ndindex(*shape[:rank]):
             sgn[idx] = component_parity(p, sig, idx, R)
         sgn = sgn.reshape(shape[:rank] + (1,) * dim)
-        if np.abs(mirror - sgn * val).max() <= 1e-10 * scale:
-            return p
-    raise InputTypeError(
+        wrong = float(np.abs(mirror - sgn * val).max())
+        if wrong <= PARITY_ROUNDING * scale:
+            return p, data, None
+        parts.append((wrong, p, sgn))
+    # rounding alone has no parity of its own: read as even, like a zero
+    wrong, p, sgn = parts[0] if scale <= parts[0][0] else min(parts, key=lambda t: t[0])
+    lost = 0.5 * wrong
+
+    def values(gs):
+        return on_grid(data(*gs), rank, (dim,) * rank + np.broadcast_shapes(*(np.shape(g) for g in gs)), what, data)
+
+    def kept(*gs):
+        g = list(gs)
+        g[iz] = a + np.mod(a - np.asarray(gs[iz]), 2 * (b - a))
+        return 0.5 * (values(gs) + sgn * values(g))
+    return p, kept, (lost, InputTypeError(
         f"{what} has no parity about {wall} = {a:g} on the sine/cosine axis",
         why=f"a coefficient on a sine/cosine axis must be an even or odd function of {wall} - "
             f"{a:g}, periodic over 2L = {2 * (b - a):g} (it multiplies sine and cosine series); it "
             f"was evaluated on the doubled grid [{a:g}, {2 * b - a:g}) and f(2a - {wall}) = "
             f"+-f({wall}) fails",
         fix=f"write it as a cosine or sine series in {wall} (e.g. cos(pi*({wall}-{a:g})/{b - a:g})), "
-            f"or use {wall}=walls({a:g}, {b:g}) (Chebyshev) for a general profile such as 1 - {wall}",
-        doc=_DOC)
+            f"or use {wall}=walls({a:g}, {b:g}) (Chebyshev) for a general profile such as 1 - {wall}; "
+            "a profile that is zero up to rounding is written 0",
+        doc=_DOC))
 
 
-def extend_to_period(comp, fn, rank: int, p, what: str):
+def _number(t, varying) -> float:
+    """|t| for a term that is a number (constants, parameters with a value); 0 for any other."""
+    c = 1.0
+    for f in t.args if isinstance(t, Mul) else (t,):
+        if isinstance(f, Constant):
+            c *= abs(f.value)
+        elif isinstance(f, Parameter) and f.value is not None and f not in varying:
+            c *= abs(f.value)
+        else:
+            return 0.0
+    return c
+
+
+def settle_parity(comp, pending: dict, equations, varying, *, probe: bool = False) -> None:
+    """The verdict on the given fields of ``pending`` (field -> what ``data_parity`` left open), once
+    the equations are known. It is taken on the field itself, once, so that every use of it (a source,
+    a coefficient, a product, a derivative) sees the same field: the part without a parity is dropped,
+    with a warning, when it is at the rounding of the largest datum of the problem (a given field, or a
+    number that is a term of an equation), and the field is refused otherwise. ``probe``: the check at
+    the declaration, before the problem is complete; it refuses what is not rounding of data of order
+    1 either, and says nothing else."""
+    if not pending:
+        return
+    grids = _doubled_grids(comp)
+    largest = max(float(np.abs(stacked(v(*grids))).max(initial=0.0)) for v in comp.ncc.values())
+    for side in (as_expr(s) for eq in equations for s in eq):
+        for t in side.args if isinstance(side, Add) else (side,):
+            largest = max(largest, _number(t, varying))
+    for f, (lost, error) in pending.items():
+        if not (lost <= rounding_of_data(max(1.0, largest)) if probe
+                else drop_wrong_parity(f"given {f.name}", lost, largest)):
+            raise error
+
+
+def extend_to_period(comp, fn, rank: int, p, what: str, largest=None):
     """Callable of the doubled grids that evaluates ``fn`` on [a, b] only and extends it to
     (b, 2b - a) by the parity p: f(z) = p R_* f(2b - z). Odd components must vanish at the walls
-    (else the extension would jump: refused, never truncated)."""
+    (else the extension would jump: refused, never truncated), to the rounding of the largest
+    initial datum (``largest``, a callable of the grids)."""
     geo = comp.model.geometry
     wall = geo.sincos_coord
     a, b = geo._axes[wall].bounds
@@ -604,17 +673,21 @@ def extend_to_period(comp, fn, rank: int, p, what: str):
         zf = np.where(beyond, 2 * b - z, z)
         gs = list(grids)
         gs[iz] = zf
-        val = np.asarray(fn(*gs))
         shape = (dim,) * rank + np.broadcast_shapes(*[g.shape for g in grids])
-        val = np.broadcast_to(val, shape).copy()
-        scale = max(1.0, float(np.abs(val).max()))
+        val = on_grid(fn(*gs), rank, shape, what, fn).copy()
+        _finite(val, f"{what} on the grid")
+        scale = float(np.abs(val).max())
         at_wall = np.isclose(zf, a, rtol=0, atol=1e-12 * L) | np.isclose(zf, b, rtol=0, atol=1e-12 * L)
         for idx in np.ndindex(*shape[:rank]):
             s = component_parity(p, sig, idx, R)
             v = val[idx]
             if s == ODD:
                 bad = np.abs(np.where(np.broadcast_to(at_wall, v.shape), v, 0)).max()
-                if bad > 1e-10 * scale:
+                if bad <= PARITY_ROUNDING * scale:
+                    pass
+                elif largest is not None and drop_wrong_parity(what, float(bad), largest(*gs)):
+                    v = np.where(np.broadcast_to(at_wall, v.shape), 0.0, v)
+                else:
                     comp_txt = f" component {names[idx[0]]}" if rank else ""
                     raise InputTypeError(
                         f"{what}{comp_txt} is a sine series on the sine/cosine axis but is "

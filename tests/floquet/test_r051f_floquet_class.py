@@ -274,8 +274,11 @@ def test_optimal_gain_keeps_a_constraint_row_at_any_scale(cc, which):
 
 @pytest.mark.parametrize("cc", [1e-12, 1.0, 1e12])
 def test_poiseuille_gain_is_independent_of_the_continuity_scale(cc):
-    """Control (part 3): plane Poiseuille, Re = 1000, alpha = 1, T = 10: G = 6.787841 in
-    0.5.0 for every scale of the continuity row; the new construction keeps it."""
+    """Control (part 3): plane Poiseuille, Re = 1000, alpha = 1, T = 10, for every scale of
+    the continuity row. Reference corrected 6.787841 was the 400-step value of 0.5.0
+    (time-step error 6.4e-7 relative); the converged gain is 6.7878451 (exact propagator
+    6.7878450909, time stepping 6400 steps 6.7878450899, 1600 steps 6.7878450227). 1600 steps here,
+    so that the scales where the exact propagator steps aside (time stepping) agree to 2e-6 too."""
     m = cn.Model(cn.Box(x=cn.periodic(2 * np.pi), y=cn.walls(-1, 1)), name="poiseuille",
                  nu=1e-3, cc=cc)
     m.velocity("u")
@@ -286,8 +289,8 @@ def test_poiseuille_gain_is_independent_of_the_continuity_scale(cc):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         g = m.linearize(about={"u": 0, "p": 0}).optimal_gain((4, 32), k=1.0, t0=0.0, T=10.0,
-                                                             steps=400, scheme="RK443")
-    assert abs(g.G - 6.787841) < 2e-6, g.G
+                                                             steps=1600, scheme="RK443")
+    assert abs(g.G - 6.7878451) < 2e-6, g.G
 
 
 # ----------------------------------------- monodromy accuracy, SW6: certify scale

@@ -7,16 +7,19 @@ from __future__ import annotations
 
 import inspect
 import numbers
+import warnings
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ..errors import BoundaryConditionError, EquationError, InputTypeError, UnsupportedError
+from ..discretize.divergence_tau import DivergenceTau
+from ..errors import BoundaryConditionError, CorrectnessWarning, EquationError, InputTypeError, UnsupportedError
 from ..ir import (Add, Divergence, Domain, Field, Gradient, Mul, Parameter, Power, TensorField,
                   UnaryFunction, VectorField, add, as_expr, div, dot, grad, integ, interp, lap, lift,
                   outer, unit_vector)
 from ..ir.bases import Laguerre
 from ..ir.parse import Namespace, parse_equation, parse_expr
+from ..ir.tau_family import tau_level
 from ._compile_base import _DOC, TauRecord, _coord_args, _g, _on_all_grids, _text
 from .conditions import (NavierSlip, WallCondition, curved_free_slip_operator, curved_wall_tensors,
                          free_slip_operator, navier_slip_operator, no_slip)
@@ -39,11 +42,28 @@ def _occurrences(e, target, parent=None):
         yield from _occurrences(a, target, e)
 
 
+def _unit_view(e, fields):
+    """``e`` read with the numeric factors of the operands holding ``fields`` taken out of the
+    linear operators (``compiler._pull_numbers``): grad(p/a) is read as grad(p)/a, so that a rule
+    that recognises structure does not depend on the unit of an unknown. A view: the
+    equations themselves are not rewritten (their hash identifies checkpoints)."""
+    from .compiler import _pull_numbers
+    return _pull_numbers(as_expr(e), frozenset(fields))
+
+
+def _operand(n):
+    """The operand of the operator node ``n`` without its numeric factor (div(u/a) -> u)."""
+    a = n.args[0]
+    if isinstance(a, Mul) and a.args and type(a.args[0]).__name__ == "Constant" and len(a.args) == 2:
+        return a.args[1]
+    return a
+
+
 def _pressure_like(q, eqs) -> bool:
-    """q appears, and only as grad(q), in every equation."""
+    """q appears, and only as grad(q) (times a number), in every equation."""
     seen = False
     for lhs, rhs in eqs:
-        for side in (lhs, as_expr(rhs)):
+        for side in (_unit_view(lhs, (q,)), _unit_view(rhs, (q,))):
             for parent, _ in _occurrences(side, q):
                 if not isinstance(parent, Gradient):
                     return False
@@ -67,6 +87,34 @@ def _normal_mode_pressure_like(q, eqs, geo, comp) -> bool:
             seen = True
             order = max(order, lhs.order_in(coord, [q]))
     return seen and order == 1
+
+
+def _refuse_explicit_only(comp, eqs, labels, f, coord, text: str, where: str) -> None:
+    """Refuse with the real cause when ``f`` is differentiated along the wall coordinate only in
+    explicit terms whose coefficient varies in time: dt(u) =
+    dz(dz(u) - cos(t)*u) keeps dz(...) whole (its two parts have the same degree), and a linear
+    term holding t is stepped explicitly (r052a2), so the condition on u found no implicit
+    equation; the message blamed the condition. Returns when there is no such term."""
+    tpar = getattr(comp, "_time_candidate", None)
+    if tpar is None:
+        return
+    z = coord.name
+    for i, (_lhs, rhs) in enumerate(eqs):
+        r = as_expr(rhs)
+        for t in (r.args if isinstance(r, Add) else (r,)):
+            if tpar in t.free_parameters() and t.order_in(coord, [f]) > 0:
+                raise BoundaryConditionError(
+                    f"{f.name} is differentiated along {coord.name} only in explicit terms: "
+                    f"'{t}' of [{i}] {labels[i]} has a coefficient that varies in time "
+                    f"({tpar.name}), so it is stepped explicitly, and the condition '{text}' "
+                    "has no implicit equation to close",
+                    where=where,
+                    why="the implicit matrix is factored once, so a term whose coefficient "
+                        "varies in time stays on the explicit side; a boundary condition "
+                        "replaces a row of an implicit equation of positive order along the wall",
+                    fix=f"write the part with the time-varying coefficient as its own term, so "
+                        f"that the rest stays implicit: d{z}(d{z}({f.name})) - d{z}(a(t)*{f.name}) "
+                        f"instead of d{z}(d{z}({f.name}) - a(t)*{f.name})", doc=_DOC)
 
 
 def _resolve_into(into, labels: list[str], where: str) -> int:
@@ -178,17 +226,38 @@ def _condition_exprs(comp: Compiled, cond, coord, side, ns: Namespace):
                 raise BoundaryConditionError(f"{cond.unknown}={v!r}: a tuple is a Cartesian vector",
                                              fix="give a number (0) or a vector for a vector "
                                                  "unknown of a Cartesian geometry", doc=_DOC)
-            rhs = add(*[c * unit_vector(x) for c, x in zip(v, comp.coordsys.coords, strict=True) if c != 0])
+            axes = comp.coordsys.coords
+            if len(v) != len(axes):
+                raise BoundaryConditionError(
+                    f"{cond.unknown}={v!r}: {len(axes)} components are needed, {len(v)} given",
+                    fix=f"one value per component, in the order {', '.join(x.name for x in axes)}, zeros included", doc=_DOC)
+            rhs = add(*[c * unit_vector(x) for c, x in zip(v, axes, strict=True) if c != 0])
             text = f"{cond.unknown} = {tuple(v)}"
         else:
             rhs = v
             text = f"{cond.unknown} = {v:g}" if isinstance(v, (int, float)) else f"{cond.unknown} = {v}"
         return lhs, rhs, text
     eq = parse_equation(_text(cond.text), ns)
-    rhs = eq.rhs
+    lhs, rhs = _condition_sides(eq.lhs, eq.rhs, comp._V)
     if comp.coordsys.curvilinear:          # exact traces of the given functions
         rhs = _wall_traces(comp, as_expr(rhs), coord, side, cond)
-    return interp(eq.lhs, coord, side), interp(rhs, coord, side), cond.text.strip()
+    return interp(lhs, coord, side), interp(rhs, coord, side), cond.text.strip()
+
+
+def _condition_sides(lhs, rhs, V):
+    """(lhs, rhs) of a condition text with the known data of its left side moved to the right
+   : the left side is distributed as an equation is (W1 and the numeric
+    factors of D7, ``compiler._distribute``), so that u - g = 0, dz(u - g) = 0 and 2*(u - g) = 0
+    are u = g, dz(u) = dz(g) and 2*u = 2*g. They were refused as not linear (the trace of
+    u - g had degrees {0, 1}). A left side with no unknown is kept as written (refused later
+    with its own message)."""
+    from .compiler import _distribute, _terms
+    d = _distribute(as_expr(lhs), V)
+    terms = _terms(d)
+    data = [t for t in terms if not t.depends_on(V)]
+    if not data or len(data) == len(terms):
+        return d, rhs
+    return add(*[t for t in terms if t.depends_on(V)]), as_expr(rhs) - add(*data)
 
 
 _TRACE_SAFE = (Add, Mul, Power, UnaryFunction)   # pointwise: trace(f(g)) = f(trace(g))
@@ -324,23 +393,18 @@ def _interface_conditions(comp, geo, coord, wall, eqs, unknowns, pressures, cond
     wall coordinate, appended to ``conds`` and to the equation that receives the unknown's wall
     conditions. Nothing is asked from the user; explain() lists them.
 
-    The rule: the value and the derivatives up to q - 1 are continuous, unless a given of that
-    equation is discontinuous at the interface (one-sided values of its piece interpolants); then
-    the equation must be in divergence form and the fluxes replace the highest derivatives
+    The rule: the value and the derivatives up to q - 1 are continuous, unless a coefficient of
+    that equation, however it is written, is discontinuous at the interface; then the equation
+    must be in divergence form and the fluxes replace the highest derivatives
     (:mod:`conatus.model.interfaces`: continuity of k*dx(u), not of dx(u), for dx(k*dx(u)); a
     form without a sound rule is refused). Continuous coefficients: the conditions are those of
     the plain rule, unchanged."""
     from ..ir import diff, neg
-    from .interfaces import _depths, given_jumps, interface_rule
+    from .interfaces import interface_rules
     if pressures:
         return                     # refused by the caller with the reason
     V = frozenset(unknowns)
-    depth: dict = {}
-    if comp.ncc:
-        for lhs, rhs in eqs:
-            for side in (lhs, as_expr(rhs)):
-                _depths(side, coord, 0, depth)
-    jumps: dict = {}               # (equation, interface) -> {given: text}
+    plan = []                      # (unknown, its order, the equation that receives its conditions)
     for f in unknowns:
         q = max((lhs.order_in(coord, [f]) for lhs, _ in eqs), default=0)
         own = [c for c in conds if c["f"] == f]
@@ -353,16 +417,12 @@ def _interface_conditions(comp, geo, coord, wall, eqs, unknowns, pressures, cond
                 f"({', '.join(str(t) for t in targets)}); on a compound interval its interface "
                 "conditions need one target", where=", ".join(c["where"] for c in own),
                 fix="send all its conditions to one equation (into=...)", doc=_DOC)
-        i = targets[0]
+        plan.append((f, q, targets[0]))
+    comp.interface_checks = {}     # {interface: its rule, to be judged again by each plan}
+    rules = {cpos: interface_rules(comp, coord, cpos, eqs, plan, V) for cpos in geo.interfaces}
+    for f, q, i in plan:
         for cpos in geo.interfaces:
-            J = {}
-            if depth:
-                if (i, cpos) not in jumps:
-                    lhs, rhs = eqs[i]
-                    given = (lhs.free_fields() | as_expr(rhs).free_fields()) - V
-                    jumps[i, cpos] = given_jumps(comp, coord, cpos, given, depth)
-                J = jumps[i, cpos]
-            rule = interface_rule(comp, coord, cpos, f, q, i, eqs, V, J) if J else None
+            rule = rules[cpos][f]
             if rule is None:
                 items = []
                 d = f
@@ -370,9 +430,7 @@ def _interface_conditions(comp, geo, coord, wall, eqs, unknowns, pressures, cond
                     items.append(("value", d))
                     d = diff(d, coord)
             else:
-                items, note = rule
-                if note not in comp.notes:
-                    comp.notes.append(note)
+                items, jumping = rule
             for m, (kind, d) in enumerate(items):
                 if kind == "value":
                     jump = interp(d, coord, cpos, side="above") - interp(d, coord, cpos, side="below")
@@ -393,21 +451,17 @@ def _interface_conditions(comp, geo, coord, wall, eqs, unknowns, pressures, cond
                     text = f"flux {what} continuous"
                     rule_txt = (f"continuity of the flux {what} across the interface (divergence "
                                 f"form of [{i}] {comp.labels[i]}; "
-                                + ", ".join(sorted(g.name for g in J)) + " discontinuous there)")
+                                f"{jumping} discontinuous there)")
                 c = dict(cond=None, f=f, lhs=jump, rhs=rhs_c, text=text,
                          side=None, pos=cpos, interface=True, target=i,
                          where=f"interface {wall} = {_g(cpos)} (automatic)",
-                         boundary=f"interface {wall}={_g(cpos)}", rule=rule_txt)
+                         boundary=f"interface {wall}={_g(cpos)}", rule=rule_txt,
+                         check=comp.interface_checks[cpos])
                 conds.append(c)
                 assign.setdefault(i, []).append(c)
 
 
-def _lift_for(recipe: str, tau, basis, k: int):
-    if recipe == "cartesian":
-        return lift(tau, basis, -k)
-    if recipe in ("regular", "annulus"):
-        return lift(tau, basis, -k, lam=2)
-    raise AssertionError(recipe)
+_LEVEL = {"cartesian": 0, "regular": 2, "annulus": 2}      # lam of the lifts of an ordinary equation
 
 
 # Shown by explain(): the rule itself, never an internal test or tutorial file name.
@@ -417,6 +471,20 @@ _RULES = {"cartesian": "Chebyshev lift into the last modes",
           "shell": "first-order form: lap(f) -> div(grad(f) + rvec lift(tau_1, lam=1)), "
                    "lift(tau_2, lam=2) (one basis higher than tau_1: the Dedalus shell examples "
                    "lift both in lam=1, which has a spurious growing tau mode from N_r ~ 48)"}
+
+
+def _family_text(level: int, recipe: str = "cartesian", stress_free: bool = False) -> str:
+    """The family of the lifts, for explain(). ``stress_free``: only even derivatives in the wall
+    conditions; no false growing mode is known then."""
+    usual = "Chebyshev" if recipe == "cartesian" else f"lam={_LEVEL[recipe]}"
+    return _RULES[recipe] if level == _LEVEL[recipe] else (
+        f"lift into the last modes of the derivative basis lam={level} (with {usual} lifts a time-dependent equation of "
+        "order 4 or more can have false growing modes at this ratio of the radii)" if recipe != "cartesian" else
+        f"lift into the last modes of the derivative basis lam={level} (with {usual} lifts a beam, dt(q) - v = 0 and "
+        "dt(v) + ... + lap(lap(q)) = 0, can have false growing modes when it is damped)" if level == 1 else
+        f"lift into the last modes of the derivative basis lam={level} (with {usual} lifts an "
+        "equation of order 4 or more whose time derivative is not on its unknown alone, as in dt(lap(q)), "
+        + ("can lose digits at small time steps)" if stress_free else "can have false growing modes)"))
 
 
 def _refuse_order_drop(comp: Compiled, eqs, unknowns, pressures, conds, coord, n_walls) -> None:
@@ -540,6 +608,7 @@ def _place_taus(comp: Compiled, eqs, unknowns, V, ns):
                 c["rule"] = f"target given by into={c['cond'].into!r}"
             else:
                 if qmax == 0:
+                    _refuse_explicit_only(comp, eqs, labels, f, coord, c["text"], c["where"])
                     raise BoundaryConditionError(
                         f"{f.name} is not differentiated along {wall} in any implicit term: the "
                         f"condition '{c['text']}' has no equation to close", where=c["where"],
@@ -664,11 +733,17 @@ def _place_taus(comp: Compiled, eqs, unknowns, V, ns):
             L1 = lift(t1, basis, -1, lam=1)
             target = lap(f)
             if not any(n == target for n in lhs.walk()):
+                # lap(u/a): read with the number out; only this equation, refused before
+                view = _unit_view(lhs, (f,))
+                if any(n == target for n in view.walk()):
+                    lhs = view
+            if not any(n == target for n in lhs.walk()):
                 raise UnsupportedError(
                     f"shell: [{i}] {labels[i]} has no lap({f.name}) term to write in first-order "
                     "form", where=labels[i],
                     why="the shell recipe rewrites lap(f) as div(grad(f) + rvec lift(tau_1))",
-                    fix=f"write the diffusion of {f.name} as lap({f.name}), or use the IR", doc=_DOC)
+                    fix=f"write the diffusion of {f.name} with lap({f.name}): div(a*grad({f.name})) is "
+                        f"a*lap({f.name}) + dot(grad(a), grad({f.name}))", doc=_DOC)
             first = div(grad(f) + (outer(rv, L1) if f.rank == 1 else rv * L1))
             lhs = lhs.substitute({target: first}) + lift(t2, basis, -1, lam=2)   # B6: lam_1 + 1
             comp.taus.append(TauRecord(t1.name, f.name, c1["text"], c1["boundary"], i, -1, 1,
@@ -677,17 +752,24 @@ def _place_taus(comp: Compiled, eqs, unknowns, V, ns):
                                        c2["rule"] + "; lifted (lam=2, mode N-1)"))
         else:
             lifts = []
+            usual = _LEVEL[recipe]
+            level = tau_level(lhs, basis, unknowns, comp.eigenvalue,
+                              [x for j, (x, _) in enumerate(eqs) if j != i]) or usual
+            even = all(c["lhs"].order_in(coord) % 2 == 0 for c in lst if not c.get("interface"))
             for tau, c, k, piece in new:
+                if "check" in c:
+                    c["check"].attach(tau)
                 if piece is not None:
-                    lifts.append(lift(tau, basis, -k, piece=piece))
-                    rule = c["rule"] + f"; Chebyshev lift into the last modes of piece {piece}"
+                    lifts.append(lift(tau, basis, -k, lam=level, piece=piece))
+                    rule = c["rule"] + f"; {_family_text(level, stress_free=even)} of piece {piece}"
                 else:
-                    lifts.append(_lift_for(recipe, tau, basis, k))
-                    rule = c["rule"] + "; " + (_RULES[recipe] if not isinstance(basis, Laguerre) else
-                                               "Laguerre lift into the last modes of the derivative "
-                                               "basis of the equation (discretize/families.py)")
+                    lifts.append(lift(tau, basis, -k, lam=level))
+                    rule = c["rule"] + "; " + (_family_text(level, recipe, even) if level != usual else
+                                               _RULES[recipe] if not isinstance(basis, Laguerre) else
+                                               "Laguerre lift: the function of the wall condition "
+                                               "(discretize/galerkin_tau.py)")
                 comp.taus.append(TauRecord(tau.name, c["f"].name, c["text"], c["boundary"], i, -k,
-                                           0 if recipe == "cartesian" else 2, rule, piece))
+                                           level, rule, piece))
             lhs = lhs + add(*lifts)
         eqs[i] = (lhs, rhs)
     # incompressibility: gauge, integral constraint, divergence tau
@@ -702,7 +784,7 @@ def _place_taus(comp: Compiled, eqs, unknowns, V, ns):
                 continue
             if comp.eigenvalue is not None and comp.eigenvalue in lhs.free_parameters():
                 continue
-            dv = {n.args[0] for n in lhs.walk() if isinstance(n, Divergence)} & ws
+            dv = {_operand(n) for n in lhs.walk() if isinstance(n, Divergence)} & ws
             if dv:
                 cons.append((i, dv))
         if len(cons) != 1 or len(cons[0][1]) != 1:
@@ -717,7 +799,7 @@ def _place_taus(comp: Compiled, eqs, unknowns, V, ns):
         tq = Field(f"tau_{q.name}", Domain(comp.coordsys, []))
         lhs, rhs = eqs[ci]
         extra = [tq]
-        corr = None
+        corr = rule = None
         if wall is not None and w in tau_vars:
             ts = tau_vars[w]
             if recipe == "cartesian":
@@ -725,6 +807,16 @@ def _place_taus(comp: Compiled, eqs, unknowns, V, ns):
                 corr = dot(unit_vector(coord), lift(last, basis, -1))
                 corr_txt = (f"divergence tau dot(e{wall}, lift({last.name}, {wall}, -1)) (the "
                             f"velocity tau of the lowest lifted mode)")
+                mi = next((i for i, lst in assign.items() if any(c["f"] == w for c in lst)), None)
+                if mi is not None and comp.kind in ("IVP", "EVP"):
+                    rule = DivergenceTau(lhs, eqs[mi], tq, corr, w, coord, comp.bases, comp.ncc,
+                                         time=getattr(comp, "_time_candidate", None))
+                    corr_txt += f", {rule.text()}" if rule.text() else ""
+                elif comp.kind in ("IVP", "EVP"):
+                    warnings.warn(f"the momentum equation of {w.name} was not found, so the divergence tau "
+                                  "keeps coefficient 1: the discrete problem may have a growing mode that the "
+                                  "equations do not have on a fine horizontal grid.", CorrectnessWarning,
+                                  stacklevel=2)
             elif recipe == "shell":
                 corr = dot(rv, lift(ts[0][0], basis, -1, lam=1))
                 corr_txt = (f"divergence tau dot(rvec, lift({ts[0][0].name}, lam=1)) (first-order "
@@ -766,7 +858,10 @@ def _place_taus(comp: Compiled, eqs, unknowns, V, ns):
             corr_txt = "no divergence tau (no wall)"
         if corr is not None:
             extra.append(corr)
-        eqs[ci] = (lhs + add(*extra), rhs)
+        eqs[ci] = (lhs + add(*extra) if rule is None else rule.lhs(rule.amount()), rhs)
+        if rule is not None:
+            rule.warn()
+            comp.divergence_taus[ci] = rule
         gauges.append((tq, q))
         comp.gauge.append(
             f"Incompressibility recognized: {q.name} enters only through grad({q.name}) and has no "
@@ -805,13 +900,22 @@ def _place_taus(comp: Compiled, eqs, unknowns, V, ns):
                 doc=_DOC)
         (ci, (w,)), = cons
         last = tau_vars[w][-1][0]
-        eqs[ci] = (eqs[ci][0] + lift(last, basis, -1), eqs[ci][1])
+        plain, others = lift(last, basis, -1), tuple(f for f in unknowns if f not in (w, q))
+        mi = next(i for i, lst in assign.items() if any(c["f"] == w for c in lst))
+        rule = DivergenceTau(eqs[ci][0], eqs[mi], 0, plain, w, coord, comp.bases, comp.ncc, others,
+                             getattr(comp, "_time_candidate", None))
+        said = ""
+        if comp.kind in ("IVP", "EVP"):
+            comp.divergence_taus[ci], said = rule, rule.text()
+            rule.warn()
+        eqs[ci] = (rule.lhs(rule.amount()) if said else rule.plain, eqs[ci][1])
         comp.gauge.append(
             f"Normal-mode pressure recognized: {q.name} enters as i k {q.name} and "
             f"d{wall}({q.name}), no condition; [{ci}] {labels[ci]} is its constraint "
             f"(d{wall}({w.name}), no time derivative):")
         comp.gauge.append(f"  divergence tau lift({last.name}, {wall}, -1) (the last tau of the "
-                          f"wall-normal component {w.name}) added to [{ci}]; no gauge (k != 0 "
+                          f"wall-normal component {w.name}) added to [{ci}]"
+                          + (f", {said}" if said else "") + "; no gauge (k != 0 "
                           f"fixes {q.name}; k = 0 is refused as a singular pencil)")
     # written gauge of a closed geometry (native2): an equation "integ(q) = c" on a
     # geometry without walls (a streamfunction on a torus, Kolmogorov flow) is one equation more

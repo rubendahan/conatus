@@ -28,7 +28,7 @@ import math
 import numbers
 import warnings
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as dc_field
 from typing import Any
 
@@ -37,10 +37,12 @@ import scipy.linalg as sl
 import scipy.optimize as so
 
 from .._deprecation import renames
+from ..discretize.divergence_tau import frozen
 from ..discretize.layout import GroupItem
-from ..discretize.param_keys import problem_parameter_names
+from ..discretize.param_keys import judge_interfaces, problem_parameter_names
+from ..discretize.wall_value import judge_again, not_judged
 from ..discretize.plan import discretize
-from ..errors import ConvergenceError, OptionError, ParameterError, SpectralError, did_you_mean
+from ..errors import ConvergenceError, OptionError, ParameterError, RankError, SpectralError, did_you_mean
 from ..ir import expr as E
 from ..ir.problem import EVP, ProblemError
 from ..tolerances import NCC_TAIL_TOL, REQUIRED, require
@@ -50,6 +52,9 @@ from .plan_evp import pencil_rank
 __all__ = ["laurent_exponents", "ParametricEVP", "TrackedMode", "CriticalPoint", "critical"]
 
 RECON_TOL = 1e-10
+#: Relative step of the central difference of the divergence tau's coefficient in a parameter (its term is
+#: of the size of the truncation error, so the 1e-10 of this difference is far below rounding).
+TAU_STEP = 1e-5
 #: A Laurent coefficient entry is discarded when its modulus is at most this times the largest
 #: modulus of the same matrix entry over the sample plans (rounding of the DFT). The threshold is
 #: per entry, not a global amplitude threshold.
@@ -61,6 +66,97 @@ TRACK_TOL = 1e-13               # bordered-Newton stop |d sigma| <= TRACK_TOL ma
                                 # attainable floor, the residual of the tracked pair is returned
 TRACK_MAX_ITERATIONS = 30       # iteration cap of track(): reaching it raises ConvergenceError
 MULTIPLICITY_TOL = 1e-8         # singular values <= this x scale: multiple eigenvalue (declared note)
+#: track(): a bordered-Newton correction (of the eigenvalue, or of the vector relative to its
+#: size) larger than TRACK_CONTRACTION_MAX times the previous one means the iteration does not
+#: contract from its start: the start is outside the convergence region of the mode it was given,
+#: and the converged pair may lie on another branch (CorrectnessWarning and note).
+#: (18/12/2026): Orr-Sommerfeld Re = 1e4, alpha 0.5 -> 1.5 converged to 0.36105-0.09307i, the
+#: branch is at 0.25059-0.03281i, with an empty note. Measured on 22 jumps of that pencil (alpha
+#: steps 0.01 to 1.5): the 3 jumps to another branch reach a ratio 1.45 to 3.7; 16 of the 19 that
+#: stay on the branch stay below 0.8, the other three (1.09, 1.8 and 7.6, after 8 to 19 wandering
+#: iterations, alpha 1 -> 1.6, 1.8, 2.0) are warned although their result is right.
+#: Ratios are judged only while both corrections are above TRACK_JUMP_FLOOR x the stop
+#: (TRACK_TOL relative): near the stop, rounding sets the ratio.
+TRACK_CONTRACTION_MAX = 1.0
+TRACK_JUMP_FLOOR = 1e3
+#: track(): in every field (column group of an unknown, component; taus excluded) that carries the
+#: mode, the converged eigenvector must overlap the start vector, |x0_f^H x_f| / (|x0_f| |x_f|), by
+#: at least TRACK_OVERLAP_MIN (and so must the sum of these terms over the fields, divided by
+#: their number, which sees the fields' relative phase turn); below it the mode may belong to another
+#: branch: the step is subdivided (step halving), or warned when its start values are unknown.
+#: Each field is normalised by its own norm, so a change of unit of a field does not move it
+#: (main's decision, review g53: an overlap over all unknowns is unit-dependent). Alone it misses
+#: a contracting jump whose eigenfunction barely turns (Orr-Sommerfeld Re 1e4, N 64, alpha 1 -> 1.8
+#: from 0.936352-0.063252i: 0.959 in v, steps along a branch 0.911 and above); step halving
+#: catches that one by its eigenvalue.
+TRACK_OVERLAP_MIN = 0.8
+#: ... a field carries the mode when its norm, in the units that balance the pencil
+#: (evp.unit_column_factors, exact units), is at least TRACK_FIELD_SHARE times the largest field's,
+#: in the start and in the converged vector: a field at rounding level has no direction to compare.
+TRACK_FIELD_SHARE = 1e-6
+#: track() step halving (review g53, main's decision): the eigenvalue of one step and of two half
+#: steps must agree within TRACK_HALVING_TOL x (|sigma_start| + |sigma_step - sigma_start|), else
+#: the interval is halved again, at most TRACK_HALVING_DEPTH levels (2**depth steps). The reference
+#: scales with the eigenvalue, so neither a field unit nor the time unit moves the verdict (review
+#: g53 pass 2: a floor of 1 switched halving off when sigma ~ 1e-6, and 3 jumps went silent).
+TRACK_HALVING_TOL = 1e-7
+TRACK_HALVING_DEPTH = 6
+#: At unchanged parameters (least_stable(), and the modes critical() computes afresh) the refined pair is
+#: returned only when its residual (largest over the equations, each relative to the norm of its row times the
+#: largest unknown, every unknown in its own unit) is not above that of the pair it started from, or is below TRACK_RESIDUAL_FLOOR x eps, where rounding
+#: orders the two. Measured on 2298 refinements: with 100 the start is kept in none of 160 ordinary ones
+#: and in every one that the refinement spoiled (1e-6 to 50 times the eigenvalue); 1e4 missed one of those.
+#: Limit: a pair followed to other parameter values is not compared with anything. With rates far below 1 in
+#: the time unit, critical() ended on such a pair in 1 of 394 thresholds (0.012 % off, verified=True).
+TRACK_RESIDUAL_FLOOR = 100.0
+# parameter values of the vectors a pencil returned, kept for step halving (oldest dropped first)
+_ORIGINS_KEPT = 4096
+
+
+def _vector_key(x: np.ndarray) -> bytes:
+    """Digest of a vector's entries (the key of its recorded parameter values)."""
+    import hashlib
+    return hashlib.blake2b(np.ascontiguousarray(x, dtype=complex).tobytes(),
+                           digest_size=16).digest()
+
+
+def _check_start(start: Any, end: Mapping[str, Any]) -> None:
+    """Refuse a ``start=`` of track() that is not a mapping of finite numbers covering ``end``."""
+    from ..errors import InputTypeError, ParameterError
+    if not isinstance(start, Mapping):
+        raise InputTypeError(f"track(start=...): {type(start).__name__} given, a mapping of the "
+                             "parameter values of (sigma, x) expected",
+                             fix="start={" + ", ".join(f"{k!r}: ..." for k in end) + "}")
+    missing = [k for k in end if k not in start]
+    if missing:
+        raise ParameterError(f"track(start=...): no value for {missing}",
+                             why="the step is checked by halving between the start and the new "
+                                 "values of every parameter",
+                             fix="give every parameter of the pencil in start")
+    bad = [k for k in end if isinstance(start[k], bool) or not isinstance(start[k], numbers.Number)
+           or not np.isfinite(complex(start[k]))]
+    if bad:
+        raise InputTypeError(f"track(start=...): the values of {bad} are not finite numbers "
+                             f"({', '.join(repr(start[k]) for k in bad)})",
+                             fix="pass the parameter values as numbers")
+
+
+def _halving_start(start: Mapping[str, Any] | None, end: Mapping[str, Any]) -> dict | None:
+    """The start values for step halving, or None: unknown, other parameters, not numbers, or
+    the same values."""
+    if not isinstance(start, Mapping) or not set(end) <= set(start):
+        return None
+    if not all(isinstance(start[k], numbers.Number) and isinstance(end[k], numbers.Number)
+               for k in end):
+        return None
+    if all(start[k] == end[k] for k in end):
+        return None
+    return {k: start[k] for k in end}
+
+
+def _fmt_values(v: Mapping[str, Any]) -> str:
+    return ", ".join(f"{k} = {v[k]:.6g}" if isinstance(v[k], numbers.Real) else f"{k} = {v[k]}"
+                     for k in v)
 PATH_TOL = 1e-6                 # deformed contour: the mode found again within this (relative)
 PATH_SEPARATION = 0.05          # ... or within this fraction of its distance to the next eigenvalue
 PATH_DRIFT = 1e-2               # ... and never beyond this (relative to the spectrum's median modulus)
@@ -121,7 +217,7 @@ class TrackedMode:
     values: dict
     note: str = ""
     # resolution of the mode: its spectral tail (None: not
-    # measured: drift test set, no tau, spurious='none') and the warning sentence above
+    # measured: least_stable() with a drift test, no tau, spurious='none') and the warning sentence above
     # conatus.tolerances.UNRESOLVED_TAIL_TOL ("" otherwise)
     tail: float | None = None
     unresolved_note: str = ""
@@ -129,6 +225,8 @@ class TrackedMode:
     # X is x); None for a simple eigenvalue. ParametricEVP.sensitivity reads the branch slopes
     # from it (GPT numerical review GL6)
     eigenspace: tuple | None = dc_field(default=None, repr=False, compare=False)
+    # |d sigma| of the last bordered-Newton step (the accuracy track() can claim; step halving)
+    last_correction: float = dc_field(default=0.0, repr=False, compare=False)
 
     def __repr__(self) -> str:
         vals = ", ".join(f"{k}={float(np.real(v)):.10g}" for k, v in self.values.items())
@@ -143,6 +241,67 @@ class TrackedMode:
                 + ("" if self.tail is None else f"; spectral tail {self.tail:.1e}")
                 + (f"\n  WARNING: {self.unresolved_note}" if self.unresolved_note else "")
                 + (f"\n  {self.note}" if self.note else ""))
+
+
+def _field_overlap(x0: np.ndarray, x: np.ndarray, groups: np.ndarray, factors: np.ndarray,
+                   fields: np.ndarray) -> float:
+    """Overlap of two eigenvectors that does not depend on the unit of a field: the smaller of
+    (1) the least |x0_f^H x_f| / (|x0_f| |x_f|) over the fields f (column groups among the
+    ``fields`` columns) that carry the mode in both vectors (TRACK_FIELD_SHARE of the largest
+    field, in the balanced units ``factors``), and (2) |sum_f x0_f^H x_f / (|x0_f| |x_f|)| / (number
+    of those fields), each field normalised by its own norm: (2) also sees the relative phase of the
+    fields turn. 1 when no field qualifies."""
+    ids = np.unique(groups[fields])
+    if not ids.size:
+        return 1.0
+
+    def share(v):
+        nb = np.array([np.linalg.norm(factors[fields & (groups == g)] * v[fields & (groups == g)])
+                       for g in ids])
+        return nb / nb.max() if nb.max() > 0 else nb
+    carry = (share(x0) >= TRACK_FIELD_SHARE) & (share(x) >= TRACK_FIELD_SHARE)
+    if not carry.any():
+        return 1.0
+    terms = []
+    for g in ids[carry]:
+        sel = fields & (groups == g)
+        a, b = x0[sel], x[sel]
+        terms.append(np.vdot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+    terms = np.asarray(terms)
+    return float(min(np.abs(terms).min(), abs(terms.sum()) / terms.size))
+
+
+def _track_jump_note(corrections: list[tuple[float, float]], tol: float, size: float,
+                     start: complex, end: complex, overlap: float = 1.0) -> str:
+    """The sentence of a possible branch jump of track(), "" when Newton contracted from the start
+    and the converged vector overlaps the start vector by at least TRACK_OVERLAP_MIN.
+
+    ``corrections``: (|d sigma|, |d x| / |x|) of each step. Newton started inside the convergence
+    region of the mode it was given reduces its corrections at every step (quadratically near the
+    end). A correction larger than TRACK_CONTRACTION_MAX times the previous one, while both are
+    above the rounding band (TRACK_JUMP_FLOOR x tol, relative to ``size`` for sigma), means the
+    start was outside that region: the iteration wandered and the pair it converged to may belong
+    to another branch."""
+    worst = 0.0
+    for (s0, x0), (s1, x1) in zip(corrections[:-1], corrections[1:], strict=True):
+        if s0 > TRACK_JUMP_FLOOR * tol * size and s1 > TRACK_JUMP_FLOOR * tol * size:
+            worst = max(worst, s1 / s0)
+        if x0 > TRACK_JUMP_FLOOR * tol and x1 > TRACK_JUMP_FLOOR * tol:
+            worst = max(worst, x1 / x0)
+    why = []
+    if worst > TRACK_CONTRACTION_MAX:
+        why.append(f"the bordered Newton did not contract from the start (a correction "
+                   f"{worst:.2g} x the previous one, above TRACK_CONTRACTION_MAX = "
+                   f"{TRACK_CONTRACTION_MAX:g})")
+    if not overlap >= TRACK_OVERLAP_MIN:                  # NaN counts as a jump
+        why.append(f"the converged eigenvector overlaps the start vector by {overlap:.2f} "
+                   f"(|x0^H x| / (|x0| |x|) field by field, each field normalised by its own "
+                   f"norm, below TRACK_OVERLAP_MIN = {TRACK_OVERLAP_MIN:g})")
+    if not why:
+        return ""
+    return ("possible branch jump: " + " and ".join(why) + f"; sigma moved from {start:.6g} to "
+            f"{end:.6g} in {len(corrections)} iterations, so the converged mode may belong to "
+            "another branch; track in smaller parameter steps from the last converged mode")
 
 
 GROWTH = {"real": lambda s: s.real, "imag": lambda s: s.imag}
@@ -228,6 +387,8 @@ class ParametricEVP:
             getattr(problem, "growth", None), getattr(problem, "growth_why", None))
         self.declared: dict[str, Any] = {}
         self.drift: tuple | None = None
+        # native layer: the same pencil at 2N/3, built when a far mode is in doubt without a drift pencil
+        self._coarser: Callable[[], ParametricEVP | None] | None = None
         # spectral-tail spurious-mode flag of least_stable / critical: "tail"
         # (default) or "none"; set by m.parametric(spurious=) / lin.parametric(spurious=)
         from .spurious import check_spurious
@@ -241,6 +402,13 @@ class ParametricEVP:
                 raise ProblemError(f"parameter {p.name} needs a nonzero nominal value (it sets the scale)")
         # declared functions of parameters -> internal pencil coordinates g_i
         self.derived: dict[str, E.Expr] = {}
+        # the divergence tau (discretize/divergence_tau.py): this pencil has coefficient 1, and
+        # _at_values gives the one with a coefficient where the values need it
+        self._tau_rules = {i: r.at(r.values, self.ncc) for i, r in getattr(problem, "divergence_taus", {}).items()}
+        self._tau_factors = dict(getattr(problem, "_tau_factors", {}))     # {parameter: rule}
+        self._scaled: ParametricEVP | None = None
+        self._declared_derived = tuple(derived)
+        problem = frozen(problem, dict.fromkeys(self._tau_rules, 0.0))
         subst = {}
         for d in derived:
             d = E.as_expr(d)
@@ -255,7 +423,7 @@ class ParametricEVP:
         # parameters still present after the substitution (a pencil parameter used only through a
         # derived coordinate, e.g. Ta in sqrt(Ta), is not a key discretize accepts)
         self._pnames = problem_parameter_names(self.problem)
-        self._g = tuple(subst.values())
+        self._g = tuple(subst.values()) + tuple(E.Parameter(n, 1.0) for n in self._tau_factors)
         kparams = set(self.wavenumbers.values())
         self._pen = tuple(p for p in self.params if p not in kparams) + self._g
         self.p0 = {p.name: p.value for p in self.params + self._g}
@@ -272,9 +440,10 @@ class ParametricEVP:
                 ex |= e
             self.exponents[p.name] = tuple(range(min(ex), max(ex) + 1))
         if self.wavenumbers:
-            plan = discretize(self.problem, ncc=self.ncc, params={**self.fixed, **{
-                q.name: q.value for q in self._pen if q.name in self._pnames}},
-                ncc_cutoff=self.ncc_cutoff, ncc_tail_tol=self.ncc_tail_tol)
+            with not_judged():
+                plan = discretize(self.problem, ncc=self.ncc, params={**self.fixed, **{
+                    q.name: q.value for q in self._pen if q.name in self._pnames}},
+                    ncc_cutoff=self.ncc_cutoff, ncc_tail_tol=self.ncc_tail_tol)
             fnames = [d.coord.name for d in plan.layout.fdirs]
             unknown = [n for n in self.wavenumbers if n not in fnames]
             if unknown:
@@ -284,7 +453,18 @@ class ParametricEVP:
             for n, q in self.wavenumbers.items():
                 self.exponents[q.name] = tuple(range(0, degs[self._kaxis[n]] + 1))
         self._pen = self._pen + tuple(self.wavenumbers.values())
+        # the parameters read by the last judgement of the interface conditions, and their values
+        self._judged: dict[str, Any] | None = None
         self._build()
+        from ..discretize.conditioning import judge_rates
+        try:
+            said = judge_rates(*self._layout_of[:2], self.gm0)
+        except RankError as error:              # a pencil of check_path gives no eigenvalue to the user: what is
+            if not getattr(self.source, "_compared_only", False):      # returned comes from another one, judged itself
+                raise
+            said = "not refused, this pencil is only compared with: " + str(error).split("\n")[0]
+        if said:
+            self.rank_check = f"{self.rank_check}; {said}"
         # the given callables sampled off the grid, once, at the first plan
         from ..resolution import _aliased_text, data_alias_probe, warn_aliased
         aliased = _aliased_text(data_alias_probe(self._layout_of[0]))
@@ -295,10 +475,11 @@ class ParametricEVP:
     # ------------------------------------------------------------------ assembly
     def _plan_mats(self, values: Mapping[str, Any]):
         kn = {q.name for q in self.wavenumbers.values()}
-        plan = discretize(self.problem, ncc=self.ncc,
-                          params={**self.fixed, **{k: v for k, v in values.items()
-                                                   if k not in kn and k in self._pnames}},
-                          ncc_cutoff=self.ncc_cutoff, ncc_tail_tol=self.ncc_tail_tol)
+        with not_judged():                      # the values at the walls: at the point asked for (matrices)
+            plan = discretize(self.problem, ncc=self.ncc,
+                              params={**self.fixed, **{k: v for k, v in values.items()
+                                                       if k not in kn and k in self._pnames}},
+                              ncc_cutoff=self.ncc_cutoff, ncc_tail_tol=self.ncc_tail_tol)
         group = self._group
         if group is None:
             if self.wavenumbers:     # first group with k > 0 along every wavenumber direction
@@ -379,7 +560,7 @@ class ParametricEVP:
         # independent real check point, never a sampling point
         check = {p.name: p.value * (1.0 + 0.137 * (i + 1)) for i, p in enumerate(self.params)}
         gm = self._plan_mats(self._internal(check))
-        L, M = self.matrices(**check)
+        L, M = self._evaluate(check)
         # np.max and "not <=": a NaN entry of L(p) or M(p) is no pass (review of the audit
         # "assurances": Python's max(1e-17, nan) and nan > tol both hid it)
         # row by row, relative to the row's largest entry over the sample plans (GL1: relative to
@@ -432,7 +613,39 @@ class ParametricEVP:
         out = {p.name: values[p.name] for p in self.params}
         for g, d in self.derived.items():
             out[g] = _eval_param_expr(d, out)
+        for g, rule in self._tau_factors.items():
+            out[g] = self._tau_amount(rule, out)
         return out
+
+    def _tau_amount(self, rule: Any, values: Mapping[str, Any]) -> float:
+        """The factor of the divergence tau's term at these values. A wavenumber that is a parameter
+        counts at its value, another periodic direction at the largest one of the grid."""
+        k2 = sum(abs(values[self.wavenumbers[c].name]) ** 2 if c in self.wavenumbers else v
+                 for c, v in rule.k2.items())
+        names = {p.name for p in self.params}
+        at = {**self.fixed, **{k: v.real if isinstance(v, complex) else v for k, v in values.items() if k in names}}
+        why = rule.ratio(at, k2)[2]
+        if why and why != rule.ratio()[2]:              # not said for the declared values
+            rule.at(at).warn(late=True)
+        return rule.amount(at, k2)
+
+    def _at_values(self, values: Mapping[str, Any]) -> ParametricEVP:
+        """The pencil whose divergence tau suits these values: this one with coefficient 1, else one with
+        the coefficient as a further coordinate (built at first use). The choice reads the values
+        only, never the ones before."""
+        if not self._tau_rules or not any(self._tau_amount(r, self._internal(values))
+                                          for r in self._tau_rules.values()):
+            return self
+        if self._scaled is None:
+            names = {i: f"[divergence tau {i}]" for i in self._tau_rules}
+            src = frozen(self.source, {i: E.Parameter(n, 1.0) for i, n in names.items()})
+            src._compared_only = getattr(self.source, "_compared_only", False)
+            src._tau_factors = {names[i]: r for i, r in self._tau_rules.items()}
+            self._scaled = ParametricEVP(
+                src, self.params, ncc=self.ncc, group=self._group, reduced=self.reduced, fixed=self.fixed,
+                ncc_cutoff=self.ncc_cutoff, ncc_tail_tol=self.ncc_tail_tol, derived=self._declared_derived,
+                wavenumbers=self.wavenumbers, spurious=self.spurious)
+        return self._scaled
 
     def _t(self, values: Mapping[str, Any]) -> dict:
         v = self._internal(values)
@@ -441,8 +654,23 @@ class ParametricEVP:
     def matrices(self, **values) -> tuple[np.ndarray, np.ndarray]:
         """Dense L, M at the given parameter values (all parameters must be given). Refused where
         the coefficient entries discarded at rounding level (ENTRY_DROP_TOL) could contribute
-        more than RECON_TOL of the pencil."""
+        more than RECON_TOL of the pencil, or where the interface conditions of a compound interval
+        that the pencil holds are not those of its equations at these values."""
+        here = self._at_values(values)
+        here._judge_walls(values)
+        return here._evaluate(values)
+
+    def _judge_walls(self, values: Mapping[str, Any]) -> None:
+        """The values imposed at walls where the diffusion vanishes, at this point of the pencil."""
+        judge_again(self._layout_of[0], {**self.fixed, **self._internal(values)})
+
+    def _evaluate(self, values: Mapping[str, Any]) -> tuple[np.ndarray, np.ndarray]:
+        """``matrices`` of this pencil, with its own coefficient of the divergence tau."""
         t = self._t(values)
+        now = {**self.fixed, **values}
+        if self._judged is None or any(now.get(n) != v for n, v in self._judged.items()):
+            data = getattr(self._layout_of[0].params, "data", None)
+            self._judged = {n: now.get(n) for n in judge_interfaces(self.problem, now, data)}
         names = [p.name for p in self._pen]
         L = np.zeros(self.gm0.shape, complex)
         M = np.zeros(self.gm0.shape, complex)
@@ -455,7 +683,7 @@ class ParametricEVP:
             # evaluated pencil, |L| and |M| times the eigenvalue unit (a row of L that vanishes at
             # this value, s u = p u at p = 0, is measured against its M entry), so the answer does
             # not depend on a factor on another equation or on an unrelated block
-            from .evp import eigen_scale
+            from .._kernels.pencil import eigen_scale
             bL = sum(abs(np.prod([t[n] ** e for n, e in zip(names, ex, strict=True)])) * b[0]
                      for ex, b in self._dropped_bound.items())
             bM = sum(abs(np.prod([t[n] ** e for n, e in zip(names, ex, strict=True)])) * b[1]
@@ -549,6 +777,9 @@ class ParametricEVP:
                                      + ", ".join(p.name for p in self.params),
                                  fix="use one of the pencil parameters."
                                      + did_you_mean(name, [p.name for p in self.params]))
+        here = self._at_values(values)
+        if here is not self:
+            return here.derivative(name, **values)
         t = self._t(values)
         pen = [p.name for p in self._pen]
         dL = np.zeros(self.gm0.shape, complex)
@@ -564,35 +795,262 @@ class ParametricEVP:
                 if dg != 0:
                     a, b = self._partial(pen.index(g), t)
                     dL, dM = dL + dg * a, dM + dg * b
+        for g, rule in self._tau_factors.items():
+            h = TAU_STEP * abs(values[name])
+            up, down = (self._tau_amount(rule, {**values, name: values[name] + e}) for e in (h, -h))
+            if h and up and down and up != down:
+                a, b = self._partial(pen.index(g), t)
+                dL, dM = dL + (up - down) / (2 * h) * a, dM + (up - down) / (2 * h) * b
         return dL, dM
 
     def solve(self, *, left: bool = False, **values) -> EVPResult:
-        """All eigenvalues (dense QZ) at the given values."""
+        """All eigenvalues (dense QZ) at the given values, in the solver's order, with the spectral-tail
+        test of ``eigenvalues()``: ``res.order()[0]`` is the least stable mode by the declared growth, tau and
+        unresolved modes (spectral tail) are flagged and ranked last, and a set-aside or unresolved
+        first mode is said with a warning. Every mode is returned: the drift pencil of
+        :meth:`set_drift` is applied by :meth:`least_stable` and :func:`critical`."""
+        from .plan_evp import _annotate
+        from .spurious import check_selected, flag
+        r = self._solve(values, left)
+        _annotate(r, self._layout_of[0], False)
+        if self.growth is not None:
+            r.growth, r.growth_note = self.growth, self.growth_note
+        if self.drift is not None and r.filter_note is not None:
+            r.filter_note = ("every mode returned: the drift pencil is applied by least_stable() and "
+                             "critical(), not by solve()")
+        layout = self._tail_layout() if self.spurious == "tail" else None
+        flag(r, layout, "spectral-tail spurious-mode flag off (spurious='none')"
+             if self.spurious != "tail" else self._tail_why,
+             None if layout is None or r.vectors is None else self._unit_scale(r.vectors.shape[0]))
+        r._faster_with = {"coarser": lambda: self._coarser_spectrum(r._at)}
+        check_selected(r)
+        del r._faster_with
+        return r
+
+    def _solve(self, values: Mapping[str, Any], left: bool = False) -> EVPResult:
+        """:meth:`solve` without its checks, for the callers that make their own selection."""
         L, M = self.matrices(**values)
-        from .evp import pencil_groups
+        from .._kernels.pencil import pencil_groups
         r = solve_dense(L, M, left=left, label=f"{self.gm0.label} at {values}",
                         groups=pencil_groups(self.gm0) if hasattr(self.gm0, "rows") else None)
         r.log.insert(0, self.rank_check)
+        r._at = dict(values)
+        if r.vectors is not None:
+            for j in range(r.vectors.shape[1]):
+                self._remember(values, r.vectors[:, j])
         return r
 
     @renames("conatus.solvers.parametric:ParametricEVP.track")
     def track(self, sigma: complex, x: np.ndarray, *, left: bool = True, tol: float = TRACK_TOL,
-              max_iterations: int = TRACK_MAX_ITERATIONS, **values) -> TrackedMode:
+              max_iterations: int = TRACK_MAX_ITERATIONS, start: Mapping[str, Any] | None = None,
+              **values) -> TrackedMode:
         """Follow the eigenpair near (sigma, x) at new parameter values by bordered Newton.
 
         A multiple (semisimple) eigenvalue, e.g. the (cos, sin) pair of a RealFourier group of a
         reflection-symmetric problem, makes the bordered matrix singular (it used to raise, or
         with rcond just above zero only warn). This is detected (rcond < eps), the eigenspace is
         read off the SVD of L + sigma M, and the returned vector is a *declared* member of it: the
-        one continuing the given x (w^H x = 1 with w = x, and orthogonal to the rest of the
+        one continuing the given x (w^H x = 1 with w = x in the balanced units of the fields, and orthogonal to the rest of the
         eigenspace), obtained by Gauss-Newton with one border row per extra dimension. The
         multiplicity and this choice are stated in ``TrackedMode.note``.
 
         ``tol`` / ``max_iterations``: declared defaults :data:`TRACK_TOL` (stop at the attainable
         floor, residual returned) and :data:`TRACK_MAX_ITERATIONS` (cap: raises when reached).
-        ``maxit`` is the refused former name of ``max_iterations`` (refused since 0.3)."""
+        ``maxit`` is the refused former name of ``max_iterations`` (refused since 0.3).
+
+        Step halving: when the parameter values of (sigma, x) are known (``start``, or recorded by
+        this pencil when x came out of its solve() or track()), the step is also taken as two half
+        steps. If their eigenvalue and that of the single step differ by more than
+        TRACK_HALVING_TOL x (|sigma| + |sigma_step - sigma|), or the single step tripped the
+        contraction or the eigenvector-overlap test, the interval is halved again, down to
+        TRACK_HALVING_DEPTH levels. Agreement there returns the subdivided result, said in the
+        note; no agreement at the cap warns (CorrectnessWarning) that the branch was not followed
+        reliably and returns the best estimate. The test compares eigenvalues, so it does not
+        depend on the units of the fields or of time. ``start`` must be a mapping of finite numbers
+        covering the tracked parameters (refused otherwise). Unknown start values: one step, whose
+        contraction and overlap tests warn, and the note says it was not checked by halving.
+
+        A mode followed whose spectral tail is above ``SPURIOUS_TAIL_TOL`` (a tau mode, or one this
+        pencil does not resolve) is said in ``TrackedMode.unresolved_note`` and warned."""
+        m = self._track(sigma, x, left=left, tol=tol, max_iterations=max_iterations, start=start,
+                        **values)
+        from ..tolerances import SPURIOUS_TAIL_TOL
+        self._judge_tail(m, "the mode followed by track(), a tau mode of the discretization or one this "
+                         f"N does not hold (tail above SPURIOUS_TAIL_TOL = {SPURIOUS_TAIL_TOL:g})",
+                         SPURIOUS_TAIL_TOL)
+        return m
+
+    def _track(self, sigma: complex, x: np.ndarray, *, left: bool = True, tol: float = TRACK_TOL,
+               max_iterations: int = TRACK_MAX_ITERATIONS, start: Mapping[str, Any] | None = None,
+               **values) -> TrackedMode:
+        """:meth:`track` without the verdict on the spectral tail (callers that judge it themselves)."""
+        self._pencils: dict | None = {}
+        try:
+            return self._track_steps(sigma, x, left, tol, max_iterations, start, values)
+        finally:
+            self._pencils = None
+
+    def _track_steps(self, sigma: complex, x: np.ndarray, left: bool, tol: float,
+                     max_iterations: int, start: Mapping[str, Any] | None,
+                     values: Mapping[str, Any]) -> TrackedMode:
+        """The single step of :meth:`_track` and its halving."""
+        from ..errors import CorrectnessWarning, _warn_user
+        if start is not None:
+            _check_start(start, values)
+        else:
+            start = self._origin(x)
+        full, jump = self._newton(sigma, x, left, tol, max_iterations, values)
+        if start is not None and all(start.get(k) == v for k, v in values.items()):
+            full, jump = self._not_worse(sigma, x, left, tol, values, full, jump)
+        a = _halving_start(start, values)
+        if a is None:
+            if jump:
+                _warn_user(f"track() at {values}: " + jump, CorrectnessWarning)
+            unchecked = "" if start is not None and all(
+                start.get(k) == v for k, v in values.items()) else (
+                "step not checked by step halving: the parameter values of (sigma, x) are not "
+                "known (x was not returned by this pencil's solve() or track(); pass start=)")
+            full.note = "; ".join(t for t in (full.note, jump, unchecked) if t)
+            self._remember(full.values, full.x)
+            return full
+        mode, ok, steps, depth = self._follow(sigma, x, a, dict(values), full, jump, 0, left,
+                                              tol, max_iterations, True)
+        if steps > 1:
+            what = (f"step halving: one step from {_fmt_values(a)} reached sigma = "
+                    f"{full.sigma:.10g}, {steps} steps (depth {depth}) reach {mode.sigma:.10g}"
+                    + (f"; the single step: {jump}" if jump else ""))
+            if ok:
+                text = (f"the step was subdivided ({what}); each subdivided step agrees with its "
+                        f"two halves within TRACK_HALVING_TOL = {TRACK_HALVING_TOL:g}: that "
+                        "branch is returned")
+            else:
+                text = (f"branch not followed reliably ({what}); the halves still disagree at "
+                        f"TRACK_HALVING_DEPTH = {TRACK_HALVING_DEPTH}: the best estimate is "
+                        "returned; track in smaller parameter steps")
+                _warn_user(f"track() at {values}: " + text, CorrectnessWarning)
+            mode.note = "; ".join(t for t in (mode.note, text) if t)
+        self._remember(mode.values, mode.x)
+        return mode
+
+    def _not_worse(self, sigma: complex, x: np.ndarray, left: bool, tol: float, values: Mapping[str, Any],
+                   full: TrackedMode, jump: str) -> tuple[TrackedMode, str]:
+        """(mode, jump sentence): the refined pair ``full``, or the pair (sigma, x) it started from when that one
+        solves the same pencil better. A refinement can spoil a pair: with |sigma| far below the rate of the
+        time unit in use, the rows held by sigma M are at rounding level in L + sigma M, hundreds of
+        singular values look like zero, and Newton is led to a least-squares compromise that is no
+        eigenvalue (0.5 % off without a word, or 50 times off)."""
+        from .._kernels.pencil import row_residual
+        L, M, _, _, ufac = self._balanced(values)[:5]
+        before, after = row_residual(L, M, np.array([complex(sigma), full.sigma]),
+                                     np.column_stack([ufac * x, ufac * full.x]))
+        if after <= max(before, TRACK_RESIDUAL_FLOOR * np.finfo(float).eps):       # NaN: the start is kept
+            return full, jump
+        kept, _ = self._newton(sigma, x, left, tol, 0, values, refine=False)
+        # the false null space that led Newton astray is no proof of a multiple eigenvalue
+        doubt = "" if kept.eigenspace is None else (
+            f"{kept.eigenspace[0].shape[1]} singular values of L + sigma M are at rounding level: the eigenvalue may "
+            "be multiple, or only small in this time unit; sensitivity() and branch_slopes() are to be checked "
+            "in a time unit where the eigenvalue is near 1")
+        kept.note = "; ".join(t for t in (doubt, (
+            f"the computed eigenpair is returned without Newton refinement, which made it worse (largest relative "
+            f"residual of an equation {before:.1e} before, {after:.1e} after)")) if t)
+        return kept, ""
+
+    def _follow(self, sigma, x, a, b, full, jump, depth, left, tol, max_iterations, at_end):
+        """(mode at b, agreed, number of steps, depth reached) following (sigma, x) from the
+        values a to b; ``full`` / ``jump``: the single step a -> b and its jump sentence. A step
+        is accepted when its two halves reach the same eigenvalue and it tripped no jump test."""
+        m = {k: (a[k] + b[k]) / 2 for k in b}
+        h1, j1 = self._newton(sigma, x, False, tol, max_iterations, m)
+        h2, _ = self._newton(h1.sigma, h1.x, left and at_end, tol, max_iterations, b)
+        ref = abs(sigma) + abs(full.sigma - sigma)          # no floor: unit-free (D7)
+        # ... but never finer than the three Newton runs deliver: TRACK_JUMP_FLOOR x their last
+        # sigma corrections, in sigma's own units (main's decision, review g53 pass 3: a band
+        # tol max(|sigma|, 1) brought the floor of 1 back and missed the jumps at time unit 1e-9;
+        # without a band a mode crossing sigma = 0, as critical() follows, was halved to the cap)
+        band = TRACK_JUMP_FLOOR * (full.last_correction + h1.last_correction
+                                   + h2.last_correction)
+        agree = abs(full.sigma - h2.sigma) <= TRACK_HALVING_TOL * ref + band
+        if agree and not jump:
+            return full, True, 1, depth
+        if depth + 1 >= TRACK_HALVING_DEPTH:
+            return h2, False, 2, depth + 1
+        r1, ok1, n1, d1 = self._follow(sigma, x, a, m, h1, j1, depth + 1, left, tol,
+                                       max_iterations, False)
+        f2, j2 = self._newton(r1.sigma, r1.x, left and at_end, tol, max_iterations, b)
+        r2, ok2, n2, d2 = self._follow(r1.sigma, r1.x, m, b, f2, j2, depth + 1, left, tol,
+                                       max_iterations, at_end)
+        return r2, ok1 and ok2, n1 + n2, max(d1, d2)
+
+    def _remember(self, values: Mapping[str, Any], x: np.ndarray) -> None:
+        """Record the parameter values of a vector this pencil returned (for step halving)."""
+        memo = self.__dict__.setdefault("_origins", {})
+        memo[_vector_key(x)] = dict(values)
+        while len(memo) > _ORIGINS_KEPT:
+            memo.pop(next(iter(memo)))
+
+    def _origin(self, x: np.ndarray) -> dict | None:
+        """The parameter values of a vector this pencil returned, None if unknown."""
+        return self.__dict__.get("_origins", {}).get(_vector_key(x))
+
+    def _balanced(self, values: Mapping[str, Any]) -> tuple:
+        """The pencil at ``values`` as :meth:`_newton` solves it: (L, M) balanced, (L, M) in the user's
+        units, column factors, row factors, which columns are fields, column groups. The last two are
+        kept during one :meth:`_track`: step halving returns to the end point of the whole step. Not
+        to be written to."""
+        kept = getattr(self, "_pencils", None)
+        key = _values_key(values)
+        if kept is not None and key in kept:
+            return kept[key]
         L, M = self.matrices(**values)
         L, M = L.astype(complex), M.astype(complex)
+        n = L.shape[0]
+        # fields (column groups of the unknowns, taus apart) and their exact units: Newton runs on
+        # the pencil balanced by them (columns), by its rows, and with each tau column scaled to
+        # unit largest entry, so neither its path (normalisation, singular-border test) nor the
+        # jump checks depend on the unit of a field or the scale of an equation (review g53,
+        # main's decision D7: a second field in units 1e-6 had set off the multiplicity branch,
+        # through the tau columns whose factor stayed 1 while the fields' moved)
+        from .._kernels.pencil import _abs_csc, _infer_groups, pencil_groups, unit_column_factors
+        aL, aM = _abs_csc(L), _abs_csc(M)
+        pg = pencil_groups(self.gm0) if hasattr(self.gm0, "rows") else None
+        cgroups = np.asarray(pg[1]) if pg is not None else _infer_groups(aL, aM)[1]
+        # a tau or lift column is a residual, its size and phase are no direction of the mode (on
+        # Orr-Sommerfeld they turn by 90 degrees along a branch); a converged mode the taus
+        # dominate is caught by the spectral-tail test below
+        cols = getattr(self.gm0, "cols", None)
+        if cols is not None and len(cols) == n:
+            fcols = np.array([c[2] != "tau" for c in cols])
+        else:
+            from .._kernels.pencil import _lift_columns
+            fcols = ~_lift_columns(aL, aM)
+        ufac = np.asarray(unit_column_factors(L, M, pg, every=True), float).copy()
+        Lr, Mr = L, M                              # the pencil in the user's units
+        L, M = L / ufac, M / ufac                  # field columns in balanced units
+        absf = np.maximum(np.abs(L[:, fcols]).max(axis=1, initial=0.0),
+                          np.abs(M[:, fcols]).max(axis=1, initial=0.0))
+        absa = np.maximum(np.abs(L).max(axis=1, initial=0.0), np.abs(M).max(axis=1, initial=0.0))
+        rsc = np.where(absf > 0, absf, np.where(absa > 0, absa, 1.0))
+        L, M = L / rsc[:, None], M / rsc[:, None]
+        tcol = np.maximum(np.abs(L[:, ~fcols]).max(axis=0, initial=0.0),
+                          np.abs(M[:, ~fcols]).max(axis=0, initial=0.0))
+        tcol[tcol == 0] = 1.0
+        L[:, ~fcols] /= tcol
+        M[:, ~fcols] /= tcol
+        ufac[~fcols] *= tcol                       # x_b = ufac x, every column
+        out = (L, M, Lr, Mr, ufac, rsc, fcols, cgroups)
+        if kept is not None:
+            while len(kept) >= 2:
+                kept.pop(next(iter(kept)))
+            kept[key] = out
+        return out
+
+    def _newton(self, sigma: complex, x: np.ndarray, left: bool, tol: float,
+                max_iterations: int, values: Mapping[str, Any],
+                refine: bool = True) -> tuple[TrackedMode, str]:
+        """One bordered-Newton step to ``values``: (mode, sentence of the contraction and overlap
+        tests, "" when neither fired). ``refine`` False: the pair as given, with its left vector."""
+        L, M, Lr, Mr, ufac, rsc, fcols, cgroups = self._balanced(values)
         n = L.shape[0]
         # the floor of the relative stop test and of the multiplicity scale stays 1 in the unit of
         # the eigenvalue (critic review of the invariance audit: a floor from the pencil, eps
@@ -603,12 +1061,17 @@ class ParametricEVP:
         # test_track_multiple then failed (bordered Newton singular), so the unit stays 1; the
         # starting value comes from the balanced dense solve, accurate in any unit
         unit = 1.0
-        w = np.asarray(x, complex) / np.vdot(x, x)
-        x = np.asarray(x, complex) / np.vdot(w, x)
-        s = complex(sigma)
+        xb = ufac * np.asarray(x, complex)
+        xf = np.where(fcols, xb, 0)
+        w = xf / np.vdot(xf, xf)                   # w^H x = 1 over the fields, balanced units
+        x = xb / np.vdot(w, xb)
+        x_start = x.copy()                         # for the eigenvector-overlap check
+        s = np.complex128(sigma)                   # one type, refined or not
         extra = np.zeros((0, n), complex)          # extra border rows (multiple eigenvalue)
         note = ""
-        for it in range(1, max_iterations + 1):  # noqa: B007 -- read after the loop
+        corrections: list[tuple[float, float]] = []  # (|d sigma|, |d x|/|x|) per step (jump check)
+        it = 0
+        for it in range(1, max_iterations + 1 if refine else 1):  # noqa: B007 -- read after the loop
             A = L + s * M
             J = np.zeros((n + 1 + extra.shape[0], n + 1), complex)
             J[:n, :n] = A
@@ -629,21 +1092,24 @@ class ParametricEVP:
                     continue
             x = x + d[:n]
             s = s + d[n]
+            # the vector correction over the fields: a tau entry is a residual, not the mode
+            corrections.append((abs(d[n]), float(np.linalg.norm(d[:n][fcols])
+                                                 / np.linalg.norm(x[fcols]))))
             if abs(d[n]) <= tol * max(abs(s), unit) and np.linalg.norm(d[:n]) <= 1e3 * tol * np.linalg.norm(x):
                 break
             if abs(d[n]) <= tol * max(abs(s), unit) and not extra.shape[0]:
                 break
         else:
-            raise ConvergenceError(
-                f"eigenpair tracking did not converge in {max_iterations} iterations at {values}",
-                why="the starting eigenpair is too far from the tracked mode at these values "
-                    "(large parameter step, or a mode crossing)",
-                fix="track in smaller parameter steps from the last converged mode, or restart "
-                    "from least_stable(...) at the new values")
-        A = L + s * M
-        nrm = np.linalg.norm(L, 1) + abs(s) * np.linalg.norm(M, 1)
-        # nrm = 0 (L = 0 and s = 0, a scalar neutral mode): no relative scale, A x / ||x|| as it is
-        res = float(np.linalg.norm(A @ x) / ((nrm if nrm > 0 else 1.0) * np.linalg.norm(x)))
+            if refine:
+                raise ConvergenceError(
+                    f"eigenpair tracking did not converge in {max_iterations} iterations at {values}",
+                    why="the starting eigenpair is too far from the tracked mode at these values "
+                        "(large parameter step, or a mode crossing)",
+                    fix="track in smaller parameter steps from the last converged mode, or restart "
+                        "from least_stable(...) at the new values")
+        overlap = _field_overlap(x_start, x, cgroups, np.ones(n), fcols)
+        jump = _track_jump_note(corrections, tol, max(abs(s), unit), complex(sigma), s, overlap)
+        A = L + s * M                              # balanced pencil
         y = None
         if left and not extra.shape[0]:
             # A^H y = 0 with (M x)^H y = 1; the border column x spans null(A) = range(A^H)^perp
@@ -660,6 +1126,7 @@ class ParametricEVP:
                 # multiplicity shows up here (same detection and declared choice as above)
                 scale = np.linalg.norm(L, 1) + max(abs(s), unit) * np.linalg.norm(M, 1)
                 extra, note = self._eigenspace_rows(A, x, scale)
+        space = None
         if left and extra.shape[0]:
             # left eigenspace Y (last left singular vectors); y in it with y^H M [x, X2] = e1^T
             m = extra.shape[0] + 1
@@ -668,8 +1135,21 @@ class ParametricEVP:
             X = np.column_stack([x] + [v for v in extra])
             G = Y.conj().T @ (M @ X)
             y = Y @ np.linalg.solve(G.conj().T, np.eye(m)[:, 0])
-            return TrackedMode(s, x, y, res, it, dict(values), note, eigenspace=(X, Y))
-        return TrackedMode(s, x, y, res, it, dict(values), note)
+            space = (X / ufac[:, None], Y / rsc[:, None])
+        # back to the user's units: x_b = ufac x, and y^H A = 0 with A_b = A / (rsc ufac): y = y_b / rsc
+        x = x / ufac
+        y = None if y is None else y / rsc
+        L, M = Lr, Mr
+        A = L + s * M
+        nrm = np.linalg.norm(L, 1) + abs(s) * np.linalg.norm(M, 1)
+        # nrm = 0 (L = 0 and s = 0, a scalar neutral mode): no relative scale, A x / ||x|| as it is
+        res = float(np.linalg.norm(A @ x) / ((nrm if nrm > 0 else 1.0) * np.linalg.norm(x)))
+        if space is not None:
+            out = TrackedMode(s, x, y, res, it, dict(values), note, eigenspace=space)
+        else:
+            out = TrackedMode(s, x, y, res, it, dict(values), note)
+        out.last_correction = corrections[-1][0] if corrections else 0.0
+        return out, jump
 
     @staticmethod
     def _eigenspace_rows(A: np.ndarray, x: np.ndarray, scale: float) -> tuple[np.ndarray, str]:
@@ -752,13 +1232,14 @@ class ParametricEVP:
         jump to another branch without a word)."""
         keep = np.ones(r.values.size, bool) if select is None else np.asarray(select(r.values), bool)
         notes = [] if select is None else [f"select() kept {int(keep.sum())} of {keep.size}"]
+        tail_ok = np.ones(keep.size, bool)
         if self.spurious == "tail":
             layout = self._tail_layout()
             if layout is not None and r.vectors is not None and r.values.size:
                 from ..tolerances import SPURIOUS_TAIL_TOL
                 from .spurious import spectral_tails
                 tails = spectral_tails(layout, r.vectors, self._unit_scale(r.vectors.shape[0]))
-                ok = tails <= SPURIOUS_TAIL_TOL
+                tail_ok = ok = tails <= SPURIOUS_TAIL_TOL
                 notes.append(f"spectral-tail test passed {int((keep & ok).sum())} of {keep.size} "
                              f"(SPURIOUS_TAIL_TOL = {SPURIOUS_TAIL_TOL:g})")
                 if growth is not None and (keep & ~ok).any():
@@ -777,18 +1258,190 @@ class ParametricEVP:
                 notes.append(self._tail_why)
         if self.drift is not None:
             fine, tol = self.drift
-            hi = fine.solve(**values).values
-            if hi.size:
-                d = drift_ratios(r.values, hi)       # unit-free (audit invariance)
+            hi = fine._solve(values)
+            if hi.values.size:
+                d = drift_ratios(r.values, hi.values)       # unit-free (audit invariance)
                 ok = d <= tol
+                r._drift_pair = (hi, ok)     # read by _judge_pairing, for the mode selected only
             else:
                 ok = np.zeros(r.values.size, bool)
             notes.append(f"drift test kept {int((keep & ok).sum())} of {keep.size} (resolution "
                          f"drift <= {tol:.0e} against the finer pencil "
                          f"[{fine.gm0.label}] size {fine.gm0.shape})")
             keep = keep & ok
+        r._filters = select, tail_ok                    # read by _faster_aside
         return keep, "; ".join(notes) + (f" finite modes ({r.n_infinite} infinite)"
                                          if notes else "")
+
+    def _pair_modes(self, r: EVPResult, hi: EVPResult, ok: np.ndarray) -> np.ndarray:
+        """The modes ``ok`` of ``r`` (kept by the drift test) paired one to one with the eigenvalues of
+        the finer pencil (:func:`~conatus.solvers.spurious.check_drift_modes`): the marks go to
+        ``r.drift_unconfirmed``; returned: the modes of a group with more modes than finer eigenvalues.
+        No warning here: only the mode selected matters."""
+        from .spurious import check_drift_modes
+        fine, tol = self.drift
+        r.drift_unconfirmed = np.zeros(r.values.size, bool)
+        kept, crowded = np.flatnonzero(ok), np.zeros(r.values.size, bool)
+        if not kept.size:
+            return crowded
+        a, b, compared = self._tail_layout(), fine._tail_layout(), None
+        if a is not None and b is not None and r.vectors is not None and hi.vectors is not None:
+            compared = (a, b, self._unit_scale(r.vectors.shape[0]), fine._unit_scale(hi.vectors.shape[0]))
+        sub = r.select(kept, "drift test")
+        check_drift_modes(sub, hi, compared, tol, complete=True, warn=False)
+        r.drift_unconfirmed[kept] = sub.drift_unconfirmed
+        crowded[kept] = sub._drift_crowded
+        return crowded
+
+    def _judge_pairing(self, r: EVPResult, i: int, m: TrackedMode, what: str) -> str:
+        """The sentence (also a CorrectnessWarning) when the mode ``i`` of ``r``, the selected mode
+        ``m``, belongs to a group with more kept modes than finer eigenvalues (:meth:`_pair_modes`); ""
+        otherwise. The mode is named by its index: at a steady onset the eigenvalues are 0 to rounding
+        and no scale can be read off them. Two modes at one value: which of them was selected is
+        decided by rounding, so every mode of the group is judged, not only the one marked."""
+        pair = getattr(r, "_drift_pair", None)
+        if pair is None:
+            return ""
+        if not self._pair_modes(r, *pair)[i]:
+            return ""
+        vals = ", ".join(f"{k} = {float(np.real(v)):.10g}" for k, v in m.values.items())
+        text = (f"{what} ({self.problem.eigenvalue.name} = {m.sigma:.10g} at {vals}) is in doubt: "
+                "more modes kept by the drift test stand there than the finer pencil has eigenvalues, "
+                "so one of them is an unresolved mode that fell on the eigenvalue of another one, and "
+                "its own eigenvalue is elsewhere; raise N and the drift resolution to separate them")
+        from ..errors import CorrectnessWarning, _warn_user
+        _warn_user(text, CorrectnessWarning)
+        return text
+
+    def _faster_aside(self, r: EVPResult, i: int, keep: np.ndarray, g: Callable[[complex], float],
+                      what: str) -> tuple[str, bool, str]:
+        """(sentence, sign lost, line on the far modes) for the mode ``i`` of ``r`` that :meth:`admissible` selected.
+
+        The sentence is empty unless a mode grows faster: one that the filters set aside, or a resolved mode of
+        the drift pencil that no kept mode reproduces. ``sign lost``: the mode ``i`` does not grow and that
+        other mode does. The line on the far modes counts the faster modes far outside the kept spectrum that are
+        resolved on neither grid: it goes to the note, never to a warning. A mode refused by ``select=`` is the
+        caller's choice and is not named. The rule and its thresholds are those of ``eigenvalues()``
+        (:mod:`~conatus.solvers.spurious`)."""
+        from .spurious import (FAR_BOTH, FAR_FINER, FAR_ONE, FAR_RESIZED, by_tail_sentence, far_sentence, faster_modes,
+                               faster_sentence, no_eigenvalue_near, rounded_sentence, rounding_errors, spectral_tails)
+        select, tail_ok = r._filters
+        chosen = np.ones(r.values.size, bool) if select is None else np.asarray(select(r.values), bool)
+        lead, g_lead = complex(r.values[i]), float(g(r.values[i]))
+        out = np.flatnonzero(chosen & ~keep & np.isfinite(r.values))
+        gv = np.array([g(s) for s in r.values[out]], dtype=float)
+
+        def tails_of(pencil, res, places):
+            layout = None if res.vectors is None else pencil._tail_layout()
+            return None if layout is None else lambda js: spectral_tails(
+                layout, res.vectors[:, places[js]], pencil._unit_scale(res.vectors.shape[0]))
+
+        def rounded_of(pencil, res, places):
+            if res.vectors is None:
+                return None
+            L, M = pencil.matrices(**r._at)
+            test = no_eigenvalue_near(L, M, res.values)
+            return None if test is None else lambda js: test(places[js])
+
+        def errors_of(pencil, res, places):
+            if res.vectors is None or r.vectors is None:
+                return None
+
+            def allowed(js):                             # the matrices are asked for only when two growths are close
+                here = rounding_errors(*self.matrices(**r._at), r, self._groups())
+                there = here if res is r else rounding_errors(*pencil.matrices(**r._at), res, pencil._groups())
+                return np.full(len(js), np.inf) if here is None or there is None else there(places[js]) + here([i])
+            return allowed
+
+        def coarser():
+            found = self._coarser_spectrum(r._at)
+            if found is None:
+                return None
+            s = found[0] if select is None else found[0][np.asarray(select(found[0]), bool)]
+            return s, np.array([g(v) for v in s], dtype=float), found[1]
+
+        pair, move = getattr(r, "_drift_pair", None), None
+        finer, gf, finer_tails, finer_rounded, finer_errors, tol = np.zeros(0, complex), np.zeros(0), None, None, None, 0.0
+        if pair is not None and pair[0].values.size:
+            hi, (fine, tol) = pair[0], self.drift
+            places = np.arange(hi.values.size) if select is None else np.flatnonzero(select(hi.values))
+            finer, finer_tails = hi.values[places], tails_of(fine, hi, places)
+            finer_rounded, move = rounded_of(fine, hi, places), self._tau_growth(fine)
+            finer_errors = errors_of(fine, hi, places)
+            gf = np.array([g(s) for s in finer], dtype=float)
+        f = faster_modes(r.values[keep], g_lead, r.values[out], gv, tails_of(self, r, out), finer, gf, finer_tails, tol,
+                         move, coarser, rounded_of(self, r, out), finer_rounded, errors_of(self, r, out), finer_errors)
+        r._far = np.zeros(r.values.size, bool)          # read by critical()
+        r._far[out[f.far]] = True
+        r._rounded = np.zeros(r.values.size, bool)
+        r._rounded[out[f.rounded]] = True
+        name = self.problem.eigenvalue.name
+        far_line = (far_sentence(name, r.values[out[f.far]], gv[f.far], FAR_RESIZED if f.resized
+                                 else FAR_BOTH if finer.size else FAR_ONE)
+                    if f.far.any() else
+                    far_sentence(name, finer[f.far_finer], gf[f.far_finer], FAR_FINER) if f.far_finer.any() else "")
+        if f.by_tail:
+            far_line = "; ".join(t for t in (far_line, by_tail_sentence(f.by_tail)) if t)
+        if f.rounded.any() or f.rounded_finer.any():
+            far_line = "; ".join(t for t in (far_line, rounded_sentence(name, np.concatenate(
+                [r.values[out[f.rounded]], finer[f.rounded_finer]]))) if t)
+        faster, finer, gf = f.aside, finer[f.finer], gf[f.finer]
+        if not faster.any() and not finer.size:
+            return "", False, far_line
+        gs, js = gv[faster], out[faster]
+        how = "" if not js.size else (
+            "failed the spectral-tail test" if not tail_ok[js[int(np.argmax(gs))]]
+            else "moved between the two resolutions")
+        top = max([*gs, *gf])
+        return (faster_sentence(name, what, lead, g_lead, r.values[js], gs, how, finer, gf),
+                bool(g_lead <= 0 < top), far_line)
+
+    def _groups(self) -> Any:
+        """The column groups of the unknowns (``pencil_groups``), None when the pencil does not know them."""
+        from .._kernels.pencil import pencil_groups
+        return pencil_groups(self.gm0) if hasattr(self.gm0, "rows") else None
+
+    def _coarser_pencil(self) -> ParametricEVP | None:
+        """The pencil at 2N/3 of the native layer, built once; None when there is none or that grid cannot
+        hold the problem (the far modes stay in doubt)."""
+        if self._coarser is None:
+            return None
+        if not hasattr(self, "_small"):
+            from ..errors import ConatusError
+            try:
+                self._small = self._coarser()
+            except ConatusError:
+                self._small = None
+        return self._small
+
+    def _tau_growth(self, finer: ParametricEVP, lowest: bool = False) -> float | None:
+        """Growth of a tau mode from this grid to that of ``finer`` (``spurious.tau_growth``)."""
+        from .spurious import grid_sizes, tau_growth
+        return tau_growth(self._layout_of[0], grid_sizes(self._tail_layout()), grid_sizes(finer._tail_layout()),
+                          lowest)
+
+    def _coarser_spectrum(self, values: Mapping[str, Any]) -> tuple | None:
+        """(eigenvalues at ``values`` on the grid 2N/3, growth of a tau mode from there to this grid), or None."""
+        small = self._coarser_pencil()
+        growth = None if small is None else small._tau_growth(self, lowest=True)
+        return (small._solve(values).values, growth) if growth else None
+
+    def _judge_rounding(self, r: EVPResult, i: int, what: str) -> str:
+        """Without a drift pencil: the sentence (also a CorrectnessWarning) when the mode ``i`` of ``r`` is an
+        eigenvalue that rounding decides (:func:`~conatus.solvers.spurious.rounding_test`), "" otherwise."""
+        from .._kernels.pencil import pencil_groups
+        from .spurious import CONDITION_MAX_SIZE, ROUNDED_TOL, rounding_test
+        if self.drift is not None or r.vectors is None or r.vectors.shape[0] > CONDITION_MAX_SIZE:
+            return ""
+        groups = pencil_groups(self.gm0) if hasattr(self.gm0, "rows") else None
+        if not rounding_test(*self.matrices(**r._at), r, groups)(np.array([i]))[0]:
+            return ""
+        text = (f"{what}, {self.problem.eigenvalue.name} = {r.values[i]:.10g}, is not established: rounding alone can "
+                f"change it by more than ROUNDED_TOL = {ROUNDED_TOL:g} of its size, as it does an infinite eigenvalue "
+                "of the pencil that comes out finite; give drift=3N/2 (such eigenvalues are removed), or change N")
+        from ..errors import CorrectnessWarning, _warn_user
+        _warn_user("least_stable(): " + text, CorrectnessWarning)
+        return text
 
     def _tail_layout(self):
         """Layout of the pencil's vectors for the spectral-tail test (None: not applicable, the
@@ -821,7 +1474,7 @@ class ParametricEVP:
         declared with the eigenvalue or read off its name (``GROWTH_BY_NAME``), else refused."""
         g, gnote = self.resolve_growth(growth)
         values, used = self._values(values)
-        r = self.solve(**values)
+        r = self._solve(values)
         keep, knote = self.admissible(r, values, select, growth=g)
         if not keep.any():
             raise ConvergenceError(f"no admissible mode at {values} ({knote})",
@@ -830,12 +1483,36 @@ class ParametricEVP:
                                        "turns that test off)")
         gv = np.array([g(v) for v in r.values])
         i = int(np.argmax(np.where(keep, gv, -np.inf)))
-        m = self.track(r.values[i], r.vectors[:, i], **values)
+        m = self._polished(r, i, values)
         pnote = self.check_path(values, m.sigma, g, select)
-        m.note = "; ".join(t for t in (m.note, knote, gnote, (
+        doubt = self._judge_pairing(r, i, m, "the least stable mode")
+        aside, _, far = self._faster_aside(r, i, keep, g, f"the mode returned at {_fmt_values(values)}")
+        if aside:
+            from ..errors import CorrectnessWarning, _warn_user
+            _warn_user("least_stable(): " + aside, CorrectnessWarning)
+        rounded = self._judge_rounding(r, i, "the least stable mode")
+        m.note = "; ".join(t for t in (m.note, doubt, rounded, aside, far, knote, gnote, (
             "declared values of the model: " + ", ".join(used)) if used else "", pnote) if t)
         self._judge_resolution(m, "the least stable mode")
         return m
+
+    def _polished(self, r: EVPResult, i: int, values: Mapping[str, Any]) -> TrackedMode:
+        """The mode ``i`` of the spectrum ``r`` at ``values`` after one :meth:`_track` there (left vector,
+        last digits). At a defective or nearly defective eigenvalue (two modes with almost one
+        eigenvector) Newton has no regular system to solve: the QZ pair is returned as it is, without a
+        left vector, and a CorrectnessWarning says so."""
+        try:
+            return self._track(r.values[i], r.vectors[:, i], **values)
+        except np.linalg.LinAlgError as err:
+            note = (f"{self.problem.eigenvalue.name} = {r.values[i]:.10g} is a defective or nearly defective "
+                    "eigenvalue (two modes with almost one eigenvector): the QZ eigenpair is returned "
+                    "without Newton refinement and without a left vector (no sensitivity); its error is of "
+                    "the order of the square root of rounding times the size of the pencil, or more "
+                    f"({err})")
+            from ..errors import CorrectnessWarning, _warn_user
+            _warn_user(f"least_stable() at {_fmt_values(values)}: " + note, CorrectnessWarning)
+            return TrackedMode(complex(r.values[i]), r.vectors[:, i], None, float(r.residuals[i]), 0,
+                               dict(values), note)
 
     def _contour_companion(self, factor: float = 0.5):
         """The same pencil on a path whose shift is ``factor`` times each map's ``contour`` (0.5:
@@ -864,6 +1541,7 @@ class ParametricEVP:
                 if is_mapped(b) and b.map.contour and id(b.map) not in seen:
                     seen.add(id(b.map))
                     b.map.contour = b.map.contour * factor
+        src._compared_only = True
         cache[factor] = ParametricEVP(src, params, ncc=ncc, group=group, reduced=self.reduced,
                                       fixed=fixed, ncc_cutoff=self.ncc_cutoff,
                                       ncc_tail_tol=self.ncc_tail_tol, wavenumbers=wn,
@@ -921,7 +1599,7 @@ class ParametricEVP:
                 fix="reverse the sign of contour= where the base flow decreases, or use "
                     "contour=0 with a viscous problem")
 
-        rc = comp.solve(**values)
+        rc = comp._solve(values)
         g0 = growth(sigma)
         _, d, tol = found(rc.values, sigma)
         if d > tol:
@@ -957,7 +1635,7 @@ class ParametricEVP:
             side = ("side of the contour not checked: the undeformed pencil is complex "
                     f"({why_real}), so its eigenvalues need not come in mirror pairs")
         elif opp is not None:
-            ro = opp.solve(**values)
+            ro = opp._solve(values)
             j, dm, tol_m = found(ro.values, mirror)
             if j >= 0 and dm <= tol_m:
                 gm = float(growth(ro.values[j]))
@@ -990,7 +1668,7 @@ class ParametricEVP:
         """Unit factor of each vector entry for the spectral-tail test (the unknowns are
         compared in their own units), from the pencil at the base values; None if unavailable."""
         if not hasattr(self, "_uscale"):
-            from .evp import pencil_groups
+            from .._kernels.pencil import pencil_groups
             from .spurious import unit_scale
             gm = self.gm0
             self._uscale = unit_scale(gm.L, gm.M, pencil_groups(gm) if hasattr(gm, "rows")
@@ -1003,14 +1681,19 @@ class ParametricEVP:
         ``UNRESOLVED_TAIL_TOL``; above it ``m.unresolved_note`` and one ResolutionWarning."""
         if self.drift is not None:
             return
+        from .spurious import tail_level
+        self._judge_tail(m, what, tail_level(self._tail_layout())[1], tail_level(self._tail_layout()))
+
+    def _judge_tail(self, m: TrackedMode, what: str, level: float,
+                    named: tuple[str, float] | None = None) -> None:
+        """Set ``m.tail``; above ``level``, ``m.unresolved_note`` and one ResolutionWarning, which names the level ``named``."""
         m.tail = self._mode_tail(m.x)
-        from ..tolerances import UNRESOLVED_TAIL_TOL
-        if m.tail is not None and m.tail > UNRESOLVED_TAIL_TOL:
+        if m.tail is not None and m.tail > level:
             from ..errors import ResolutionWarning, _warn_user
             from .spurious import unresolved_sentence
             vals = ", ".join(f"{k} = {float(np.real(v)):.10g}" for k, v in m.values.items())
             m.unresolved_note = unresolved_sentence(
-                f"{what} ({self.problem.eigenvalue.name} = {m.sigma:.10g} at {vals})", m.tail)
+                f"{what} ({self.problem.eigenvalue.name} = {m.sigma:.10g} at {vals})", m.tail, level=named)
             _warn_user(m.unresolved_note, ResolutionWarning)
 
     def sensitivity(self, mode: TrackedMode, name: str) -> complex:
@@ -1068,6 +1751,9 @@ class ParametricEVP:
         if self.derived:
             ex += "; declared functions of parameters (independent pencil coordinates, exact " \
                   "symbolic derivatives): " + ", ".join(f"{g} = {d}" for g, d in self.derived.items())
+        if self._tau_rules:
+            ex += "; divergence tau: coefficient 1, or at the values that need it the one of " \
+                  "discretize (plan.explain()), with the same rule"
         if self.wavenumbers:
             ex += ("; wavenumber parameters " + ", ".join(
                 f"k_{n} = {q.name}" for n, q in self.wavenumbers.items())
@@ -1198,31 +1884,58 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         gnote] + (["declared values of the model: " + ", ".join(used)] if used else [])
     state: dict = {}
     count = [0]
+    spectra: dict = {}         # values -> _Leading: no spectrum is computed twice in one call
+    hidden: list = []          # (parameter value, over value, sentence): points where the sign of the growth is lost
+    blind: list = []           # parameter values where no mode passed the filters
+    neutrals: dict = {}        # over value -> (neutral value, mode, the state it left)
+
+    def leading(vals) -> _Leading:
+        key = _values_key(vals)
+        if key not in spectra:
+            r = pevp._solve(vals)
+            keep, knote = pevp.admissible(r, vals, select, growth=growth)
+            g = np.array([growth(s) for s in r.values])
+            i = int(np.argmax(np.where(keep, g, -np.inf))) if keep.any() else -1
+            # without a kept mode there is no spectrum to tell the tau modes by, and no sign was read
+            text, lost, _ = ("", False, "") if i < 0 else pevp._faster_aside(
+                r, i, keep, growth, f"the mode selected at {_fmt_values(vals)}")
+            if i < 0:
+                blind.append(float(np.real(vals[parameter])))
+            if lost:
+                hidden.append((float(np.real(vals[parameter])), vals.get(oname), text))
+            spectra[key] = _Leading(r.values, keep, knote, g, i,
+                                    None if i < 0 else r.vectors[:, i].copy(), text if lost else "")
+        return spectra[key]
 
     def least_stable(vals) -> TrackedMode:
-        r = pevp.solve(**vals)
-        keep, knote = pevp.admissible(r, vals, select, growth=growth)
-        if not keep.any():
+        r = leading(vals)
+        knote = r.note
+        if r.index < 0:
             raise ConvergenceError(f"critical(): no admissible mode at {vals} ({knote})",
                                    fix="widen select=, check the drift resolution, or raise N (every mode failing "
                                        "the spectral-tail test is unresolved; spurious='none' "
                                        "turns that test off)")
-        g = np.array([growth(s) for s in r.values])
-        i = int(np.argmax(np.where(keep, g, -np.inf)))
         if "filter" not in state and knote:
             state["filter"] = knote
-        return pevp.track(r.values[i], r.vectors[:, i], **vals)
+        pevp._remember(vals, r.vector)
+        try:
+            return pevp._track(r.values[r.index], r.vector, **vals)
+        except np.linalg.LinAlgError as err:
+            raise ConvergenceError(
+                f"critical(): the least stable mode at {_fmt_values(vals)}, {pevp.problem.eigenvalue.name} = "
+                f"{r.values[r.index]:.10g}, is a defective or nearly defective eigenvalue",
+                why="two modes have almost one eigenvector there, so Newton has no regular system to "
+                    f"solve and the mode cannot be followed ({err})",
+                fix="least_stable() returns that mode as computed; read the sign of its growth on both "
+                    "sides of the threshold, or remove the coupling that makes the pair defective") from err
 
     def growth_at(q: float, mode: TrackedMode, vals: dict) -> float:
-        return float(growth(pevp.track(mode.sigma, mode.x, left=False,
+        return float(growth(pevp._track(mode.sigma, mode.x, left=False,
                                        **{**vals, parameter: q}).sigma))
 
     def max_growth(vals) -> float:
         """Growth of the least stable admissible mode at ``vals`` (full QZ; -inf if none)."""
-        r = pevp.solve(**vals)
-        keep, _ = pevp.admissible(r, vals, select, growth=growth)
-        g = np.array([growth(s) for s in r.values])
-        return float(np.max(np.where(keep, g, -np.inf))) if keep.any() else -np.inf
+        return leading(vals).largest_growth()
 
     def check_ends(vals, scan: bool = True) -> None:
         """The envelope (growth of the least stable admissible mode, full QZ) at both ends and at
@@ -1241,6 +1954,7 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         qs = (np.geomspace if geo else np.linspace)(lo, hi, BRACKET_SCAN_POINTS + 2)
         qs[0], qs[-1] = lo, hi
         gs = [max_growth({**vals, parameter: float(q)}) for q in qs]
+        lost = [(float(q), t) for q in qs if (t := leading({**vals, parameter: float(q)}).sign_lost)]
         g_lo, g_hi = gs[0], gs[-1]
         state["ends_g"] = (g_lo, g_hi)
         cross = _sign_changes(qs, gs)
@@ -1253,7 +1967,7 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         raise _bracket_error(parameter, lo, hi, g_lo, g_hi, gnote, vals,
                              select is None and pevp.drift is None,
                              what="the least stable admissible mode", crossings=cross,
-                             scan=len(qs))
+                             scan=len(qs), lost=lost)
 
     def refine(vals, a: float, b: float, ga: float, gb: float) -> tuple[float, TrackedMode]:
         """The neutral point in the sub-bracket (a, b) of a sign change of the envelope. The mode
@@ -1285,7 +1999,7 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
                 if not (min(a, b) <= pn <= max(a, b)):
                     break
                 try:
-                    mn = pevp.track(m.sigma, m.x, **{**vals, parameter: pn})
+                    mn = pevp._track(m.sigma, m.x, **{**vals, parameter: pn})
                 except (ConvergenceError, sl.LinAlgError, np.linalg.LinAlgError):
                     break
                 if not abs(growth(mn.sigma)) < abs(g0):
@@ -1296,18 +2010,20 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         try:
             mode = least_stable({**vals, parameter: pe})
 
-            def gfun(q, mode=mode):
-                return growth_at(q, mode, vals)
+            done: dict = {}                       # brentq evaluates both ends again
+
+            def gfun(q, mode=mode, done=done):
+                if float(q) not in done:
+                    done[float(q)] = growth_at(q, mode, vals)
+                return done[float(q)]
             fa, fb = gfun(a), gfun(b)
             if np.sign(fa) * np.sign(fb) <= 0:
                 p = a if fa == 0 else b if fb == 0 else so.brentq(gfun, a, b, xtol=tol_p)
-                m = pevp.track(mode.sigma, mode.x, **{**vals, parameter: p})
+                m = pevp._track(mode.sigma, mode.x, **{**vals, parameter: p})
                 p, m = polish(p, m)
                 from .._scales import spectral_floor
-                r = pevp.solve(**m.values)
-                keep, _ = pevp.admissible(r, m.values, select, growth=growth)
-                gq = np.array([growth(v) for v in r.values])
-                gmax = float(np.max(np.where(keep, gq, -np.inf))) if keep.any() else -np.inf
+                r = leading(m.values)
+                gmax = r.largest_growth()
                 if gmax <= growth(m.sigma) + MODE_SWITCH_TOL * max(abs(m.sigma),
                                                                    spectral_floor(r.values)):
                     return p, m
@@ -1324,6 +2040,11 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         """The lowest neutral value of ``parameter`` in the bracket (at ``ov`` of over=): every
         sign change of the envelope scan is a candidate, the lowest is refined and verified."""
         count[0] += 1
+        if ov is not None and ov in neutrals:        # the start of a refinement, and the minimum found
+            p, mode, left = neutrals[ov]
+            mode = replace(mode, values={**mode.values, oname: ov})     # the number as the caller wrote it
+            state.update(left, mode=mode)
+            return p, mode
         vals = dict(values)
         if oname is not None:
             vals[oname] = ov
@@ -1338,6 +2059,8 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         i, j = int(np.searchsorted(qs, a)), int(np.searchsorted(qs, b))
         p, mode = refine(vals, a, b, gs[i], gs[j])
         state["p"], state["mode"] = p, mode
+        if ov is not None:
+            neutrals[ov] = p, mode, {k: state[k] for k in ("p", "mode", "ends_g", "scan", "ends")}
         return p, mode
 
     if oname is None:
@@ -1398,7 +2121,7 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
                    "CriticalPoint.crossings",
                    CorrectnessWarning)
     # verification: full QZ at the critical point, tracked mode must be the least stable one
-    r = pevp.solve(**mode.values)
+    r = pevp._solve(mode.values)
     keep, cnote = pevp.admissible(r, mode.values, select, growth=growth)
     g = np.array([growth(s) for s in r.values])
     gmax = float(np.max(np.where(keep, g, -np.inf)))
@@ -1420,11 +2143,14 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
     # mode there (an under-resolved physical instability at r = 1e-4 was flagged and
     # r_c = 6.467 of another mode returned as verified): said, warned, and verified is False
     aside = ~keep & np.isfinite(g)
-    # tau modes of the discretization, far outside the kept spectrum, are not compared (as in
-    # spurious.check_set_aside: Orr-Sommerfeld c = 0.02 + 1400i beside kept |c| < 1)
-    from .spurious import SET_ASIDE_FAR
-    if keep.any():
-        aside &= np.abs(r.values) <= SET_ASIDE_FAR * float(np.abs(r.values[keep]).max())
+    # (r is the spectrum at the values of the mode: the nearest kept eigenvalue is the mode itself)
+    here = int(np.argmin(np.where(keep, np.abs(r.values - mode.sigma), np.inf)))
+    unseen, _, far = pevp._faster_aside(r, here, keep, growth, f"the critical mode at {parameter}_c = {pc:.10g}")
+    if keep.any():             # far outside the kept spectrum: those that _faster_aside names, only
+        from .spurious import SET_ASIDE_FAR
+        chosen = np.ones(keep.size, bool) if select is None else np.asarray(select(r.values), bool)
+        aside &= (chosen & ~r._far) | (np.abs(r.values) <= SET_ASIDE_FAR * float(np.abs(r.values[keep]).max()))
+    aside &= ~r._rounded
     verified = True
     if aside.any() and float(g[aside].max()) > growth(mode.sigma) + MODE_SWITCH_TOL * max(
             abs(mode.sigma), spectral_floor(r.values)):
@@ -1438,6 +2164,39 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
         log.append(msg)
         from ..errors import CorrectnessWarning, _warn_user
         _warn_user(msg, CorrectnessWarning)
+    # the critical mode among more kept modes than finer eigenvalues: not established
+    doubt = pevp._judge_pairing(r, here, mode, f"the critical mode at {parameter}_c = {pc:.10g}")
+    if doubt:
+        verified = False
+        log.append(doubt)
+    # a faster resolved mode of the finer grid, at the critical point itself
+    if far:
+        log.append(far)
+    if verified and unseen:
+        verified = False
+        log.append(unseen)
+        from ..errors import CorrectnessWarning, _warn_user
+        _warn_user("critical(): " + unseen, CorrectnessWarning)
+    # the growth read as negative on the stable side of the critical point, where another mode grows: the
+    # onset may lie there (seen at the points computed by the search, those of over= included)
+    sense = state.get("sense", 1.0)
+
+    def onset(ov) -> float:    # of the same value of over=: its curve may lie above pc and the hidden mode below
+        return pc if oname is None else neutrals[ov][0] if ov in neutrals else sense * np.inf
+
+    side = [(q, t) for q, ov, t in hidden if (onset(ov) - q) * sense > 0]
+    if side:
+        verified = False
+        msg = (f"critical(): the critical value may lie before {parameter}_c = {pc:.10g}: at {len(side)} of the points "
+               f"computed on the stable side{'' if oname is None else ' of the neutral curve'} the mode selected does "
+               f"not grow and another one does. At "
+               f"{parameter} = {side[0][0]:.10g}: {side[0][1]}")
+        log.append(msg)
+        from ..errors import CorrectnessWarning, _warn_user
+        _warn_user(msg, CorrectnessWarning)
+    if blind:
+        log.append(f"no admissible mode at {len(blind)} of the points computed ({parameter} from {min(blind):.6g} to "
+                   f"{max(blind):.6g}): the growth is not known there (raise N or the drift resolution)")
     if select is None and pevp.drift is None:
         if pevp.spurious != "tail":
             what = "no spurious-mode rejection (spurious='none')"
@@ -1457,9 +2216,10 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
     # result): without a drift pencil, the tail of the critical mode is printed and judged
     pevp._judge_resolution(mode, f"the critical mode at {parameter}_c = {pc:.10g}")
     if mode.tail is not None:
-        from ..tolerances import UNRESOLVED_TAIL_TOL
+        from .spurious import tail_level
+        tail_name, tail_bar = tail_level(pevp._tail_layout())
         log.append(f"spectral tail of the critical mode {mode.tail:.1e} (under-resolved above "
-                   f"UNRESOLVED_TAIL_TOL = {UNRESOLVED_TAIL_TOL:g}; the residual does not show it)")
+                   f"{tail_name} = {tail_bar:g}; the residual does not show it)")
     # achieved accuracy (review r051s2_adv, D-ii: a triple root (r - 1)^3 returned r_c = 1.0000072
     # for xtol = 1e-9 with nothing said): the rounding of the growth over its slope at the root
     acc, acc_note = _achieved_accuracy(lambda q: growth_at(q, mode, _fixed_values(values, oname, ov_best)),
@@ -1474,6 +2234,29 @@ def critical(pevp: ParametricEVP, parameter: str, *, bracket: tuple[float, float
                        edge_note if oname is not None else "", growth, crossings, direction)
     cp.accuracy, cp.accuracy_note = acc, acc_note
     return cp
+
+
+@dataclass
+class _Leading:
+    """What critical() keeps of the spectrum at one set of values: the eigenvalues, which are
+    admissible (and the sentence about it), their growth, and the admissible mode of largest growth
+    (``index``, -1 if none, with its vector)."""
+
+    values: np.ndarray
+    keep: np.ndarray
+    note: str
+    growth: np.ndarray
+    index: int
+    vector: np.ndarray | None
+    sign_lost: str = ""        # what to say when that mode does not grow and one set aside does
+
+    def largest_growth(self) -> float:
+        return float(self.growth[self.index]) if self.index >= 0 else -np.inf
+
+
+def _values_key(values: Mapping[str, Any]) -> tuple:
+    """Hashable key of a set of parameter values, exact (no two different values share one)."""
+    return tuple(sorted((k, complex(v)) for k, v in values.items()))
 
 
 def _fixed_values(values: Mapping[str, float], oname: str | None, ov_best: dict) -> dict:
@@ -1735,7 +2518,7 @@ def _sign_changes(qs, gs) -> list[tuple[float, float]]:
 def _bracket_error(parameter: str, lo: float, hi: float, g_lo: float, g_hi: float,
                    gnote: str, vals: Mapping[str, Any], unfiltered: bool, *,
                    what: str = "the tracked mode", crossings: list | None = None,
-                   scan: int = 0) -> ConvergenceError:
+                   scan: int = 0, lost: list | None = None) -> ConvergenceError:
     """The refusal of a bracket without a sign change of the growth (earlier versions: it used to be
     SciPy's raw "f(a) and f(b) must have different signs"), with a suggested bracket: the
     sub-brackets of a coarse scan that hold a sign change (``crossings``), else
@@ -1760,6 +2543,14 @@ def _bracket_error(parameter: str, lo: float, hi: float, g_lo: float, g_hi: floa
         sugg += (f"; the secant through the two ends crosses zero near {parameter} = {pz:.6g}: "
                 f"try bracket=({pz - 0.5 * w:.6g}, {pz + 0.5 * w:.6g})")
     others = ", ".join(f"{k} = {v:g}" for k, v in vals.items() if k != parameter)
+    if lost:                   # the sign read there is that of a slower mode: no statement about the bracket
+        return ConvergenceError(
+            f"critical(): the sign of the growth is not established in the bracket ({lo:g}, {hi:g}) of {parameter}"
+            + (f" at {others}" if others else "") + f": at {len(lost)} of the {scan} points examined "
+            f"({', '.join(f'{q:.6g}' for q, _ in lost)}) the mode selected does not grow, while a mode that "
+            "grows was set aside or is present on the finer grid only",
+            why=lost[0][1],
+            fix="raise N and the drift resolution, then search again")
     return ConvergenceError(
         f"critical(): the growth of {what} has the same sign at both ends of the "
         f"bracket ({parameter} = {lo:g}: {state(g_lo)}; {parameter} = {hi:g}: "

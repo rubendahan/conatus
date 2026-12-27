@@ -35,7 +35,7 @@ import numpy as np
 
 from .bases import _REQUIRED, Chebyshev
 from .coords import Coordinate
-from ..errors import CoordinateError, ResolutionError
+from ..errors import CoordinateError, ResolutionError, require_finite
 
 __all__ = ["Surface", "TerrainMap", "TerrainChebyshev", "MetricReport", "is_terrain"]
 
@@ -138,13 +138,34 @@ class TerrainMap:
     def _check_order(self) -> None:
         g = self._grids(FINE_MIN)
         gap = self.top(*g) - self.bottom(*g)
-        if not np.all(np.isfinite(gap)):
-            raise CoordinateError("terrain map: the surfaces have non-finite values",
-                                  fix="give finite surface heights")
+        self._check_gap(gap, g, FINE_MIN)
+
+    def _check_gap(self, gap: np.ndarray, g: Sequence[np.ndarray], M: Any) -> None:
+        """The top surface lies above the bottom one, at every point of the grids ``g``."""
+        self._finite(gap, "the height between the surfaces", g, M)
         if not float(gap.min()) > 0:
             raise CoordinateError(f"terrain map: the top surface must lie above the bottom one "
-                                  f"(min(t - b) = {float(gap.min()):.3g} <= 0)",
+                                  f"(min(t - b) = {float(gap.min()):.3g} <= 0 at "
+                                  f"{self._place(gap, gap == gap.min(), g)})",
                                   fix="give a top surface above the bottom one everywhere")
+
+    def _place(self, v: np.ndarray, where: np.ndarray, g: Sequence[np.ndarray]) -> str:
+        """Coordinates of the first True of ``where``, as text."""
+        at = np.unravel_index(int(np.argmax(where)), v.shape)
+        return ", ".join(f"{n} = {float(np.broadcast_to(x, v.shape)[at]):.6g}"
+                         for n, x in zip(self.names, g, strict=True))
+
+    def _finite(self, v: np.ndarray, what: str, g: Sequence[np.ndarray], M: Any) -> None:
+        """Refuse a surface that is not finite: every coefficient of its metric would be NaN, and
+        the comparison that drops the rounding of the metric would then drop all of it."""
+        bad = ~np.isfinite(v)
+        if not bad.any():
+            return
+        require_finite(v, f"terrain map: {what} at {self._place(v, bad, g)} (grid of {M} points per period)",
+                       error=CoordinateError,
+                       cause="the function of the surface is not defined at some point (a logarithm, a "
+                             "square root of a negative number, a division by zero)",
+                       fix="give a surface height that is finite over the whole period")
 
     def _grids(self, M: int | Sequence[int]) -> list[np.ndarray]:
         Ms = [M] * len(self.periodic) if isinstance(M, numbers.Integral) else list(M)
@@ -193,6 +214,7 @@ class TerrainMap:
         der: dict[str, list[np.ndarray]] = {}
         for nm, s in (("b", self.bottom), ("t", self.top)):
             v = s(*g)
+            self._finite(v, f"the {'bottom' if nm == 'b' else 'top'} surface ({s.text})", g, Ms)
             out[nm] = v
             if s.flat:
                 der[nm] = [np.zeros_like(v) for _ in self.periodic]
@@ -217,6 +239,7 @@ class TerrainMap:
                 ds.append(np.real(np.fft.ifftn(1j * k.reshape(sh) * c) * v.size))
             der[nm] = ds
         b, t = out["b"], out["t"]
+        self._check_gap(t - b, g, Ms)                     # the points of the metric, not only of the first check
         J = 2.0 / (t - b)
         out["J"] = J
         out["H"] = (t - b) / 2.0
@@ -237,19 +260,23 @@ class TerrainMap:
         computed on a fine grid (multiple of N_d), and the tail check: the coefficients of each
         function sampled on the N-point grid (the resolution of the unknowns) must have a relative
         outer-shell tail <= ``tol`` (``ncc_tail_tol``), otherwise ValueError with the resolution
-        to use. Returns ({name: array of shape (4K_d + 1, ...)}, reports)."""
+        to use. A_d and B_d are the two parts of one slope term: both are judged against the larger
+        one (between two surfaces of the same shape B_d is zero up to rounding). Returns ({name: array of shape (4K_d + 1, ...)}, reports)."""
         Ks = [n // 2 - 1 for n in Ns]
         r = [max(2, math.ceil(max(FINE_MIN, 4 * (4 * k + 1)) / n)) for k, n in zip(Ks, Ns, strict=True)]
         Ms = tuple(n * q for n, q in zip(Ns, r, strict=True))
         fine = self.fine_values(Ms)
         out, reps = {}, []
+        # coarse samples = every r-th fine point (the N-point grid of the unknowns)
+        every = tuple(slice(None, None, q) for q in r)
+        coarse = {nm: np.fft.fftn(fine[nm][every]) / math.prod(Ns) for nm in self.metric_names()}
+        size = {nm: float(np.abs(cc).max()) for nm, cc in coarse.items()}
+        for n in self.names:
+            size[f"A_{n}"] = size[f"B_{n}"] = max(size[f"A_{n}"], size[f"B_{n}"])
         for nm in self.metric_names():
             v = fine[nm]
             c = np.fft.fftn(v) / v.size
-            # coarse samples = every r-th fine point (the N-point grid of the unknowns)
-            coarse = v[tuple(slice(None, None, q) for q in r)]
-            cc = np.fft.fftn(coarse) / coarse.size
-            amax = float(np.abs(cc).max())
+            cc, amax = coarse[nm], size[nm]
             tail = float(np.abs(cc[_outer_shell(cc.shape)]).max()) / amax if amax > 0 else 0.0
             if tail > tol and amax > 0 and not self.flat:
                 raise ResolutionError(_unresolved_metric(nm, tail, tol, Ns, cc, self.names),
@@ -265,6 +292,9 @@ class TerrainMap:
     def z_of(self, xi: np.ndarray, grids: Sequence[np.ndarray]) -> np.ndarray:
         """Physical z at computational xi over the horizontal grids (broadcast)."""
         b, t = self.bottom(*grids), self.top(*grids)
+        M = np.shape(t - b)
+        for v, s in ((b, self.bottom), (t, self.top)):
+            self._finite(np.asarray(v), f"the surface {s.text}", grids, M)
         return b[..., None] + (t - b)[..., None] * (1.0 + np.asarray(xi)) / 2.0
 
 

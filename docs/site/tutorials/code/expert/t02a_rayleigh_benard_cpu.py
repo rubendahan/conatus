@@ -52,7 +52,8 @@ T0, s = Field("T0", Domain(cs, [bz])), Parameter("s", dtype=complex)
 evp = linearize(pb, around={u: Zero((cs,)), T: T0}, eigenvalue=s)   # same equations, linearized
 eplan = discretize(evp, ncc={T0: lambda X, Z: -Z})                  # conduction profile T0 = -z
 group = next(g for g in eplan.groups if abs(g[0].k - np.pi) < 1e-12)
-sigma_evp = eigenvalues(eplan, group).values.real.max()
+modes = eigenvalues(eplan, group)
+sigma_evp = modes.values[modes.order()[0]].real
 print(f"EVP: growth rate of the k = pi roll at Ra = 2500: sigma = {sigma_evp:.10f}")
 # [/evp]
 

@@ -36,7 +36,7 @@ equations, no pivoting across blocks is possible. Declared in ``explain()``.
 from __future__ import annotations
 
 from collections import OrderedDict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from types import SimpleNamespace
 
@@ -45,9 +45,15 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import structural_rank
 
 from ..discretize.compiler import _comps
+from ..discretize.conditioning import WEAK_COLUMN, coefficient_error_said, datum_scale, judge_weak_level, weak_columns
+from ..discretize.equation_scale import equilibration_factors
 from ..discretize.plan import Plan, RankError
+from ..ir.expr_calculus import Lift
 from ..runtime import BorderedBandedBatch
+from ..runtime.banded import Said, max_scaling, maxima_within, neighbour, pivoted_text, unit_scalings, warn_probed
 from .border_order import _banded_order, _BorderPinner, _compound_pinning, _piece_quotas
+from .equation_spread import equation_spread
+from .spread_probe import settle
 from .shared_factors import SharedFactor
 from ..errors import DtypeError, OptionError, SymmetryError
 from .._repr import compact_repr
@@ -63,11 +69,25 @@ ORDERINGS = ("interleaved", "variable-major")
 #: diagonals of an IMEX Runge-Kutta tableau, a transposed solve shares its key), so a
 #: constant-step run never factors twice.
 FACTOR_CACHE_SIZE = 16
+#: ``GlobalSystem._no_weak_level``: how far below ``WEAK_COLUMN`` the columns must stay at the neighbouring step, and
+#: the band [1 / WEAK_BAND, WEAK_BAND] that its factors must keep the largest entry of each row and column in ([1/2, 2] there).
+WEAK_MARGIN = 1e3
+WEAK_BAND = 8.0
 
 
 class FactorCache(OrderedDict):
     """The ``_factors`` store of a system: a dict bounded to :data:`FACTOR_CACHE_SIZE` entries,
     least recently used first out (``get`` and assignment count as a use)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._said = Said()
+
+    def said(self, *plans: Plan) -> Said:
+        """The error of which the user was warned: by the factorisations of this store, or for the coefficients of
+        its ``plans``, which make such systems ill conditioned."""
+        self._said.error = max([self._said.error, *map(coefficient_error_said, plans)])
+        return self._said
 
     def get(self, key, default=None):
         """The factors of ``key`` (marked most recently used), or ``default``."""
@@ -81,6 +101,30 @@ class FactorCache(OrderedDict):
         self.move_to_end(key)
         while len(self) > FACTOR_CACHE_SIZE:
             self.popitem(last=False)
+
+
+class Pencil:
+    """M and L of one group in the order of its solver, their values on the pattern of the two together: a M + b L at a new
+    time step is then one sum of arrays, with the bits of the sum of the sparse matrices."""
+
+    def __init__(self, slot, dtype) -> None:
+        M, L = (X.tocsr()[slot.rperm][:, slot.cperm].astype(dtype) for X in (slot.M, slot.L))
+        n = M.shape[1]
+        for X in (M, L):
+            X.sum_duplicates()
+        at_m, at_l = (np.repeat(np.arange(X.shape[0]), np.diff(X.indptr)) * n + X.indices for X in (M, L))
+        at = np.union1d(at_m, at_l)
+        self.m, self.l = np.zeros(at.size, dtype), np.zeros(at.size, dtype)
+        self.m[np.searchsorted(at, at_m)], self.l[np.searchsorted(at, at_l)] = M.data, L.data
+        self.indices = (at % n).astype(np.int32)
+        self.indptr = np.searchsorted(at, np.arange(M.shape[0] + 1) * n).astype(np.int32)
+        self.shape = M.shape
+
+    def at(self, a: float, b: float) -> sp.csr_matrix:
+        """a M + b L, columns in order in each row."""
+        A = sp.csr_matrix((a * self.m + b * self.l, self.indices, self.indptr), shape=self.shape)
+        A.has_canonical_format = True              # also marks the indices as sorted
+        return A
 
 
 @dataclass
@@ -141,6 +185,22 @@ def _fpos_multi(plan: Plan, group, layouts, comps_of) -> list[tuple]:
                 pos = tuple((j % 2) if pair else None for j, pair in zip(fi, per, strict=True))
                 out.extend([pos] * (ol.nz if ol.zdep else 1))
     return out
+
+
+def _spreads(system) -> np.ndarray:
+    """:meth:`GlobalSystem.spreads`, for the curved systems too."""
+    if system._spreads is None:
+        slot = np.repeat(np.arange(len(system.slots)), [s.size for s in system.slots])
+        system._spreads = equation_spread(system.M, system.L, slot, system.rows_equation, system.cols_obj, system.n_wall)
+    return system._spreads
+
+
+def tell_probed(factors: list, said: Said, step: tuple[float, float], adjoint: bool = False) -> None:
+    """Warn of the groups that may lose digits at the ``step`` (a, b) (runtime/banded.py, ``warn_probed``)."""
+    host = [f for f in (getattr(f, "batch", f) for f in factors) if isinstance(f, BorderedBandedBatch)]
+    probed = [p for f in host for p in f.probed]
+    said.note(probed, step)
+    warn_probed(probed, sum(len(f) for f in host), said, adjoint)
 
 
 def _components(gm) -> list[tuple[np.ndarray, np.ndarray]]:
@@ -217,10 +277,11 @@ class GlobalSystem:
         self.slots: list[GroupSlot] = []
         cols_obj, cols_flat, rows_obj, rows_flat, rows_n, rows_lam = [], [], [], [], [], []
         self._var_comps, self._eq_comps = var_comps, eq_comps
-        off = 0
+        off = n_wall = 0
         for parts in self._build_groups(plan.groups, reduced):
             for slot, cpart, rpart in parts:
                 slot.offset = off
+                n_wall = max([n_wall, *(n + 1 for _, _, n in cpart if n is not None)])
                 for (k, fl, _) in cpart:
                     cols_obj.append(k)
                     cols_flat.append(fl)
@@ -235,6 +296,7 @@ class GlobalSystem:
         self.cols_obj = np.array(cols_obj, int)
         self.cols_flat = np.array(cols_flat, int)
         self.rows_obj = np.array(rows_obj, int)
+        self.rows_equation, self.n_wall = self.rows_obj, n_wall
         self.rows_flat = np.array(rows_flat, int)
         self.rows_lam = np.array(rows_lam, int)
         # Common dtype of the system: complex as soon as the layout, a matrix
@@ -259,6 +321,11 @@ class GlobalSystem:
         self._buckets, self._cbuckets = self._make_buckets()
         self._zbuckets = self._make_zbuckets()
         self._factors = FactorCache()
+        self._near = FactorCache()         # _scalings, _no_weak_level: factors at steps rounded to powers of two
+        self._near_weak = FactorCache()
+        self._pencils: dict[int, Pencil] = {}
+        self._spreads: np.ndarray | None = None          # spreads
+        self._weak_note = ""               # check_weak_levels
         # complex-mode buckets equal up to signs share one factorization (exact, checked at
         # factor time; timestep/shared_factors.py). False: every bucket factors its own matrices.
         self.share_factors = True
@@ -585,27 +652,142 @@ class GlobalSystem:
         key = (float(a), float(b))
         f = self._factors.get(key)
         if f is None:
-            f = []
-            for idx, _, _ in self._buckets:
-                mats = []
-                for i in idx:
-                    s = self.slots[i]
-                    A = (a * s.M + b * s.L).tocsr()[s.rperm][:, s.cperm]
-                    mats.append(A.astype(self.dtype))
-                f.append(BorderedBandedBatch(mats, list(range(self.slots[idx[0]].n_border)),
-                                             dtype=self.dtype))
-            for idx, *_ in self._cbuckets:
-                czs = [self.slots[i].cz for i in idx]
-                mats = [(a * cz.M + b * cz.L).tocsr()[cz.rperm][:, cz.cperm].astype(np.complex128)
-                        for cz in czs]
-                f.append(BorderedBandedBatch(mats, list(range(czs[0].n_border)), dtype=np.complex128))
-            base = len(f)
-            for mats, nb, shared in self._zbucket_matrices(a, b):
-                f.append(shared if shared is not None else
-                         BorderedBandedBatch(mats, list(range(nb)), dtype=np.complex128))
-            self._share_log(key, f[base:])
+            f, said = [], self._factors.said(self.plan)
+            for bucket, near, spreads in zip(self._assembled(a, b), self._scalings(a, b), self.bucket_spreads(), strict=True):
+                mats, nb, dtype, labels, cols, shared = bucket
+                if shared is not None:
+                    f.append(shared)
+                    continue
+                batch = BorderedBandedBatch(mats, list(range(nb)), dtype=dtype, labels=labels,
+                                            unknowns=self.column_unknowns(cols), said=said, scalings=near, judge=False)
+                settle(batch, mats, spreads)
+                batch.judge()
+                f.append(batch)
+            tell_probed(f, said, key)
+            self._share_log(key, f[len(self._buckets) + len(self._cbuckets):])
             self._factors[key] = f
+            try:
+                self.check_weak_levels(*key)
+            except RankError:
+                self._factors.pop(key, None)
+                raise
         return f
+
+    def spreads(self) -> np.ndarray:
+        """Per slot, the spread of the sizes of its equations (timestep/equation_spread.py), computed once."""
+        return _spreads(self)
+
+    def bucket_spreads(self) -> list[np.ndarray]:
+        """:meth:`spreads` of the systems of each solver bucket, in the order of :meth:`factor`."""
+        s = self.spreads()
+        return [s[idx] for idx in (*(b[0] for b in self._buckets), *(b[0] for b in self._cbuckets),
+                                   *([i for i, _ in b[0]] for b in self._zbuckets))]
+
+    def _assembled(self, a: float, b: float) -> Iterator[tuple]:
+        """Per solver bucket, in the order of :meth:`factor`: (matrices a M + b L in permuted order, number of border rows,
+        dtype, labels, columns, None), or a SharedFactor last and no matrix (:meth:`_zbucket_matrices`)."""
+        for idx, _, cols in self._buckets:
+            slots = [self.slots[i] for i in idx]
+            yield ([self._pencil(i, s, self.dtype).at(a, b) for i, s in zip(idx, slots, strict=True)],
+                   slots[0].n_border, self.dtype, [s.label for s in slots], cols, None)
+        for idx, _rc, _rs, cc, _cs in self._cbuckets:
+            slots = [self.slots[i] for i in idx]
+            yield ([self._pencil(i, s.cz, np.complex128).at(a, b) for i, s in zip(idx, slots, strict=True)],
+                   slots[0].cz.n_border, np.complex128, [s.label for s in slots], cc, None)
+        for (keys, _rows, cols, *_), (mats, nb, shared) in zip(self._zbuckets, self._zbucket_matrices(a, b), strict=True):
+            yield mats, nb, np.complex128, [self.slots[i].label for i, _ in keys], cols[0], shared
+
+    def _pencil(self, i: int, slot, dtype) -> Pencil:
+        """Of the slot number ``i`` (in one bucket only), assembled once."""
+        if i not in self._pencils:
+            self._pencils[i] = Pencil(slot, dtype)
+        return self._pencils[i]
+
+    def _scalings(self, a: float, b: float) -> list:
+        """Per solver bucket, the factors that its checks may read (BorderedBandedBatch, ``scalings``): those of the
+        matrices at the step rounded to a power of two, kept for the steps of its octave. None: a bucket without."""
+        near = neighbour(a, b)
+        if near is None:
+            return [None] * (len(self._buckets) + len(self._cbuckets) + len(self._zbuckets))
+        pair, size = near[:2], near[2]
+        kept = self._near.get(pair)
+        if kept is None:
+            kept = self._near[pair] = [None if mats is None else unit_scalings(mats, dtype)
+                                       for mats, _nb, dtype, *_ in self._assembled(*pair)]
+        return [k and [(d / size, c) for d, c in k] for k in kept]
+
+    def _no_weak_level(self, a: float, b: float, slot: np.ndarray, among: list[int]) -> bool:
+        """True when the factors of a M + b L at the step rounded to a power of two (kept for its octave) show no weak
+        column by a margin ``WEAK_MARGIN``, and still bring every row and column of a M + b L near 1. False
+        says nothing."""
+        near = neighbour(a, b)
+        if near is None:
+            return False
+        pair, size = near[:2], near[2]
+        kept = self._near_weak.get(pair)
+        if kept is None:
+            dr, dc = equilibration_factors(abs(pair[0] * self.M + pair[1] * self.L).tocsr(), max_scaling)
+            clear = not weak_columns(dc, slot, self.cols_obj, among, WEAK_COLUMN / WEAK_MARGIN).size
+            kept = self._near_weak[pair] = (dr, dc) if clear else ()
+        return bool(kept) and maxima_within(self.M, self.L, a, b, kept[0] / size, kept[1], WEAK_BAND)
+
+    def check_weak_levels(self, a: float, b: float) -> None:
+        """Refuse a coefficient of an unknown that a M + b L holds by rounding only, or keep a sentence
+        for :meth:`explain`: the check of the curved steppers (timestep/polar.py), on all groups at once
+        (the matrix is block diagonal). The factors are used when a coefficient is weakly held, not
+        otherwise."""
+        slot = np.repeat(np.arange(len(self.slots)), [s.size for s in self.slots])
+        among = [self.variables.index(v) for v in self.variables if v.name not in self._tau_names()]
+        if self._no_weak_level(a, b, slot, among):
+            return
+        A = abs(a * self.M + b * self.L).tocsr()
+        dr, dc = equilibration_factors(A, max_scaling)
+        weak = weak_columns(dc, slot, self.cols_obj, among)
+        if not weak.size:
+            return
+        rng = np.random.default_rng(12345)
+        r = rng.standard_normal(self.n)
+        if np.dtype(self.dtype).kind == "c":
+            r = r + 1j * rng.standard_normal(self.n)
+        size = datum_scale(A, dc, weak)            # rows that only a weak column fills keep 1 / dr
+        r = (r * np.where(size > 0, np.minimum(size, 1 / dr), 1 / dr)).astype(self.dtype)
+        x = np.abs(self.solve(a, b, r))
+        size = A @ x + np.abs(r)
+        turn = np.zeros(weak.size, int)            # one column of each group per solve
+        for s in np.unique(slot[weak]):
+            hit = slot[weak] == s
+            turn[hit] = np.arange(int(hit.sum()))
+        others = np.ones(self.n, bool)
+        others[weak] = False
+        for t in range(int(turn.max()) + 1):
+            js = weak[turn == t]
+            e = np.zeros(self.n, dtype=self.dtype)
+            e[js] = 1.0
+            moved = np.finfo(float).eps * np.abs(self._solve_transpose(a, b, e)) * size
+            total = np.bincount(slot, weights=moved, minlength=len(self.slots))
+            for j in js:
+                same = others & (slot == slot[j]) & (self.cols_obj == self.cols_obj[j])
+                level = float(x[same].max(initial=0.0))
+                note = judge_weak_level(self.slots[slot[j]].label, (a, b), self.variables[self.cols_obj[j]].name,
+                                        float(dc[j] / np.median(dc[same])), float(total[slot[j]]) / level
+                                        if level else np.inf)
+                self._weak_note = self._weak_note or note
+
+    def column_unknowns(self, cols: np.ndarray) -> np.ndarray:
+        """The number of the variable of each global column, -1 for a lifted tau: the solves are judged unknown by
+        unknown (runtime/banded.py), and the error of such a tau does not count. A bare constant is judged
+        like a field: it may be an unknown of the user's (a pressure gradient that holds a flow rate)."""
+        taus = self._lifted()
+        number = np.array([-1 if v.name in taus else k for k, v in enumerate(self.variables)])
+        return number[self.cols_obj[cols]]
+
+    def _tau_names(self) -> set[str]:
+        """The names of the taus: unknowns with no equation of their own, whose level is not looked at."""
+        return self._lifted() | {v.name for v in self.variables if not v.domain.bases}
+
+    def _lifted(self) -> set[str]:
+        return {f.name for eq in self.plan.problem.equations for n in eq.lhs.walk() if isinstance(n, Lift)
+                for f in n.free_fields()}
 
     def _zbucket_matrices(self, a: float, b: float):
         """For each complex-mode bucket, in order: (matrices a M + b L in permuted order, border
@@ -671,6 +853,11 @@ class GlobalSystem:
         factors as :meth:`solve`. Per group A = G[rows][:, cols], so G^T x = r reads
         A^T x[rows] = r[cols]. A complexified bucket stores C = A + iB for the real block
         [[A, -B], [B, A]]; its real transpose is the complex C^H, solved as conj(C^{-T} conj(w))."""
+        tell_probed(self.factor(a, b), self._factors.said(self.plan), (a, b), adjoint=True)
+        return self._solve_transpose(a, b, rhs)
+
+    def _solve_transpose(self, a: float, b: float, rhs: np.ndarray) -> np.ndarray:
+        """:meth:`solve_transpose`, for the checks of the solver itself: nothing is told to the user."""
         f = self.factor(a, b)
         x = (np.zeros if self._zbuckets else np.empty)(self.n, dtype=self.dtype)
         nr, nc = len(self._buckets), len(self._cbuckets)
@@ -829,6 +1016,10 @@ class GlobalSystem:
             nb = sum(1 for s in self.slots if s.block)
             lines.append(f"  decouple=True: {nb} slot(s) are decoupled blocks of their group "
                          "(connected components of |L| + |M|, solved separately; exact)")
+        if self._weak_note:
+            lines.append("  " + self._weak_note)
+        if note := pivoted_text(self._factors):
+            lines.append("  " + note)
         return "\n".join(lines)
 
 

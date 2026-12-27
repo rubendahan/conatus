@@ -2,7 +2,7 @@
 
 The same model runs on an NVIDIA GPU by adding `backend="cuda"`. The GPU path uses double
 precision. It is experimental (status table: {doc}`../install`, "Release status and extras"). For
-0.5.0 its test suite ran on an NVIDIA L40S; the A100 was last run in October 2026.
+0.5.3 its test suite ran on an NVIDIA A100; the L40S was last run for 0.5.2.
 
 ```python
 # requires: gpu
@@ -68,7 +68,7 @@ move particles, keep checkpoints, evaluate properties or call a watch. So `run_g
 `sim.checkpoints`, `sim.properties` or `sim.watch` has been used, before any step is taken; use
 `sim.run(steps=n)` there. Up to version 0.5.0 it advanced `t` and the iteration and skipped them
 without a message. A run restarted from a checkpoint taken on the GPU matched the uninterrupted
-run bit for bit (L40S, 0.5.0; A100, October 2026). Where a GPU path has been run on GPU hardware
+run bit for bit (L40S, 0.5.0; A100, 0.5.3). Where a GPU path has been run on GPU hardware
 its results agreed with the CPU to round-off; which paths have been run is listed below.
 
 ## What runs on the GPU
@@ -83,18 +83,45 @@ its results agreed with the CPU to round-off; which paths have been run is liste
 | Several GPUs | not in this release |
 | Eigenvalue problems, steady Newton solves, continuation | CPU |
 
+## Accuracy of the implicit solves
+
+The GPU has the fast factorization only, not the row-pivoted one that the CPU uses for a group
+of modes with little diffusion per step ({doc}`timesteppers`). The error of one solve is therefore measured on
+the CPU for each group, at the first time step and again when the step changes by more than a factor 2 (one
+CPU factorization per group each time):
+
+| Relative error of one solve, where the CPU does better | What happens |
+|---|---|
+| up to 1e-8 | the run goes on; `sim.explain()` gives the error from 1e-12 |
+| 1e-8 to 1e-5 | the run goes on, with a `CorrectnessWarning` that names the group and the remedy |
+| above 1e-5 | `NumericalError` |
+
+Where the system itself is ill conditioned, the CPU has the same error: `sim.explain()` gives it from 1e-10, and a
+`CorrectnessWarning` from 1e-6.
+
+These errors add up from step to step. In 298 groups marched for 12000 steps with the fast factorization, a
+group below 1e-8 ended with fields right to 1e-5 or better; between 1e-8 and 1e-5 the worst of 96 groups was
+0.6 % off, so a warned run needs a comparison with the CPU; between 1e-5 and 1e-4 6 of 48 were more than
+1 % off, and above 1e-4 77 of 129, some of which grew without bound. (Measured on the CPU, with the same elimination.)
+
+The remedies are a larger time step, more points across the walls, or `backend="cpu"`.
+
 ## What has been tested on a GPU
 
 Each GPU path has tests that compare it with the CPU (`pytest -m gpu`; they are skipped on a
-machine without a GPU). For 0.5.0, the GPU suite without its slow tests (`pytest -m "gpu and not
+machine without a GPU). For 0.5.3 the whole GPU suite of the development tree (`pytest -m gpu`, 378
+tests on the release candidate, 27 December 2026) ran on one NVIDIA A100: 377 passed and one was skipped,
+because it needs two GPUs. The CUDA wheel for Python 3.12 was installed on the same machine and passed the 29 GPU tests run
+on it. The L40S was not run for 0.5.3.
+
+For 0.5.0, the GPU suite without its slow tests (`pytest -m "gpu and not
 slow"`, 335 tests on the release candidate, 11 November 2026) ran on one NVIDIA L40S: 332 passed,
 2 were skipped (one needs two GPUs, one an optional package) and one failed. The failure was a
 low-level banded solve called with its input and output in the same array; that call is now
-refused, and the tests of that class were rerun on the L40S and pass. The A100 last ran the suite
-in October 2026, on a development tree before 0.1.0. Some GPU tests use development infrastructure
+refused, and the tests of that class were rerun on the L40S and pass. Some GPU tests use development infrastructure
 and are not in the public source tree; the table says "development suite only" for those.
 
-| Capability | GPU tests in the public tree | Run on GPU hardware (L40S: 0.5.0; A100: October 2026) |
+| Capability | GPU tests in the public tree | Run on GPU hardware (L40S: 0.5.0; A100: 0.5.3) |
 |---|---|---|
 | Box and channel simulations, fused kernels, CUDA graphs | `tests/ivp/test_gpu_backend.py`, `tests/cross_backend/` | A100 and L40S |
 | HDF5 checkpoints and restarts on the GPU | `tests/ivp/test_checkpoint_series_gpu.py` | A100 and L40S |
@@ -105,8 +132,8 @@ and are not in the public source tree; the table says "development suite only" f
 | Tangent and adjoint of the time-stepping map | development suite only | A100 and L40S |
 | Floquet–Hill determinants | development suite only | A100 and L40S |
 | Ensembles | `tests/ensembles/test_gpu_ensemble.py` | A100 and L40S |
-| Tracers, dye, Lyapunov exponents | `tests/model/test_particles_gpu.py` | L40S |
-| Symmetry subspaces of the disk, cylinder and pipe | development suite only | L40S |
+| Tracers, dye, Lyapunov exponents | `tests/model/test_particles_gpu.py` | L40S and A100 |
+| Symmetry subspaces of the disk, cylinder and pipe | development suite only | L40S and A100 |
 
 ## How much GPU memory?
 

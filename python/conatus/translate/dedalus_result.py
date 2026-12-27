@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 import math
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -151,6 +151,12 @@ class DedalusTranslation:
     entry: tuple | None = None
     # the stepping statements in program order (time loops and lone steps), see steps()
     runs: tuple = ()
+    # incompatible data found by the last solve of the problem, linear or Newton (GaugeDefect)
+    incompatible: list = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.problem is not None:
+            self.problem._on_solve = self._record_defects
 
     # counts -----------------------------------------------------------------------------------
     def counts(self) -> dict[str, int]:
@@ -162,9 +168,16 @@ class DedalusTranslation:
         and none approximated (an approximated line is a declared difference of method, e.g.
         a dropped Nyquist mode or another tau projection). ``discretize``, ``ivp_solver``,
         ``ncc`` and ``initial_state`` refuse a translation with an unsupported line unless
-        ``allow_incomplete=True``."""
+        ``allow_incomplete=True``.
+
+        False too once a solve of its problem (a plan of ``discretize()``, or ``NewtonSolver``)
+        has warned that the script's data miss the compatibility condition of the
+        boundary-value problem (``incompatible``, listed by ``explain()``): a gauge constant then absorbs the defect, in Dedalus as here, and the
+        result is not a solution of the equations with the data the script gives. The data are
+        evaluated by the solve only: before it, this is the translation of the text alone."""
         c = self.counts()
-        return self.problem is not None and c["unsupported"] == 0 and c["approximated"] == 0
+        return (self.problem is not None and c["unsupported"] == 0 and c["approximated"] == 0
+                and not self.incompatible)
 
     def lines(self, status: str) -> list[ReportLine]:
         return [r for r in self.report if r.status == status]
@@ -256,6 +269,10 @@ class DedalusTranslation:
         ncc.update(kw.pop("ncc", {}) or {})
         return discretize(self.problem, ncc=ncc or None, **kw)
 
+    def _record_defects(self, defects: list) -> None:
+        """Called by each solve of the problem with the incompatible data it found (none: [])."""
+        self.incompatible = list(defects)
+
     def ivp_solver(self, plan=None, *, dt: float | None = None, scheme: str | None = None,
                    allow_incomplete: bool = False, **kw):
         """IVPSolver with the scheme and fixed dt declared by the script (explicit arguments win,
@@ -339,6 +356,7 @@ class DedalusTranslation:
             lines.append("  data: " + ", ".join(
                 f"{f.name} ({'translated' if g is not None else 'untranslatable'})"
                 for f, g in self.data.items()))
+        lines += ["  data of the last solve: " + d.explain() for d in self.incompatible]
         lines.append("Line-by-line report:")
         lines += [str(r) for r in self.report]
         return "\n".join(lines)

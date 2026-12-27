@@ -294,9 +294,10 @@ def test_rounding_exemption_does_not_mask_an_amplified_interpolation_error(N, a)
 
 def test_rounding_exemption_still_applies_to_data_exact_to_rounding():
     """U = tanh(4x) at N = 256 is exact to rounding (tail 1e-16); U'' then has a rounding-level
-    tail amplified by N^4 (above 1e-8 relative, not reducible by raising N): reported, not
-    refused."""
+    tail amplified by N^4 (not reducible by raising N): accepted without a warning."""
     pb, U = _upp_lbvp(256)
     plan = discretize(pb, ncc={U: lambda X: np.tanh(4 * X)})
-    plan.matrices()
-    assert "rounding level of its computation" in plan.explain()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        plan.matrices()
+    assert all(r.resolved for r in plan.ncc_reports.values())

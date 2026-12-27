@@ -19,6 +19,12 @@ from .core import Branch, ContinuationSettings, PseudoArclength, fd_step
 
 __all__ = ["NLBVPContinuation"]
 
+#: A component of a vector equation has its own residual scale, but never below this fraction of the
+#: equation's: a component that should be zero holds rounding of the others.
+_QUIET_COMPONENT = 1e-10
+#: Rounding of the equation that such a component holds: the corrector is never asked for less.
+_SOLVE_ROUNDING = 1e3 * float(np.finfo(float).eps)
+
 
 class NLBVPContinuation:
     """Pseudo-arclength continuation of ``solver.problem`` in the parameter ``parameter``
@@ -63,7 +69,7 @@ class NLBVPContinuation:
         self._rows = None                     # row scales (audit invariance): set by run()
         self._group = None
         self._cache = None
-        self._eqs: np.ndarray | None = None   # equation of every row (set by vector_of)
+        self._eqs: np.ndarray | None = None   # equation, component of every row (set by vector_of)
         self.core = PseudoArclength(self._G, self._J, settings, scale=self._scale,
                                     eigen=self._eig if eigen is not None else None,
                                     marginal_tol=marginal_tol if eigen is not None else None)
@@ -87,8 +93,10 @@ class NLBVPContinuation:
                                    "groups is not implemented (single group only)",
                                    fix="continue a problem with no Fourier direction (one group)")
         self._plan0, (self._group, _, _, x) = plan, systems[0]
-        # equation of every row (per-equation residual scale)
-        self._eqs = np.fromiter((r[0] for r in plan._assemble(self._group).rows), dtype=int)
+        # equation and component of every row (residual scale of _scale)
+        rows = [(r[0], tuple(r[1] or ())) for r in plan._assemble(self._group).rows]
+        ids = {c: i for i, c in enumerate(dict.fromkeys(rows))}
+        self._eqs = np.array([[r[0], ids[r]] for r in rows], dtype=int).reshape(-1, 2)
         self._template = {n: np.zeros_like(a) for n, a in coeffs.items()}
         return np.real_if_close(x)
 
@@ -129,14 +137,18 @@ class NLBVPContinuation:
         return sp.diags(d) @ A if sp.issparse(A) else d[:, None] * A
 
     def _scale(self, x: np.ndarray, p: float) -> np.ndarray:
-        """Residual scale of every row: the size of the terms of its EQUATION, max over the rows
-        of that equation of (|A| |x| + |b| + |p G_p|) (rows divided by their largest coefficient;
+        """Residual scale of every row: the size of the terms of its component of its EQUATION, max
+        over the rows of that component of (|A| |x| + |b| + |p G_p|) (rows divided by their largest coefficient;
         G_p by the declared central difference). One scale per equation (GPT review
         GL9): with one scale for the whole system, an unrelated large variable accepted an
         unsolved equation. |p G_p| is the size of the parameter's own terms, which do not cancel
         at the fold of a uniform state (where A x = 0 and b = 0 as assembled vectors). The row
         sums |A| |x| are taken within each equation, so the high-derivative rows of one equation
-        no longer loosen another."""
+        no longer loosen another; and one scale per component of a vector equation: a large force along y,
+        balanced there, accepted a start whose x component was wrong. A component below
+        ``_QUIET_COMPONENT`` times the equation's is zero up to rounding: its residual may reach
+        ``_SOLVE_ROUNDING`` times the equation's, whatever the tolerance (at 1e-10 a right start with a
+        zero component was asked for 1e-20 of the largest term and lost)."""
         A, b = self._system(x, p)
         d = self._row_scale(A)
         h = fd_step(self.settings.dp_fd, p)
@@ -144,10 +156,14 @@ class NLBVPContinuation:
         self._system(x, p)                    # leave the cache on (x, p) for the corrector
         t = d * (abs(A) @ np.abs(x) + np.abs(b)) + abs(p) * np.abs(gp)
         out = np.empty_like(t, dtype=float)
-        eqs = self._eqs if self._eqs is not None and self._eqs.size == t.size else np.zeros(t.size, int)
-        for e in np.unique(eqs):
-            m = eqs == e
-            out[m] = float(np.max(t[m]))
+        eqs = self._eqs if self._eqs is not None and len(self._eqs) == t.size else np.zeros((t.size, 2), int)
+        for e in np.unique(eqs[:, 0]):
+            top = float(np.max(t[eqs[:, 0] == e]))
+            for c in np.unique(eqs[eqs[:, 0] == e, 1]):
+                m = eqs[:, 1] == c
+                own = float(np.max(t[m]))
+                quiet = max(_QUIET_COMPONENT, _SOLVE_ROUNDING / self.settings.tolerance) * top
+                out[m] = own if own > _QUIET_COMPONENT * top else quiet
         return np.maximum(out, 1e-300)
 
     def _eig(self, x: np.ndarray, p: float) -> np.ndarray:
@@ -158,6 +174,7 @@ class NLBVPContinuation:
     def run(self, start: Mapping[str, np.ndarray], p0: float, direction: float = +1.0,
             p_bounds: tuple[float, float] | None = None) -> Branch:
         """Continue from the converged coefficients ``start`` at p0 (see PseudoArclength.run)."""
+        self._cache = None                    # a user function may have changed since the last run
         x0 = self.vector_of(start, p0)
         self._rows = None                     # row scales of this run: taken at (x0, p0)
         self._row_scale(self._system(x0, p0)[0])
@@ -169,9 +186,9 @@ class NLBVPContinuation:
             f"NLBVP continuation of '{self.solver.problem.name}' in parameter '{self.param}'",
             "  residual: Newton system F_h(x; p) = A(x; p) x - b(x; p) (IR Fréchet Jacobian)",
             "  G_p: central finite difference (declared step), norm: unweighted coefficients",
-            "  relative residual: max over equations of max|G| / max(|A| |x| + |b| + |p G_p|) over"
-            " the rows of that equation, each row divided by its largest coefficient at the start"
-            " point (each equation against its own terms)",
+            "  relative residual: max over the components of the equations of max|G| / max(|A| |x| +"
+            " |b| + |p G_p|) over the rows of that component, each row divided by its largest"
+            " coefficient at the start point (each component against its own terms)",
             "  stability: " + ("user growth-rate callback (coeffs, p)" if self._eigen_user
                                is not None else "none"),
             "  rank report of A skipped along the branch (A is singular at folds); the start point"

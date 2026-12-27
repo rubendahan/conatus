@@ -63,7 +63,10 @@ if(CONATUS_CUDA)
     target_link_libraries(conatus_core PUBLIC conatus_cuda)
 endif()
 
-nanobind_add_module(_core NB_STATIC bindings/module.cpp)
+# NOMINSIZE: without it nanobind adds -Os after the -O3 of a Release build, and the CPU solvers of the headers
+# are compiled in this one file. Against -Os: same bits in 21 runs compared, one factorisation 8 to 13 %
+# faster, no measurable change of the time of a step. The kernels in .cu files (nvcc) are not concerned.
+nanobind_add_module(_core NB_STATIC NOMINSIZE bindings/module.cpp)
 target_link_libraries(_core PRIVATE conatus_core)
 # Hardening of the extension module; ci/check_hardening.sh verifies the result with readelf.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

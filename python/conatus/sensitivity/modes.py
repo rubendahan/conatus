@@ -28,7 +28,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
-import scipy.linalg as sla
 import sympy
 
 from .._sym import expr as _sym_expr
@@ -132,18 +131,16 @@ def mode_pair(system: ModalSystem, *, N: int, target: complex, adjoint: str,
     # balanced pencil (hunt the eigenvalue in its own unit beside O(1) tau rows
     # lost digits, and the infinite test on ||L||/||M|| removed finite modes): same balancing as
     # solvers.evp.solve_dense; infinite_tol applies to the balanced pencil
-    from ..solvers.evp import balance_pencil
+    from .._kernels.pencil import balance_pencil, finite_split, qz
     Ld, Md = np.asarray(L), np.asarray(M)
-    Le, Me, mu, dc, r = balance_pencil(Ld, Md)
-    (a, b), VL, VR = sla.eig(-Le, Me, left=True, right=True, homogeneous_eigvals=True)
-    VL, VR = VL / r, VR / dc[:, None]
+    q = qz(Ld, Md, left=True)
+    a, b, VL, VR, mu = q.alpha, q.beta, q.left, q.right, q.mu
     # the finite/infinite split is the shared rule (decision D, 17/12): the numerical rank of M on
-    # the balanced pencil (solvers.evp._finite_eigenvalues), the rule of solve_dense and of
+    # the balanced pencil (conatus._kernels.pencil.finite_split), the rule of solve_dense and of
     # nonmodal.reduce_pencil, so the direct mode here and the adjoint from state_space are split
     # alike. infinite_tol is advisory: a pair it would classify differently is warned, not removed
-    from ..solvers.evp import _finite_eigenvalues
     Lf, Mf, muf, _dcf, _rf = balance_pencil(Ld, Md, free=1.0)
-    split, split_note, _ar, _ak = _finite_eigenvalues(a * (mu / muf), b, Lf, Mf, Md, unit=muf)
+    split, split_note, _ar, _ak = finite_split(a * (mu / muf), b, Lf, Mf, Md, unit=muf)
     finite = split
     ratio = np.abs(b) / np.maximum(np.abs(a * (mu / muf)), np.finfo(float).tiny)
     disagree = int(np.count_nonzero(split & (ratio <= infinite_tol))

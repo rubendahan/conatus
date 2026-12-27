@@ -68,6 +68,9 @@ def linearize(problem: IVP, around: Mapping[E.Field, Any], eigenvalue: E.Paramet
         if f not in problem.variables:
             raise ProblemError(f"'{f.name}' is not a variable of the problem")
     pert = {v: E.Field(prefix + v.name, v.domain, v.tensorsig, v.dtype) for v in problem.variables}
+    for v, p in pert.items():
+        if hasattr(v, "_interface_check"):     # compound interval: judged again by each plan
+            v._interface_check.attach(p)
     clash = {p.name for p in pert.values()} & {v.name for v in problem.variables}
     if clash:
         raise ProblemError(f"perturbation names clash with variables: {sorted(clash)}; "
@@ -90,6 +93,10 @@ def linearize(problem: IVP, around: Mapping[E.Field, Any], eigenvalue: E.Paramet
             raise ProblemError(f"equation '{eq}' linearizes to 0 around the given base state; "
                                "remove it from the problem or check the base state")
         evp.add_equation((lin, 0))
+    rules = getattr(problem, "divergence_taus", None)
+    if rules:                           # the coefficient follows the parameters here too
+        from ..discretize.divergence_tau import attach
+        attach(evp, {i: r.mapped(pert) for i, r in rules.items()})
     # growth convention fixed by the construction (only the
     # native Linearization declared it): dt -> eigenvalue, normal modes exp(eigenvalue t),
     # whatever the eigenvalue's name ("c" was guessed as a phase speed, ranked by Im c)

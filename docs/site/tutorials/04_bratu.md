@@ -56,6 +56,20 @@ both explicitly (1 and 20). All three are printed with the result. `sol.explain(
 convergence $q_k = \log(r_{k+1}/r_k)/\log(r_k/r_{k-1})$, about 2 here, consistent with local
 quadratic convergence of Newton's method. Non-convergence raises `NewtonNotConverged` with the history of the iterations.
 
+`sol.accuracy["u"].error` is the absolute error of `u`, estimated from the last step and from rounding. It does not include too few
+modes: compare with a second solve at 1.5 N. A vector has one entry per component, `sol.accuracy["u[x]"]`. A warning is given when
+the error of an unknown in the nonlinear terms is above what `tol` asks for; for an unknown that enters every equation
+linearly, read its entry.
+Each component is held to `tol` of its own size: one that is almost zero ($10^{-12}$ beside terms of size 1, whose rounding is
+$10^{-16}$) cannot reach `tol = 1e-8` and the solve is refused. Set it to exactly 0, write its equation without the large terms that
+cancel, or loosen `tol` to the accuracy stated with `require_convergence=False`.
+
+Two warnings can come with a right answer. Both say that terms cancel, and the printed error still holds:
+
+- a difference that is zero at the solution, `u - s` when the solution is `s` ("whether it is zero cannot be judged"). Solve for
+  `v = u - s`, or compare the printed error with the accuracy you need;
+- terms that cancel whatever the unknowns are, such as `(u - s)*(u + s) - u*u + s*s`. Remove them from the equation.
+
 ```{include} media/t04_newton.md
 ```
 

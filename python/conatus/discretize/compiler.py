@@ -23,6 +23,8 @@ from ..ir.coords import Coordinate
 from ..tolerances import NCC_TAIL_TOL  # declared default
 from . import ultraspherical as us
 from .layout import GroupItem, Layout, lam_of
+from .param_keys import parameter_number
+from .projection import WholeProducts, embedding, extended_size
 
 __all__ = ["Entry", "Compiler", "DiscretizationError"]
 
@@ -47,14 +49,16 @@ def _comps(tensorsig: tuple) -> list[tuple]:
     return list(product(*[range(cs.dim) for cs in tensorsig])) if tensorsig else [()]
 
 
-class Compiler:
+class Compiler(WholeProducts):
     """Compile LHS expressions of one problem for one group."""
 
     def __init__(self, layout: Layout, group: tuple[GroupItem, ...], variables: tuple[E.Field, ...],
                  ncc_coeffs: Callable[[E.Field, tuple], np.ndarray],
                  ncc_reports: dict, params: Mapping[str, Any], eigenvalue: E.Parameter | None,
                  ncc_cutoff: float | None = None, ncc_tail_tol: float = NCC_TAIL_TOL,
-                 ncc_exact: frozenset = frozenset(), ncc_floor: dict | None = None) -> None:
+                 ncc_exact: frozenset = frozenset(), ncc_floor: dict | None = None,
+                 extra: int = 0, whole: Callable[[Compiler, E.Expr], Compiler] | None = None,
+                 cut: bool = False) -> None:
         self.L = layout
         self.g = group
         self.vars = frozenset(variables)
@@ -67,6 +71,14 @@ class Compiler:
         self.ncc_exact = ncc_exact            # fields given as coefficients (exact, no tail)
         self.ncc_floor = {} if ncc_floor is None else ncc_floor   # rounding level per NCC (plan)
         self.nz = layout.nz
+        # Rows kept along z while compiling: nz, or nz + extra per piece when the products with a
+        # varying coefficient must not be cut (projection.py); the columns stay the nz unknowns.
+        self.extra = extra
+        self.cut = cut                        # each product cut when it is complete (projection.WholeProducts)
+        self.tau_level = 0                    # level of the taus of the equation (Laguerre, projection.py)
+        # the compiler that keeps the whole of an expression read at a point or integrated along z
+        self.whole = whole
+        self.nr = extended_size(layout, extra)
         self.zscale = 2.0 / layout.zbasis.length if layout.zbasis is not None else None
         # mapped Chebyshev (ir/maps.py): d/dy = mu(xi) d/dxi, mu expanded in T_n (exact if polynomial)
         self.zmap = getattr(layout.zbasis, "map", None)
@@ -75,7 +87,7 @@ class Compiler:
         self._metric_cache: dict[int, sp.csr_matrix] = {}
         # Hermite / Laguerre / compound Chebyshev along z: every z-operator comes from the family
         # object (discretize/families.py); None keeps the Chebyshev T code below unchanged.
-        self.zfam = layout.zfam
+        self.zfam = layout.zfam if not extra or layout.zfam is None else layout.zfam.extended(extra)
         self.mode = "L"
 
     # ------------------------------------------------------------------ helpers
@@ -93,7 +105,7 @@ class Compiler:
         return out
 
     def _apply(self, e: Entry, F: sp.spmatrix | None, Z: sp.spmatrix | None) -> dict:
-        nzr = self.nz if e.lam is not None else 1
+        nzr = self.nr if e.lam is not None else 1
         if F is None:
             F = sp.identity(self._nf(e.fdep), format="csr")
         if Z is None:
@@ -107,7 +119,7 @@ class Compiler:
         if e.lam is None or e.lam == lam:
             return e
         S = (self.zfam.conversion_chain(e.lam, lam) if self.zfam is not None
-             else us.conversion_chain(self.nz, e.lam, lam))
+             else us.conversion_chain(self.nr, e.lam, lam))
         return e.copy_with(self._apply(e, None, S), lam=lam)
 
     def broadcast(self, e: Entry, fdep: tuple[bool, ...], z: bool) -> Entry:
@@ -125,7 +137,7 @@ class Compiler:
             # constant = T_0 (one T_0 per piece on a compound interval; refused on Hermite /
             # Laguerre axes, whose functions decay: families._no_constant)
             Z = (self.zfam.constant_column() if self.zfam is not None
-                 else sp.csr_matrix(np.eye(self.nz, 1)))
+                 else sp.csr_matrix(np.eye(self.nr, 1)))
             lam = 0
         if F is None and Z is None:
             return e
@@ -176,7 +188,7 @@ class Compiler:
                     "ParametricEVP stay symbolic)",
                 fix=f"give it a value, Parameter('{p.name}', 1e-2), or pass "
                     f"discretize(pb, params={{'{p.name}': ...}})")
-        return v
+        return parameter_number(v, p.name)
 
     def _c(self, x: E.Expr) -> dict[tuple, Entry]:
         V = self.vars
@@ -190,9 +202,10 @@ class Compiler:
                 return {}
             fdep = self.L.fdep_of(x.domain)
             z = self.L.zdep_of(x.domain)
-            n = self._nf(fdep) * (self.nz if z else 1)
-            return {c: Entry(0 if z else None, fdep, {(x, c): sp.identity(n, format="csr")})
-                    for c in _comps(x.tensorsig)}
+            nf = self._nf(fdep)
+            one = (sp.identity(nf * (self.nz if z else 1), format="csr") if not (z and self.extra)
+                   else sp.kron(sp.identity(nf), embedding(self.L, self.extra), format="csr"))
+            return {c: Entry(0 if z else None, fdep, {(x, c): one}) for c in _comps(x.tensorsig)}
         if isinstance(x, E.TimeDerivative):
             if self.mode != "M":
                 return {}
@@ -218,7 +231,7 @@ class Compiler:
                 out[c] = self.add_entries(ents)
             return out
         if isinstance(x, E.Mul):
-            return self._mul(x)
+            return self._product_rule(x, self._mul)
         if isinstance(x, E.Differentiate):
             return {c: self._diff(e, x.coord) for c, e in self._c(x.args[0]).items()}
         if isinstance(x, E.Gradient):
@@ -249,20 +262,40 @@ class Compiler:
             inner = self._c(x.args[0])
             return {c[1:]: e for c, e in inner.items() if c[0] == x.index}
         if isinstance(x, E.Dot):
-            return self._dot(x)
+            return self._product_rule(x, self._dot)
         if isinstance(x, E.Cross):
             return self._cross(x)
         if isinstance(x, E.Interpolate):
-            return {c: self._interp(e, x.coord, x.position, getattr(x, "side", None))
-                    for c, e in self._c(x.args[0]).items()}
+            comp = self._whole(x.args[0], x.coord == self.L.zcoord)
+            return {c: comp._interp(e, x.coord, x.position, getattr(x, "side", None))
+                    for c, e in comp._c(x.args[0]).items()}
         if isinstance(x, E.Integrate):
-            out = self._c(x.args[0])
+            comp = self._whole(x.args[0], self.L.zcoord in x.coords)
+            out = comp._c(x.args[0])
             for q in x.coords:
-                out = {c: self._integ(e, q) for c, e in out.items()}
+                out = {c: comp._integ(e, q) for c, e in out.items()}
             return out
         if isinstance(x, E.Lift):
             return {c: self._lift(e, x) for c, e in self._c(x.args[0]).items()}
         raise DiscretizationError(f"cannot discretize node {type(x).__name__} ('{x}') in the LHS")
+
+    def _varies_on(self, dom: Any) -> bool:
+        return self.L.zdep_of(dom)
+
+    def _cut(self, e: Entry) -> Entry:
+        if e.lam is None:
+            return e
+        P = embedding(self.L, self.extra)
+        return e.copy_with(self._apply(e, None, (P @ P.T).tocsr()))
+
+    def _whole(self, x: E.Expr, along_z: bool) -> Compiler:
+        """The compiler for the argument ``x`` of a trace or an integral ``along_z``: with all the rows of
+        its products with varying coefficients (projection.py), this one when it has none."""
+        if not along_z or self.whole is None:
+            return self
+        comp = self.whole(self, x)
+        comp.mode = self.mode
+        return comp
 
     # ------------------------------------------------------------------ node rules
     def _diff(self, e: Entry, q: Coordinate) -> Entry:
@@ -278,7 +311,7 @@ class Compiler:
             if self.zfam is not None:
                 return e.copy_with(self._apply(e, None, self.zfam.differentiation(e.lam, 1)),
                                    lam=e.lam + 1)
-            D = us.differentiation(self.nz, e.lam, 1) * self.zscale
+            D = us.differentiation(self.nr, e.lam, 1) * self.zscale
             if self.zmap is not None:           # chain rule: mu(xi) d/dxi, in C^(lam+1)
                 D = self._metric(e.lam + 1) @ D
             return e.copy_with(self._apply(e, None, D), lam=e.lam + 1)
@@ -290,7 +323,7 @@ class Compiler:
             coeffs, how = self.zmap.metric_coeffs(self.nz)
             # an exact polynomial metric ((1 - xi^2)/L: 3 coefficients) has no tail to measure;
             # judged as a grid sample it raised a false NCCResolutionWarning (tail = 1)
-            M, rep = us.multiplication(coeffs, self.nz, lam, name=f"metric dxi/dy of {self.zmap!r}",
+            M, rep = us.multiplication(coeffs, self.nr, lam, name=f"metric dxi/dy of {self.zmap!r}",
                                        tail_tol=self.ncc_tail_tol,
                                        exact=how.startswith("exact polynomial"))
             self.ncc_reports[("metric", ())] = _MetricReport(rep, how)
@@ -307,7 +340,7 @@ class Compiler:
             zb = self.L.zbasis
             t = (self.zmap.xi_of(pos) if self.zmap is not None
                  else 2 * (pos - zb.bounds[0]) / zb.length - 1)
-            row = sp.csr_matrix(us.evaluation_row(self.nz, e.lam, t))
+            row = sp.csr_matrix(us.evaluation_row(self.nr, e.lam, t))
             return e.copy_with(self._apply(e, None, row), lam=None)
         for d in self.L.fdirs:
             if d.coord == q:
@@ -332,7 +365,7 @@ class Compiler:
             if self.zfam is not None:
                 row = sp.csr_matrix(self.zfam.integration_row(e.lam))
                 return e.copy_with(self._apply(e, None, row), lam=None)
-            row = sp.csr_matrix(us.integration_row(self.nz, e.lam) * self.L.zbasis.length / 2)
+            row = sp.csr_matrix(us.integration_row(self.nr, e.lam) * self.L.zbasis.length / 2)
             return e.copy_with(self._apply(e, None, row), lam=None)
         for i, d in enumerate(self.L.fdirs):
             if d.coord == q:
@@ -353,7 +386,7 @@ class Compiler:
                 f"{b.coord.name}")
         if e.lam is not None:
             raise DiscretizationError(f"lifted quantity '{x.args[0]}' depends on {b.coord.name}")
-        col = np.zeros((self.nz, 1))
+        col = np.zeros((self.nr, 1))
         piece = getattr(x, "piece", None)
         if self.zfam is not None:          # compound: mode N_p + n of piece p (families.lift_index)
             col[self.zfam.lift_index(x.n, piece), 0] = 1.0
@@ -372,7 +405,7 @@ class Compiler:
                         "level q of the equation (its derivative order)")
             lam = int(getattr(x, "lam", 0) or 0)
         else:
-            lam = x.lam if getattr(x, "lam", 0) else lam_of(b)
+            lam = x.lam if getattr(x, "lam", 0) else lam_of(b) or self.tau_level
         return e.copy_with(self._apply(e, None, sp.csr_matrix(col)), lam=lam)
 
     def _const_factor(self, f: E.Expr) -> Any:
@@ -459,7 +492,7 @@ class Compiler:
         if e.lam is None:
             e = self.broadcast(e, e.fdep, True)
         mult = self.zfam.multiplication if self.zfam is not None else (
-            lambda a, lam, **kw: us.multiplication(a, self.nz, lam, axis=self.L.zcoord.name, **kw))
+            lambda a, lam, **kw: us.multiplication(a, self.nr, lam, axis=self.L.zcoord.name, **kw))
         kw = {"exact": True} if isinstance(f, E.Field) and f in self.ncc_exact else {}
         kw["floor"] = self.ncc_floor.get((f, comp), 0.0)
         M, rep = mult(a_T, e.lam, name=str(f), cutoff=self.ncc_cutoff, tail_tol=self.ncc_tail_tol,

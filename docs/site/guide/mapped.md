@@ -131,4 +131,5 @@ conditions of `cn.Box`.
   `periodic(..., complex=True)`, symmetry subspaces, GPU backends, `NewtonSolver`, and these
   simulation methods: `evaluate`, `output`, `properties`, `watch`, `particles`, `dye`, `cfl`,
   `flowmap`, `nlop`, `lyapunov`, `methods`, `save`, `restart` and checkpoints (`UnsupportedError`).
-- Callable data on a mapped box is not sampled off the grid: the `explain()` of a solve says so.
+- Callable data, given and initial, is compared between the grid points with what the modes hold of it,
+  and warned when they differ; initial data is never refused, unlike on a flat box.

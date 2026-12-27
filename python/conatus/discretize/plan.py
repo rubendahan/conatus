@@ -14,34 +14,53 @@ and small blocks get a numerical null-space check (missing gauge).
 """
 from __future__ import annotations
 
+import copy
+import functools
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from typing import Any
 
 import numpy as np
 import scipy.sparse as sp
-import scipy.sparse.linalg as spla
 from scipy.sparse.csgraph import structural_rank
 
-from ..errors import OptionError, RankError  # public class: conatus.errors
+from ..errors import (CorrectnessWarning, OptionError, RankError,  # public class: conatus.errors
+                      ResolutionWarning, UnsupportedError, warn_user)
 from ..ir import expr as E
-from ..ir.bases import Hermite, Laguerre, RealFourier
+from ..ir.bases import AnnulusBasis, CompoundChebyshev, Hermite, Laguerre, RealFourier
 from ..ir.domain import Domain
+from ..ir.expr_algebra import _same_callable
 from ..ir.problem import EVP, IVP, LBVP, Problem
-from ..ir.symmetry import SymmetryError, component_parity
+from ..ir.symmetry import SymmetryError, component_parity, drop_wrong_parity
+from ..ir.tau_family import ANNULUS_CLEAN, BEAM_LEVEL, coarse_annuli, concerned_lifts, growing_annuli, growing_beams, unclean_annuli
 from ..reference import transforms as T
-from ..reference.evaluate import FieldData, ReferenceEvaluator
+from ..reference.evaluate import FieldData, ReferenceEvaluator, on_grid
+from .._calls import _SOURCE, Held, Record, Session, call, recorded, shared
 from . import ultraspherical as us
 from .compiler import Compiler, DiscretizationError, _comps
+from .conditioning import (COEFFICIENT_DRAWS, SCALED_CONDITION_MAX, LargestAnswer, at_rounding_distance, forward_error,
+                           judge_answer, judge_solve, scaled_condition, weakly_determined)
+from .divergence_tau import at_values
+from .wall_value import judge_growth, judge_wall_values
+from .equation_scale import (equation_of_rows, equation_residual, rank_scalings, solve_scaled,
+                             unknown_of_cols)
 from .layout import GroupItem, Layout, ObjLayout
-from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL, ncc_floor_text  # declared defaults
+from .galerkin_tau import GalerkinTaus, condition_functions, read_galerkin_taus, tau_blocks
+from .projection import (projected_equations, projection, term_factors, trace_factors, unbounded_equations,
+                         varies_along)
+from .rounding import CoefficientRounding, Perturbation, added_terms, rounding_window
+from ..tolerances import NCC_TAIL_TOL, OFFSET_ROUNDING, ROUNDING_SAFETY, ncc_floor_text  # declared defaults
 from .param_keys import (PlanParams, check_assembled_params, check_param_keys,
-                         check_param_values, problem_parameter_names)
+                         check_param_values, judge_interfaces, judge_sources, problem_parameter_names)
 from .._repr import compact_repr
 
 __all__ = ["discretize", "Plan", "GroupMatrices", "GroupRank", "RankError", "LBVPSolution", "solution_statement"]
 
+#: variation of a coefficient above which a product of two on a Legendre, ultraspherical or Jacobi axis is warned of
+#: (measured: rates right at 55, false growing ones at 148)
+PRODUCT_RATIO = 55.0
 NUMERICAL_RANK_MAX = 2000   # dense SVD null-space check for blocks up to this size
 
 
@@ -98,6 +117,9 @@ class GroupRank:
     structural_rank: int
     numerical: str        # "full", "deficient (k)", "skipped (size n > max)"
     null_hint: str = ""
+    # what is left to decide on the answer (conditioning.judge_answer): the report itself when the
+    # singular values are small but the matrix is not singular to rounding, or the weakly held unknowns
+    _judge = None
 
     @property
     def n_unknowns(self) -> int:
@@ -250,14 +272,98 @@ def rounding_response(solve_rhs: Any, rhs_of: Any, data: Mapping[Any, Any],
 
 
 def solution_statement(plan: Any, coeffs: Mapping[str, np.ndarray], rhs: Any = None,
-                       cancel: Any = None, noise: Any = None) -> Any:
-    """Spectral tails of a direct solve (``conatus.resolution.solution_tails``), warned when above
-    ``SOLVE_TAIL_TOL``. The solve's residual cannot say this: it is small on any grid.
-    ``cancel``: per-equation cancellation ratios of the right-hand sides (``rhs_cancellation``)."""
+                       cancel: Any = None, noise: Any = None, reduced: bool = False,
+                       newton: bool | None = None, tol: float | None = None, problem: Any = None) -> Any:
+    """What the residual of a solve cannot say, warned and kept for ``explain()``: spectral tails
+    above ``SOLVE_TAIL_TOL`` (``conatus.resolution.solution_tails``; the residual is small on any
+    grid) and data that break the compatibility condition of the problem, absorbed by a gauge
+    constant (``compatibility.gauge_defects``; the constant is part of the solution).
+    ``cancel``: per-equation cancellation ratios of the right-hand sides (``rhs_cancellation``).
+    ``newton``: ``coeffs`` come from a nonlinear solve (default: yes for a Cartesian plan, whose
+    linear solves pass False), stopped at ``tol``, of ``problem`` (default: the plan's own)."""
+    from ..errors import CorrectnessWarning, _warn_user
     from ..resolution import solution_tails
+    from .compatibility import SolveStatement, gauge_defects
     tails = solution_tails(plan, coeffs, rhs, cancel, noise)
     tails.warn()
-    return tails
+    defects, unchecked = [], ""
+    try:
+        defects = gauge_defects(plan, coeffs, reduced=reduced, cancel=cancel, tol=tol,
+                                newton=type(plan) is Plan if newton is None else newton,
+                                tail=max(tails.data_worst or 0.0, tails.worst[1] if tails.worst else 0.0))
+    except Exception as err:  # noqa: BLE001 -- a detection: the answer stands, its absence is said
+        unchecked = f"{type(err).__name__}: {err}"
+    warned = [d for d in defects if d.warned]
+    for d in warned:
+        _warn_user(d.explain(), CorrectnessWarning)
+    # a translated script records them, whichever solver was given its problem
+    listener = getattr(plan.problem if problem is None else problem, "_on_solve", None)
+    if listener is not None:
+        listener(warned)
+    return SolveStatement(tails, defects, unchecked)
+
+
+#: data outside a declared symmetry subspace, relative to the largest term of their equation, at
+#: or below which they are the rounding of their computation
+SUBSPACE_ROUNDING = 1e-12
+
+
+class _OutsideSubspace:
+    """The right-hand-side data a symmetry subspace cannot hold, judged equation by equation: the
+    dropped rows of an equation against its largest datum or term, max(|b|, |A| |x|) over all its
+    rows and groups. An equation written times 1e8, or data of size 1e-14, give the same verdict
+    (the rounding of a transform scales with the data it transforms). An equation whose only data
+    are rounding has no such reference: they are dropped, with a warning, at the rounding of the
+    largest datum of the problem (``drop_wrong_parity``)."""
+
+    def __init__(self, equations: Any, largest: float) -> None:
+        n_eq = len(equations)
+        self.equations, self.largest = equations, largest
+        self.size, self.lost, self.where = np.zeros(n_eq), np.zeros(n_eq), [""] * n_eq
+
+    def add(self, label: str, full: GroupMatrices, b: np.ndarray, x: np.ndarray, kept: np.ndarray) -> None:
+        """One group: its full system, data, solution (full space) and the mask of kept rows."""
+        if not b.size:
+            return
+        eq = np.array([r[0] for r in full.rows], dtype=int)
+        np.maximum.at(self.size, eq, np.maximum(np.abs(b), abs(full.L) @ np.abs(x)))
+        for i in np.nonzero(~kept)[0]:
+            if abs(b[i]) > self.lost[eq[i]]:
+                self.lost[eq[i]], self.where[eq[i]] = abs(b[i]), label
+
+    def refuse(self) -> None:
+        """SymmetryError when an equation's data leave the subspace by more than rounding."""
+        def names(i: int) -> str:
+            return ", ".join(sorted(f.name for f in self.equations[i].rhs.free_fields())) or "numbers"
+        bad = np.array([i for i in np.nonzero(self.lost > SUBSPACE_ROUNDING * self.size)[0]
+                        if not drop_wrong_parity(f"data of equation [{i}] ({names(i)})",
+                                                 float(self.lost[i]), self.largest)], dtype=int)
+        if bad.size:
+            i = int(bad[np.argmax(self.lost[bad] / self.size[bad])])
+            raise SymmetryError(
+                f"[{self.where[i]}] the data of equation [{i}] has components outside the symmetry "
+                f"subspace (max {self.lost[i]:.2e}, {self.lost[i] / self.size[i]:.1e} of its largest "
+                "term): forcing/BC data break the symmetry")
+
+
+def _refuse_rank(r: GroupRank, problem: Problem) -> None:
+    """RankError with the rank report ``r`` and its reading in words."""
+    why, fix, where = _rank_diagnosis(r, problem)
+    raise RankError("system refused before factorization:\n" + r.explain(), where=where, why=why, fix=fix)
+
+
+def _check_groups(plan: Any, reduced: bool | None = None, judge: dict | None = None) -> list[GroupRank]:
+    """``plan.check()``. With ``judge`` (the direct solve) a group whose verdict needs the answer is
+    entered there and not refused (``conditioning.judge_answer`` decides after the solve)."""
+    reps = []
+    for g in plan.groups:
+        r = plan.rank_report(g, reduced)
+        if judge is not None and r._judge is not None:
+            judge[r.label] = r._judge
+        elif not r.ok:
+            _refuse_rank(r, plan.problem)
+        reps.append(r)
+    return reps
 
 
 @dataclass
@@ -273,9 +379,11 @@ class LBVPSolution:
     rhs: Any = dc_field(default=None, repr=False)    # data per equation, read by the statement
     cancel: Any = dc_field(default=None, repr=False)  # callable: rhs cancellation ratios
     noise: Any = dc_field(default=None, repr=False)   # callable: rounding response (r052k3)
+    _conditioning = ""    # accuracy of a nearly singular system (conditioning.judge_answer)
 
     def __post_init__(self) -> None:
-        self._tails = solution_statement(self.plan, self.coeffs, self.rhs, self.cancel, self.noise)
+        self._tails = solution_statement(self.plan, self.coeffs, self.rhs, self.cancel, self.noise,
+                                         reduced=self.reduced, newton=False)
 
     @property
     def max_residual(self) -> float:
@@ -314,6 +422,7 @@ class LBVPSolution:
         tails = self._tails.statement()
         inter = interface_text(self.plan.problem)          # the rule that was imposed
         return (text + (f"\n  {floor}" if floor else "") + (f"\n  {tails}" if tails else "")
+                + (f"\n  {self._conditioning}" if self._conditioning else "")
                 + (f"\n  {inter}" if inter else ""))
 
 
@@ -349,59 +458,99 @@ def operator_fields(problem: Problem) -> frozenset:
 
 def data_snapshot(ncc: Mapping | None) -> dict:
     """The constructor data of a plan, arrays copied: data changed in place by the caller after
-    discretization is then seen as new data by ``rebind_for_data``."""
+    discretization is then seen as new data by ``current_plan``."""
     import dataclasses
 
     def copy(d: Any) -> Any:
         if isinstance(d, np.ndarray):
             return d.copy()
-        if isinstance(d, FieldData) and isinstance(d.data, np.ndarray):
-            return dataclasses.replace(d, data=d.data.copy())
+        if isinstance(d, FieldData) and isinstance(d.data, (np.ndarray, list, tuple)):
+            return dataclasses.replace(d, data=np.array(d.data))
         return d
     return {f: copy(d) for f, d in (ncc or {}).items()}
 
 
 def _same_data(old: Any, new: Any) -> bool:
     """True when ``new`` is the data ``old`` already bound: the same object (a callable, a
-    number), or a NumPy array (bare or in a ``FieldData`` of the same layout) of the same dtype,
-    shape and values."""
-    if old is new:
+    number; a method of the same object), or a NumPy array (bare or in a ``FieldData`` of the same
+    layout) of the same dtype, shape and values."""
+    if old is new or (callable(old) and callable(new) and _same_callable(old, new)):
         return True
     if isinstance(old, FieldData) and isinstance(new, FieldData):
         return (old.field == new.field and old.layout == new.layout
-                and _same_data(old.data, new.data))
+                and _same_data(old.data, np.array(new.data) if isinstance(new.data, (list, tuple))
+                               else new.data))
     if isinstance(old, np.ndarray) and isinstance(new, np.ndarray):
         return old.dtype == new.dtype and old.shape == new.shape and bool(np.array_equal(old, new))
     return False
 
 
-def rebind_for_data(plan: Any, data: Mapping[E.Field, Any] | None,
-                    fields: frozenset | None = None) -> Any:
-    """A fresh plan of the same class when ``data`` (``solve(data)``) changes a coefficient of the
-    operator, else None. ``fields``: the fields whose new data needs a new plan
-    (default: the coefficients of the operator, ``operator_fields``).
+def evaluate_data(plan: Any, ncc: Mapping | None, values: Any) -> dict:
+    """``values(field, data)`` of the constructor data; the calls that give a coefficient of the
+    operator are recorded (``plan._calls``), and those of a right-hand side too when no ``solve(data)``
+    gives it again (a time stepper keeps the values of its plan)."""
+    given_again = isinstance(plan.problem, LBVP)
+    ops, out = operator_fields(plan.problem), {}
+    for f, d in (ncc or {}).items():
+        with plan._calls.recording() if f in ops or not given_again else nullcontext():
+            out[f] = values(f, d)
+    return out
 
-    ``solve(data)`` used to feed the new data to the right-hand side only, while the matrices kept
-    the coefficient bound at discretization: ``q*u = q`` solved ``2u = 4`` with residual 0 after
-    q: 2 -> 4. Every cache of a plan (group matrices, NCC operators, factorizations) depends on
-    its coefficients, so the plan is rebuilt with the new data (the plan itself is unchanged: it
-    may be shared by a cache) and the residual is that of the updated problem. Data equal to the
-    bound data (the same object, or an array of the same values: ``data_snapshot``) needs no
-    rebuild. The last rebuilt plan is kept (one slot): calling ``solve`` again with the same new
-    coefficient reuses its matrices and factorizations instead of assembling them again."""
-    if not data:
-        return None
-    keys = operator_fields(plan.problem) if fields is None else fields
-    src = plan._ncc_src
-    if all(_same_data(src.get(f), d) for f, d in data.items() if f in keys):
-        return None
+
+def current_plan(plan: Any, data: Mapping[E.Field, Any] | None = None) -> tuple[Any, dict]:
+    """``(plan, data)`` to compute with now, inside a session (``conatus._calls.Session``): ``plan``
+    itself when its operator still has the coefficients asked for, else a plan of the same class built
+    with the new ones; ``data`` completed by the data bound at discretization.
+
+    The operator is current when the data of its fields are those bound (the same object, or equal
+    arrays: ``_same_data``), its parameters too, and every user callable that entered it (data of a
+    given field, function of ``m.function``) returns the same bits as then (``plan._calls``).
+
+    Every cache of a plan (group matrices, NCC operators, factorizations) depends on its
+    coefficients, so the plan is built again when one changes: feeding the new values to the
+    right-hand side only gave ``q*u = q`` the solution of ``2u = 4`` after q: 2 -> 4, with residual
+    0. The plan itself is unchanged (a cache may share it). The last plan built is kept (one slot):
+    the same new coefficients use its matrices and factorizations again. A function that differs
+    at every call (random) gives a new plan each time, with the values of this session."""
+    session = _SOURCE.get()
+    src, new = plan._ncc_src, dict(data or {})
+    ops = operator_fields(plan.problem)
+    full = {**src, **new}
+
+    def current(p: Any) -> bool:
+        return (all(_same_data(p._ncc_src.get(f), d) for f, d in full.items() if f in ops)
+                and (p is plan or dict(p.params) == dict(plan.params)) and p._calls.same(session))
     memo = getattr(plan, "_rebound", None)
-    if memo is not None and all(_same_data(memo._ncc_src.get(f), d)
-                                for f, d in data.items() if f in keys):
-        return memo
-    fresh = type(plan)(plan.problem, ncc={**src, **data}, params=plan.params, **plan._plan_kw)
+    for p in (plan, memo):
+        if p is not None and current(p):
+            return p, full
+    fresh = type(plan)(plan.problem, ncc=full, params=plan.params, **plan._plan_kw)
     plan._rebound = fresh
-    return fresh
+    return fresh, full
+
+
+def up_to_date(plan: Any) -> Any:
+    """The plan that what is built from ``plan`` now starts from (a time stepper, an eigenvalue
+    solve): ``current_plan`` in the session in use, or in one of its own. What was built from
+    ``plan`` before keeps its operators."""
+    if _SOURCE.get() is not None:
+        return current_plan(plan)[0]
+    with Session().use():
+        return current_plan(plan)[0]
+
+
+def one_version(solve: Any) -> Any:
+    """Decorator of ``solve(data, reduced)`` of a plan: the whole solve is in one session, on the
+    current plan (``current_plan``), with every datum given: those of the call, else those bound."""
+    @functools.wraps(solve)
+    def run(self: Any, data: Mapping[E.Field, Any] | None = None, reduced: bool | None = None) -> Any:
+        if not isinstance(self.problem, LBVP):
+            return solve(self, data, reduced)                # refused there
+        with shared():
+            plan, data = current_plan(self, data)
+            judge_sources(plan, data)
+            return solve(plan, data, reduced)
+    return run
 
 
 class Plan:
@@ -471,10 +620,21 @@ class Plan:
         # problem used to be ignored, and the value declared on the Parameter used instead
         check_param_keys(self.params, problem_parameter_names(problem), where="discretize")
         check_param_values(self.params, where="discretize")
+        self._calls = Record()              # the user callables in the operator, with their values
+        with self._calls.recording():       # the divergence tau suits the values and data of this plan
+            self.problem = problem = at_values(problem, self.params, ncc)
         # later writes checked too (review of the inputs audit: a plain dict took NaN or a typo)
-        self.params = PlanParams(self.params, problem_parameter_names(problem), "plan.params")
+        self.params = PlanParams(self.params, problem_parameter_names(problem), "plan.params", problem)
         self._params_assembled: dict = {}   # the values of the first assembly (param_keys)
-        self._ncc_data = {f: self._as_grid(f, d) for f, d in (ncc or {}).items()}
+        self._ncc_data = evaluate_data(self, ncc, self._as_grid)
+        #: fields given by their coefficients, as the iterates of Newton: each coefficient has its own rounding
+        self._by_coeffs = {f for f, d in (ncc or {}).items() if isinstance(d, FieldData) and d.layout == "coeff"}
+        # compound interval: do the compiled interface conditions hold for these values and data?
+        self.params.data = {f: d if callable(d) and not isinstance(d, FieldData) else self._ncc_data[f]
+                            for f, d in (ncc or {}).items()}
+        with self._calls.recording():       # a jump that appears between two grid points is a change
+            judge_interfaces(problem, self.params, self.params.data)
+        judge_wall_values(self, problem)
         # the callables themselves: resolution.data_alias_probe samples them off the grid
         self._ncc_callables = {f: d for f, d in (ncc or {}).items()
                                if callable(d) and not isinstance(d, (np.ndarray, FieldData))}
@@ -482,7 +642,7 @@ class Plan:
         # when it multiplies an unknown as is (e.g. the Newton iterate of an NLBVP)
         self._ncc_exact = frozenset(f for f, d in (ncc or {}).items()
                                     if isinstance(d, FieldData) and d.layout == "coeff")
-        self._ncc_floor: dict = {}       # (expr, comp) -> absolute rounding level of its coefficients
+        self._ncc_floor: dict = {}       # (expr, comp) -> rounding of its coefficients
         self.ncc_reports: dict = {}
         self._cache: dict = {}
         self.taus = frozenset(
@@ -500,6 +660,97 @@ class Plan:
                 self.eq_kind.append("bulk")
             else:
                 self.eq_kind.append("constraint")
+        self._projected, self._extra_rows = self._read_projections()         # per equation
+        self._galerkin = self._read_galerkin()
+        judge_growth(self, problem)
+
+    def _read_projections(self) -> tuple[list, list]:
+        """The equations to project whole (projection.py), and the extra rows each equation is written with:
+        those of the projected ones, or of two or more coefficients on one term. Chebyshev axes, whole or in
+        pieces; Hermite and Laguerre axes (projected ones only); Jacobi and infinite axes keep their rows."""
+        L, eqs = self.layout, self.problem.equations
+        if L.zbasis is None or getattr(L.zbasis, "map", None) is not None or (
+                L.zfam is not None and not hasattr(L.zfam, "extended")):
+            self._warn_products_cut()
+            return [None] * len(eqs), [0] * len(eqs)
+        if isinstance(L.zbasis, (Hermite, Laguerre)):
+            levels, factors, top = unbounded_equations(eqs, frozenset(self.variables), L.zcoord, self._varies,
+                                                       isinstance(L.zbasis, Laguerre))
+            return levels, [0 if level is None else factors * self._degree() + top for level in levels]
+        known = (L.zcoord,), frozenset(self.variables), self._varies
+        levels, factors = projected_equations(eqs, known[1], known[0], self._varies)
+        counts = [term_factors(eq.lhs, *known) for eq in eqs]
+        return levels, [self._degree() * (factors if level is not None else n if n > 1 else 0)
+                        for level, n in zip(levels, counts, strict=True)]
+
+    def _warn_products_cut(self) -> None:
+        """Legendre, ultraspherical and Jacobi axes: warn of an equation that multiplies two or more coefficients on
+        one term, when one of its data varies strongly. The size compared is (largest / median value)^2, the
+        ratio of the extreme values of an exponential; a coefficient that is zero somewhere is not strong."""
+        from .jacobi_family import JacobiFamily
+        fam = self.layout.zfam
+        if self.layout.zbasis is None or not isinstance(fam, JacobiFamily):
+            return
+        known = (self.layout.zcoord,), frozenset(self.variables), self._varies
+        for i, eq in enumerate(self.problem.equations):
+            if term_factors(eq.lhs, *known) < 2:
+                continue
+            for f in sorted(eq.lhs.free_fields() & self._ncc_data.keys(), key=str):
+                size = np.abs(np.asarray(self._ncc_data[f]))
+                middle = float(np.median(size))
+                if self._varies(f) and float(size.max()) > np.sqrt(PRODUCT_RATIO) * middle:
+                    warn_user(f"equation {i} multiplies two or more coefficients that vary along {self.layout.zcoord.name}"
+                               f" on one term, and {f} varies by a factor above {PRODUCT_RATIO:.0f}. On a Legendre, "
+                               "ultraspherical or Jacobi axis each product is cut at N before the next one: this "
+                               "can give modes that grow and are not in the problem, more so at a larger N. Give "
+                               "the product as one coefficient, computed before (g for dz(rho)/rho), or use a "
+                               "Chebyshev axis", CorrectnessWarning)
+                    break
+
+    def _read_galerkin(self) -> GalerkinTaus | None:
+        """The taus of a half line made of the conditions (galerkin_tau.py), or None."""
+        wanted = [i for i, level in enumerate(self._projected) if level is not None]
+        if not wanted or not isinstance(self.layout.zbasis, Laguerre):
+            return None
+        found = read_galerkin_taus(self, wanted)
+        if found.why is not None:
+            from ..errors import CorrectnessWarning, _warn_user
+            _warn_user(f"half line {self.layout.zcoord.name}: {found.why}, so the taus are the last functions of the "
+                       "basis and not those of the conditions, and the discrete problem can have growing modes "
+                       "that the equations do not have. Compare eigenvalues() at two resolutions: a growth rate that "
+                       "changes with N is not one of the problem.", CorrectnessWarning)
+        elif found.cut is not None:
+            from ..errors import CorrectnessWarning, _warn_user
+            _warn_user(f"half line {self.layout.zcoord.name}: {found.cut}. The discrete problem can have growing modes that "
+                       "the equations do not have. Write the two equations as one.", CorrectnessWarning)
+        return found
+
+    def _varies(self, a: E.Expr) -> bool:
+        """Whether the known factor ``a`` varies along the bounded axis."""
+        return varies_along(a, self.layout.zdep_of, self._constant_along_z)
+
+    def _degree(self) -> int:
+        """Highest degree of a coefficient along the bounded axis (of any piece)."""
+        L = self.layout
+        return max(getattr(getattr(L.zfam, "basis", None), "sizes", (L.nz,))) - 1
+
+    def _trace_rows(self, x: E.Expr) -> int:
+        """Extra rows that hold ``x``, read at a wall or integrated, whole (Chebyshev axes, mapped ones
+        included; the families without ``extended`` cut it at N)."""
+        fam = self.layout.zfam
+        if fam is not None and not hasattr(fam, "extended"):
+            return 0
+        return trace_factors(x, frozenset(self.variables), self._varies) * self._degree()
+
+    def _constant_along_z(self, f: E.Field) -> bool:
+        """Whether the data of ``f`` are equal, exactly, along each piece of the bounded axis."""
+        if f not in self._ncc_data:
+            return False
+        g = np.moveaxis(np.asarray(self._ncc_data[f]),
+                        f.rank + self.domain.coordsys.coords.index(self.layout.zcoord), 0)
+        fam = self.layout.zfam
+        ends = np.cumsum(getattr(getattr(fam, "basis", None), "sizes", [g.shape[0]]))
+        return all(bool(np.all(p == p[:1])) for p in np.split(g, ends[:-1]))
 
     # ------------------------------------------------------------------ data helpers
     def _grid_shape(self, dom: Domain | None, tensorsig: tuple) -> tuple:
@@ -519,18 +770,11 @@ class Plan:
                 sh = [1] * len(coords)
                 sh[i] = g.size
                 grids.append(g.reshape(sh))
-            raw = d(*grids)
-            if f.rank == 1 and isinstance(raw, (tuple, list)):
-                # components of different broadcast shapes, e.g. (y, 0*x): each broadcast to the
-                # grid first (np.asarray of the tuple raised a bare ValueError)
-                raw = [np.broadcast_to(np.asarray(r), shape[1:]) for r in raw]
-            val = np.asarray(raw)
-            return np.broadcast_to(val, shape).copy()
+            return on_grid(call(d, *grids), f.rank, shape, f, d).copy()
         if isinstance(d, FieldData):
-            data = np.asarray(d.data)
+            out = on_grid(np.asarray(d.data), f.rank, shape, f).copy()
             if d.layout == "grid":
-                return np.broadcast_to(data, shape).copy()
-            out = np.broadcast_to(data, shape).copy()
+                return out
             for i, c in enumerate(coords):
                 b = f.domain.basis(c)
                 if b is not None:
@@ -539,7 +783,8 @@ class Plan:
         raise TypeError(f"data for {f.name}: pass a FieldData (explicit layout) or a callable of "
                         "the coordinate grids; bare arrays are ambiguous")
 
-    def _eval_grid(self, e: E.Expr, dom: Domain | None, data: Mapping[E.Field, np.ndarray]) -> np.ndarray:
+    def _eval_grid(self, e: E.Expr, dom: Domain | None, data: Mapping[E.Field, np.ndarray],
+                   perturb: Any = None) -> np.ndarray:
         shape = self._grid_shape(dom, e.tensorsig)
         if not e.free_fields() and e.domain is None:
             v = ReferenceEvaluator(self.domain).evaluate(e, {}, self.params)
@@ -551,7 +796,7 @@ class Plan:
             full = Domain.union(dom, e.domain)
             for x in e.walk():
                 full = Domain.union(full, x.domain)
-            ev = ReferenceEvaluator(full or self.domain)
+            ev = ReferenceEvaluator(full or self.domain, perturb)
             v = ev.evaluate(e, data, self.params)
         self._refuse_unbounded_constant(np.asarray(v), dom, len(e.tensorsig))
         return np.broadcast_to(v, shape).copy()
@@ -588,43 +833,84 @@ class Plan:
                 g = T.backward(g, b, axis=v.rank + i, dealias=False)
         return g
 
-    def _rounding_floor(self, f: E.Expr) -> float:
-        """Absolute rounding level of the Chebyshev coefficients of the NCC ``f``: NCC_ROUNDING
-        x eps x the largest value of its data, amplified by ~(N^2 2/L) per derivative along the
-        bounded axis. A tail below it is rounding (e.g. U'' of a linear U), not under-resolution."""
-        S = max((float(np.max(np.abs(self._ncc_data[x]))) for x in f.free_fields()
-                 if x in self._ncc_data and np.size(self._ncc_data[x])), default=0.0)
-        zc, zb = self.layout.zcoord, self.layout.zbasis
-        amp = 1.0
-        if zc is not None and zb is not None:
-            k = sum(1 for n in f.walk() if isinstance(n, E.Differentiate) and n.coord == zc)
-            # the amplified floor is rounding only if the data the derivatives
-            # act on are themselves exact to rounding. Data resolved to, say, 1e-10 give a U''
-            # whose error is that interpolation error x N^4 (not rounding): it is then judged by
-            # its relative tail like any coefficient, never exempted as "rounding".
-            if k and any(self._data_tail(x) > NCC_ROUNDING * np.finfo(float).eps
-                         for x in f.free_fields() if x in self._ncc_data):
-                return 0.0
-            per = self.layout.nz ** 2 * (2.0 / zb.length if np.isfinite(zb.length) else 1.0)
-            amp = max(per, 1.0) ** k
-        return NCC_ROUNDING * np.finfo(float).eps * S * amp
+    def _ncc_series(self, f: E.Expr, comp: tuple, data: Mapping[E.Field, np.ndarray],
+                    perturb: Any = None) -> np.ndarray:
+        """Coefficients along the bounded axis (first axis; the other directions flattened) of the
+        component ``comp`` of the coefficient ``f`` evaluated with ``data``."""
+        g = self._eval_grid(f, f.domain, data, perturb)
+        c = self._ncc_transform(g[comp] if comp else g, f.domain)
+        return c if perturb is None else perturb.stopped(c, pieces=getattr(self.layout.zfam, "sizes", None))
 
-    def _data_tail(self, x: E.Field) -> float:
-        """Relative Chebyshev tail (last 3 / max) of the data of the NCC field ``x`` along the
-        bounded axis; 0 if the data do not depend on it (the rounding floor, see above)."""
+    def _ncc_transform(self, g: np.ndarray, dom: Domain) -> np.ndarray:
         zc = self.layout.zcoord
-        if x.domain is None or not x.domain.has(zc):
-            return 0.0
-        g = np.asarray(self._ncc_data[x])
-        ax = x.rank + self.domain.coordsys.coords.index(zc)
-        if self.layout.zfam is not None:
-            c = self.layout.zfam.ncc_forward(g, ax)
+        axis = self.domain.coordsys.coords.index(zc)
+        if self.layout.zfam is not None:          # polynomial (Hermite/Laguerre) or per-piece data
+            c = self.layout.zfam.ncc_forward(g, axis)
         else:
-            c = T.forward(g, x.domain.basis(zc), axis=ax, dealias=False)
-        c = np.abs(np.moveaxis(c, ax, 0).reshape(c.shape[ax], -1))
-        amax = float(c.max()) if c.size else 0.0
-        return float(c[-3:].max()) / amax if amax > 0 else 0.0
+            c = T.forward(g, dom.basis(zc), axis=axis, dealias=False)
+        return np.moveaxis(c, axis, 0).reshape(c.shape[axis], -1)
 
+    def _ncc_rounding(self, f: E.Expr, comp: tuple, varies: bool) -> CoefficientRounding:
+        """The rounding of the coefficients of ``f``, measured when a check asks for it."""
+        def vary(noises, x=f):
+            g = self._eval_grid(x, f.domain, {y: self._noisy_data(y, noises.get(y)) for y in x.free_fields()})
+            return self._ncc_transform(g[comp] if comp else g, f.domain)[:, 0]
+
+        return CoefficientRounding(lambda p: self._ncc_series(f, comp, self._rounded_data(f, p), p)[:, 0], vary,
+                                   f.free_fields(), varies,
+                                   terms=[functools.partial(vary, x=t) for t in added_terms(f)])
+
+    def _rounded_data(self, f: E.Expr, perturb: Any) -> Mapping[E.Field, np.ndarray]:
+        """The data of the fields of ``f``; with ``perturb``, those given by their coefficients along the bounded
+        axis (the solution of a linear system) are changed by eps x the largest one x random numbers in every
+        coefficient. Rounding of that size on the grid values alone leaves sqrt(N) times less in each."""
+        zc = self.layout.zcoord
+        if perturb is None or not self._by_coeffs & f.free_fields():
+            return self._ncc_data
+        data = dict(self._ncc_data)
+        for x in sorted(self._by_coeffs & f.free_fields(), key=lambda x: x.name):
+            if x.domain is None or not x.domain.has(zc):
+                continue
+            b, axis = x.domain.basis(zc), x.rank + self.domain.coordsys.coords.index(zc)
+            c = T.forward(np.asarray(data[x]), b, axis=axis, dealias=False)
+            size = np.max(np.abs(c), axis=axis, keepdims=True)
+            noise = np.finfo(float).eps * size * perturb.rng.uniform(-1.0, 1.0, c.shape)
+            data[x] = data[x] + T.backward(noise, b, axis=axis, dealias=False)
+        return data
+
+    def _ncc_at_rounding(self, key: tuple, report: Any) -> bool:
+        """True when the tail of the coefficient reported under ``key`` is the rounding of its evaluation:
+        it says nothing about the accuracy of the coefficient. Measured here, for ``explain()`` only."""
+        if any(getattr(r, "hidden", False) for r in getattr(report, "reps", (report,))):
+            return False
+        for (f, comp), rounding in self._ncc_floor.items():
+            if (str(f), comp) == key and (f, comp) in self._cache:
+                a = np.abs(self._cache[(f, comp)])
+                starts = getattr(self.layout.zfam, "offsets", (0,))        # the pieces of a compound interval
+                return rounding.trusted(float(a.max())) and all(
+                    np.max(a[s:e][-3:]) <= np.max(rounding.level[s:e][rounding_window(e - s)])
+                    for s, e in zip(starts, (*starts[1:], a.size), strict=True))
+        return False
+
+    def _noisy_data(self, x: E.Field, noise: Any) -> np.ndarray:
+        """The data of the field ``x`` changed by ``noise`` (rounding.data_noise; None: as given)."""
+        g = np.asarray(self._ncc_data[x])
+        zc = self.layout.zcoord
+        if noise is None or x.domain is None or not x.domain.has(zc):
+            return g
+        axis = x.rank + self.domain.coordsys.coords.index(zc)
+        c = (self.layout.zfam.ncc_forward(g, axis) if self.layout.zfam is not None else
+             T.forward(g, x.domain.basis(zc), axis=axis, dealias=False))
+        # the constant and the linear part along the bounded axis (on every piece of a compound interval)
+        first = np.asarray(getattr(self.layout.zfam, "offsets", (0,)))
+        before = (slice(None),) * (axis - x.rank)
+        after = (slice(None),) * (g.ndim - axis - 1)
+        y = T.grid(x.domain.basis(zc), dealias=False)
+        y = (2.0 * y - y.max() - y.min()) / max(float(np.ptp(y)), np.finfo(float).tiny)
+        shapes = np.polynomial.chebyshev.chebvander(y, 3).T.reshape(4, *(1,) * (axis - x.rank), -1, *(1,) * len(after))
+        return noise(g, c, (*before, first, *after), (*before, first + 1, *after), shapes)
+
+    @recorded
     def _ncc_coeffs(self, f: E.Expr, comp: tuple) -> np.ndarray:
         key = (f, comp)
         if key in self._cache:
@@ -637,7 +923,6 @@ class Plan:
         dom = f.domain
         g = self._eval_grid(f, dom, self._ncc_data)
         g = g[comp] if comp else g
-        self._ncc_floor[key] = self._rounding_floor(f)
         if not np.all(np.isfinite(g)):
             # e.g. 1/cosh(y)**2 overflowing on a mapped grid (y up to ~1e4): NaN would reach the
             # matrices and only surface (if at all) as a failed factorization downstream
@@ -646,18 +931,14 @@ class Plan:
                 f"({int(np.sum(~np.isfinite(g)))} points): rewrite its data (e.g. 1 - tanh(y)**2 "
                 "instead of 1/cosh(y)**2)")
         zc = self.layout.zcoord
-        axis = self.domain.coordsys.coords.index(zc) if zc is not None else None
         if zc is not None and dom is not None and dom.has(zc):
-            if self.layout.zfam is not None:      # polynomial (Hermite/Laguerre) or per-piece data
-                c = self.layout.zfam.ncc_forward(g, axis)
-            else:
-                c = T.forward(g, dom.basis(zc), axis=axis, dealias=False)
-            c = np.moveaxis(c, axis, 0).reshape(c.shape[axis], -1)
-            # constant along the Fourier directions to the rounding of the transform (an explicit
-            # bound: np.allclose's default rtol = 1e-5 took a 1e-6 variation for a constant)
-            if c.shape[1] != 1 and not np.allclose(c, c[:, :1], rtol=0.0,
-                                                   atol=1e-12 * max(np.abs(c).max(), 1e-300)):
-                raise DiscretizationError(f"NCC '{f}' varies along a Fourier direction")
+            self._ncc_floor[key] = self._ncc_rounding(f, comp, bool(np.max(np.abs(g - np.ravel(g)[0]))
+                                                                > OFFSET_ROUNDING * np.finfo(float).eps * np.max(np.abs(g))))
+            if self.layout.zfam is not None:
+                along = np.moveaxis(g, self.domain.coordsys.coords.index(zc), 0)
+                self._ncc_floor[key].samples = along.reshape(len(along), -1)[:, 0]
+            c = self._ncc_transform(g, dom)
+            # one column: the compiler has refused a coefficient that depends on a Fourier direction
             out = c[:, 0]
         else:
             out = np.asarray(g).reshape(-1)[:1]
@@ -796,6 +1077,28 @@ class Plan:
                 info["check_group"] = direct.label
         return gm
 
+    def _compilers(self, group) -> Any:
+        """``compiler(extra, cut)``: the compiler of a group with ``extra`` more rows (projection.py); ``cut``: each
+        product cut when it is complete."""
+        made: dict[tuple, Compiler] = {}
+
+        def compiler(extra: int, cut: bool = False) -> Compiler:
+            if (extra, cut) not in made:
+                made[extra, cut] = Compiler(
+                    self.layout, group, self.variables, self._ncc_coeffs, self.ncc_reports,
+                    self.params, self.eigenvalue, self.ncc_cutoff, self.ncc_tail_tol,
+                    ncc_exact=self._ncc_exact, ncc_floor=self._ncc_floor, extra=extra, whole=whole, cut=cut)
+            return made[extra, cut]
+
+        def whole(comp: Compiler, x: E.Expr) -> Compiler:
+            n = self._trace_rows(x)
+            return compiler(max(n, comp.extra)) if n > comp.extra or comp.cut else comp
+        return compiler
+
+    def _compiler(self, group) -> Compiler:
+        """The compiler of a group."""
+        return self._compilers(group)(0)
+
     def _assemble_direct(self, group, key) -> GroupMatrices:
         vls, els = self.var_layouts(group), self.eq_layouts(group)
         nrow = sum(e.size for e in els)
@@ -803,12 +1106,17 @@ class Plan:
         vpos = {v: (vl, _comps(v.tensorsig)) for v, vl in zip(self.variables, vls, strict=True)}
         comp_index = {v: {c: k for k, c in enumerate(cl)} for v, (vl, cl) in vpos.items()}
         pieces: dict[str, list] = {"L": [], "M": []}   # (row0, col0, block); dtype chosen after
-        comp = Compiler(self.layout, group, self.variables, self._ncc_coeffs, self.ncc_reports,
-                        self.params, self.eigenvalue, self.ncc_cutoff, self.ncc_tail_tol,
-                        ncc_exact=self._ncc_exact, ncc_floor=self._ncc_floor)
+        compiler = self._compilers(group)
+        galerkin = self._galerkin if self._galerkin is not None and self._galerkin.why is None else None
+        functions = condition_functions(self, group) if galerkin is not None else {}
         lams: dict = {}
         rows: list = []
         for i, (eq, el) in enumerate(zip(self.problem.equations, els, strict=True)):
+            taus = self._projected[i]             # level of the taus of a projected equation
+            extra = self._extra_rows[i]
+            comp = compiler(extra, taus is None and extra > 0)      # cut: projection.WholeProducts
+            if taus is not None and isinstance(self.layout.zbasis, Laguerre):
+                taus = comp.tau_level = 0 if galerkin is not None else taus
             fL = comp.compile(eq.lhs, "L")
             fM = comp.compile(eq.lhs, "M") if isinstance(self.problem, (IVP, EVP)) else {}
             if (isinstance(self.problem, IVP)
@@ -831,6 +1139,15 @@ class Plan:
                     e = comp.broadcast(f[c], el.fdep, el.zdep)
                     if el.zdep:
                         e = comp.convert(e, lam)
+                    if extra and el.zdep:      # the rows above N: eliminated with further taus, or cut (level lam)
+                        P = projection(self.layout, extra, lam if taus is None else taus, lam)
+                        P = sp.kron(sp.identity(el.nf), P, format="csr")
+                        e = e.copy_with({k: (P @ b).tocsr() for k, b in e.blocks.items()})
+                    if galerkin is not None and target == "L" and (i in galerkin.own or i in galerkin.emptied):
+                        kept = {k: b for k, b in e.blocks.items() if k not in galerkin.pairs}
+                        if i in galerkin.own:
+                            kept |= tau_blocks(self, functions, (galerkin.own[i], c), lam)
+                        e = e.copy_with(kept)
                     for (v, vc), blk in e.blocks.items():
                         vl, _ = vpos[v]
                         c0 = vl.offset + comp_index[v][vc] * vl.block
@@ -982,25 +1299,30 @@ class Plan:
             eqs[k] = eqs.get(k, 0) + 1
         srank = int(structural_rank(sp.csr_matrix(abs(A) > 0, dtype=float))) if A.shape[0] else 0
         numerical, hint = "not checked (not square)", ""
+        solvable, weak = False, frozenset()
         if A.shape[0] == 0 and A.shape[1] == 0:
             numerical = "empty block (nothing in this group)"
         elif A.shape[0] == A.shape[1] and srank == A.shape[0]:
             if A.shape[0] <= NUMERICAL_RANK_MAX:
-                Ad = A.toarray()
-                # two sweeps of row/column equilibration, as pencil_rank (audit invariance,
-                #): the rank of D1 A D2 is the rank of A, but the singular values of
-                # A are not; an equation multiplied by 1e8 made the O(1) boundary rows look
-                # like a null space ("missing gauge") and the system was refused
-                cs = np.ones(Ad.shape[1])
-                for _ in range(2):
-                    Ad = Ad / np.maximum(np.abs(Ad).max(axis=1, keepdims=True), 1e-300)
-                    c = np.maximum(np.abs(Ad).max(axis=0), 1e-300)
-                    Ad, cs = Ad / c, cs / c
-                s = np.linalg.svd(Ad, compute_uv=False)
-                tol = s[0] * max(A.shape) * 1e-13 if s.size else 0
-                k = int(np.sum(s <= tol))
+                # The rank of D1 A D2 is the rank of A for any diagonal D1, D2, but the singular
+                # values are not: a verdict read on one scaling follows the scale of an equation
+                # or the unit of an unknown. The verdict is the best over ``rank_scalings`` (lot
+                # u53, review u53_adv B1); the next is tried only when the previous one sees a
+                # deficiency, so a full-rank system in unit 1 costs one SVD.
+                best = None
+                for Ad, cs in rank_scalings(A.toarray(), equation_of_rows(gm, A.shape[0]),
+                                            unknown_of_cols(gm, A.shape[1])):
+                    s = np.linalg.svd(Ad, compute_uv=False)
+                    tol = s[0] * max(A.shape) * 1e-13 if s.size else 0
+                    k = int(np.sum(s <= tol))
+                    if best is None or k < best[0] or (k == best[0] and s[-1] * best[2][0] > best[2][-1] * s[0]):
+                        best = (k, Ad, s, cs)
+                    if k == 0:
+                        break
+                k, Ad, s, cs = best
                 if k:
                     numerical = f"deficient ({k})"
+                    solvable = scaled_condition(A.toarray()) <= SCALED_CONDITION_MAX
                     _, _, vh = np.linalg.svd(Ad)
                     null = cs * vh[-1]            # null vector of A (columns scaled back)
                     names = sorted({gm.cols[j][0] for j in np.nonzero(abs(null) > 1e-6 * abs(null).max())[0]})
@@ -1008,21 +1330,17 @@ class Plan:
                             "(pure Neumann, pressure level) or a parameter sitting on an eigenvalue")
                 else:
                     numerical = f"full (sigma_min/sigma_max = {s[-1] / s[0]:.1e})"
+                    weak = frozenset(gm.cols[j][0] for j in weakly_determined(
+                        cs, unknown_of_cols(gm, A.shape[1])))
             else:
                 numerical = f"skipped (size {A.shape[0]} > {NUMERICAL_RANK_MAX}; structural only)"
-        return GroupRank(gm.label, unk, eqs, srank, numerical, hint)
+        rep = GroupRank(gm.label, unk, eqs, srank, numerical, hint)
+        rep._judge = rep if solvable else weak or None
+        return rep
 
     def check(self, reduced: bool | None = None) -> list[GroupRank]:
         """Rank report of every group; raises RankError on the first failure."""
-        reps = []
-        for g in self.groups:
-            r = self.rank_report(g, reduced)
-            if not r.ok:
-                why, fix, where = _rank_diagnosis(r, self.problem)
-                raise RankError("system refused before factorization:\n" + r.explain(),
-                                where=where, why=why, fix=fix)
-            reps.append(r)
-        return reps
+        return _check_groups(self, reduced)
 
     # ------------------------------------------------------------------ LBVP solve
     def _rhs_coeffs(self, data: Mapping[E.Field, np.ndarray]) -> list[np.ndarray]:
@@ -1059,6 +1377,7 @@ class Plan:
                         b[r0 + fj] = rc[tuple(idx)]
         return b
 
+    @one_version
     def solve(self, data: Mapping[E.Field, Any] | None = None,
               reduced: bool | None = None) -> LBVPSolution:
         """Solve an LBVP group by group (sparse LU, after the rank check): ``data`` gives the
@@ -1067,85 +1386,158 @@ class Plan:
         if not isinstance(self.problem, LBVP):
             raise DiscretizationError("solve() is for LBVPs; use IVPSolver(plan, ...) for an IVP and "
                                       "conatus.solvers.eigenvalues(plan, ...) for an EVP")
-        fresh = rebind_for_data(self, data)       # a new operator coefficient: rebuilt plan
-        if fresh is not None:
-            return fresh.solve(data, reduced)
         if reduced is None:
             reduced = self.problem.symmetry is not None
         gdata = {f: self._as_grid(f, d) for f, d in (data or {}).items()}
-        # data supplied at discretization (ncc=...) also feeds the right-hand side: a native LBVP
-        # with a given source (m.given(f=...); lap(u) = f) failed with "no data bound for field f"
-        # although f had data; explicit data passed here take precedence
-        for f, g in self._ncc_data.items():
-            gdata.setdefault(f, g)
-        self.check(reduced)                       # refuse before any factorization
+        # data supplied at discretization (ncc=...) also feeds the right-hand side (one_version): a
+        # native LBVP with a given source (m.given(f=...); lap(u) = f) failed with "no data bound for
+        # field f" although f had data; data passed here take precedence
+        judge: dict = {}
+        _check_groups(self, reduced, judge)       # refuse before any factorization
         rhs = self._rhs_coeffs(gdata)
-        out, residuals = self._solve_rhs(rhs, reduced)
-        return LBVPSolution(out, residuals, self, reduced, rhs, cancel=lambda: rhs_cancellation(
+        errors: dict = dict.fromkeys(judge, {})   # label -> forward error of a group to judge
+        seen = LargestAnswer()
+        out, residuals = self._solve_rhs(rhs, reduced, errors, seen)
+        note = judge_answer(judge, errors, out, lambda r: _refuse_rank(r, self.problem)) if judge else ""
+        sol = LBVPSolution(out, residuals, self, reduced, rhs, cancel=lambda: rhs_cancellation(
             rhs, self.problem, lambda i, t: float(np.abs(np.asarray(self._to_coeffs(
                 self._eval_grid(t, self.problem.equations[i].domain, gdata),
                 self.problem.equations[i].domain, t.rank))).max(initial=0.0))),
             noise=lambda: rounding_response(lambda r: self._solve_rhs(r, False)[0], self._rhs_coeffs,
                                             gdata, out, rhs))
+        sol._conditioning = note
+        judge_solve(self, reduced, seen)
+        return sol
 
-    def _solve_rhs(self, rhs: list, reduced: bool) -> tuple[dict, list]:
+    def _solve_rhs(self, rhs: list, reduced: bool, errors: dict | None = None,
+                   seen: LargestAnswer | None = None) -> tuple[dict, list]:
         """The group solves of ``solve`` for the per-equation right-hand sides ``rhs``: the
         coefficients by variable and the relative residual of every group (shared
-        with the rounding-response solve of the tail check)."""
-        vls_all = {g: self.var_layouts(g) for g in self.groups}
-        coords = self.domain.coordsys.coords
-        zc = self.layout.zcoord
-        fax = [coords.index(d.coord) for d in self.layout.fdirs]
+        with the rounding-response solve of the tail check). ``errors``: the groups (labels)
+        whose forward error is wanted; filled in (``conditioning.forward_error``). ``seen``: keeps the largest
+        answers (``conditioning.judge_solve``)."""
         cplx = self.layout.complex or any(np.iscomplexobj(r) for r in rhs)
         out = {v.name: np.zeros(self._grid_shape(v.domain, v.tensorsig),
                                 dtype=complex if cplx else float) for v in self.variables}
         residuals = []
+        data_size = np.array([np.abs(np.asarray(r)).max(initial=0.0) for r in rhs])
+        outside = _OutsideSubspace(self.problem.equations, float(data_size.max(initial=0.0)))
         for g in self.groups:
             full = self._assemble(g)
             gm = self.matrices(g, reduced)
             b_full = self._group_rhs(g, rhs, full)
             if reduced:
                 rk, ck = self._keep_masks(g)
-                dropped = b_full[~rk]
-                if dropped.size and np.max(np.abs(dropped)) > 1e-12 * max(1.0, np.max(np.abs(b_full))):
-                    raise SymmetryError(
-                        f"[{gm.label}] the data has components outside the symmetry subspace "
-                        f"(max {np.max(np.abs(dropped)):.2e}): forcing/BC data break the symmetry")
                 b = b_full[rk]
             else:
                 b = b_full
             if gm.L.shape[0] == 0:
+                if reduced:
+                    outside.add(gm.label, full, b_full, np.zeros(full.L.shape[1]), rk)
                 continue
             A = gm.L.tocsc()
             if np.iscomplexobj(b) and not np.iscomplexobj(A.data):
                 A = A.astype(complex)
-            x = spla.splu(A).solve(b)
-            res = np.linalg.norm(A @ x - b) / max(np.linalg.norm(b), 1e-300)
-            residuals.append((gm.label, float(res)))
+            # D7: LU of the system scaled per (equation, unknown) block, residual per
+            # equation (equation_scale.py)
+            nz: list = []
+            x = solve_scaled(A, b, gm, nz)
+            residuals.append((gm.label, equation_residual(A, x, b, gm, nz[0] if nz else None)))
+            if seen is not None:
+                seen.see(g, gm, x)
+            if errors and gm.label in errors:
+                moved = [m and m[0] for m in self._at_rounding_distance(g, reduced)]
+                errors[gm.label] = forward_error(gm, x, b, data_size, moved)
             xf = np.zeros(full.L.shape[1], dtype=x.dtype)
             xf[gm.col_index] = x                                    # E: subspace -> full space
+            if reduced:
+                outside.add(gm.label, full, b_full, xf, rk)
             if np.iscomplexobj(xf) and not cplx:
                 # A complex LHS (e.g. i*omega*u) with real data and a real layout gives a complex
                 # solution (gallery, "complex LBVP"); it used to be cast into real arrays (imaginary part dropped
                 # with only a numpy ComplexWarning). Promote instead of discarding.
                 cplx = True
                 out = {k: a.astype(complex) for k, a in out.items()}
-            for v, vl in zip(self.variables, vls_all[g], strict=True):
-                fidx = self.layout.fourier_indices(vl.fdep, g)
-                for ci, c in enumerate(_comps(v.tensorsig)):
-                    r0 = vl.offset + ci * vl.block
-                    for fj, fi in enumerate(fidx):
-                        idx = list(c) + [0] * len(coords)
-                        for a, j in zip(fax, fi, strict=True):
-                            idx[len(c) + a] = j
-                        if vl.zdep:
-                            idx[len(c) + coords.index(zc)] = slice(None)
-                            out[v.name][tuple(idx)] = xf[r0 + fj * vl.nz: r0 + (fj + 1) * vl.nz]
-                        else:
-                            out[v.name][tuple(idx)] = xf[r0 + fj]
+            self._scatter_group(g, xf, out)
+        outside.refuse()
         if not cplx:
             out = {k: np.real(v) for k, v in out.items()}
         return out, residuals
+
+    def _coefficients(self) -> list:
+        return list(dict.fromkeys(f for f, _ in self._ncc_floor))
+
+    def _at_rounding_distance(self, group: Any, reduced: bool, only: E.Expr | None = None, tail: bool = False) -> list:
+        """(L, M) of ``group`` with its variable coefficients at rounding distance
+        (``conditioning.at_rounding_distance``), or the coefficient ``only``; empty without variable coefficients.
+        ``tail``: with what their series lose by stopping at N besides.
+        Kept like the matrices, and reused with them by the next identical simulate() (model/plan_cache.py)."""
+        kept = ("rounded", group, reduced, only, tail)
+        if kept in self._cache:
+            return self._cache[kept]
+
+        def perturbed(seed, calls, lost):
+            view = copy.copy(self)
+            view._calls = calls
+            # the plan with its own caches, without the checks that the coefficients have passed
+            view._interp, view.ncc_reports, view.ncc_tail_tol, view.assembly = {}, {}, np.inf, "direct"
+            view._cache = {key: self._ncc_series(*key, self._ncc_data, Perturbation(seed, relative=True, lost=lost)
+                                                 if only in (None, key[0]) else None)[:, 0] for key in self._ncc_floor}
+            return view
+        if not self._ncc_floor:
+            return []
+        self._cache[kept] = at_rounding_distance(perturbed, group, reduced, self._calls, tail)
+        return self._cache[kept]
+
+    def _known_to(self, f: E.Expr, least: float = 1e-3) -> tuple | None:
+        """(share, place): the largest error of the coefficient ``f`` over its value on the grid of the bounded axis (at
+        least ``least`` times the largest one), from rounding and from what its series lose at N. Only ``f`` is
+        evaluated, no matrix is formed. The place on a shifted path is the real part of its point. None when it cannot be said."""
+        zc = self.layout.zcoord
+        axis = f.rank + self.domain.coordsys.coords.index(zc)
+        try:
+            with Held(self._calls).recording(), np.errstate(all="ignore"):
+                exact = self._eval_grid(f, f.domain, self._ncc_data)
+                off = np.max([np.abs(self._eval_grid(f, f.domain, self._ncc_data, Perturbation(
+                    seed, relative=True, lost=[0.0])) - exact) for seed in range(COEFFICIENT_DRAWS)], axis=0)
+        except (DiscretizationError, OptionError):
+            return None
+        size = np.abs(np.moveaxis(exact, axis, -1))    # beside a point where f changes sign: the value next to it
+        near = np.pad(size, [(0, 0)] * (size.ndim - 1) + [(1, 1)])
+        size = np.moveaxis(np.maximum(size, np.maximum(near[..., :-2], near[..., 2:])), -1, axis)
+        size = np.maximum(size, least * size.max(initial=0.0))
+        share = np.divide(off, size, out=np.where(off > 0, np.inf, 0.0), where=size > 0)
+        share = np.max(share, axis=tuple(i for i in range(share.ndim) if i != axis))
+        at = int(np.argmax(share))
+        z = np.ravel(T.grid(self.domain.basis(zc), False))
+        return (float(share[at]), float(z[at].real)) if share.size == z.size and np.isfinite(share[at]) else None
+
+    def _worst_known(self, f: E.Expr) -> str:
+        """Where the coefficient ``f`` is known worst, and how well: the end of a sentence ("" when it cannot be said)."""
+        known = self._known_to(f)
+        if known is None or known[0] <= 0:
+            return ""
+        return (f" ({f} is known to about {ROUNDING_SAFETY * known[0]:.0e} of its value near {self.layout.zcoord.name} = "
+                f"{known[1]:.2g})")
+
+    def _scatter_group(self, group, x: np.ndarray, out: dict) -> None:
+        """Write the full group vector ``x`` into the coefficient arrays ``out`` (by variable)."""
+        coords = self.domain.coordsys.coords
+        zc = self.layout.zcoord
+        fax = [coords.index(d.coord) for d in self.layout.fdirs]
+        for v, vl in zip(self.variables, self.var_layouts(group), strict=True):
+            fidx = self.layout.fourier_indices(vl.fdep, group)
+            for ci, c in enumerate(_comps(v.tensorsig)):
+                r0 = vl.offset + ci * vl.block
+                for fj, fi in enumerate(fidx):
+                    idx = list(c) + [0] * len(coords)
+                    for a, j in zip(fax, fi, strict=True):
+                        idx[len(c) + a] = j
+                    if vl.zdep:
+                        idx[len(c) + coords.index(zc)] = slice(None)
+                        out[v.name][tuple(idx)] = x[r0 + fj * vl.nz: r0 + (fj + 1) * vl.nz]
+                    else:
+                        out[v.name][tuple(idx)] = x[r0 + fj]
 
     def resolution_report(self, state, **kw):
         """Spectral-tail resolution report of ``state`` (``conatus.resolution``); read-only."""
@@ -1189,7 +1581,15 @@ class Plan:
                                             if lam else L.zfam.coeffs_name)
                               if hasattr(L.zfam, "coeffs_name") else
                               ("T per piece" if lam == 0 else f"C^({lam}) per piece")))
-            lines.append(f"  equation [{i}]{list(c) if c else ''}: {self.eq_kind[i]}, rows in {space}")
+            whole = (", the whole product with the varying coefficient projected on the taus' family"
+                     if self._projected[i] is not None else
+                     ", the products of its varying coefficients written whole" if self._extra_rows[i] else "")
+            if self._galerkin is not None and self._galerkin.why is None and (
+                    self._projected[i] is not None or i in self._galerkin.own):
+                whole = (", its taus act in the equation of the rate" if i in self._galerkin.emptied else
+                         ", taus: the functions of the conditions (tested on the functions that meet them)")
+            lines.append(f"  equation [{i}]{list(c) if c else ''}: {self.eq_kind[i]}, rows in "
+                         f"{space}{whole}")
         if self.ncc_reports:
             lines.append("  non-constant coefficients:")
             for rep in self.ncc_reports.values():
@@ -1210,6 +1610,68 @@ class Plan:
         return plan_html(self)
 
 
+def _warn_false_growth(problem: Problem) -> None:
+    """Warn about hand-written lifts in a family that creates false
+    growing modes (conatus/ir/tau_family.py), and about equations for which no family is known to be free of them:
+    of order eight or more, and of order six on an interval in pieces. The matrices are built as written."""
+    concerned = concerned_lifts(problem)
+    high = max((order for t, _, order in concerned if not isinstance(t.basis, AnnulusBasis)), default=0)
+    if high >= 8:
+        warn_user(
+            f"an equation of order {high} across the walls, whose time derivative (or eigenvalue) is not on its "
+            "unknown alone, can keep modes that grow although the solution decays: in the measurements, on an "
+            "interval in pieces, and on one interval at some resolutions. Compare the growth rates or the run at two "
+            "resolutions. See docs/site/guide/taus.md", CorrectnessWarning)
+    six = sorted({t.basis.coord.name for t, _, order in concerned
+                  if 6 <= order < 8 and isinstance(t.basis, CompoundChebyshev)})
+    if six:
+        warn_user(
+            f"an equation of order 6 along {', '.join(six)}, whose time derivative (or eigenvalue) is not on its unknown "
+            "alone, on an interval in pieces: whatever the family of the taus, modes that grow although the solution "
+            "decays were measured, and a run with a small time step can follow them. Use one interval (none was found "
+            "there). See docs/site/guide/taus.md", CorrectnessWarning)
+    beams = growing_beams(problem)
+    if beams:
+        warn_user(
+            f"{', '.join(beams)}: a beam equation (dt(q) - v = 0, dt(v) + ... + a fourth derivative of q) on an "
+            "interval in pieces or between two circles keeps, at this number of modes, modes that grow although the "
+            "solution does not; a long run can follow them. Use one interval, or fewer modes. "
+            "See docs/site/guide/taus.md", CorrectnessWarning)
+    for basis, order in unclean_annuli(problem):
+        warn_user(
+            f"a time-dependent equation of order {order} between radii {basis.bounds[0]:g} and {basis.bounds[1]:g}: modes that grow "
+            "although the solution decays were measured whatever the family of the taus, depending on the ratio of the radii, the wall "
+            "conditions and the resolution, and a run with a small time step can follow them. Compare the growth rates or the run at two "
+            "resolutions. See docs/site/guide/taus.md", CorrectnessWarning)
+    for basis in growing_annuli(problem):
+        warn_user(
+            f"a time-dependent equation of order 4 or more between radii {basis.bounds[0]:g} and {basis.bounds[1]:g}, with a second derivative "
+            "prescribed on the inner circle, or a condition there that is not read as clamped (q = 0 and dr(q) = 0): at a ratio of the "
+            f"radii below {ANNULUS_CLEAN:g}, modes that grow although the solution decays were measured whatever the family of the taus, and a run with a small time step can follow them. Use a larger inner radius, or "
+            "an L-stable scheme (RK222, SBDF2) with a larger step. See docs/site/guide/taus.md", CorrectnessWarning)
+    for basis, need in coarse_annuli(problem):
+        warn_user(
+            f"{basis.size} modes along {basis.coord.name} are few for radii {basis.bounds[0]:g} and "
+            f"{basis.bounds[1]:g} in a time-dependent equation of order 4 or more: the slowest decay rates measured there were off by 1e-5 to 5e-2 "
+            f"with clamped circles, and can be wrong altogether, or a mode can grow, with a second derivative prescribed. Take at least {need}. See docs/site/guide/taus.md", ResolutionWarning)
+    lifts = [(t, level) for t, level, _ in concerned if t.lam < level]
+    if not lifts:
+        return
+    names = ", ".join(dict.fromkeys(str(t.args[0]) for t, _ in lifts))
+    lam, level = lifts[0][0].lam, lifts[0][1]
+    family = "Chebyshev modes" if lam == 0 else f"modes of the derivative basis lam={lam}"
+    kind = ("of a time-dependent equation of order 4 or more between two circles"
+            if isinstance(lifts[0][0].basis, AnnulusBasis) else
+            "of a beam equation (dt(q) - v = 0, dt(v) + ... + lap(lap(q)) = 0)" if level == BEAM_LEVEL else
+            "of an equation of order 4 or more whose time derivative (or eigenvalue) acts on second derivatives or on "
+            "another unknown, as in dt(lap(q)) - lap(lap(q))")
+    warn_user(
+        f"the tau terms {names} are lifted into the last {family} {kind}: this choice can create modes that grow although "
+        "the solution decays, and a run with a small time step can overflow or be wrong before it "
+        f"does. Lift them with lift(tau, basis, -k, lam={level}). "
+        "See docs/site/guide/taus.md", CorrectnessWarning)
+
+
 def discretize(problem: Problem, ncc: Mapping[E.Field, Any] | None = None,
                params: Mapping[str, Any] | None = None, ncc_cutoff: float | None = None,
                assembly: str = "direct", ncc_tail_tol: float = NCC_TAIL_TOL) -> Plan:
@@ -1227,6 +1689,7 @@ def discretize(problem: Problem, ncc: Mapping[E.Field, Any] | None = None,
     to c accepted), reported by ``plan.explain()`` (every plan: Cartesian, polar, spherical)."""
     from .conjugate import conjugate_doubling, has_lhs_conj
     from .terrain_plan import TerrainPlan, has_terrain
+    _warn_false_growth(problem)
     if has_terrain(problem):          # mapped domain: one coupled system, metric implicit
         return TerrainPlan(problem, ncc=ncc, params=params, ncc_cutoff=ncc_cutoff,
                            assembly=assembly, ncc_tail_tol=ncc_tail_tol)
@@ -1242,3 +1705,30 @@ def discretize(problem: Problem, ncc: Mapping[E.Field, Any] | None = None,
                           ncc_tail_tol=ncc_tail_tol)
     return Plan(problem, ncc=ncc, params=params, ncc_cutoff=ncc_cutoff, assembly=assembly,
                 ncc_tail_tol=ncc_tail_tol)
+
+
+def _report_takes(plan: Any) -> bool:
+    """Whether ``conatus.resolution_report`` reads this plan (Cartesian, Fourier and polynomial axes)."""
+    from ..ir.tails import basis_family
+    if not isinstance(plan, Plan) or getattr(plan, "is_polar", False) or getattr(plan, "is_sphere", False):
+        return False
+    try:
+        for c in plan.domain.coordsys.coords:
+            if plan.domain.basis(c) is not None:
+                basis_family(plan.domain.basis(c))
+    except UnsupportedError:
+        return False
+    return True
+
+
+def more_modes(plan: Any, report: str, flagged: list[str]) -> str:
+    """What to do about an unresolved direction: the scale of a Hermite or Laguerre basis before more
+    points; ``report``: the call that estimates how many, for a plan it takes; ``flagged``: the texts
+    "u along x: ..." of the unresolved directions."""
+    dom = getattr(plan, "domain", None)
+    bases = [dom.basis(c) for c in dom.coordsys.coords] if dom is not None else []
+    first = ("on the line or half line try first another scale= of the basis, of the order of the width of "
+             "the solution, then " if any(isinstance(b, (Hermite, Laguerre)) and f" along {b.coord.name}:" in t
+                                     for b in bases for t in flagged) else "")
+    return first + (f"raise N along these directions ({report} estimates how many modes)" if _report_takes(plan)
+                    else "compare with a result at a larger N along these directions")

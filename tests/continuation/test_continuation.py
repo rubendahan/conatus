@@ -105,3 +105,42 @@ def test_audit_r3_marginal_modes_do_not_create_crossings():
     br = pa.run(np.array([-1.0]), -1.0, +1, p_bounds=(-2, 1))
     assert not br.events, br.explain()
     assert "marginal" in br.explain() or "marginal" in pa.explain_eigen()
+
+
+@pytest.mark.parametrize("load", [1.0, 1e2, 1e4, 1e8])
+@pytest.mark.parametrize("zero", [False, True])
+def test_a_wrong_start_component_is_not_hidden_by_a_large_force(load, zero):
+    """-u'' + (u_x)^2 e_x = 2 lam e_x + 2 load e_y: u_y = load (1 - y^2), and u_x does not see the load.
+    ``zero``: no force along x and u_x = 0, a right start at the smallest usual tolerance."""
+    from conatus.continuation import NLBVPContinuation
+    from conatus.errors import OptionError
+    from conatus.ir import (CartesianCoordinates, Chebyshev, Domain, Field, NLBVP, Parameter, VectorField, diff,
+                            dot, interp, lift, unit_vector)
+    from conatus.solvers.nlbvp import NewtonSolver
+    cs = CartesianCoordinates("x", "y")
+    y = cs["y"]
+    b = Chebyshev(y, 24, (-1, 1), dealias=2)
+    D = Domain(cs, [b])
+    ex, ey = unit_vector(cs["x"]), unit_vector(y)
+    u, t1, t2 = VectorField("u", D), VectorField("t1", D.without(y)), VectorField("t2", D.without(y))
+    one, lam = Field("one", D), Parameter("lam", 1.0)
+    pb = NLBVP([u, t1, t2], name="two components")
+    pb.add_equation((-diff(diff(u, y), y) + lift(t1, b, -1) + lift(t2, b, -2),
+                     (2 * load * lam * one * ey if zero else 2 * lam * one * ex + 2 * load * one * ey)
+                     - dot(ex, u) * dot(ex, u) * ex - (dot(ex, u) * dot(ey, u) * ey if zero else 0 * ey)))
+    pb.add_equation((interp(u, y, "left"), 0))
+    pb.add_equation((interp(u, y, "right"), 0))
+    s = NewtonSolver(pb, tol=1e-12, damping=1.0, max_iterations=20, params={"lam": 1.0},
+                     ncc={one: lambda *g: 1 + 0 * g[-1]})
+    sol = s.solve({u: lambda *g: ((0 if zero else 1) * (1 - g[-1] ** 2), load * (1 - g[-1] ** 2))})
+    if zero:
+        cfg = _cfg(ds=0.1, ds_max=0.3, max_points=3, dp_fd=1e-6, tolerance=1e-10)
+        NLBVPContinuation(s, "lam", cfg).run(sol.coeffs, 1.0, +1, p_bounds=(0.5, 3.0))
+        return
+    cfg = _cfg(ds=0.1, ds_max=0.2, max_points=3, dp_fd=1e-6, tolerance=1e-8)
+    NLBVPContinuation(s, "lam", cfg).run(sol.coeffs, 1.0, +1, p_bounds=(0.5, 3.0))
+    wrong = {n: np.array(a) for n, a in sol.coeffs.items()}
+    for a in wrong.values():
+        a[0] *= 1.1
+    with pytest.raises(OptionError, match="not converged"):
+        NLBVPContinuation(s, "lam", cfg).run(wrong, 1.0, +1, p_bounds=(0.5, 3.0))

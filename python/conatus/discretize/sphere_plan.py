@@ -41,27 +41,37 @@ this module (``SpherePlan``: layouts, NCC data, assembly, solve, explain).
 """
 from __future__ import annotations
 
+import copy
+import functools
+import math
+import warnings
 from typing import Any
 from collections.abc import Mapping
 
 import numpy as np
 import scipy.sparse as sp
-import scipy.sparse.linalg as spla
 
+from .._calls import Record, call, recorded
 from ..ir import expr as E
 from ..ir.domain import Domain
 from ..ir.problem import EVP, IVP, LBVP, Problem
-from ..errors import InputTypeError, OptionError
-from ..reference.evaluate import FieldData
-from ..tolerances import NCC_TAIL_TOL
+from ..errors import CorrectnessWarning, InputTypeError, OptionError, warn_user
+from ..reference.evaluate import FieldData, on_grid
+from ..tolerances import NCC_TAIL_TOL, OFFSET_ROUNDING, RADIAL_MEAN_ROUNDING
 from . import ultraspherical as us
+from .rounding import added_terms, smooth_shapes
 from .compiler import DiscretizationError
-from .curvilinear_symmetry import (CurvilinearReduction, plan_embed, plan_matrices, plan_project,
-                                   reduced_lbvp_solve)
-from .plan import GroupMatrices, LBVPSolution, Plan, data_snapshot, rebind_for_data, rounding_response
+from .conditioning import LargestAnswer, judge_solve
+from .equation_scale import equation_residual, solve_scaled
+from .curvilinear_symmetry import (CurvilinearReduction, plan_at_rounding_distance, plan_coefficients, plan_embed,
+                                   plan_matrices, plan_project, reduced_lbvp_solve)
+from .plan import (GroupMatrices, LBVPSolution, Plan, data_snapshot, evaluate_data, one_version,
+                   rounding_response)
 from .sphere_eval import SphereEvaluator, SphereSpace, _const_radial, comps, embed_coeffs, rhs_rpow
 from .polar_radial import jacobi_values
 from .sphere_ops import log_jacobi_norm, regularity_Q, spin_of
+from .projection import curved_rows, term_factors
+from .wall_value import judge_wall_values
 from .sphere_blocks import (  # noqa: F401  (re-exported: public face)
     _SQ2, SphereGroup, _Ent, _sum_blocks, _spin_first_order, ball_map, _relabel)
 
@@ -70,6 +80,14 @@ from .sphere_compiler import (  # noqa: F401  (re-exported: public face)
     _SphereCompiler)
 
 __all__ = ["SpherePlan", "SphereGroup"]
+
+#: Ratio of the extreme values of a coefficient of the latitude above which an equation that multiplies two of them on
+#: one term is warned about on the surface of a sphere: rates right at 3e3 with 24 and 48 points, false growing
+#: modes at 2e4 (rho = exp(a cos(theta))).
+LATITUDE_RATIO = 1e3
+#: Mean over phi of the components along phi and theta at a pole below this fraction of the largest value: zero there.
+#: Regular vectors leave 9e-8 in single precision and 2e-7 as the cubic spline of a table of 64 points.
+POLE_ZERO = 1e-6
 
 
 # ----------------------------------------------------------------------------------------------
@@ -139,8 +157,10 @@ class SpherePlan:
         self.params = PlanParams(self.params, pnames, "plan.params")
         self._params_assembled: dict = {}   # the values of the first assembly (param_keys)
         self.evaluator = SphereEvaluator(S)
-        self._ncc_coeffs = {f: self.coeffs_from_data(f, d) for f, d in (ncc or {}).items()}
+        self._calls = Record()              # the user callables in the operator, with their values
+        self._ncc_coeffs = evaluate_data(self, ncc, self.coeffs_from_data)
         self._ncc_data = self._ncc_coeffs
+        judge_wall_values(self, problem, ncc)
         # callables: resolution.data_alias_probe samples them off the grid
         self._ncc_callables = {f: d for f, d in (ncc or {}).items()
                                if callable(d) and not isinstance(d, FieldData)}
@@ -162,6 +182,8 @@ class SpherePlan:
                                 for i, m in enumerate(S.ms) for ell in range(abs(int(m)), S.L + 1))
         self.taus = frozenset(f for eq in problem.equations for n in eq.lhs.walk()
                               if isinstance(n, E.Lift) for f in n.free_fields() & frozenset(problem.variables))
+        self._extra_rows = [0] * len(problem.equations) if S.s2 else curved_rows(
+            problem.equations, frozenset(self.variables) - self.taus, S.r, S.bulk, S.N)
         # shell: every bulk equation lives in Dedalus's derivative basis k_eq = max(k(lhs), k(rhs))
         # (sphere_eval.rhs_rpow): rows at level and r-power k_eq, right-hand side projected as
         # r^k_eq F from the dealiased grid
@@ -175,9 +197,29 @@ class SpherePlan:
                 self.eq_kind.append("boundary")
             else:
                 self.eq_kind.append("constraint")
+        if S.s2:
+            self._warn_products_cut()
         # symmetry subspace (EquatorialParity, AzimuthalMFold): orbits of the signed permutations
         # on the coefficients, curvilinear_symmetry
         self.subspace = CurvilinearReduction(self) if problem.symmetry is not None else None
+
+    def _warn_products_cut(self) -> None:
+        """Surface of a sphere: warn of an equation that multiplies two or more coefficients of the latitude on one
+        term, when one of its data varies strongly. (largest / median value)^2 is compared, as in ``Plan``."""
+        def varies(a):
+            return any(self.space.has(n.domain)[1] for n in a.walk() if not n.args)
+        for i, eq in enumerate(self.problem.equations):
+            if term_factors(eq.lhs, (self.space.phi, self.space.theta), frozenset(self.variables), varies) < 2:
+                continue
+            for f in sorted(eq.lhs.free_fields() & self._ncc_coeffs.keys(), key=str):
+                size = np.abs(self.space.backward(self._ncc_coeffs[f], f.domain, f.rank, False))
+                if varies(f) and float(size.max()) > np.sqrt(LATITUDE_RATIO) * float(np.median(size)):
+                    warn_user(f"equation {i} multiplies two or more coefficients of the latitude on one term, and {f} varies "
+                               f"by a factor above {LATITUDE_RATIO:.0f}. On a sphere each product is cut at N before the "
+                               "next one: this can give modes that grow and are not in the problem. More points do not "
+                               "cure it in every case. Give the product as one coefficient, computed before (m.given), for "
+                               "instance the value of lap(rho)/rho", CorrectnessWarning)
+                    break
 
     def _angular(self, c: np.ndarray) -> bool:
         """Does a coefficient array have content at l > 0 (3D coupling)?"""
@@ -251,6 +293,30 @@ class SpherePlan:
         return self._cache[key]
 
     # ---------------------------------------------------------------- data
+    def _judge_poles(self, f: E.Field, d: Any, args: list, g: np.ndarray) -> None:
+        """Warn, once per field, when a given vector has components along phi or theta that are not zero at the poles in
+        the mean over phi: a regular vector has none (a uniform one turns with phi there). The function is called once
+        more, at the two poles; one that has no value there is not judged."""
+        seen = self.__dict__.setdefault("_poles_judged", set())
+        if f.name in seen:
+            return
+        seen.add(f.name)
+        args = list(args)
+        args[1] = np.array([0.0, np.pi]).reshape([2 if i == 1 else 1 for i in range(len(args))])
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore")
+            try:
+                v = on_grid(d(*args), 1, (len(g), *np.broadcast_shapes(*(np.shape(a) for a in args))), f, d)
+                left, size = float(np.abs(v[:2].mean(axis=1)).max()), float(np.abs(g).max())
+            except Exception:  # noqa: BLE001 -- no value at the poles
+                return
+        if np.isfinite(left) and left > POLE_ZERO * size:
+            warnings.warn(
+                f"data for {f.name}: the components along phi or theta are not zero at the poles ({left / size:.2g} of the "
+                "largest value). These directions turn there, so this field has no value at the poles, and what is computed "
+                "is another field, at every resolution. Multiply them by sin(theta), as in lambda theta, r: "
+                "[r*sin(theta), 0, 0] for a solid rotation.", CorrectnessWarning, stacklevel=2)
+
     def coeffs_from_data(self, f: E.Field, d: Any) -> np.ndarray:
         """Coefficients (level 0) of a field from data: a callable of the grids (phi, theta[, r])
         returning physical components (sampled on the dealiased grid, projected), or FieldData
@@ -260,8 +326,11 @@ class SpherePlan:
         shape = S.grid_shape(f.domain, f.rank, dealias)
         if isinstance(d, FieldData):
             if d.layout == "coeff":
-                return np.broadcast_to(np.asarray(d.data), S.coeff_shape(f.domain, f.rank)).astype(complex)
-            g = np.broadcast_to(np.asarray(d.data), shape)
+                c = on_grid(np.asarray(d.data), f.rank, S.coeff_shape(f.domain, f.rank), f, layout="coeff").astype(complex)
+                if not (S.ball and S.has(f.domain)[2]):       # there the components are those of regularity
+                    S.check_without_theta(f.name, c, f.domain, f.rank, physical=False)
+                return c
+            g = on_grid(np.asarray(d.data), f.rank, shape, f)
         elif callable(d):
             grids = S.grids("data")
             hp, ht, hr = S.has(f.domain)
@@ -271,7 +340,9 @@ class SpherePlan:
                     sh(grids[1], 1) if ht else np.full((1,) * nd, np.pi / 2)]
             if not S.s2:
                 args.append(sh(grids[2], 2) if hr else np.full((1,) * nd, S.br.bounds[1]))
-            g = np.broadcast_to(np.asarray(d(*args)), shape)
+            g = on_grid(call(d, *args), f.rank, shape, f, d)
+            if f.rank == 1 and ht and f not in self.variables:
+                self._judge_poles(f, d, args, g)
         else:
             raise InputTypeError(f"data for {f.name}: pass a FieldData (explicit layout) or a callable "
                                  "of the grids (phi, theta[, r]); bare arrays are ambiguous",
@@ -280,6 +351,7 @@ class SpherePlan:
             raise OptionError(f"data for {f.name}: complex values on a RealFourier (real-field) domain",
                               fix="pass the real field (np.real(...) if the imaginary part is "
                                   "rounding), or use a ComplexFourier azimuth")
+        S.check_without_theta(f.name, g, f.domain, f.rank)
         return S.forward(g, f.domain, f.rank, dealias)
 
     def to_grid(self, name: str, coeffs: np.ndarray, exact_state: bool = False) -> np.ndarray:
@@ -292,6 +364,7 @@ class SpherePlan:
         return self.space.backward(coeffs, v.domain, v.rank, False,
                                    real_tol=None if exact_state else self.space.state_real_tol)
 
+    @recorded
     def ncc_data(self, f: E.Expr) -> dict:
         """{spin comp: {l_c: radial coefficients (T series on the shell, a number on S2)}} of an
         m = 0 coefficient expression; any phi dependence is refused; tails reported."""
@@ -304,7 +377,7 @@ class SpherePlan:
                 f"non-constant coefficient '{f}': no data for {', '.join(m.name for m in missing)} "
                 "(pass ncc={field: data})")
         S = self.space
-        c = self.evaluator.evaluate(f, self._ncc_coeffs, self.params)
+        c = self._coefficient(f)
         hp, ht, hr = S.has(f.domain)
         if not (ht or hr) and (S.s2 or f.rank or hp):
             raise DiscretizationError(f"coefficient '{f}' depends on neither theta nor r: use a constant")
@@ -323,6 +396,9 @@ class SpherePlan:
                 f"non-constant coefficient '{f}' depends on phi (|m != 0 part| = {np.abs(other).max():.1e}): "
                 "it couples azimuthal wavenumbers; not separable")
         out: dict = {}
+        # a component and degree no larger than the rounding of the whole coefficient is zero to
+        # rounding, not judged (D7), as on the annulus; any other is judged against its own size
+        size = float(np.abs(c3[..., 0, :, :]).max()) if c3.size else 0.0
         for comp in comps(f.rank, S.nc):
             v = (c3[comp] if comp else c3)[0]                     # (L+1|1, N|1)
             per_l = {}
@@ -342,8 +418,11 @@ class SpherePlan:
                     # component (a T series in r; review r051 R3; not for a derivative of data,
                     # as on the annulus), on the ball at l = 0 only (mean-free tail)
                     mean_free = (lc == 0 and not comp) or (not S.ball and not us.has_derivative(f))
+                    zero = us.component_rounding(size)
                     a, rep = us._ncc_coeffs(rad, f"{f}{list(comp)}[l={lc}]", self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r",
-                                            mean_free=mean_free)
+                                            mean_free=mean_free, mean_rounding=RADIAL_MEAN_ROUNDING,
+                                            floor=zero if float(np.max(np.abs(rad))) <= zero
+                                            else self._radial_rounding(f, comp, lc))
                     self.ncc_reports[(str(f), comp, lc)] = rep
                     per_l[lc] = a
             if per_l:
@@ -351,6 +430,37 @@ class SpherePlan:
         self._cache[key] = out
         return out
 
+    def _radial_rounding(self, f: E.Expr, comp: tuple, lc: int, transform: Any = lambda a: a):
+        """The rounding of the radial coefficients (after ``transform``) of degree index ``lc`` of a
+        component of ``f``, measured when a check asks for it."""
+        def series(perturb, data=self._ncc_coeffs, x=f):
+            ev = copy.copy(self.evaluator)
+            ev.perturb = perturb
+            c = ev.evaluate(x, data, self.params)
+            return transform((c[comp] if comp else c)[0, lc])
+
+        def vary(noises, x=f):
+            return series(None, {y: self._noisy_data(y, noises.get(y)) for y in x.free_fields()}, x)
+
+        return us.CoefficientRounding(
+            series, vary, f.free_fields(), unit=RADIAL_MEAN_ROUNDING / OFFSET_ROUNDING,
+            terms=[functools.partial(vary, x=t) for t in added_terms(f) if self.space.has(t.domain)[2]])
+
+    def _noisy_data(self, x: E.Field, noise: Any) -> np.ndarray:
+        """The coefficients of the data ``x`` changed by ``noise`` (rounding.data_noise; None: as given)."""
+        c = self._ncc_coeffs[x]
+        if noise is None or not self.space.has(x.domain)[2]:
+            return c
+        return noise(c, c, (0, slice(None), 0), (0, slice(None), 1),
+                     smooth_shapes(c.shape[x.rank:], (0, 0, 0), 2))
+
+    def _coefficient(self, f: E.Expr) -> np.ndarray:
+        """The coefficients of ``f`` evaluated with its data; refused when one is not finite."""
+        return self.evaluator.finite(f"non-constant coefficient '{f}'",
+                                     self.evaluator.evaluate(f, self._ncc_coeffs, self.params),
+                                     f, self._ncc_coeffs, self.params)
+
+    @recorded
     def surface_tensor(self, f: E.Expr) -> np.ndarray:
         """Spin components (3 x 3, constants) of a rank-2 coefficient given on the sphere (no r):
         only rotation-invariant tensors are accepted (m = 0, l = 0 content in the spin-0
@@ -368,7 +478,7 @@ class SpherePlan:
         if f.rank != 2 or S.s2 or S.has(f.domain)[2]:
             raise DiscretizationError(f"boundary coefficient '{f}': a rank-2 tensor without radial "
                                       "dependence is expected")
-        c = np.asarray(self.evaluator.evaluate(f, self._ncc_coeffs, self.params))
+        c = np.asarray(self._coefficient(f))
         v = c.reshape(c.shape[:2] + (-1,))
         scale = max(np.abs(v).max(), 1e-300)
         if np.abs(v[..., 1:]).max(initial=0.0) > 1e-12 * scale:
@@ -379,6 +489,7 @@ class SpherePlan:
         self._cache[key] = out
         return out
 
+    @recorded
     def ball_ncc_legendre(self, f: E.Expr) -> np.ndarray:
         """Legendre coefficients (in z = 2 rho^2 - 1) of a spherically symmetric scalar coefficient on
         the ball (exact projection on Gauss-Legendre nodes; tail reported)."""
@@ -386,7 +497,7 @@ class SpherePlan:
         if key in self._cache:
             return self._cache[key]
         S = self.space
-        c = self.evaluator.evaluate(f, self._ncc_coeffs, self.params)
+        c = self._coefficient(f)
         c0 = c.reshape(c.shape[-3:])[0, 0, :S.N]                  # m = 0, l = 0 radial coefficients
         if c0.size == 1 and S.N > 1:
             # a constant (no r): the radial coefficients of the constant 1 times its value, not the
@@ -395,13 +506,21 @@ class SpherePlan:
         nq = 2 * S.N + 4
         z, w = gauss_legendre(nq)
         s = np.exp([log_jacobi_norm(0, 0.5, n) for n in range(S.N)])
-        vals = (jacobi_values(S.N, 0, 0.5, z) / s) @ c0 / _SQ2      # g(z) = c_0(r) Phi_0^{0,0}
+        G = (jacobi_values(S.N, 0, 0.5, z) / s) / _SQ2
+        vals = G @ c0                                            # g(z) = c_0(r) Phi_0^{0,0}
         if np.max(np.abs(vals.imag)) <= 1e-14 * max(np.abs(vals).max(), 1e-300):
             vals = vals.real
         deg = S.N
         Pl = jacobi_values(deg, 0, 0, z)
-        leg = ((2 * np.arange(deg) + 1) / 2) * (Pl.T @ (w * vals))
-        leg, rep = us._ncc_coeffs(leg, str(f), self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r")
+        project = lambda v: ((2 * np.arange(deg) + 1) / 2) * (Pl.T @ (w * v))  # noqa: E731
+        leg = project(vals)
+        # the projection on the unnormalized P_n amplifies the rounding of the constant by about
+        # sqrt(2n + 1), as on the disk
+        mr = RADIAL_MEAN_ROUNDING * math.sqrt(2 * deg - 1)
+        leg, rep = us._ncc_coeffs(leg, str(f), self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r",
+                                  mean_rounding=mr, floor=self._radial_rounding(
+                                      f, (), 0, lambda v: project(G @ v[:S.N]))
+                                  if S.has(f.domain)[2] else 0.0)
         self.ncc_reports[(str(f), (), 0)] = rep
         self._cache[key] = leg
         return leg
@@ -440,13 +559,14 @@ class SpherePlan:
         vs, es = self.var_slots(group), self.eq_slots(group)
         vpos = {(self.variables[vi], c): (off, n) for vi, c, off, n in vs}
         nrow, ncol = sum(s[3] for s in es), sum(s[3] for s in vs)
-        comp = _SphereCompiler(self, group)
+        compiler = functools.cache(lambda extra, cut: _SphereCompiler(self, group, extra, cut))
         pieces: dict = {"L": [], "M": []}
         rows: list = []
         info: dict = {}
         forms: dict = {}
         for i, c, r0, nr in es:
             eq = self.problem.equations[i]
+            comp = compiler(self._extra_rows[i], self._extra_rows[i] > 0 and self.eq_kind[i] == "bulk")
             if i not in forms:
                 fL = comp.compile(eq.lhs, "L")
                 fM = comp.compile(eq.lhs, "M") if isinstance(self.problem, (IVP, EVP)) else {}
@@ -471,7 +591,7 @@ class SpherePlan:
             sel, off = [], 0
             for ell, n in elay:
                 if ell in olay:
-                    sel.extend(range(off, off + n))
+                    sel.extend(range(off, off + n - (comp.extra if bulk else 0)))      # the extra rows are cut here
                 off += n
             info[(i, c)] = (r0, nr, level, p)
             for f, target in ((fL, "L"), (fM, "M")):
@@ -519,6 +639,13 @@ class SpherePlan:
         """Public L, M, boundary rows and tau columns of one group (default: the first); in the
         declared symmetry subspace by default when the problem has one (``reduced``)."""
         return plan_matrices(self, group, reduced)
+
+    def _coefficients(self) -> list:
+        return plan_coefficients(self)
+
+    def _at_rounding_distance(self, group: SphereGroup, reduced: bool, only: E.Expr | None = None,
+                              tail: bool = False) -> list:
+        return plan_at_rounding_distance(self, group, reduced, only, radial=1 if self.space.s2 else 2, tail=tail)
 
     def embed(self, x_red: np.ndarray, group: SphereGroup | None = None) -> np.ndarray:
         """E: symmetry-subspace group vector -> full group vector."""
@@ -617,34 +744,40 @@ class SpherePlan:
                 b += self.rhs_map(group, i) @ np.asarray(r).reshape(-1)
         return b
 
+    @one_version
     def solve(self, data: Mapping[E.Field, Any] | None = None, reduced: bool | None = None) -> LBVPSolution:
         """LBVP: one sparse LU per group, relative residual of every solve reported."""
         if not isinstance(self.problem, LBVP):
             raise DiscretizationError("solve() is for LBVPs (EVP: solvers.eigenvalues, IVP: IVPSolver)")
-        fresh = rebind_for_data(self, data)       # a new operator coefficient: rebuilt plan
-        if fresh is not None:
-            return fresh.solve(data, reduced)
         if reduced is None:
             reduced = self.problem.symmetry is not None
         self.check(reduced)
         coeffs = {f: self.coeffs_from_data(f, d) for f, d in (data or {}).items()}
         rhs = self.rhs_coeffs(coeffs)
+        for i, (eq, b) in enumerate(zip(self.problem.equations, rhs, strict=True)):
+            if b is not None:
+                self.evaluator.finite(f"right-hand side '{eq.rhs}' of equation {i}", b, eq.rhs,
+                                      {**self._ncc_coeffs, **coeffs}, self.params)
         out = {v.name: np.zeros(self.space.coeff_shape(v.domain, v.rank), dtype=complex)
                for v in self.variables}
 
         def noise():
             return rounding_response(self._solve_rhs, self.rhs_coeffs, coeffs, out, rhs)
+        seen = LargestAnswer()
         if reduced:
-            return LBVPSolution(out, reduced_lbvp_solve(self, rhs, out), self, True,
+            residuals = reduced_lbvp_solve(self, rhs, out, seen)
+            judge_solve(self, True, seen)
+            return LBVPSolution(out, residuals, self, True,
                                 cancel=lambda: self._rhs_cancel(coeffs, rhs), noise=noise)
-        residuals = self._solve_rhs(rhs, out)
+        residuals = self._solve_rhs(rhs, out, seen)
+        judge_solve(self, False, seen)
         return LBVPSolution(out, residuals, self, False, cancel=lambda: self._rhs_cancel(coeffs, rhs),
                             noise=noise)
 
-    def _solve_rhs(self, rhs: list, out: dict | None = None):
+    def _solve_rhs(self, rhs: list, out: dict | None = None, seen: LargestAnswer | None = None):
         """The group solves of ``solve`` for the right-hand sides ``rhs``, into ``out`` (the
         residual of every group returned); without ``out``, into fresh arrays, returned (the
-        rounding-response solve of the tail check)."""
+        rounding-response solve of the tail check). ``seen``: keeps the largest answers."""
         fresh = out is None
         if fresh:
             out = {v.name: np.zeros(self.space.coeff_shape(v.domain, v.rank), dtype=complex)
@@ -656,8 +789,11 @@ class SpherePlan:
                 continue
             b = self.group_rhs(g, rhs)
             A = gm.L.tocsc()
-            x = spla.splu(A).solve(b)
-            residuals.append((gm.label, float(np.linalg.norm(A @ x - b) / max(np.linalg.norm(b), 1e-300))))
+            nz: list = []
+            x = solve_scaled(A, b, gm, nz)
+            residuals.append((gm.label, equation_residual(A, x, b, gm, nz[0] if nz else None)))
+            if seen is not None:
+                seen.see(g, gm, x)
             self.scatter_group(g, x, out)
         return out if fresh else residuals
 
@@ -711,7 +847,8 @@ class SpherePlan:
         for (i, c), (_r0, nr, level, p) in sorted(gm.row_info.items(), key=lambda t: (t[0][0], t[0][1])):
             space = ("point rows" if level is None else
                      (f"level {level}" + (f", x r^{p}" if S.shell else "")))
-            lines.append(f"  equation [{i}]{list(c) if c else ''}: {self.eq_kind[i]}, {nr} rows, {space}")
+            lines.append(f"  equation [{i}]{list(c) if c else ''}: {self.eq_kind[i]}, {nr} rows, {space}"
+                         + (", the products of its varying coefficients written whole" if self._extra_rows[i] else ""))
         lines.append("  NCC resolution: " + (
             us.ncc_policy(self.ncc_tail_tol, self.ncc_cutoff)))
         if self.ncc_reports:

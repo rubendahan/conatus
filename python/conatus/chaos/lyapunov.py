@@ -586,7 +586,7 @@ def _recompute(xp, ens, interval, ckpts: list, Rs: list, seg: int, nstore: int, 
         for jj in range(j0, j1):
             Qj, Xj = V, ens.X.copy()
             V, R = interval(V)
-            dev[0] = max(dev[0], float(xp.abs(R - Rs[jj]).max() / xp.abs(Rs[jj]).max()))
+            dev[0] = float(np.maximum(dev[0], float(xp.abs(R - Rs[jj]).max() / xp.abs(Rs[jj]).max())))   # NaN kept
             part.append((Qj, Xj))
         for jj in range(j1 - 1, j0 - 1, -1):
             yield (jj, *part[jj - j0], Rs[jj])

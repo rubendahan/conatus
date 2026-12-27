@@ -42,6 +42,7 @@ from .real_fields import checked_real as _real
 from .sphere_ops import BallOps, ShellOps, SphereHarmonics, cross_table, regularity_Q, spin_of
 from .spin import apply_index as _apply_index
 from .spin import flip as _flip
+from .param_keys import parameter_number
 from .curvilinear_symmetry import kept_index, sector_analysis, sector_synth
 
 __all__ = ["SphereSpace", "SphereEvaluator", "CoeffValue", "MixedValue", "GridValue", "comps", "rhs_rpow",
@@ -371,7 +372,7 @@ class SphereSpace:
         for comp, mirror, sg in pending:                         # mirrors of spin pairs
             out[comp] = (sg if xp is np else xp.asarray(sg))[..., None] * out[mirror]
         if self.ball and hr and rank == 1:                       # regularity -> spin, per (m, l)
-            Q = self.Qstack(ms, xp)
+            Q = self.Qstack(ms, xp)[:, :out.shape[-2]]
             out = xp.einsum("mlsq,qmlr->smlr", Q, out)
         if sel is not None:
             full = xp.zeros(full_shape, dtype=complex)
@@ -407,7 +408,7 @@ class SphereSpace:
             x = x[(slice(None),) * rank + (sel,)]
             ms = ms[sel]
         if self.ball and hr and rank == 1:
-            Q = self.Qstack(ms, xp)
+            Q = self.Qstack(ms, xp)[:, :x.shape[-2]]          # l = 0 alone without theta
             x = xp.einsum("mlsq,smlr->qmlr", Q.conj(), x)
         out = full_out if sel is None else xp.zeros(x.shape[:-1] + (full_out.shape[-1],), dtype=complex)
         Mr = x.shape[-1]
@@ -570,6 +571,21 @@ class SphereSpace:
                 tgt[...] = y
         return out[..., 0] if self.s2 else out
 
+    def check_without_theta(self, name: str, g: np.ndarray, dom: Domain | None, rank: int, physical: bool = True) -> None:
+        """Refuse data of a vector or tensor that has no theta but has components along phi or theta: only
+        its l = 0 part exists without theta, and such a component has none (``grid_to_mixed`` puts zero)."""
+        if not rank or self.has(dom)[1]:
+            return
+        v = _apply_index(self.SP, np.asarray(g, dtype=complex), rank) if physical else np.asarray(g)
+        lost = max((float(np.abs(v[c]).max(initial=0.0)) for c in comps(rank, self.nc) if spin_of(c)), default=0.0)
+        if lost > 1e-13 * float(np.abs(v).max(initial=0.0)):
+            raise DiscretizationError(
+                f"data for {name}: components along phi or theta that do not depend on theta. Such a field has no "
+                "value at the poles, where these directions turn",
+                fix="give it as a function of theta too, zero at the poles: for a solid rotation "
+                    + ("lambda theta: [sin(theta), 0]" if self.s2 else
+                       "lambda theta, r: [r*sin(theta), 0, 0] (a component along r alone may depend on r only)"))
+
     # ---------------------------------------------------------------- full transforms
     def backward(self, c: np.ndarray, dom: Domain | None, rank: int, dealias,
                  physical: bool = True, fold=None, real_tol: float | None = None) -> np.ndarray:
@@ -638,6 +654,8 @@ class SphereEvaluator(EvaluatorCommon):
         # symmetry subspace (curvilinear_symmetry.FoldSpec): every value lives on the folded grid
         # (northern hemisphere, azimuthal sector) with the parity of its expression
         self.fold = fold if (fold is not None and fold.active) else None
+        #: ``perturb(values, rank, series)`` applied to every node (discretize.rounding), or None
+        self.perturb = None
 
     def _tag(self, v, x):
         """Attach the fold of expression x to an array value (numbers pass through)."""
@@ -799,7 +817,12 @@ class SphereEvaluator(EvaluatorCommon):
     # ------------------------------------------------------------ recursion
     def _ev(self, x: E.Expr, coeffs, params):
         """Value of node x (tagged with its fold in a folded evaluation)."""
-        return self._tag(self._ev_raw(x, coeffs, params), x)
+        v = self._tag(self._ev_raw(x, coeffs, params), x)
+        if self.perturb is not None:
+            for kind, name in ((CoeffValue, "a"), (MixedValue, "x"), (GridValue, "g")):
+                if isinstance(v, kind):
+                    return kind(self.perturb(getattr(v, name), v.rank, kind is CoeffValue), v.dom, v.rank, v.f)
+        return v
 
     #: node kind -> handler, tried in this order with isinstance (the order of the former chain
     #: of tests is kept, so a subclass is still caught by the first rule that names a base)
@@ -842,7 +865,7 @@ class SphereEvaluator(EvaluatorCommon):
         v = params.get(x.name, x.value)
         if v is None:
             raise DiscretizationError(f"parameter {x.name} has no value")
-        return v
+        return parameter_number(v, x.name)
 
     # derivatives -------------------------------------------------------------------------------
     def _ev_vector_derivative(self, x: E.Expr, coeffs, params):
@@ -932,7 +955,8 @@ class SphereEvaluator(EvaluatorCommon):
             if not E.is_user_function(x.func):
                 raise KeyError(x.func)
             xp = array_module(g.g)
-            return GridValue(xp.asarray(x.numpy_func(self._real_scalar(g.g, x))), x.domain, 0)
+            out = xp.asarray(x.numpy_func(self._real_scalar(g.g, x)))
+            return GridValue(parameter_number(out, x), x.domain, 0)
         f = getattr(array_module(g.g), x.func)     # numpy.exp or cupy.exp, ...
         return GridValue(f(self._real_scalar(g.g, x)), x.domain, 0)
 

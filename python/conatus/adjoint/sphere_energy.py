@@ -38,7 +38,7 @@ import scipy.linalg as sla
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
-from .._constraints import eliminate_other_columns
+from .._constraints import eliminate_other_columns, rank_against
 from ..errors import OptionError
 from ..discretize.spin import flip as _flip
 from ..ir.bases import RealFourier
@@ -220,6 +220,7 @@ class SphereAdmissibleProjector:
         A = sp.coo_matrix((np.ones(rows.size), (rows, cols)), shape=(n + nr + len(keys),) * 2)
         _, lab = connected_components(A, directed=False)
         Csr = C.tocsr()
+        names = np.array([v.name for v in host.variables], dtype=object)[host.cols_obj]
         self.groups, ranks = [], []
         drop_max, keep_min = 0.0, np.inf
         RGinv = ip.RGinv
@@ -242,7 +243,9 @@ class SphereAdmissibleProjector:
                 # the original rows (GP1 of the 0.5.0 review, conatus._constraints)
                 Co = _realify(Cg[:, oc]) if oc.size else np.zeros((2 * rg.size, 0))
                 K, ref_c, _ = eliminate_other_columns(_realify(Cg[:, vc]), Co, rank_tol,
-                                                      right=np.kron(np.eye(2), Rinv))
+                                                      right=np.kron(np.eye(2), Rinv),
+                                                      names=(np.tile(names[vc], 2), np.tile(names[oc], 2)),
+                                                      equations=np.tile(host.row_component[alg[rg]], 2))
                 ref = max(ref, ref_c)
                 if K.shape[0]:
                     blocks.append(K)
@@ -269,13 +272,15 @@ class SphereAdmissibleProjector:
                         rr += [r1, r2]
                 if rr:
                     Kr = np.array(rr) @ np.kron(np.eye(2), Rinv)
+                    # unit rows, as those of eliminate_other_columns: R^-1 has the unit of an energy
+                    Kr /= np.linalg.norm(Kr, axis=1)[:, None]
                     ref = max(ref, float(np.linalg.norm(Kr, 2)))
                     blocks.append(Kr)
             if not blocks or ref == 0:
                 continue                                        # unconstrained group
             K = np.vstack(blocks)
             _, s, Vt = np.linalg.svd(K, full_matrices=False)
-            keep = s > rank_tol * ref       # relative to the original rows, not to K (GP1)
+            keep = np.arange(s.size) < rank_against(s, ref, rank_tol)   # relative to the original rows, not to K (GP1)
             if not keep.any():
                 continue
             if (~keep).any():

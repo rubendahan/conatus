@@ -38,3 +38,15 @@ def _experimental_already_warned():
     from conatus import _experimental
     _experimental._warned.update(_experimental.EXPERIMENTAL)
     yield
+
+
+def _taus_in_T(mp):
+    """Native fourth-order equations get their taus in the last Chebyshev T, as before 0.5.3, without the warning about
+    them: some tests need the false growing modes of that placement, or values measured with it."""
+    mp.setattr("conatus.model.taus.tau_level", lambda *a, **k: 0)
+    mp.setattr("conatus.discretize.plan._warn_false_growth", lambda problem: None)
+
+
+@pytest.fixture
+def taus_in_T(monkeypatch):
+    _taus_in_T(monkeypatch)

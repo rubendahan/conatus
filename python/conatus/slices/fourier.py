@@ -133,7 +133,7 @@ class FirstFourierModeSlice:
         ell = 0.3719 * self.L                   # generic shift for the single-mode check
         err = np.linalg.norm(ops.translate(p, ell) - (np.cos(self.k1 * ell) * p
                                                       + np.sin(self.k1 * ell) * Tp / self.k1))
-        if err > 1e-10:
+        if not err <= 1e-10:                      # NaN too
             raise SymmetryError(f"FirstFourierModeSlice: the template is not a pure first-mode "
                                 f"state (single-mode identity violated by {err:.1e})",
                                 fix="use a template holding only the wavenumber 2π/L")

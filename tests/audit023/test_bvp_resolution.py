@@ -105,15 +105,17 @@ def test_annulus_tail_is_measured():
     assert "largest spectral tail" in sol.explain()
 
 
-def test_mapped_solve_says_it_is_not_judged():
-    """A mapped domain stores flat coefficient vectors, so the check cannot read them. It says so."""
+def test_mapped_solve_is_judged():
+    """A mapped domain stores flat coefficient vectors; the plan gives them back by direction (up to
+    0.5.2 the check said "not judged, no mode numbers")."""
     m = cn.Model(cn.MappedBox(x=cn.periodic(2 * np.pi),
                               z=cn.between(bottom=lambda x: 0.05 * np.cos(x), top=1.0)), name="mapped")
     m.scalar("u")
     m.equations("lap(u) = 1")
     m.at("bottom", u=0)
     m.at("top", u=0)
-    assert "not judged, no mode numbers" in m.solve((16, 16)).explain()
+    text = m.solve((16, 16)).explain()
+    assert "largest spectral tail" in text and "not judged" not in text
 
 
 # ------------------------------------------------------------------- independent review
@@ -164,14 +166,19 @@ def test_round_off_data_beside_real_data_is_not_judged():
         m.solve(32)
 
 
-def test_an_unknown_too_small_to_judge_is_named():
+def test_a_small_unknown_beside_a_large_one_is_judged_on_its_own_size():
+    """The wall layer of v is unresolved (err 45 % of v). Until v was "not judged, below 1e-10
+    of the largest unknown", because the decoupled u is 1e13 times larger."""
     m = cn.Model(cn.Box(z=cn.walls(0, 1)), name="two", nu=1e-6)
     m.scalar("u")
     m.scalar("v")
     m.given(f=lambda z: 1e-8 + 0 * z)
     m.equations("dz(dz(u)) = 1e6", "nu*dz(dz(v)) - v = f")
     m.at("walls", u=0, v=0)
-    assert "below 1e-10 of the largest unknown: v" in m.solve(32).explain()
+    with pytest.warns(UnderResolvedWarning, match="v along z"):
+        sol = m.solve(32)
+    assert np.abs(sol.grid("v") / 1e-8 - exact(sol.coordinate("z"), 1e-6)).max() > 0.1
+    assert "UNDER-RESOLVED, v along z" in sol.explain()
 
 
 @pytest.mark.parametrize("eq", ["dz(nu*dz(u)) - u = 1", "dz(dz(nu*u)) - u = 1"])

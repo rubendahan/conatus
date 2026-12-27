@@ -4,6 +4,632 @@ All notable changes to Conatus.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-27
+
+A correctness release. It corrects the wrong results published as known issues of 0.5.2 and others found
+since, most of them given without a warning. If you ran incompressible flows between walls, variable
+diffusivities, streamfunction equations or stability problems with 0.5.0 to 0.5.2, read the first section:
+each entry says which runs to repeat.
+
+Time stepping
+
+- **Incompressible flow between plane walls no longer grows on a grid that is fine along the walls** (first
+  known issue of 0.5.2). The term that closes the continuity equation now follows the viscosity and the grid.
+  In 400 random channels none grows; 154 did before. The workaround `0.01*div(u) = 0` is no longer needed
+  and does no harm. Ready-made models such as `cn.problems.native.channel` are corrected too.
+  *Repeat:* channel, Couette and convection runs with Re k^2 / N^3 above 3 (k the largest wavenumber along
+  the walls, N the points between them, lengths in half-gaps). Affected: 0.5.0 to 0.5.2.
+- **Diffusion or viscosity that varies strongly between two walls no longer grows** (known issue of 0.5.2). The
+  whole product with the coefficient is now used, in the equations and in the conditions at the walls.
+  *Repeat:* runs where the largest value of the coefficient is more than 6 times the smallest. Resolved
+  results move within their truncation error. A coefficient that is very small at a wall and rises quickly there can still
+  grow on a coarse grid; a `CorrectnessWarning` says from which N it stops. Affected: 0.5.2; earlier versions were not measured.
+- **Rayleigh's equation for a shear flow no longer has a false mode faster than the true one.** With `U = sin(y)`
+  between walls at -pi and pi and `alpha = 0.4`, 0.5.2 found a growth of 0.40 to 0.43 for 0.3187 and set it aside with a warning. For a
+  flow that has no discrete mode (inviscid Couette flow) `drift=` now refuses ("removed every mode") or warns; 0.5.2 returned
+  values without a word. *Repeat:* inviscid stability results. Affected: 0.5.2;
+  earlier versions were not measured.
+- **A boundary condition with a varying coefficient no longer makes a diffusion grow** (known issue of 0.5.2),
+  between two walls (`mu*dz(q) = 0`, a stress, an integral) and on a half line. The condition imposed is the
+  one written. *Repeat:* runs with such a condition. Affected: 0.5.2; earlier versions were not measured.
+- **A flow that grows with the distance, on a half line or a line, no longer makes the solution explode**
+  (known issue of 0.5.2). *Repeat:* runs with a term such as `y*dy(q)` on these axes. All
+  results on a half line move within their truncation error. Affected: 0.5.2;
+  earlier versions were not measured.
+- **Streamfunction and wall-normal velocity equations no longer grow at small time steps** (known issue of
+  0.5.2), between plane walls and between two circles. `optimal_gain` of such a model now agrees with the
+  velocity and pressure form. *Repeat:* every run of `dt(lap(q)) - nu*lap(lap(q)) = ...` with q and its
+  normal derivative given at a wall. A checkpoint of such a run made by an earlier version is refused. On walls in several pieces the slowest
+  rate is less accurate at the same number of modes while it is not converged. Some forms keep false growing modes (order 6 in several
+  pieces, order 8, tau terms written by hand, two equations of order 2 between two circles): see the known limitations.
+  Affected: 0.5.2; earlier versions were not measured.
+- **Fourth-order diffusion between two circles, and a beam with a viscous damping, no longer grow at small time steps** (known
+  issues of 0.5.2). This was measured, not proved: between two circles no growing mode was found at 20 ratios of the radii from 0.1 to
+  0.95. More modes are needed there for the same accuracy, about 4 more from a ratio of 0.3 on. A beam on walls in several pieces, a
+  plate between two circles and most equations of order 6 and 8 between circles keep some growing modes: see the known limitations.
+  *Repeat:* runs with these equations. Affected: 0.5.2; earlier versions were not measured.
+- **Very small time steps no longer lose digits** (known issue of 0.5.2). Each factorization is checked, and done again with
+  full pivoting when it is not accurate; if that is not enough, a warning gives the error or the run stops. Equations
+  divided by their variable diffusivity (`r*dt(q) - lap(q) = 0`) were 10 to 40 % off with a diffusivity of 1e-4 to
+  1e-8. In 188 random models chosen because
+  they fail in one of our versions, 357 of 1852 solves were wrong in 0.5.2 and none is now; 2 adjoint solves of one model still are. Many runs change in their last digits. A step takes 16 to 20 % longer in 3-D and on fine grids, 7 to 10 % on small
+  2-D grids. *Repeat:* runs
+  where nu dt / h^2 is below 1e-8 (h half the gap), or below 1e-6 for a streamfunction equation with stress-free
+  walls; at larger values too with a magnetic field, a rotation or several coupled scalars. Affected: 0.5.2; earlier versions were not measured.
+- **`CNLF2` returns the right pressure in long runs, which no longer stop** (known issue of 0.5.2). *Repeat:* any use
+  of the pressure of a `CNLF2` run of more than 400 steps, and the whole run in an annulus, a disk or a
+  ball. Affected: 0.5.1 and 0.5.2.
+- **Adaptive time steps keep their tolerance after a restart** or when the controller is made during a run, or when the
+  start is a very small perturbation (known issue of 0.5.2). A restarted run takes the steps of the
+  uninterrupted one. A step that gives NaN is taken again with a smaller `dt`. *Repeat:* adaptive runs with
+  a pressure that were continued from a checkpoint, and those started from a very small perturbation. Affected: 0.5.2; earlier versions were not measured.
+- **A given factor that does not decay is right in an explicit or nonlinear term on a line and a half line** (known issue of
+  0.5.2). `explicit(c*y*dy(q))` was 2 to 8 % off on a half line after 3000 steps, whatever N, and 1e-4 to 3e-3 on a line; it is now
+  4e-10 to 2e-8 off at N = 64. *Repeat:* runs with such a factor on these axes. Affected: 0.5.2; earlier versions
+  were not measured.
+- **In a spherical shell, the derivative of a product is complete when a component of the product is zero** (known issue of
+  0.5.2). Such products come from a radial, zonal or meridional flow or from a coefficient `a(r)`; in an implicit term they
+  lost curvature terms, like the `2/r` of a divergence, at every resolution. Eigenvalues, `solve` and time stepping were
+  affected, and so were wall conditions that hold such a term. With a flow, `div(V*q)` was wrong at every degree; with
+  `a(r)`, `div(a*grad(q))` was wrong for the mean over the sphere, and for degree 1 too when q is a vector. For `V = 0.1*r`,
+  `nu = 0.05` and a uniform source, the mean profile had a peak of 2.385 for 1.687. *Repeat:* shell results with such a term
+  outside `explicit(...)`. The products written out (`V@grad(q) + div(V)*q`, `a*lap(q) + grad(a)@grad(q)`) were right.
+  Affected: 0.5.2; earlier versions were not measured.
+- **A product of two varying coefficients, as in `div(rho*grad(u))/rho`, no longer makes the solution grow** (known issue of
+  0.5.2). Between flat walls, on a disk, a pipe, an annulus and a ball the growth was there from a density ratio of 148, and more
+  points made it worse; a box with a varying bottom (`MappedBox`) had the same fault. The rates are now right up to a ratio
+  of 5e8 between flat walls and 9e6 on the curved domains.
+  *Repeat:* runs with such a term and a density ratio above 20. Affected: 0.5.2; earlier versions were not measured.
+- **A run with `mu*dz(q) = 0` at a wall where mu is zero can be refused.** The condition says 0 = 0 there, and only its rounding is
+  left. This can stop a script even where the rates are right. What 0.5.2 does with this condition was not
+  measured. Without a drift, or with one that leaves the domain there at up to 9 times the slope of mu, write `dz(dz(q)) = 0` (`lap(q) = 0` in an annulus); `dz(q) = 0` was up to 9 % off on 24 points. Where a drift
+  enters, give the value of q.
+- **A strong flow through the walls on a grid too coarse for its layer is warned** (known issue of 0.5.2). For
+  `dt(q) - lap(q) - 1000*dz(q) = 0` the solution can only decay, but it grows without limit on 8 to 20 points, and nothing was said
+  below about 24. An `UnderResolvedWarning` now comes within 200 steps. The growth itself is still there: use more
+  points. Affected: 0.5.2; earlier versions were not measured.
+- **A wrong wall value in the initial data is no longer hidden by a very large constant** on a disk, an annulus, a
+  pipe, a ball or a shell. With `T = 1e10` at the wall and data off by 1 there, nothing was said, and `CNAB2` and
+  `RKGFY` were wrong by 3e-3 to 4e-3 instead of 3e-5 (known issue of 0.5.2). An `InitialDataWarning` now says it, and the first
+  steps are damped. *Repeat:* runs on these domains whose unknown is 1e10 or more at a wall, if the initial data
+  may miss the wall value. On a `MappedBox` the warning is still missing; the run measured there is right.
+  Affected: 0.5.1 and 0.5.2, the shell in 0.5.2 only.
+- **A small signal under a large constant is now reported by `EmbeddedError(adapt=True)`**: `u = 300 +
+  1e-6 sin t` came out wrong by 4 times the signal. The steps taken are the same; a `CorrectnessWarning` says
+  that the signal is lost. Write the unknown without its constant to have it resolved. Affected: 0.5.0 to
+  0.5.2.
+- **A level that only rounding holds is refused**: `lap(q) - 1e-16*q = S` with zero-slope walls returned a mean 46
+  times the size of q. `solve()` warns and gives the error; a time step is refused. Affected: 0.5.0 to
+  0.5.2.
+
+Steady solutions and boundary-value problems
+
+- **Data for which the problem has no solution are named**: a Poisson or Stokes problem with given fluxes that do not
+  balance the source was solved with the imbalance hidden in the gauge constant. A `CorrectnessWarning`
+  now gives it. The solution returned is the same. Affected: 0.5.0 to 0.5.2.
+- **A coefficient that is NaN or infinite is refused on a disk, an annulus and a pipe** (known issue of 0.5.2),
+  where it counted as zero, and so are such right-hand sides and wall values on all curved domains, with the
+  places where it happens. *Repeat:* any solve during which NumPy printed `invalid value` or `divide by zero`.
+  Affected: 0.5.0 to 0.5.2.
+- **A value given at a wall where the diffusivity vanishes is refused** when the equation cannot hold it (known issue
+  of 0.5.2). The message says what to write instead. *Repeat:* such problems. Affected: 0.5.2; earlier versions
+  were not measured.
+- **Other conditions at a wall where the diffusivity vanishes are judged too.** `dz(q) = 0` is refused where a strong drift leaves the
+  domain, and `dz(dz(q)) = 0` where a drift enters and false growing modes appear; a weak drift is accepted without a word, and
+  a warning comes in between. An equation that holds the wall derivative of another unknown is judged, and an unknown that
+  stands for a flux (`w - mu*dz(q) = 0`) is replaced by its definition first. In 300 random models, each at
+  several resolutions, no right case was refused, 64 were warned, and no growing mode was silent; in a second, harder set 9
+  slowly growing ones (rates up to 8e-5) were. Equations of order two only.
+  *Repeat:* runs with such a condition. Affected: 0.5.2; earlier versions were not measured.
+- **A value given at a curved wall where the drift enters can make modes grow, and a message now says so; this is not cured.** On
+  an annulus, a disk, a pipe, a shell or a ball, with a diffusivity that is zero or small at that wall: `mu = s` (s the distance
+  to the wall) and a drift 30 times its slope, or `mu = s**2` and a drift of 1. More modes cure a small diffusivity, never a zero
+  one; the message gives their number, or the constant to add. *Repeat:* rates and runs of such problems. Affected: 0.5.2;
+  earlier versions were not measured.
+- **A coefficient that jumps at an interface keeps the flux continuous, however it is written**. With `dx(K(s)*dx(u))`
+  and K a function, or `sign(s)`, the slope was made continuous instead and u was 0.41 off. *Repeat:*
+  problems on `cn.walls(a, c, b)` with a jump that was not written as a given field. Affected: 0.5.0 to 0.5.2.
+- **A user function whose result changes is seen**: after a change of a variable that the function reads,
+  `simulate()`, `plan.solve()` and a second solver kept the old matrices. *Repeat:* parameter scans done by
+  changing a variable read inside a function. Affected: 0.5.0 to 0.5.2.
+- **An unresolved coefficient under a large constant is no longer accepted**: `U0 + tanh((r - 0.5)/0.05)` was refused
+  for U0 = 0 and accepted for a large U0. On a line, `1e10 + x^2/4` lost its second term. Write the
+  constant as a separate term. *Repeat:* problems whose coefficients carry a large constant and a thin layer.
+  Affected: 0.5.0 to 0.5.2.
+- **Data narrower than the grid spacing, and slow decay on an infinite axis, are warned.** A potential with a
+  feature of width 1e-4 was never seen by the solver (-1.47 for 25.98). A large unknown no longer hides a small
+  one that is not resolved. Initial data are now checked on curved domains too. Affected: 0.5.0 to 0.5.2.
+- **Resolution is checked on the line, the half line, compound walls and `MappedBox`** in `solve()` and `simulate()`
+  (known issue of 0.5.2). Heat on the line at N = 48 was 35 % off without a warning. In a survey, results wrong by more
+  than 1 % without a warning went from 266 to 0 for `solve()` and from 78 to 1 for `simulate()`. Many right results
+  are warned too: with errors below 1e-4, 40 % of the solves on the line and 36 % on the half line. *Repeat:* runs on
+  these axes with one and a half times the points. Affected: 0.5.2; earlier versions were not measured.
+- **A Newton solution states its absolute error**, and "converged" means that `tol` is met for the deviation from a
+  background, not for the background (theta in `T = theta + 1e9 cos 2x` was wrong by its own size). A front
+  held where the guess had put it is warned. Affected: 0.5.0 to 0.5.2.
+- **`NewtonSolver` judges each component of a vector or a tensor on its own** (known issue of 0.5.2). A large force
+  on one component hid the error of another: 7 % at B = 1e8 in the published example, with `converged = True`.
+  *Repeat:* nonlinear solves whose components differ by a factor of 1e6 or more. Affected: 0.5.2; earlier
+  versions were not measured.
+- **The rounding of coefficients is judged in solves, runs and eigenvalues**: when it moves the result by more than about 1e-8, as
+  `dz(rho)/rho` does with a density that varies by many orders of magnitude, a warning names the term, the error and
+  a better way to write it. The figure holds the rounding of the coefficient and what its series loses by stopping at N; a grid too
+  coarse for the solution is another error, sometimes the larger one: compare with more modes. A larger error stops with `RankError`: from 3e-4 for a solve, 1e-1 for
+  a run, and 1e-2 for eigenvalues. An unknown that is exactly zero because two terms cancel can be refused although it is right. The first solve of a problem
+  with a single group of equations takes about 2.5 times as long; a second identical `simulate()` does not repeat the check. A large
+  eigenvalue problem can need a search of its whole spectrum for this, up to 54 s for 2000 complex unknowns on one thread, and several when it
+  warns; the total was not measured. *For eigenvalues the check has gaps:*
+  - `eigenvalues()` judges the first three values by growth. A later one can be wrong without a message about the coefficients: 23 of 120 spectra chosen for
+    it (a well-known field comes first), by up to 2e-4 of its size.
+  - `m.parametric(...)` judges once, when it is built, the three eigenvalues nearest to zero at the parameter values of the model. The mode that
+    `least_stable()`, `track()`, `solve()` or `critical()` returns, at these or other values, is not judged for itself, and a refusal can
+    come from an eigenvalue that you did not ask for.
+  - Under a strong drift through the layer (`40*dz(u)` or `80*dz(u)` with a diffusivity of 0.3 or 1, depth 1), `dz(rho)/rho` and `dz(log(rho))`
+    disagreed without a message about the coefficients in 40 of 189 results, by 3e-6 to 6e-2 of the size; in 53 others the error said was smaller
+    than the difference, which reached 27 %. Neither form is then sure: a drift this strong moves the
+    eigenvalues of the rounded matrix, whatever the coefficient. `eigenvalues(N)` warns of that ("is ill-conditioned"), but `method="shift-invert"`
+    and `m.parametric(...).solve()` do not: 4 % and up to 9 % off at `100*dz(u)` with a diffusivity of 1 and constant coefficients, measured on 0.5.2.
+  - When equal modes stand together, some with such a coefficient and some without, the figure can be that of a well-known one (1e-30).
+  - Some right values are refused: 50 times in samples chosen to be difficult, with a true error below 1e-5 of the size.
+  - Sometimes the error cannot be measured, and only the log of the result says so ("not measured"). It is rare without a strong drift, frequent
+    with one: 55 of 274 models. One such value was 9.5 % off (`100*dz(u)`, 489 modes).
+  - Nearly equal eigenvalues that share almost one eigenvector are not covered: one moved by 4.2e-5 where the figure was 1.3e-10.
+  - Near `alpha = 0.3`, `critical()` on a shifted path (`contour=0.25`, N = 128) gave a threshold 1.3e-5 off for a stratified shear layer, with a
+    warning.
+
+  Affected: 0.5.2.
+- **`integ(...)` in an equation on a `Sphere`, a `Shell` or a `Ball` is no longer too small by a factor sqrt(2)** (known issue of
+  0.5.2). **Remove a factor sqrt(2) that you wrote by hand to correct it.** *Repeat:* results with `integ(...)` in an equation on
+  these three domains, unless it only sets the integral to zero. Affected: 0.5.2; earlier versions were not measured.
+- **In a spherical shell, products with a flow along phi or theta are right in implicit terms** (known issue of 0.5.2):
+  `curl(V*q)`, `lap(V*q)`, `div(outer(u, V))` and `div(q*grad(a))` were 5 to 35 % off. On a sphere, a shell or a ball a vector with a component along
+  phi or theta given as a function of r alone was taken as zero; it is refused, and the message shows what to write.
+  *Repeat:* results with such a product or such a flow. Affected: 0.5.2; earlier versions were not measured.
+- **One value given for a vector is refused** (known issue of 0.5.2): it was copied into every component, without a message. Write
+  one value per component, zeros included; the message shows the list. The number 0 alone stays the zero vector. On a
+  `MappedBox` the first rows in x of the one value were read as the components, and a list with too many components lost
+  the last one; both are refused. *Repeat:* results with one value given for a vector, unless you meant it in every
+  component; on a `MappedBox`, all of them. Affected: 0.5.2; earlier versions were
+  not measured.
+- **On `cn.half_line`, an equation written with a second unknown no longer grows where the same equation in one line does not**
+  (part of the known issue of 0.5.2). With `w - lap(q) = 0` beside `dt(q) - (0.1 + Y**2)*w - 12*dy(q) = 0` and `q = 0` at the wall the
+  largest rate was 36 at N = 16 and 38 at N = 32, for -0.56 and -0.24. This holds when the second unknown is defined
+  alone or times a number. In equations of order two a growth that remains is said, with its rate and the time in which it grows
+  tenfold, except with vorticity and heat together (see the known limitations). *Repeat:* half-line results
+  written with a second unknown. Affected: 0.5.2; earlier versions were not measured.
+- **An unknown about 1e12 times smaller than another is checked for resolution again** (known issue of 0.5.2). A concentration of
+  1e-10 beside a temperature of 300 was left out of the check, and `sim.explain()` said "none so far". Each unknown is now judged on
+  its own equations. One that cannot be told from rounding is named as "not judged" in `explain()`, and with units many decades apart that
+  happens to real signals too; a field that should be exactly zero is sometimes warned (see the known limitations). The check costs up to
+  7.8 % of a step (24 small unknowns between walls, 64 points), at most 1.0 % in a two-dimensional box and 1.6 % in a disk. *Repeat:* runs
+  with such unknowns, with more modes. Affected: 0.5.2; earlier versions were not measured.
+- **Implicit solves of equations of very different sizes lose digits less often, and in most cases say so when they still do** (known
+  issue of 0.5.2). With unknowns in units from 1e-9 to 1e9, solves of a run lost digits and adjoint ones could lose all,
+  without a warning. Among 40 390 random systems 432 had a solve off by more than 1e-6; 56 are left. Among 4744 others of this kind, now
+  solved by row pivoting, 2317 were wrong and are right. *Eight went the other way:* right in 0.5.2, wrong in 0.5.3, with a
+  warning; one has no right digit. Every wrong solve left in these samples gives a warning, "may lose digits", but in another sample 79 of
+  422 gave none: an unknown much smaller than the others can still be lost without a message. A right solve is often warned too.
+  On a GPU only the warning is new, and it was not run. What to do is in the known limitations. *Repeat:* gradients
+  (`vjp`, `sim.nlop`) and runs of models with such units. Affected: 0.5.2; earlier versions were not measured.
+- **`least_stable()` no longer returns a wrong value for rates near 1e-20** (part of the known issue of 0.5.2 on slow modes). It was
+  wrong in 54 of 127 such models, without a warning, where `eigenvalues()` was right in all. If the last refinement makes a mode
+  worse, the mode is now returned without it, and its note says so.
+  `sensitivity()` keeps limits at tiny rates: see the known limitations. *Repeat:* `least_stable()` for rates far below 1e-16.
+  Affected: 0.5.2; earlier versions were not measured.
+- **`critical()` no longer returns a wrong threshold without a warning when slow scalars stand beside a fast one** (known issue of
+  0.5.2). In 6 of 400 models the threshold was up to 0.17 % off, with `verified=True` and an accuracy of 1e-8 (slow rates of 8e-4
+  to 2e-2); 4 more were off with a warning and 24 stopped. Now 399 are right to 1e-6; the last, at a rate near 3e-15, is
+  0.012 % off with a warning (see the known limitations). *Repeat:* thresholds of models with slow modes beside much faster
+  ones. Affected: 0.5.2; earlier versions were not measured.
+- **Two texts read in one way only, and integer parameters.** `integ(u, z, z)` was a single integral, and `u(z=left)`
+  with your own number `left` could be taken for a wall: both are refused. In the expert layer, a large integer parameter
+  such as `P = 10**10` in `P**2*u` overflowed. Affected: 0.5.0 to 0.5.2.
+
+Stability, gains and bifurcations
+
+- **`least_stable()`, `critical()` and `eigenvalues(drift=)` say when a faster mode was set aside or is seen only on the
+  finer grid** (known issue of 0.5.2). At Ra = 1e7 on 16 points `least_stable()` gave 525.8 for 2151.4. *Repeat:*
+  results obtained without a second resolution. Affected: 0.5.0 to 0.5.2.
+- **A growing mode that only the finer grid of `drift=` resolves is warned about.** Transport at Peclet 50 beside a
+  slowly diffusing scalar, 24 points with `drift=36`, returned -9.9e-6 for 1.41 without a warning. *Repeat:* stability results obtained with `drift=` for a strong flow beside something that
+  diffuses very slowly. Affected: 0.5.2; earlier versions were not measured.
+- **When the slowest mode is set aside beside much faster ones, a warning now names it** (part of the known issue of 0.5.2 on
+  `least_stable()`). With `drift=`, convection with a slow scalar and unknowns in very different units returned the second mode of
+  the scalar, 32 % off; two scalars of diffusivities 1 and 3.7e-7 that drive a flow gave -4.338e-4 for -4.323e-4 at N = 24, both
+  without a message. *Repeat:* stability results obtained with `drift=` in which a very slow
+  rate stands beside fast ones. Affected: 0.5.2; earlier versions were not measured.
+- **`continue_equilibria` warns on a curve with a continuous symmetry or a conserved quantity** (known issue of 0.5.2). One eigenvalue
+  is then zero all along the curve and events can be false or missing; they are not corrected. The message gives the remedy.
+  *Repeat:* such curves, with the remedy. Affected: 0.5.2; earlier versions were not measured.
+- **`linearize(about=...)` reads a base state between the grid points and between its 64 instants** (known issue of 0.5.2).
+  A travelling wave given with `period=` was taken as uniform; it is refused. Harmonics above 16 are refused,
+  a base too sharp for the grid is warned. *Repeat:* `floquet` and `optimal_gain` results with `period=`.
+  Affected: 0.5.2; earlier versions were not measured.
+- **A wrong velocity beside a large force is no longer accepted as a base state**: each component of an equation is judged
+  on its own terms (known issue of 0.5.2). With a buoyancy or a rotation of 1e4, a velocity 0.1 % too large was accepted in
+  four channels of four; all are refused now. A base given with `period=` that does not solve the equations is warned.
+  A base that carries noise in a component that should be zero can now be refused: give 0 for it. *Repeat:* stability results
+  at large Ra whose base came from your own formula or another code. Affected: 0.5.2; earlier versions were not measured.
+- **The initial states allowed by `optimal_gain`, `floquet` and `sim.nlop(...)` no longer depend on the unit of length or on a factor
+  in front of an equation** (known issue of 0.5.2). With a streamfunction written beside a vorticity, `w + q*lap(psi) = 0`, and q divided
+  by the square of the length of 1e-11 or less, 0.5.2 kept at least one constraint too many, and the gain was too small: 0.330 for 1.447 at
+  1e-12, for example with q = 1 and a half-height of 1e6, without a message. The gain is now the same in every unit tried, to 3e-11. A constraint that cannot be told from rounding stops with a `RankError` that
+  names the unknowns, and this can stop a model that 0.5.2 accepted. An unknown held only by a coefficient below about 1e-12 can still
+  give a wrong number of constraints without a message. A wavenumber `k=` below 1e-12 was taken as zero; it is kept. *Repeat:*
+  such results with coefficients or wavenumbers that small. Affected: 0.5.2; earlier versions were not measured.
+- **`optimal_gain` about a steady base no longer depends on the frame or the units.** With the walls and the base moved at
+  speed 100, plane Couette flow gave 579 for 1184.56. For a periodic base the gain is computed twice and the
+  difference is warned. *Repeat:* gains of flows written with a large mean velocity or an equation multiplied by
+  a number. Affected: 0.5.0 to 0.5.2.
+- **`track()` says when it may have changed branch**, and takes smaller steps before that. Affected: 0.5.0 to 0.5.2.
+- **A wrong mode that falls on a right eigenvalue is marked**, and `m.parametric(...).solve(...)` puts numerical modes last:
+  for plane Poiseuille flow in streamfunction form its first mode was 14700.87 for a stable flow. Affected: 0.5.0 to
+  0.5.2.
+- **`eigenvalues()` on a `MappedBox` could report a numerical mode first** (known issue of 0.5.2): 817590 for -0.024 in a
+  streamfunction problem. *Repeat:* eigenvalues on a `MappedBox` computed without `drift=`. Affected: 0.5.2 and
+  earlier.
+- **Counts of unstable modes in the bifurcation tools do not depend on the unit of an unknown, and a root that rounding
+  makes is no longer counted as certain.** The count is then given as a range. Affected: 0.5.0 to 0.5.2.
+- **A run that blew up is no longer counted as one that decays** in `ensemble_fate` and `EdgeTracker` (known issue of
+  0.5.2). In an ensemble such a member is marked in `fate.blew_up` and counted by `fate.n_blew_up`, not by
+  `counts()`, and a `CorrectnessWarning` says so; an edge trial that blew up is refused. `linearize` and
+  `unstable_manifold` refuse data that are not finite. *Repeat:* ensembles in which a member may have
+  overflowed. Affected: 0.5.2; earlier versions were not measured.
+- **The pipe stability problem of the expert layer at 40 points and more** returned an infinite eigenvalue as the
+  least stable one, with warnings that named another cause. Affected: 0.5.0 and 0.5.1.
+
+### Fixed
+
+- Stability along a branch of a flow with a pressure works again (0.5.2 gave no count), and two eigenvalues that
+  cross together are located once.
+- `FlowMap(..., solves="superlu")`, the option that checks a flow map with another solver, was itself up to 4e-4 off at very
+  small steps. The default was right.
+- Units: a shell problem or a Stokes flow whose unknowns are written in units of 1e12 or 1e-12, an equation
+  multiplied by a constant on a disk or in a ball, and a Poisson problem on a rational map from 60 points are
+  no longer refused.
+- Right coefficients that were refused: `lap(U)` of a smooth profile in a box, Taylor-Couette flow in solid-body
+  rotation and on the Rayleigh line.
+- Newton solves: a resolved coefficient made of the iterate, such as `dz(u) - s` close to zero, is no longer refused for the
+  rounding that the previous step left in it. Some are still refused in the derivative of `u - c*w` with c of 1e2 to 1e4: solve for
+  the deviation `u - c*w` instead.
+- A coefficient of the highest derivative that is zero everywhere (`k*lap(u) - u = 1` with `k = 0`) is refused by name on a
+  disk, an annulus and a ball too; the solve ended with the advice to raise N, which cures nothing here.
+- `energy_growth` and `propagator_growth` warn when the growth cannot be compared with its energy bound, and `python -m
+  conatus check` says when a check failed instead of leaving it out.
+- The guide's example of `eigenvalues(region=...)` gave a count that was the grid's: 12 eigenvalues in the box at N = 64. The equation
+  has 9, found from N = 80 on; the page now uses N = 100. `res.count` counts every mode of the grid, resolved or not: compare it at two
+  values of N. Only the first mode that is not resolved gives a warning; `res.unresolved` lists them all.
+- `explain()` of an eigenvalue result obtained without `drift=` gives the spectral tail of each mode it lists and marks the
+  under-resolved ones. A small tail does not prove that a value is right; it says so.
+- The pipe, Taylor-Couette and convection stability problems accept k = 0. `optimal_gain`, `floquet` and `resolvent` on
+  a curved domain are refused with a clear message.
+- A user function in a disk or cylinder model runs on the GPU.
+- On a GPU, a run whose time step changes no longer keeps the factorization of every step it has used. A long run could fill the
+  card and stop with an out-of-memory error; no result was wrong.
+- Known data may be written inside a wall condition: `u - g = 0`, `dz(u - g) = 0`.
+
+### Behaviour changes
+
+- **Worse than 0.5.2, with a warning: a constant flow off the wall of `cn.half_line` with `dy(q) = 0` there.** For `dt(q) - nu*lap(q) + dy(q) = 0`
+  with nu = 0.1 and `scale=0.5` nothing should grow, but the largest rate is 0.053 at N = 32 and 0.027 at N = 64; it was 0.0016 and 0.000003
+  in 0.5.2. A short run is right (at t = 12, 8e-4 off with N = 32 and 1e-6 with N = 64); from a start of size 1 the answer near the wall
+  is 19 times too large at t = 75 with N = 32, and 18 times at t = 150 with N = 64. The warning gives the time of a tenfold
+  growth. For a long run use a finite interval, `cn.walls(0, L)`, and compare two lengths and two resolutions.
+- On a line and a half line a coefficient that is not a polynomial, such as `1 + exp(-y)`, is refused at every
+  resolution, not only at some: where it was accepted, the diffusion could grow (known issue of 0.5.2). The message names two ways to write the problem.
+- More warnings. Coarse runs and solves that were silent can now give an `UnderResolvedWarning` or a
+  `CorrectnessWarning`. Some right answers near a limit are warned too, and a few are refused: the guide says which.
+- Random initial data from a seeded generator on a box start from its first draw, not the third. To compare with an
+  older run, start both from the same array.
+- Expert plans built in a loop over a variable all read its last value, as Python does. Bind it to keep
+  each value: `lambda x, K=K: K + 0*x`. A random function gives other draws in expert calls.
+- `eigenvalues(target=...)` returns the same bits at each call, sorted by distance to the target.
+
+### Faster
+
+- `critical()` computes each spectrum once: 15.5 s for 20.8 s on the onset of convection, on one core.
+
+### Known limitations
+
+- **Incompressible flow between plane walls, problems written with the expert layer or translated from
+  Dedalus**: the coefficient that keeps short waves stable is not set for you, because the tau terms are
+  yours. Compute x = Re k^2 / N^3 as in the known limitations of 0.5.2; above 3, multiply `div(u)` by 2.5/x.
+- **Diffusion with a coefficient that is very small at a wall and rises quickly from it** can still grow when
+  the grid does not resolve the rise. A `CorrectnessWarning` gives the number of points from which it stops.
+  The form `lap(mu*q)` was not changed: 8 of 4031 random profiles of `mu` still grow slowly, without a
+  warning. Variable coefficients in annuli, shells, disks and balls were not tested for growth.
+- **Half line, expert layer**: a tau with a level or a factor of its own, or `dt(q)` in a condition, keeps the
+  tau terms of 0.5.2, which can grow: a `CorrectnessWarning` says so.
+- **The leading mode on a grid that is too coarse**: a faster mode that neither the grid nor the finer grid of
+  `drift=` contains cannot be named. The warning says that the leading mode is not established, not what it is.
+- **A time-periodic base state** with a pulse shorter than about 1/5000 of the period can fall between the
+  instants where it is read, without a warning.
+- **Very small time steps on a GPU** can still lose digits: `sim.explain(full=True)` gives the error of a solve, a
+  `CorrectnessWarning` gives it above 1e-8, and the run is refused above 1e-5. Run it on the CPU.
+- **`linearize()` on curved, mapped and sine/cosine geometries, or about a time-periodic base**, does not
+  refuse a source or a wall value that is NaN; `explain()` says that the residual was not computed.
+- **Resolution on the half line**: with errors below 1e-4, 36 % of the solves on the half line and 40 % on the line
+  are warned although they are right. Data narrower than the grid spacing can still be missed: three such cases in two
+  surveys. Repeat with 3/2 times the points.
+- **Line and half line, explicit terms with given data that do not decay**: a derivative of such data (`dy(Z)*q`), their
+  product with a value or an integral of the unknown, and their use in the adjoint are refused.
+- **A strong flow through the walls still grows when the grid is too coarse for its layer.** An `UnderResolvedWarning` now says
+  that the run is under-resolved. Take N above 4*sqrt(U*H/nu), with U the velocity through the walls and H the distance between
+  them.
+- **Initial data that miss a wall value by less than the rounding of a large constant** (1e-2 for a constant of 1e10 on a disk, a pipe or a
+  ball) are not reported. On a `MappedBox` the warning is missing for a constant of 1e10 or more.
+- **On the surface of a sphere, a density that varies with latitude by more than about 1e4 can still make the solution grow.** With
+  rho = exp(a*cos(theta)), `div(rho*grad(u))/rho` and `lap(u) + dot(grad(rho), grad(u))/rho` were right up to a ratio of 2.2e4. From 1.6e5
+  there were false growing modes: with 16 points for the first form, with 16 and 32 for the second, and with 48 too from 1.2e6. With 16
+  points the solution grew to 1e91. Such an equation is now warned about when the density varies by more than 1e3. Give L = ln(rho) and write `lap(u) + dot(grad(L), grad(u))`: right over
+  12000 steps up to 9e6. A shell whose density varies with latitude was not measured.
+- **Seven decisions depend on the units of your variables, without a message** (measured on 0.5.2; earlier
+  versions were not measured; found after the release). They are right when the state, the parameter and the
+  equations are of order 1. They were wrong at 1e-6 or at 1e6, the sizes measured for each one below; sizes in
+  between are not safe either.
+  - *Parameter derivatives:* `matrix_derivative`, and `parameter_sensitivity` which uses it. The difference
+    step is not smaller than `rel_h` (1e-3 by default in `matrix_derivative`) whatever the parameter. With a
+    parameter of order 1e-6 the derivative was wrong by 100 % (a sensitivity of -0.307 came out as 4.7e-4); with
+    one of order 1e-3 it was up to 1.4 % off. What to do: write the problem with q = p / P, P the typical value
+    of p, and divide the result by P.
+  - *Folds with a small parameter:* `PseudoArclength` with `dp_fd="auto"`, and `NLBVPContinuation`, which uses
+    the same step. With a parameter of order 1e-6, `PseudoArclength` missed a fold; no wrong result was measured
+    with `NLBVPContinuation`. What to do: with `PseudoArclength`, give `dp_fd` as a number, about 1e-6 of the typical
+    value of the parameter, or the analytic derivative `dGdp`. With `NLBVPContinuation`, write the problem with
+    q = p / P, so that `ds`, the state and the parameter are all of order 1.
+  - *Equations with small terms:* `PseudoArclength` without `scale=` compares the residual with the tolerance as
+    it is. With an equation multiplied by 1e-6, points were up to 4.7e-4 off the branch for a tolerance of 1e-9. What
+    to do: give `scale=`, a function that returns the size of the terms, for example `scale=lambda x, p: 1e-6`.
+  - *Declared degree:* `unstable_manifold` and `ecs_system` check the degree of the vector field at states of
+    order 1 only. With a state of order 1e6, a term of higher degree was accepted.
+  - *Invariant subspace:* the check of `restrict_system` has the same limit.
+  - *Complex start:* `PseudoArclength` and `KrylovArclength` started from a complex state of order 1e-6 drop a
+    small imaginary part instead of refusing it.
+  - *Declared translation:* `ShootingRPO` with a state of order 1e6 accepted an equation without this symmetry.
+  - *What to do for the last four:* write the problem in units where the state is of order 1. The same faulty
+    inputs were then refused.
+  - Not corrected in 0.5.3.
+- **`continue_equilibria` still gives false events, and misses true ones, on curves with a continuous symmetry or a conserved quantity.**
+  A `CorrectnessWarning` now says so. The remedy is in the known limitations of 0.5.2 and in the guide on continuation.
+- **A beam on walls in several pieces** keeps some growing modes, and a `CorrectnessWarning` says so: a damped one from 64 modes per
+  piece, or from 32 when a piece is thinner than a tenth of the interval; an undamped one with such a piece from 48. Below these sizes, a few with 24 to 47 modes per
+  piece had one without a warning; their runs of 12000 steps stayed bounded. A plate between two circles is as in 0.5.2 and keeps some, from
+  12 radial modes at a ratio of the radii of 0.1 to 64 at 0.9, with the same warning.
+- **Between two circles**, with a ratio of the radii below 0.1 and a second derivative given on the inner circle, and for the equations of
+  order 6 and 8 that were tried other than `dt(lap(lap(q))) = lap(lap(lap(q)))`, false growing modes remain: a `CorrectnessWarning` says so.
+  An equation of order 6 written as several equations is not always recognised: write it as one equation to get the warning.
+- **On `cn.half_line`, a condition that leaves the value free at the wall (`dy(q) = 0`, `q - a*dy(q) = 0`) with a flow that leaves the wall, or a
+  diffusion that grows from it, can still give a false growth.** A warning gives the rate and the time in which the mode grows tenfold. For
+  a constant flow off the wall with `dy(q) = 0` this is worse than in 0.5.2: 0.053 for 0.0016 at N = 32 (nu = 0.1, flow 1). A short run is
+  right; for a long one use `cn.walls(0, L)` and compare two lengths. A condition on a flux that is itself an unknown, and a definition
+  with a given factor such as `m*w - m*lap(q) = 0`, are warned about too: write one equation. A false growth in an equation of order four is not said: compare
+  `eigenvalues()` at two resolutions.
+- **Streamfunction equations with tau terms written by hand** keep the terms as written, and can grow as in
+  0.5.2: a `CorrectnessWarning` says so.
+  Between two circles there is one form without a warning: a vorticity and a clamped streamfunction written as two equations of order 2, with
+  `add_bc`. It keeps the growing modes of 0.5.2: write it as one equation of order 4, whose growing modes 0.5.3 removes.
+  Equations of order 8, and of order 6 on walls in several pieces, keep some growing modes too, and a `CorrectnessWarning` says so.
+  A checkpoint of such a run made by an earlier version is refused.
+- **A steady equation whose diffusivity vanishes like the square of the distance to a wall, with a value given
+  at that wall** (measured on 0.5.2; earlier versions were not measured; found after the release). Take
+  `-div(mu*grad(q)) + c*q = f` in `solve`, with mu equal to the square of the distance and c above zero. At the
+  wall only `c*q = f` is left: the equation itself gives the value there, `q = f/c`. Another value, such as
+  `q = 0`, is accepted, and the answer is wrong. The only message is an `UnderResolvedWarning`, given in all 104
+  runs with `q = 0`; more points do not cure it. This entry is about `solve`; for runs in time see the entry on
+  a diffusivity that is zero at a wall.
+  - *How wrong:* 26 problems with a known solution, with `q = 0`: 20 on a line, with a drift term `b*z*dz(q)`
+    added and c from 0.1 to 6; 3 between plane walls with a source that depends on x; 3 in an annulus (radii 1
+    and 2, `mu = (r - 1)**2`). Errors are in percent of the largest value of the solution.
+    - Near the wall 55 to 95 % on 128 points, hardly less than on 16.
+    - Farther than 0.2 from the wall, on 128 points: 0.2 to 57 % on the line, 0.01 % between plane walls and at
+      most 0.002 % in the annulus.
+  - *What to do:* give `dz(dz(q)) = 0` at that wall, or `lap(q) = 0` in an annulus. It leaves the solution as it
+    is.
+    - Between plane walls the error was at rounding level, in the annulus at most 0.03 % on 16 points.
+    - On the line it was at most 0.05 % away from the wall on 128 points, in all 20 cases. Near the wall it is
+      large only where the solution itself is steep there, like z to a small power: 5.6 % for the power 0.03.
+    - The value of the equation, `q = f/c`, is right too, and exact to rounding between plane walls and in the
+      annulus. Where the solution is steep at the wall it is the worse choice: 2.8 % away from the wall on 128
+      points for the power 0.03, against less than 0.05 % with the zero second derivative.
+  - *If c is below zero,* as in `-div(z**2*grad(q)) - q = 1`: no condition at this wall helps. The equation has
+    no bounded solution, or many. For `c = -1` the value in the middle was 0.10, 2.35, -0.47 and 0.65 on 16, 32,
+    64 and 128 points with `q = 0`, and as erratic with `dz(q) = 0` and `dz(dz(q)) = 0`. For `c = -0.1` and
+    `-0.2` the answers settle, but on a solution that is not bounded at the wall. Check the sign of c.
+  - *With a later version:* a value that is not that of the equation is planned to be refused, or to get a warning where Conatus cannot read the value of the equation. Not corrected in 0.5.3.
+  - *Results already made:* a steady result with such a diffusivity and a value given at that wall must be done
+    again, unless that value is `f/c`.
+- **A field that should be exactly zero can be warned as under-resolved** in a run, where 0.5.2 was silent: when a term cancels inside itself
+  (`u@grad(T)` along the streamlines), when a forcing is zero or has ended, after `initial()`, or after a restart (7 of 9 runs whose step had been
+  divided by 10 or more before the checkpoint, none of 6 with the same step or half of it). With units many decades apart, 19 of 480 chosen
+  convection models gave such a warning (2 without the change). Compare the size of the field with the terms of its equation, or two values of N:
+  rounding does not converge.
+  
+  **A small unknown that is under-resolved is not always warned.** One below 1e-12 of another that its own equations contain is not
+  judged, for example a slow flow under a large hydrostatic pressure. With temperature, salinity and pressure in units of any value between 1e-9 and 1e9,
+  129 of 240 small under-resolved salinities were warned; the other 111 were only named "not judged" in `sim.explain()`. In a long
+  run less can be judged, because the rounding of the solves adds up. And a run warns once: after a first warning no other unknown is checked, and
+  `sim.explain()` says so. With units far apart, read `sim.explain()`, or write the small unknown in a unit of its own size.
+- **A diffusivity that is zero at a wall, with a value given there**, is refused for equations of order two
+  only. On an annulus, a disk, a pipe, a shell or a ball, a drift that enters through that wall can make modes grow whatever the
+  number of modes: a warning says so and gives the constant to add to the diffusivity. Not cured.
+  **Between flat walls, a small diffusivity at the wall where the drift leaves** can make modes grow too, and the build does not say it:
+  with 0.0068 everywhere, a drift of 10.1 and N = 24 a rate was 3351 for -236. A run warns that it is under-resolved, and `eigenvalues()`
+  warns. Use more modes.
+  **A condition at such a wall that holds the value of given data at the other wall**, as `b(z=right)*q = 0`, is not judged and nothing is
+  said: false growing modes are possible (a rate of 489 in our test, where `q = 0` is refused). Write it as `q = 0`, which is judged.
+  **A check of the walls, or of the growth on a half line, can be lost without a message**: when it stops on an error of its own, the run goes
+  on without it, and neither a warning nor `explain()` says so.
+- **`cn.half_line`: a shear flow with vorticity and heat can grow without bound** (measured on 0.5.2; older
+  versions were not run; found after the release). In a stable, stratified shear flow written with the
+  vorticity, a false mode grows when `nu` is small, and no message says that it is false. The equations were
+  `dt(w) + Y*dx(w) - nu*lap(w) - b*dx(T) = 0`, `w - lap(q) = 0`, `dt(T) + Y*dx(T) - nu*lap(T) + dx(q) = 0`,
+  with `Y = y`, wavenumber 1 along x, and q, w and T zero at the wall.
+  - *What we measured:* with nu = 0.002 and b = 1 the solution decays at the rate 0.058; on the half line the
+    largest rate is +0.121, the same with 32, 64 and 96 modes. A run falls until t = 50, as it should, then grows:
+    with 64 modes the largest T is 1e9 at t = 300, where it should be 6e-9.
+  - *Messages:* in the run, one about the initial data and none about this growth. `eigenvalues()` gives the false rate, with a warning that the
+    mode is under-resolved; more modes do not cure it.
+  - *Other cases:* also seen with nu = 0.01 (+0.09 for -0.14) and with b = 0.3 (+0.05 for -0.10). With nu = 0.05,
+    and with b = 0, nothing grew, but the slowest rate was still wrong: -0.02 to -0.04 for -0.33 with nu = 0.05,
+    and -0.004 for -0.149 with b = 0 and nu = 0.002. Do not trust a decay rate there either.
+  - *What to do:* use a finite interval, `y=cn.walls(0, L)`, with the same conditions at both ends, and compare
+    two lengths and two resolutions. With L = 20, on 96 and 128 modes, T decays to 6e-9 at t = 300, at the
+    right rate.
+  - *One equation is not a cure in 0.5.2:* with `lap(q)` in place of `w`, some cases still grow: +0.05 with
+    b = 0.3, and +0.10 with b = 1 and `scale=0.2`.
+  - *Results already made:* on a half line, with a shear that grows with the distance and a small viscosity,
+    repeat the run on a finite interval. A run that has not begun to grow can still hold this mode.
+  - Not corrected in 0.5.3, and not warned about: the rate in the first case is 0.126 there.
+- **Initial states of `optimal_gain`, `floquet` and `sim.nlop(...)`**: an unknown held only by a coefficient below about 1e-12 of the
+  others, or coefficients of the state spread over more than 12 decades, can still give a wrong number of constraints without a message.
+  Substitute such an unknown by hand, or measure the state in a unit in which its terms are of the size of the others.
+- **Slow modes beside much faster ones**: when the resolution test of `drift=` sets the leading mode aside, a warning names it, and the
+  value returned can still be the next mode. Salt fingers with a diffusivity ratio of 1.5e-8, with unknowns in very different units,
+  and a layer of the Earth's mantle in metres and seconds are of this kind: warned about, not right. Write
+  the equations without dimensions, with every unknown scaled to order one: with 0.5.2 that form was right in all solves tried (72 and 36).
+  Above 4000 unknowns the test that tells such modes from rounding is not made.
+  **`sensitivity()` at tiny rates is not cured**, and can be wrong without a warning (often 0 for a slope of 1). We tried models with one
+  fast scalar and several slow ones, the parameter on one of the slow ones, with rates and units spread over many decades: 41 of 1042
+  calls were wrong by more than 0.1 %, 27 of them without a warning, at rates up to 1e-10. A note about a multiple eigenvalue can be false
+  there. To be sure, take the difference of two `eigenvalues()` calls, at p and at 0.999 p.
+- **`critical()` at tiny rates** can return a wrong threshold with `verified=True`: 9.86844 for 9.86960, for rates near 3e-15 beside a fast
+  scalar. This was 1 of 400 models with slow scalars; in models close to that one the threshold was up to 2 % off. All these gave a
+  warning about the resolution or the accuracy. With `P = m.parametric(N, over="g")`, find by bisection where the real part of
+  `r.values[r.order()[0]]`, `r = P.solve(g=...)`, changes sign: right to 1e-6 in all 490 models tried.
+- **Floquet exponents by `method="hill"` can miss the leading exponent when lengths are large numbers**
+  (measured on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that
+  you write yourself for `conatus.growth.floquet_exponents` with a vorticity and a streamfunction,
+  `w + q*lap(psi) = 0`, and psi and its normal derivative given at the walls. The exponents are computed
+  correctly, but the check of their residual then sets right ones aside. The ones returned are true exponents,
+  but the leading one may not be among them, and there is no message. A flow can look much more stable than it
+  is.
+  - *An ordinary case:* a wave of wavenumber k = 1/H in a channel 1000 m deep (walls at y = -H and H, H = 500 m)
+    at U0 = 0.1 m/s, in metres and seconds: `dt(w) + 1j*k*U*w - 2j*k*(U0/H^2)*psi - nu*lap(w) = 0` and
+    `w + lap(psi) = 0`, with U = U0*(1 - (y/H)^2) + U0*(y/H)*cos(2*pi*t/P), P = H/U0 = 5000 s, nu = 0.001*U0*H,
+    N = 48, `Nh=8`, `targets=[0.0]`, `n_modes=3`, `tol=1e-12`. The leading exponent times P is -0.042 - 0.346i.
+    Conatus gave -0.278 - 0.642i, without a message (the same with N = 32; with N = 64, -0.097 - 0.498i). At 1
+    m/s, and at 0.1 m/s in 300 m, the same channel was right. At depths of 2 km to 1000 km at 0.1 m/s, and 5 km
+    to 1000 km at 1 m/s, Conatus stopped with an error ("no Floquet exponent with a residual below 1e-08").
+  - *With a period of 1* and walls at y = -H and H (U0 = H): right up to H = 3.2e4. At H = 5.6e4 the leading
+    exponent was -0.295 - 0.428i instead of -0.042 - 0.346i, and at H = 1e5 it was -1.176 - 0.667i. From H =
+    1.8e5 Conatus stopped with the same error. For a uniform flow U = H*cos(2*pi*t), the second and third
+    exponents were missing at H = 5.6e4, and the leading one was right.
+  - *The number of exponents returned is no sign:* with 3 asked, the wrong answers came with 1, 2, 3, 4 or 9
+    exponents.
+  - *What was right:* the same two flows written with `cn.Model` in velocity and pressure, with both methods,
+    for H up to 1e7 with a period of 1, and for depths of 1 km to 1000 km in metres and seconds.
+  - *What to do:* there are two remedies, both run on 0.5.2. Write the problem with the half-height as the unit
+    of length, H/U0 as the unit of time and q = 1; the same channel then gives -0.042 - 0.346i. Keep q near 1
+    there: with H = 1 and q = 1e-8, one exponent came back for the three asked. Or use `method="monodromy"`
+    (here `steps=200, scheme="RK443"`). In metres and seconds it agreed with the half-height units to about 1e-8
+    (exponents times P) for depths of 1 km to 100 km, and stopped with an error at 300 km and 1000 km.
+  - *Results already made:* look at `fl.details["dropped (residual >= 1e-08)"]`, the number of candidates set
+    aside. If it is not 0, compute again with one of the two remedies. With a target of 0 it was above 0 in
+    every wrong answer we measured. With a target far from the leading exponent, 0 proves nothing: with a target
+    of -3, in the same code, 54 of the 55 answers that missed the leading exponent had 0. Compute those again,
+    with a target near 0 or with `method="monodromy"`. (An earlier version of this note said that 0 came only
+    with right exponents.)
+  - *Not tested:* a `cn.Model` in vorticity and streamfunction (Conatus refused the channel written that way,
+    because its base flow multiplies psi), other pairs of unknowns of very different sizes, and other
+    geometries.
+  - Not corrected in 0.5.3.
+- **Equations of very different sizes** (unknowns in units many powers of ten apart, or lengths very far apart): an implicit solve can still
+  lose digits, an adjoint one more than a solve of a run. Most of these losses give a warning ("may lose digits", with an estimate), *not all*:
+  the estimate is of the whole solution, and an unknown much smaller than the others can be lost without a message (79 of 422 failing solves
+  of a run, in random models chosen for it). Below the size difference from which solves are tested, about 1 solve of a run in 3000 failed. Many warned solves are
+  right: 665 of 827 in one sample, 1305 of 1623 in the other. In rare cases 0.5.3 is less accurate than 0.5.2, with a warning: 8 of 4744 systems
+  with very large size differences (stratified flows, a chain of scalars, flows in an annulus or a shell with the pressure in a unit of 1e-9 or 1e-6; one keeps
+  no right digit), and 3 systems of five coupled scalars in units from 1e-9 to 1e8, off by up to 1.3e-4.
+  - *Units:* write the unknowns so that no coefficient is there only because of a unit, `grad(p)` and not `1e-9*grad(p)`. Of 60 warned
+    models none was warned after that.
+  - *Lengths:* with walls 1e4 apart, or a thin gap at a large radius, measure lengths in the distance between the walls, or in the radius. The
+    error fell in 87 of 94 such models, and 41 were still warned. It does not help a box 1e4 long and 1e-3 high.
+  - *Convection in viscous or thermal units* is tested at each new time step from a Rayleigh number of about 1e4 to 1e5 on: a run whose step
+    changes all the time takes 1.4 to 2.1 times as long. Free-fall units avoid it.
+  - *On a GPU* the better elimination does not exist: the warning advises the CPU. This warning was not run on a GPU.
+- **`explicit(...)` written in one equation can also change a term of another equation, without a warning**
+  (measured on 0.5.2; 0.5.0 and 0.5.1 were not run; found after the release). The equations solved are the right
+  ones. What changes is the time scheme: a term that you left to the implicit part is stepped explicitly, so a
+  run that should be stable at any time step can grow.
+  - *When:* a linear term marked `explicit(...)` in one equation stands, unmarked, in another equation that has
+    no mark of its own. A number, a parameter or a given field in front of it makes no difference: with
+    `explicit(a)` in one equation, `a`, `-K*a` and `f*a` in the other were taken as marked too, whichever
+    equation comes first.
+  - *How to see it:* `model.explain()` and `sim.explain()` list the terms taken as explicit, with their
+    equation. For the model below: `linear terms explicit by your explicit(...): a [eq0], -K*a [eq1]`. A term
+    that you did not mark should not be there.
+  - *What we measured:* `dt(a) - lap(a) - K*b = explicit(a)` and `dt(b) - lap(b) = -K*a` on (0, 1), both zero at
+    the walls, N = 24, from a = sin(pi z) and b = 0. The exact solution never exceeds 1.
+
+    | | SBDF1 | SBDF2 | CNAB2 | RK443 |
+    |---|---|---|---|---|
+    | K = 1e4, dt = 1e-3, 20 steps, as written: largest coefficient | 2e39 | 3e38 | 4e36 | 3e102 |
+    | the same with either workaround | below 1 | below 1 | below 1 | below 1 |
+    | K = 100, dt = 1e-3, t = 0.1, as written: error | 7e-3 | 3e-3 | 3e-3 | 4e-5 |
+    | the same with either workaround | 6e-2 | 6e-3 | 1e-3 | 4e-5 |
+
+    With the workaround the first run is stable, not accurate: K*dt = 10 is too large a step to follow the
+    oscillation. Where the step is small enough for both, the two forms differ by the error of the time scheme,
+    in either direction.
+  - *What to do:* mark as implicit another term of the second equation, one that is implicit anyway:
+    `dt(b) - implicit(lap(b)) = -K*a`. Or write the marked term with a given field equal to 1, `explicit(one*a)`
+    with `m.given(one=lambda z: 1 + 0*z)`. We ran both; each term then goes where it was written. Do not mark
+    the term itself: `implicit(-K*a)` beside `explicit(a)` is refused, with a message about "whole terms".
+  - *The same message on a right model:* `explicit(a)` in two equations, or twice in one equation, is refused in
+    0.5.2 too, as if the mark did not cover a whole term. Nothing is computed in that case.
+  - *Results already made:* a run that stayed bounded and does not change when the time step is halved is not in
+    question. If a run grew, or needed a smaller step than expected, look at that line of `explain()`.
+  - Not corrected in 0.5.3.
+- **With a strong drift between two walls, `eigenvalues(method="shift-invert")` and `parametric(...).solve()`
+  can return wrong eigenvalues without a warning** (measured on 0.5.2; earlier versions were not run). With a
+  drift across the walls the eigenvalues of the matrix move by a large amount when its entries are rounded to
+  double precision. `eigenvalues(N)` checks this and says "is ill-conditioned". These two calls do not make the
+  check, and do not say so.
+  - *When:* advection across the walls, `U*dz(u)`, with diffusion `nu` on a length L, and U L/nu of about 80 or
+    more. Constant coefficients are enough. With `eigenvalues(N)`, nu = 1 and nu = 0.01 gave errors of similar
+    size at the same U L/nu.
+  - *What we measured:* `s*u - nu*lap(u) + U*dz(u) - G*u = 0`, u = 0 at z = 0 and 1, nu = 1. The exact leading
+    eigenvalue is G - U^2/(4 nu) - nu pi^2. Relative error of the first value returned, N = 64 and 128:
+
+    | U L/nu | 60 | 80 | 100 | 133 | says something |
+    |---|---|---|---|---|---|
+    | `eigenvalues(N, method="shift-invert", ...)` | below 3e-7 | 2e-4 to 10 % | 4 % | 6 % to 17 % | no |
+    | `parametric(N, over=...).solve(...)` | below 4e-6 | 1 % | 6 % to 9 % | 22 % | no |
+    | `eigenvalues(N)` | below 9e-6 | 1 % to 2 % | 8 % to 10 % | 21 % to 23 % | warning |
+    | `eigenvalues(N, drift=3*N//2, drift_tol=1e-6)` | | | | | stops with an error |
+    | `least_stable()`, `track()`, `critical()` | | | | | stop with an error |
+
+    The target of the first line was 1 above the exact value.
+  - *Too few modes:* `eigenvalues(N)` too was silent at U L/nu = 80 with N = 32 (24 % off) and at 133 with N =
+    40 (52 % off). With N = 64 or more it warned in every case with an error above 1e-6. With `drift_tol=1e-2`,
+    from 80 on, it returned another mode, far from the leading one, with a warning.
+  - *How to see it:* call `eigenvalues(N)` without `method=` and read the warning, or `accuracy_note` of its
+    result. That note is empty after the two silent calls, which does not mean that the value is right. Two
+    values of N can agree on a wrong value: at U L/nu = 100 `shift-invert` gave -2405 and -2408 at N = 64 and
+    128, for -2510. Reversing the drift does not show it either.
+  - *What to do:* remove the drift by a change of variable. With u = exp(U z/(2 nu)) w the equation becomes
+    `s*w - nu*lap(w) + U**2/(4*nu)*w - G*w = 0`, with w = 0 at the walls and the same eigenvalues. Every call of
+    the table was then right to 3e-15 at the four values of U L/nu, `least_stable()`, `track()` and `critical()`
+    included. A condition on the slope of u becomes one on w and dz(w) (not run). Fewer modes do not help. A
+    shorter domain does, but it is another problem, with other eigenvalues.
+  - *Results already made:* for values from one of the two silent calls with a drift, run `eigenvalues(N)` once
+    on the same model.
+  - Not corrected in 0.5.3: the two calls are still silent. One line of the table changes: `least_stable()` stops at U L/nu = 60, and from 65 on it returns a value with two warnings. The value was 1e-3 off at 75, 1 % at 80, 6 % to 9 % at 100 and 22 % at 133. The second warning, "not established", is right; the first blames two merging modes and suggests a smaller error.
+
+Unchanged from 0.5.2:
+
+- Algebraic rows whose right-hand side depends on the unknowns hold at the new time only if the
+  initial state satisfies them. After a restart, MCNAB2 and CNLF2 return first-order multipliers
+  until a step mean is available.
+- On compound Chebyshev intervals the tau entries gather rounding noise up to about 2e-7 after
+  800 steps (the solution stays at 5e-15).
+- A CFL loop with `run(until=)` must choose a dt that lands on `until`.
+- The time-stepped gains and the native `h2_norm` and `hinf_norm` use the tau pencil.
+- With the Galerkin generator, rounding grows like eps N^4 where the constraints couple the
+  unknowns (Couette at kx != 0).
+- `cn.time_average` does not detect long memory; `SPOD.confidence` covers the Welch expectation,
+  not S(f).
+
 ## [0.5.2] - 2026-12-18
 
 A correctness release: it fixes wrong results given without a warning by 0.5.1 and earlier
@@ -182,7 +808,7 @@ Steady states, orbits and eigenvalues
   - *Runs already done:* if x is above 3, look at the velocity spectrum along the walls. Energy that
     rises towards the shortest waves is the sign; the total energy does not show it.
   - Steady solves, periodic boxes, sine/cosine walls, disk, pipe, annulus and ball do not use this term.
-    The spherical shell showed no growth in its test runs. A correction is in preparation.
+    The spherical shell showed no growth in its test runs. Corrected in 0.5.3.
 - **Diffusion with a coefficient that varies strongly between two walls can grow instead of decaying**
   (measured on 0.5.2; earlier versions were not measured; found after the release). With `dt(q) - div(mu*grad(q)) = 0`, q = 0 at both walls z = -1, 1 and mu = 1e-4*exp(2*z),
   every solution decays, but the computed one has a growing mode, of rate 0.34 at N = 24 and 7.8 at
@@ -210,7 +836,7 @@ Steady states, orbits and eigenvalues
   - Putting only the variable part on the explicit side does not help.
   - *Runs already done:* for a scalar, repeat one with the divided equation and compare. For a
     velocity, compute the ratio; above 6 the run is in doubt.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **On a half line, a flow towards the wall that grows with the distance makes the solution
   explode** (measured on 0.5.2; earlier versions were not measured; found after the release). The
   equation `dt(q) - nu*lap(q) - c*Z*dy(q) = 0` with `Z = y`, as near a stagnation point, has a
@@ -229,7 +855,7 @@ Steady states, orbits and eigenvalues
     `cn.walls(0, 10)` with q = 0 at both ends. For c = 0.1, 0.5 and 2, on (0, 6) and (0, 10) with N
     = 48 and 64, the error stayed below 1e-6 over 12000 steps. This holds while the solution stays
     far from the second wall. Diffusion alone on the half line was right over the same time.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **`least_stable()` can return a slower mode without a warning when the grid is too coarse**
   (0.5.0, 0.5.1 and 0.5.2; earlier versions were not measured; found after the release). When the leading
   mode fails the resolution tests it is set aside, and the next one is returned without a message.
@@ -252,7 +878,7 @@ Steady states, orbits and eigenvalues
     plane Poiseuille flow at Re = 5772 and 10000. With 0.1 % it failed in 2 of 56.
   - `critical()` gave no wrong value for these flows, but its message that the growth rate keeps one
     sign over the interval can be false for the same reason.
-  - A correction is in preparation.
+  - 0.5.3 warns in these cases.
 - **Stability about a given base state: `linearize(about=...)` can misread the base** (measured on
   0.5.2; earlier versions were not measured; found after the release). The base is read at the grid
   points and at 64 instants per period, and what these miss is not always reported.
@@ -286,7 +912,7 @@ Steady states, orbits and eigenvalues
   - With `base_residual="accept"`, a steady base that varies along x between the grid points only,
     such as `cos(4*x)` on 4 points, is also taken as uniform. *What to do:* give more points along x
     than four per wavelength.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **`CNLF2` returns a wrong pressure after a few hundred steps** (measured on 0.5.2; 0.5.1 has the
   same code, 0.5.0 does not; found after the release; wording corrected on 25 December). In
   velocity-pressure form between plane walls, the constant level of the pressure grows by a factor
@@ -304,7 +930,7 @@ Steady states, orbits and eigenvalues
     steps in the same three flows without this growth.
   - *Runs already done with `CNLF2`:* do not use the pressure, nor what is computed from it. In an
     annulus, a disk or a ball, or for a streamfunction equation, repeat the run with another scheme.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **Very small time steps between walls lose digits, or make a solution grow** (measured on 0.5.2; earlier versions were not
   measured; found after the release). The solve of the implicit part is less exact than it should be
   when `nu*dt`, divided by the square of the half width, is very small, `nu` being the smallest
@@ -324,7 +950,7 @@ Steady states, orbits and eigenvalues
     1e-9 or more. See the entry "Implicit solves can lose digits".
   - With a coefficient that varies strongly between the walls the loss is larger, see the entry on
     variable diffusivity above.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **Adaptive time steps can miss their tolerance when they start during a run, after a restart, or
   from a very small perturbation** (measured on 0.5.2; earlier versions were not measured; found
   after the release). When `EmbeddedError(..., adapt=True)` is made on a simulation that has already
@@ -345,7 +971,7 @@ Steady states, orbits and eigenvalues
     the time step is the sign of the fault.
   - In a spherical shell the restarted fields were right, with about 9 times more steps. Without a
     pressure the restart is exact.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **On a disk or an annulus, a coefficient that is not a number is taken as zero** (measured on
   0.5.2; earlier versions were not measured; found after the release). When a coefficient evaluates
   to NaN or infinity at some points, it is dropped instead of being refused, and the solution is
@@ -358,7 +984,7 @@ Steady states, orbits and eigenvalues
   - *What to do:* NumPy prints `invalid value encountered` or `divide by zero encountered` when the
     model is built. Do not use the result of a run that printed it, and check that each coefficient
     is finite on a fine grid.
-  - A correction is in preparation.
+  - 0.5.3 refuses such a coefficient.
 - **A run that blows up can be counted as one that decays, in `ensemble_fate` and `EdgeTracker`**
   (measured on 0.5.2; earlier versions were not measured; found after the release). A state that has
   become NaN is passed to your classifier, and a comparison with NaN is false. With a test such as
@@ -369,7 +995,7 @@ Steady states, orbits and eigenvalues
   - *What to do:* let the classifier test `numpy.isfinite` first and give a state that is not finite
     its own label. Check that the data given to `linearize()` and the vector field given to
     `unstable_manifold` are finite in the range used.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **`solve()` and `simulate()` may not warn of a grid that is too coarse on the infinite line, the
   half line, compound walls or a `MappedBox`** (measured on 0.5.2; earlier versions were not
   measured; found after the release). The solution is the one of the grid you gave, but no warning
@@ -383,7 +1009,7 @@ Steady states, orbits and eigenvalues
     line and the half line, also try another scale of the basis. For runs on the line and on
     compound walls, and for `solve()`, `explain()` says that the check is not available or that the
     solution is not judged; for a run in a `MappedBox` it says nothing.
-  - A correction is in preparation.
+  - 0.5.3 warns in these cases.
 - **A boundary condition with a varying coefficient can make a diffusion grow** (measured on 0.5.2;
   earlier versions were not measured; found after the release). With constant diffusion, `dt(q) -
   lap(q) = 0` between z = -1 and 1, the condition `mu*dz(q) = 0` with mu = exp(2*z) is the same as
@@ -399,7 +1025,7 @@ Steady states, orbits and eigenvalues
     at dt = 1e-3 and 1e-5.
   - This does not help when the diffusivity itself varies: see the entry on variable diffusivity
     above.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **`NewtonSolver` can announce convergence while one component of a vector is wrong** (measured on
   0.5.2; earlier versions were not measured; found after the release). The test of convergence looks
   at all the components of a vector together. When a force on one component is very large, the error
@@ -413,7 +1039,7 @@ Steady states, orbits and eigenvalues
     error below 1e-14 for every B up to 1e12. A flow with a pressure was not tested.
   - *Solutions already computed:* evaluate the residual of each component by itself. In every case
     measured, the residual of u_x followed its error.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **A given factor in an explicit or nonlinear term is wrong on a line or a half line** (measured on
   0.5.2; earlier versions were not measured; found after the release). On `cn.line` and
   `cn.half_line`, a function given with `m.given` that does not decay far away, such as Z = y, is
@@ -426,7 +1052,7 @@ Steady states, orbits and eigenvalues
     modes do not help.
   - Writing the term on the implicit side is not a general way out: see the entry on a flow towards
     the wall of a half line.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **A coefficient such as 1 + exp(-y) on a half line can be accepted and give a false growth**
   (measured on 0.5.2; earlier versions were not measured; found after the release). On an unbounded
   axis a varying coefficient must be a polynomial, and others are refused. With enough modes this
@@ -437,7 +1063,7 @@ Steady states, orbits and eigenvalues
   + exp(-y/2), N = 32 is accepted too.
   - *What to do:* on a line or a half line use only polynomial coefficients. Do not raise N to get
     another one accepted.
-  - A correction is in preparation.
+  - 0.5.3 refuses such a coefficient.
 - **A strong flow through the walls grows without a warning when the grid is too coarse** (measured
   on 0.5.2; earlier versions were not measured; found after the release). With a flow that enters by
   one wall and leaves by the other, the solution has a thin layer at one of them. On a grid that
@@ -453,7 +1079,7 @@ Steady states, orbits and eigenvalues
     `div(nu*grad(q))`, more points can make the false growth worse: in one model its rate went from 1.3e5 at
     N = 16 to 1.8e7 at N = 96. See the entry on a coefficient that varies strongly between two walls. Its
     remedy was not run together with a strong flow.
-  - The next release warns in these cases. The growth itself is not removed yet.
+  - 0.5.3 warns in these cases. The growth itself is not removed yet.
 - **Initial data that do not fit a wall value are not reported on curved geometries when the field
   has a very large constant** (measured on 0.5.1 and 0.5.2; found after the release). On a disk, an
   annulus, a pipe and a ball, and in 0.5.2 a shell, the check of the initial data compares the
@@ -463,7 +1089,7 @@ Steady states, orbits and eigenvalues
   of 1e5 the warning was given.
   - *What to do:* solve for the deviation from the large constant, or give initial data that satisfy
     the wall conditions.
-  - A correction is in preparation.
+  - 0.5.3 warns in these cases.
 - **A product of two varying coefficients, as in div(rho*grad(u))/rho, can give a false growth**
   (measured on 0.5.2; earlier versions were not measured; found after the release; pipe, ball, sphere,
   pressure and eigenvalues added on 26 December). This is the usual form of diffusion in a stratified gas (a
@@ -517,7 +1143,7 @@ Steady states, orbits and eigenvalues
     `m.given`: right in all 54 cases, up to a ratio of 5.8e14.
   - *Runs already done:* compute the ratio of the densities. Above 20 the run is in doubt; repeat it in the form above
     and compare.
-  - A correction is in preparation.
+  - Corrected in 0.5.3, except for coefficients that vary with latitude on a sphere, where it warns.
 - **Spherical shell: the divergence of a radial product is wrong in implicit terms**
   (measured on 0.5.2; the same lines are in the source since spherical domains were added, older versions were
   not run; found after the release). In a `Shell`, an implicit term such as `div(V*q)` with a given radial flow V, or
@@ -545,7 +1171,7 @@ Steady states, orbits and eigenvalues
   - *How far this was checked:* 12000 steps of 1e-3 with SBDF2 and RK443 against an independent solution, for one scalar.
     The products written out were right to 1e-6 with 16 radial modes and to 6e-10 with 32.
   - *Runs already done:* a run in a shell with one of the wrong forms must be done again.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **Seven decisions depend on the units of your variables, without a message** (measured on 0.5.2; earlier
   versions were not measured; found after the release). They are right when the state, the parameter and the
   equations are of order 1. They were wrong at 1e-6 or at 1e6, the sizes measured for each one below; sizes in
@@ -571,7 +1197,7 @@ Steady states, orbits and eigenvalues
   - *Declared translation:* `ShootingRPO` with a state of order 1e6 accepted an equation without this symmetry.
   - *What to do for the last four:* write the problem in units where the state is of order 1. The same faulty
     inputs were then refused.
-  - A correction is in preparation.
+  - Not corrected in 0.5.3.
 - **Sphere, shell and ball: `integ(...)` in an equation is too small by a factor sqrt(2)**
   (measured on 0.5.2; older versions were not run; found after the release). On a `Sphere`, a `Shell` or a `Ball`,
   an integral written in an equation is 0.7071 times the right one. There is no message, and more points do not
@@ -600,6 +1226,7 @@ Steady states, orbits and eigenvalues
     runs with nu = 0.05 were off by 39 % in the shell, 33 % in the ball and 3 % on the sphere.
   - *Results already made:* a result on one of these three domains with `integ(...)` in an equation must be done
     again, unless the equation only sets the integral to zero.
+  - *In 0.5.3:* Corrected.
 - **`continue_equilibria`: false events on curves with a continuous symmetry or a conserved quantity** (measured
   on 0.5.2; earlier versions were not measured). When the equations can be rotated or shifted without changing
   and the state itself is moved by it (a pattern, not the state at rest), or when they keep a quantity constant,
@@ -683,6 +1310,7 @@ Steady states, orbits and eigenvalues
     There the term along the shift, on every mode, `-(v0 . u) / (v0 . v0) * du/dx` with v0 = du/dx of the start
     pattern, gave no false event; 23 crossings were located and 4 (two double crossings) came as not converged.
     This phase is measured along the whole start pattern: restart as said above if an event is in doubt.
+  - *In 0.5.3:* 0.5.3 warns in these cases; the events are not corrected.
 - **Spherical shell: products with a flow along phi or theta, and a flow given as a function of r alone**
   (measured on 0.5.2; older versions were not run; found after the release). Two faults of a `Shell`, both silent;
   more points do not help. The entry on radial products is about flows along r; this one is about the other
@@ -742,6 +1370,7 @@ Steady states, orbits and eigenvalues
     along phi or theta given as a function of r alone, must be done again.
   - *With the next version:* 0.5.3 corrects these products, and refuses a flow along phi or theta given without
     theta.
+  - *In 0.5.3:* The products are corrected; the flow without theta is refused.
 - **A beam with a viscous damping can blow up at small time steps** (measured on 0.5.2; older versions were not
   run). No run that grew was silent: each gave an `UnderResolvedWarning` or stopped with a `NumericalError`.
   Eigenvalue problems return the right leading mode. The equations are `dt(q) - c*lap(q) - v = 0` and
@@ -767,7 +1396,7 @@ Steady states, orbits and eigenvalues
   - *How far this was checked:* the remedy in 360 runs of 12000 steps, none grew: c from 1e-4 to 5, 24, 48 and
     64 modes, clamped and hinged walls, both ways of writing the damping. The growth in runs with 24 and 48
     modes.
-  - *With the next version:* a correction is planned for 0.5.3.
+  - *With the next version:* Corrected in 0.5.3.
 - **Fourth-order diffusion between two circles can blow up at small time steps** (measured on 0.5.2; older
   versions were not run). On `cn.Annulus`, `dt(q) + lap(lap(q)) = 0` with `q = 0` and `dr(q) = 0` on both
   circles only has solutions that decay. When the inner radius is small, the discrete equation has modes that
@@ -788,7 +1417,7 @@ Steady states, orbits and eigenvalues
     - The remedy: runs of 12000 steps with a steady source, ratios 0.05 to 0.5, 16 to 48 modes, clamped and
       stress-free walls. `SBDF2` stayed on the steady solution in all 80 runs, with an error below 5e-5 from 24
       modes on.
-  - *With the next version:* a correction is planned for 0.5.3.
+  - *With the next version:* Corrected in 0.5.3.
 - **In a box with a bottom that varies, a product of two varying coefficients can give a false growth** (measured on
   0.5.2; older versions were not run). The usual form is the diffusion in a stratified gas, `div(a*grad(u))/a`. The runs
   that ended gave no warning. The ratio below is the largest value of a over the smallest.
@@ -815,7 +1444,7 @@ Steady states, orbits and eigenvalues
     - Density (1 + c*(1 - z))**3, steps of 1e-5 and 1e-3, 24, 32 and 48 modes at a ratio of 148 and 48 modes at 3000. Flat
       bottom: 24 runs within 2e-8 of an independent code. Over the hill: 24 runs within 2e-8 of runs of Conatus with
       64 modes in z and twice the points in x.
-  - *With the next version:* a correction is planned for 0.5.3.
+  - *With the next version:* Corrected in 0.5.3.
 - **`NewtonSolver` can announce convergence on a wrong answer when a large background is itself an unknown**
   (measured on 0.5.2; earlier versions were not measured; found after the release). The corrections of 0.5.2 for
   a large constant (T = T0 + theta) and for a background (U = c z + u) do not cover this writing: U = u + B,
@@ -835,6 +1464,7 @@ Steady states, orbits and eigenvalues
     was at most 1.6 times tol, or the solver refused or said "not converged".
   - *With the next version:* the correction is in the code of 0.5.3; none of the same 42 solves was silently
     wrong with it (12 were refused).
+  - *In 0.5.3:* Corrected.
 - **`cn.half_line`: an equation with a second unknown, or a slope condition, can grow without bound** (corrected
   on 26 December: the interval advised at first, L = 20, was too short; measured on 0.5.2; older versions were
   not run; found after the release). With `w - lap(q) = 0` and a coefficient that multiplies `w` and grows with
@@ -860,7 +1490,7 @@ Steady states, orbits and eigenvalues
   - *Right in the same test* with 64 modes, to 2e-6 of the answer: `nu*lap(q)`, alone and with a flow of 0.5 or
     1 away from the wall, and `nu*(1 + Y)*lap(q)`, with both conditions. `nu*div((1 + Y**2)*grad(q))` does not
     grow but is 5 % and 9 % off with 64 modes.
-  - *With the next version:* a correction is in preparation. With this coefficient both still converge slowly on
+  - *With the next version:* Corrected in 0.5.3 with a second unknown; a growth that remains with a slope condition is warned about: see the known limitations. With this coefficient both still converge slowly on
     a half line (10 % off with 64 modes): the finite interval stays the better choice.
 - **One value given for a vector is copied into every component** (measured on 0.5.2; older versions were not
   run; found after the release). `m.given(rank=1, W=lambda theta, r: r*np.sin(theta))` in a shell is not a flow
@@ -906,8 +1536,7 @@ Steady states, orbits and eigenvalues
   - *How far this was checked:* on 0.5.2, this form gives the same run, bit for bit, as an array written out
     component by component, for each component in turn, on the ten domains above where the value is copied
     (explicit terms).
-  - *With the next version:* 0.5.3 is planned to refuse one value for a vector, with a message that shows the
-    list to write.
+  - *With the next version:* 0.5.3 refuses one value for a vector and shows the list to write.
   - *Results already made:* a result with one value given for a vector must be done again, unless you meant the
     same value in every component.
 - **A streamfunction equation between no-slip walls can grow at small time steps** (measured on 0.5.2; earlier
@@ -950,7 +1579,7 @@ Steady states, orbits and eigenvalues
     wrong without a message (1e265 at Re = 1000, N = 32): use the velocity form. On a `MappedBox` the first mode
     itself can be false without a message (seen on the development version, not measured on 0.5.2): pass
     `drift=`.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **A steady equation whose diffusivity vanishes like the square of the distance to a wall, with a value given
   at that wall** (measured on 0.5.2; earlier versions were not measured; found after the release). Take
   `-div(mu*grad(q)) + c*q = f` in `solve`, with mu equal to the square of the distance and c above zero. At the
@@ -976,9 +1605,7 @@ Steady states, orbits and eigenvalues
     no bounded solution, or many. For `c = -1` the value in the middle was 0.10, 2.35, -0.47 and 0.65 on 16, 32,
     64 and 128 points with `q = 0`, and as erratic with `dz(q) = 0` and `dz(dz(q)) = 0`. For `c = -0.1` and
     `-0.2` the answers settle, but on a solution that is not bounded at the wall. Check the sign of c.
-  - *With a later version:* a value that is not that of the equation is planned to be refused where Conatus can
-    read the value from your functions at the wall, and to get a warning elsewhere. A warning is planned too
-    when c is below zero.
+  - *With a later version:* a value that is not that of the equation is planned to be refused, or to get a warning where Conatus cannot read the value of the equation. Not corrected in 0.5.3.
   - *Results already made:* a steady result with such a diffusivity and a value given at that wall must be done
     again, unless that value is `f/c`.
 - **A run does not warn that an unknown is under-resolved when another unknown is about 1e12 times larger**
@@ -1009,7 +1636,7 @@ Steady states, orbits and eigenvalues
     0.5.2 does not judge a direction between walls with up to about 20 modes; with c alone, `sim.explain()` said so.
   - *Results already made:* if the unknowns of a run differ by a factor of 1e12 or more, silence says nothing about the small
     ones. Look at the spectrum of each of them, or repeat the run with more modes and compare.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **A diffusivity or viscosity that is zero at a wall, with a value given at that wall** (measured on 0.5.2;
   earlier versions were not measured; found after the release). For `div(mu*grad(q))` with mu proportional to
   the distance to the wall, the equation cannot hold a condition such as `q = 0` there, and nothing says so.
@@ -1057,7 +1684,7 @@ Steady states, orbits and eigenvalues
       least 1, up to 9 % for a slower drift that leaves, and by a third for a slower one that enters. Compare
       two sizes of N.
   - `mu*lap(q)` with the same mu and `q = 0` is right.
-  - A message that refuses such a condition is in preparation.
+  - 0.5.3 refuses such a condition; on a curved wall where a drift enters, false growing modes remain and a warning says so.
 - **`cn.half_line`: a shear flow with vorticity and heat can grow without bound** (measured on 0.5.2; older
   versions were not run; found after the release). In a stable, stratified shear flow written with the
   vorticity, a false mode grows when `nu` is small, and no message says that it is false. The equations were
@@ -1078,7 +1705,7 @@ Steady states, orbits and eigenvalues
     b = 0.3, and +0.10 with b = 1 and `scale=0.2`.
   - *Results already made:* on a half line, with a shear that grows with the distance and a small viscosity,
     repeat the run on a finite interval. A run that has not begun to grow can still hold this mode.
-  - A correction is in preparation; it will come after 0.5.3.
+  - Not corrected in 0.5.3, and not warned about: the rate in the first case is 0.126 there.
 - **`optimal_gain` with a vorticity and a streamfunction can be far too small when lengths are large numbers**
   (measured on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that
   you write yourself for `conatus.growth.optimal_gain`, with the streamfunction in an equation without a time
@@ -1105,7 +1732,7 @@ Steady states, orbits and eigenvalues
     flows with N = 32 and 48: it was right for q/H^2 from 1e-9 to 1, and from 1e-10 to 1e-13 it stopped with an
     error in all 28 cases, so it gave no wrong value. `method="hill"` does not use these conditions, but it has
     another fault: see the entry on `method="hill"`.
-  - A correction is in preparation.
+  - Corrected in 0.5.3.
 - **The leading eigenvalue can be wrong when a model has slow modes beside much faster ones** (measured on
   0.5.2; earlier versions were not measured; found after the release). Examples: a dissolved scalar that
   diffuses millions of times more slowly than heat, or rates written in 1/s for a geophysical layer. There are
@@ -1139,6 +1766,7 @@ Steady states, orbits and eigenvalues
     `eigenvalues()` calls, at p and at 0.999 p: it was right in all 60 solves. A change of the time unit is not
     a remedy: `sensitivity()` still stopped in 16 of 72 solves.
   - *Not covered by these remedies:* chains of five or more almost equal modes can still be missed.
+  - *In 0.5.3:* Corrected in part in 0.5.3: see the known limitations.
 - **`critical()` can return a wrong threshold with `verified=True`** (0.5.2; earlier versions were not measured). In 400 random
   models with one to six slow scalars beside a fast one, 6 thresholds were wrong by 0.0003 to 0.17 % without a warning, the
   accuracy given being 1e-8 (slow rates of 8e-4 to 2e-2); 4 more were off within a much coarser accuracy that a warning gave, and
@@ -1146,6 +1774,7 @@ Steady states, orbits and eigenvalues
   If the leading growth rate does not change sign, the threshold is wrong; if it does, it is right to 0.01 %, no better.
   *What to do:* with `P = m.parametric(N, over="g")`, find by bisection where the real part of `r.values[r.order()[0]]`, `r = P.solve(g=...)`,
   changes sign: right to 1e-6 in all 400 models.
+  - *In 0.5.3:* corrected in 399 of these 400 models; the last one, at a rate near 3e-15, gets a warning: see the known limitations.
 - **Floquet exponents by `method="hill"` can miss the leading exponent when lengths are large numbers**
   (measured on 0.5.2; earlier versions were not measured; found after the release). It concerns a problem that
   you write yourself for `conatus.growth.floquet_exponents` with a vorticity and a streamfunction,
@@ -1182,7 +1811,7 @@ Steady states, orbits and eigenvalues
   - *Not tested:* a `cn.Model` in vorticity and streamfunction (Conatus refused the channel written that way,
     because its base flow multiplies psi), other pairs of unknowns of very different sizes, and other
     geometries.
-  - A correction is in preparation.
+  - Not corrected in 0.5.3.
 - **Implicit solves can lose digits, or all of them, without a message, when the time step is very small or when
   unknowns are in very small or very large units** (measured on 0.5.2 on the CPU; 0.5.0, 0.5.1 and the GPU were
   not run; found after the release). The elimination in use treats the boundary rows apart from the rest; one
@@ -1239,7 +1868,7 @@ Steady states, orbits and eigenvalues
     We ran these lines on the 880 cases above, each at a zero state. A difference above 1e-8 was found in 217 of
     the 220 that fail for runs and in all 66 for gradients, but also in 142 and 282 cases right to 1e-6: it is a
     reason to doubt, not a proof. A smaller one is not a guarantee.
-  - A correction is in preparation. It removes most of these losses and warns of most of those left, not of all.
+  - Corrected in part in 0.5.3: most of these losses are gone and most of those left get a warning, not all. See the known limitations.
 - **`explicit(...)` written in one equation can also change a term of another equation, without a warning**
   (measured on 0.5.2; 0.5.0 and 0.5.1 were not run; found after the release). The equations solved are the right
   ones. What changes is the time scheme: a term that you left to the implicit part is stepped explicitly, so a
@@ -1272,7 +1901,7 @@ Steady states, orbits and eigenvalues
     0.5.2 too, as if the mark did not cover a whole term. Nothing is computed in that case.
   - *Results already made:* a run that stayed bounded and does not change when the time step is halved is not in
     question. If a run grew, or needed a smaller step than expected, look at that line of `explain()`.
-  - A correction is in preparation.
+  - Not corrected in 0.5.3.
 - **With a strong drift between two walls, `eigenvalues(method="shift-invert")` and `parametric(...).solve()`
   can return wrong eigenvalues without a warning** (measured on 0.5.2; earlier versions were not run). With a
   drift across the walls the eigenvalues of the matrix move by a large amount when its entries are rounded to
@@ -1307,7 +1936,7 @@ Steady states, orbits and eigenvalues
     shorter domain does, but it is another problem, with other eigenvalues.
   - *Results already made:* for values from one of the two silent calls with a drift, run `eigenvalues(N)` once
     on the same model.
-  - A correction is in preparation.
+  - Not corrected in 0.5.3: the two calls are still silent. One line of the table changes: `least_stable()` stops at U L/nu = 60, and from 65 on it returns a value with two warnings. The value was 1e-3 off at 75, 1 % at 80, 6 % to 9 % at 100 and 22 % at 133. The second warning, "not established", is right; the first blames two merging modes and suggests a smaller error.
 
 Unchanged from 0.5.1:
 

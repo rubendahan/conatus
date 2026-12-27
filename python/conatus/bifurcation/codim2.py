@@ -102,8 +102,9 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
         raise UnsupportedError("continue_codim2(kind='hopf') needs M = I (J² + κI formulation)")
     Md = np.asarray(M.toarray() if hasattr(M, "toarray") else M, float)
     J0 = system.J(x0, base)
-    groups = getattr(system, "row_groups", None)
-    lam, vr, vl = generalized_eigenvalues(J0, Md, vectors=True, row_groups=groups)
+    groups = {"row_groups": getattr(system, "row_groups", None),
+              "col_groups": getattr(system, "col_groups", None)}
+    lam, vr, vl = generalized_eigenvalues(J0, Md, vectors=True, **groups)
     state: dict = {}
 
     def pars(z):
@@ -147,7 +148,7 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
         def data(z):
             x, q = z[:n], pars(z)
             J, v, g, w = bordered(z)
-            spec = pencil_spectrum(J, Md, row_groups=groups)
+            spec = pencil_spectrum(J, Md, **groups)
             ev = spec.values
             clo, chi = spec.count_range(_rounding(ev))     # a range when unsettled (r052h2)
             vn, wn = v / np.linalg.norm(v), w / np.linalg.norm(w)
@@ -275,7 +276,7 @@ def continue_codim2(system: DynamicalSystem, x0: np.ndarray, kind: str, paramete
         def data(z):
             x, kap, q = z[:n], z[n], pars(z)
             J = system.J(x, q)
-            spec = pencil_spectrum(J, Md, row_groups=groups)
+            spec = pencil_spectrum(J, Md, **groups)
             ev = spec.values
             clo, chi = spec.count_range(_rounding(ev))     # a range when unsettled (r052h2)
             d = {"eigenvalues": ev, "eigenvalues_ambiguous": spec.ambiguous_values,

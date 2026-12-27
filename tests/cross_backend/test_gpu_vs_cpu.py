@@ -78,8 +78,9 @@ def almost_banded(rng, n, kl, ku, r, dtype, dominant=False):
 @pytest.mark.parametrize("r", [1, 2, 4])
 def test_batched_bordered_solve_matches_cpu(dtype, r, dominant, rng):
     """Same algorithm as the host solver (banded LU + Woodbury). Well-conditioned bands: residual at
-    rounding. Non-dominant random bands: the bordering itself loses accuracy with cond(B) (measured on
-    the host too), so the GPU must match the host residual level, not a fixed tolerance."""
+    rounding. Non-dominant random bands: the bordering itself loses accuracy with cond(B). The host now corrects
+    that (row pivoting, 0.5.3) and the GPU does not: the GPU must be within ten times what the host announces for the
+    bordered elimination (``error_bordered``), the figure from which a run warns."""
     n, batch = 96, 11
     border = list(range(r))
     mats = [almost_banded(rng, n, int(rng.integers(1, 5)), int(rng.integers(1, 5)), r, dtype, dominant)
@@ -92,13 +93,16 @@ def test_batched_bordered_solve_matches_cpu(dtype, r, dominant, rng):
     x = d.to_host()
     for k, A in enumerate(mats):
         res_gpu = np.max(abs(A @ x[k] - b[k]))
-        x_cpu = BorderedBanded(sp.csr_matrix(A), border).solve(b[k])
+        host = BorderedBanded(sp.csr_matrix(A), border)
+        x_cpu = host.solve(b[k])
         res_cpu = np.max(abs(A @ x_cpu - b[k]))
+        assert host.error_bordered < 1e-4
+        announced = max(0.0, host.error_bordered) * np.max(abs(A) @ abs(x_cpu))
         if dominant:
             assert res_gpu < 1e-12 * np.max(abs(b[k])) * n
             assert rel(x[k], x_cpu) < 1e-12
         else:
-            assert res_gpu < 10 * res_cpu + 1e-13 * n * np.max(abs(b[k]))
+            assert res_gpu < 10 * (res_cpu + announced) + 1e-13 * n * np.max(abs(b[k]))
     assert "one warp per mode" in gpu.explain()
 
 

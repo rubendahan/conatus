@@ -35,7 +35,7 @@ print(m.explain())                           # split, taus, pressure gauge, deal
 # [evp]
 lin = m.linearize(about={u: 0, T: lambda z: -z})          # conduction state T0 = -z
 modes = lin.eigenvalues(N=24, k=np.pi)                     # 24 Chebyshev modes, wavenumber pi
-sigma_evp = modes.values.real.max()
+sigma_evp = modes.values[modes.order()[0]].real             # the least stable mode
 print(lin.explain())
 print(f"EVP: growth rate of the k = pi roll at Ra = 2500: sigma = {sigma_evp:.10f}")
 # [/evp]

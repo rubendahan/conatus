@@ -63,6 +63,9 @@ def polynomial_degree_defect(system, x0, degree: int, *, par=None, h: float = 0.
     scale = np.abs(vals).max(axis=0)
     with np.errstate(divide="ignore", invalid="ignore"):
         rel = np.where(scale > 0, diff / np.where(scale > 0, scale, 1.0), np.where(diff > 0, np.inf, 0.0))
+    # a component that is not finite on the line (the logarithm or the root of a negative number) is no
+    # polynomial: every comparison above is false for NaN, and gave it the defect 0
+    rel = np.where(np.isfinite(vals).all(axis=0), rel, np.inf)
     return float(rel.max(initial=0.0))
 
 
@@ -157,7 +160,7 @@ class UnstableManifold:
         raise UnsupportedError("fundamental domains of manifolds of dimension > 2 are not implemented")
 
     def max_defect(self, rho: float, m: int) -> float:
-        return max(self.defect(s) for s in self.circle(rho, m))
+        return float(np.max([self.defect(s) for s in self.circle(rho, m)]))      # NaN kept
 
     def validity_radius(self, tol: float, *, m: int, rho_max: float) -> float:
         """Largest ρ ≤ ρ_max found with max defect on |s| = ρ below ``tol``: the largest admissible

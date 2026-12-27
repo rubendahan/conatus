@@ -658,15 +658,26 @@ class ArclengthDriver:
             c = p.data.get("crossing_count") if p.data else None
             return None if c is None else int(c)
 
-        def resolve(p, q):
-            events, rejected = self._events_in(p, q, (i, i + 1), step)
+        def resolve(p, q, missed=None):
             cp, cq = count(p), count(q)
-            if not self.count_check or cp is None or cq is None:
-                return events, rejected
-            need = abs(cq - cp)
-            have = sum(MULTIPLICITY.get(e.kind, 0) for e in events)
-            if need <= have:
-                return events, rejected
+            checked = self.count_check and cp is not None and cq is not None
+            need = abs(cq - cp) if checked else 0
+            # what a bracket shows of its crossings: the change of the count, the tests that change
+            # sign. A half that shows the same as a bracket whose located events did not explain the
+            # count (``missed``) holds the same crossings: it is bisected on the count alone, and its
+            # events are located once, in the final bracket. A double real eigenvalue (the cell mode
+            # of a periodic layer, whose phase is free) was located again at every halving, 40
+            # corrected points each time
+            shown = (need, frozenset(n for n in self.tests if _sign_change(p.tests[n], q.tests[n])))
+            final = (q.s - p.s) <= self.cfg.crossing_tol * step or budget[0] <= 0
+            events, rejected = [], []
+            if not need or final or shown != missed:
+                events, rejected = self._events_in(p, q, (i, i + 1), step)
+                have = sum(MULTIPLICITY.get(e.kind, 0) for e in events)
+                if need <= have:
+                    return events, rejected
+            else:
+                have = 0
             if (q.s - p.s) > self.cfg.crossing_tol * step and budget[0] > 0:
                 budget[0] -= 1
                 try:
@@ -674,9 +685,14 @@ class ArclengthDriver:
                 except (ConvergenceError, FloatingPointError, np.linalg.LinAlgError,
                         RuntimeError) as e:
                     why = f"corrector failed at the midpoint ({str(e).splitlines()[0]})"
+                    if need and not final and shown == missed:
+                        events, rejected = self._events_in(p, q, (i, i + 1), step)
+                        have = sum(MULTIPLICITY.get(e.kind, 0) for e in events)
+                        if need <= have:
+                            return events, rejected
                 else:
-                    e1, r1 = resolve(p, m)
-                    e2, r2 = resolve(m, q)
+                    e1, r1 = resolve(p, m, shown)
+                    e2, r2 = resolve(m, q, shown)
                     return e1 + e2, r1 + r2
             else:
                 why = ("bracket narrower than crossing_tol x step" if budget[0] > 0 else

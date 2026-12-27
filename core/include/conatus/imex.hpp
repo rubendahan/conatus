@@ -96,6 +96,12 @@ public:
     void set_rhs(Rhs f) { F_ = std::move(f); }   // an empty Rhs means F = 0
     int n() const { return n_; }
     int n_factorizations() const { return static_cast<int>(factors_.size()); }
+    // largest error of the check solves over the factorisations held (banded.hpp, "Verdict")
+    double check_error() const {
+        double e = 0.0;
+        for (const auto& [key, f] : factors_) e = std::max(e, f->check_error());
+        return e;
+    }
     long iteration() const { return iteration_; }
     const std::string& scheme() const { return scheme_; }
 

@@ -38,6 +38,7 @@ symmetry-breaking instabilities (``isotypic`` classes for ``symmetry_breaking_ch
 """
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import numpy as np
@@ -46,7 +47,9 @@ import scipy.sparse as sp
 from ..errors import OptionError, UnsupportedError
 from ..ir.symmetry import AzimuthalMFold, ParityLookup, Reflection, ShiftReflect, SymmetryError, parity_of
 from .compiler import DiscretizationError
+from .conditioning import at_rounding_distance
 from .plan import GroupMatrices
+from .rounding import Perturbation
 
 __all__ = ["CurvilinearReduction", "object_action", "EQUIVARIANCE_TOL"]
 
@@ -501,6 +504,36 @@ def plan_matrices(plan, group, reduced: bool | None):
     return plan._cache[key]
 
 
+def plan_coefficients(plan) -> list:
+    """The variable coefficients of the assembled groups."""
+    return list(dict.fromkeys(k[1] for k in plan._cache if k[0] in ("ncc", "nccd", "bleg", "axi")))
+
+
+def plan_at_rounding_distance(plan, group, reduced: bool, only, radial: int, tail: bool = False) -> list:
+    """(L, M) of ``group`` with the variable coefficients at rounding distance
+    (``conditioning.at_rounding_distance``), or the coefficient ``only``; empty without variable
+    coefficients. ``radial``: the axis of the radius in the coefficient arrays. ``tail``: with what their
+    series lose by stopping at N besides; these are kept, one group being judged at every solve."""
+    kept = plan.__dict__.setdefault("_rounded", {})
+    key = (group, reduced, only)
+    if tail and key in kept:
+        return kept[key]
+
+    def perturbed(seed, calls, lost):
+        view = copy.copy(plan)
+        view._calls = calls
+        # the plan with its own caches, without the checks that the coefficients have passed
+        view.ncc_reports, view.ncc_tail_tol, view.evaluator = {}, np.inf, copy.copy(plan.evaluator)
+        view._cache = {} if only is None else {k: v for k, v in plan._cache.items()
+                                               if k[0] not in ("full", "reduced") and k[1] != only}
+        view.evaluator.perturb = Perturbation(seed, relative=True, radial=radial, lost=lost)
+        return view
+    out = at_rounding_distance(perturbed, group, reduced, plan._calls, tail) if plan_coefficients(plan) else []
+    if tail:
+        kept[key] = out
+    return out
+
+
 def plan_embed(plan, x_red: np.ndarray, group=None) -> np.ndarray:
     """E: subspace group vector -> full group vector (members of the group's kept orbits)."""
     g = plan.groups[0] if group is None else group
@@ -532,10 +565,10 @@ def check_rows_in_subspace(sub: CurvilinearReduction, gi: int, b: np.ndarray, wh
                             "(plan.subspace.symmetrize(field, coeffs)) or drop the declared symmetry")
 
 
-def reduced_lbvp_solve(plan, rhs: list, out: dict) -> list:
+def reduced_lbvp_solve(plan, rhs: list, out: dict, seen: Any = None) -> list:
     """LBVP in the subspace: one sparse LU per non-empty reduced group; the solution is written into
     every member of each kept orbit (all groups); residuals reported per group."""
-    import scipy.sparse.linalg as spla
+    from .equation_scale import equation_residual, solve_scaled
     sub = plan.subspace
     parts, residuals = [], []
     for gi, g in enumerate(plan.groups):
@@ -547,8 +580,11 @@ def reduced_lbvp_solve(plan, rhs: list, out: dict) -> list:
         check_rows_in_subspace(sub, gi, b_full, f"[{gm.label}] LBVP data")
         b = b_full[gm.row_index]
         A = gm.L.tocsc()
-        x = spla.splu(A).solve(b)
-        residuals.append((gm.label, float(np.linalg.norm(A @ x - b) / max(np.linalg.norm(b), 1e-300))))
+        nz: list = []
+        x = solve_scaled(A, b, gm, nz)
+        residuals.append((gm.label, equation_residual(A, x, b, gm, nz[0] if nz else None)))
+        if seen is not None:
+            seen.see(g, gm, x)
         parts.append(x)
     X = np.concatenate(parts) if parts else np.zeros(0, complex)
     for k, (xi, fl, fac) in enumerate(sub.scatter_maps([None] * len(plan.variables))):
@@ -588,6 +624,8 @@ def symmetry_breaking_check(plan, group=None, *, method: str = "dense", target: 
     ``matrices``: optional callable (reduction, group index) -> (L, M) for pencils assembled
     outside the plan (e.g. affine in a parameter); default: the plan's group matrices."""
     from ..solvers.evp import solve_dense, solve_sparse
+    from .plan import up_to_date
+    plan = up_to_date(plan)              # as eigenvalues(plan)
     sym = plan.problem.symmetry
     if sym is None:
         raise SymmetryError("symmetry_breaking_check: no symmetry subspace declared on the problem")

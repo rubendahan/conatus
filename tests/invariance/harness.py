@@ -566,10 +566,34 @@ class Record:
     error: str | None
     text: str = ""
     oracle: float | None = None   # error against the exact solution, when known
+    modes: tuple = ()             # EVP: (value in physical time, unresolved) of every mode, in order()
 
     @property
     def warning_cats(self) -> set:
         return {w.split(":", 1)[0] for w in self.warnings}
+
+
+#: the verdict explain() writes on the line of one listed mode of an EVP
+_MODE_LINE = re.compile(r"(, tail \S+) UNDER-RESOLVED$", re.M)
+LISTED = 6                        # modes that EVPResult.explain() lists
+
+
+def mode_flips(base: Record, var: Record, exact: bool) -> list[str]:
+    """The modes listed by the base run whose verdict (resolved or not) the variant does not repeat. explain() lists
+    the first LISTED modes, and the modes of a spectator take places there: the word in the text comes and goes with the
+    list, so each mode is found again by its value among ALL modes of the variant. Between N and N + 1 (not ``exact``) a
+    mode may cross the level: only "none of them is unresolved" is compared."""
+    if not var.modes:
+        return []
+    out, flags = [], ([], [])
+    for s, bad in base.modes[:LISTED]:
+        d = [abs(x - s) for x, _ in var.modes]
+        near = {f for (_, f), e in zip(var.modes, d, strict=True) if e <= min(d) + 1e-9 * abs(s)}
+        flags[0].append(bad)
+        flags[1].append(bad if bad in near else not bad)
+        if bad not in near:
+            out.append(f"mode {s:.6g}: {'unresolved' if bad else 'resolved'} -> {'resolved' if bad else 'unresolved'}")
+    return out if exact or any(flags[0]) != any(flags[1]) else []
 
 
 #: words whose clause names variables or data: such a clause about the spectator alone is its own
@@ -752,8 +776,10 @@ def run(ic: ICase) -> Record:
                 res = m.eigenvalues(ic.N, **ic.run.get("kw", {}))
                 order = res.order()
                 ns.update(res=res, head=int(order[0]) if len(order) else 0)
-                ns["text"] = res.explain()
+                ns["text"] = _MODE_LINE.sub(r"\1", res.explain())     # judged mode by mode (mode_flips)
                 vals = np.asarray(res.values)[order] / ic.tau
+                late = set(np.asarray(res.unresolved).tolist())
+                ns["modes"] = tuple((complex(x), int(i) in late) for x, i in zip(vals, order, strict=True))
                 answer["s0"] = complex(vals[0]) if vals.size else complex("nan")
                 ex = ic.run.get("exact")
                 if ex is not None and vals.size:
@@ -794,7 +820,7 @@ def run(ic: ICase) -> Record:
                     words |= {f"{key}/{w}" for w in words_of(note, ic)}
         if isinstance(ns.get("report"), str):
             words.add(ns["report"])
-    rec = Record(ic.tag, words, warns, numbers, notes, answer, error, text, oracle)
+    rec = Record(ic.tag, words, warns, numbers, notes, answer, error, text, oracle, ns.get("modes", ()))
     rec.trace = ns.get("trace", "")
     return rec
 
@@ -852,6 +878,7 @@ def judge(ic: ICase, base: Record, var: Record) -> Verdict:
     if var.error:
         return Verdict("refused", var.error, float("nan"), tol, set(), set(), set(), set())
     lost, gained = base.words - var.words, var.words - base.words
+    gained = gained | set(mode_flips(base, var, ic.exact))
     new_w, lost_w = var.warnings - base.warnings, base.warnings - var.warnings
     new_cats = {w.split(":", 1)[0] for w in new_w}
     if "UNDER-RESOLVED" in base.words and isinstance(base.numbers.get("stated tail"), float):
@@ -926,20 +953,6 @@ def signature(v: Verdict, var: Record) -> str:
 # being the finding's line in scratch/briefs/r051_pending.txt. One line per finding.
 # ================================================================================================
 KNOWN: list[tuple[str, str, str, str, str]] = [
-    # relative-to-the-largest skips (resolution.py small / small_data, the IVP run-time floor): a
-    # large spectator, a scaled equation or a large offset in a forcing silences the check of the
-    # others, with no warning
-    ("*", "*", "flip", r"gained=\[[^\]]*below # of the largest (data|unknown)", "7B-4"),
-    ("ivp/*", "*amp=1e+12*", "flip", r"lost=\[[^\]]*tail window|lostw=\[[^\]]*under-resolved", "7B-4"),
-    ("ivp/*", "*", "refused", r"IVP system a M \+ b L .* is numerically singular", "7B-7"),
-    ("lbvp/sincos/*", "*", "refused", r"SymmetryError|not equivariant", "7B-8"),
-    ("*", "*", "refused", r"RankError: (system refused before factorization|Newton iterate k=0)", "7B-9"),
-    ("lbvp/shell/*", "*unit*", "refused", r"has no lap\(u\) term", "D05H-1"),
-    ("lbvp/box2d/stokes", "*unit*", "refused", r"BoundaryConditionError: p (is declared as a pressure|enters only)",
-     "D05H-2"),
-    ("lbvp/box2d/stokes", "eqscale(0,1e-12)", "silent", r"", "D05H-3"),
-    ("nlbvp/cheb_cubic_robin", "*offset*", "refused", r"DiscretizationError: NCC|Newton iterate", "D05H-5"),
-    ("lbvp/compound/*", "*unit(u,1e+12)*", "flip", r"residual >1e-08", "D05H-6"),
 ]
 
 

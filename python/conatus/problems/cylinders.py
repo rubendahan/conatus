@@ -69,6 +69,20 @@ def pipe(*, Nphi: int, Nr: int, Nz: int, Lz: float, Re: float, pressure_gradient
                  reference=_MT2003)
 
 
+def _mode_period(k: float, where: str) -> float:
+    """The period 2 pi / k of a normal mode exp(i k z). The mode k = 0 does not depend on z and any
+    period holds it: 2 pi (it was a ZeroDivisionError). A negative, non-finite or non-numeric k is
+    refused, naming ``where``."""
+    from ..errors import check_real
+    k = check_real(k, "k", where, nonnegative=True)
+    return 2 * np.pi / k if k else 2 * np.pi
+
+
+def _axial_basis(z, k: float, where: str) -> ComplexFourier:
+    """The axial basis of a normal mode exp(i k z): 4 points, one period."""
+    return ComplexFourier(z, 4, (0, _mode_period(k, where)), dealias=1)
+
+
 @_renames("conatus.problems.cylinders:pipe_evp")
 def pipe_evp(*, N: int, Re: float, m: int, k: float) -> Ready:
     """Linear stability of Hagen–Poiseuille flow U0 = (1 - r^2) e_z, primitive variables.
@@ -80,8 +94,10 @@ def pipe_evp(*, N: int, Re: float, m: int, k: float) -> Ready:
 
     units of :func:`pipe` (Re = U_c R / nu). Eigenvalue s = growth rate + i frequency. Only the
     group ``plan.group(m, k)`` is meaningful: phi and z bases are ComplexFourier of sizes
-    2|m| + 4 and 4 (structural: they hold m and k), the z period is 2 pi / k. DiskBasis(r,
-    N), dealias 1 (linear; U0 is exact). No-slip tau placed by ``add_bc(..., into=0)``.
+    2|m| + 4 and 4 (structural: they hold m and k), the z period is 2 pi / k (2 pi for k = 0,
+    where s = -j^2/Re with j the zeros of the Bessel functions J_m and J_(m+1); for m = 0 this is
+    not the limit k -> 0: the axial flux is free at k = 0 and zero at any k > 0).
+    DiskBasis(r, N), dealias 1 (linear; U0 is exact). No-slip tau placed by ``add_bc(..., into=0)``.
 
     Validation reference: Meseguer & Trefethen (2003), J. Comput. Phys. 186,
     178, Table 1, Re = 1000. The eigenvalues s returned here at (m, k) = (1, 1) are the centre mode
@@ -94,7 +110,7 @@ def pipe_evp(*, N: int, Re: float, m: int, k: float) -> Ready:
     phi, r, z = cc["phi"], cc["r"], cc["z"]
     br = DiskBasis(r, N, 1.0, dealias=1)
     bphi = ComplexFourier(phi, 2 * abs(m) + 4, (0, 2 * np.pi), dealias=1)
-    bz = ComplexFourier(z, 4, (0, 2 * np.pi / k), dealias=1)
+    bz = _axial_basis(z, k, "pipe_evp()")
     D = Domain(cc, [bphi, br, bz])
     u, p = VectorField("u", D, dtype=complex), Field("p", D, dtype=complex)
     tp = Field("tp", Domain(cc, []), dtype=complex)            # pressure gauge
@@ -190,7 +206,8 @@ def taylor_couette_evp(*, N: int, Re: float, eta: float, mu: float, m: int, k: f
     equations of :func:`taylor_couette` (same units, u = 0 on both cylinders).
 
     Eigenvalue s = growth rate + i frequency. Only ``plan.group(m, k)`` is meaningful: phi and z
-    bases are ComplexFourier of sizes 2|m| + 4 and 4 (structural), z period 2 pi / k;
+    bases are ComplexFourier of sizes 2|m| + 4 and 4 (structural), z period 2 pi / k (2 pi for
+    k = 0, which needs m != 0: the mean group m = k = 0 is refused);
     AnnulusBasis(r, N), dealias 1 (linear; U0 = A r + B/r is resolved to round-off by the NCC
     expansion, see the plan's NCC report).
 
@@ -199,12 +216,19 @@ def taylor_couette_evp(*, N: int, Re: float, eta: float, mu: float, m: int, k: f
     Rev. E 48, 4444, Table I).
     Tutorial t08 finds 68.19 with N = 24 (tests/problems/test_problems_cylinders.py).
     """
+    if m == 0 and k == 0:
+        from ..errors import UnsupportedError
+        raise UnsupportedError(
+            "taylor_couette_evp(m=0, k=0): the mean group is not covered by this formulation",
+            why="there the wall conditions on u_r and the integral of div(u) are the same "
+                "statement, so its pencil is singular",
+            fix="m != 0 or k > 0")
     ri, ro, A, B = _couette_profile(eta, mu)
     cc = CylindricalCoordinates("phi", "r", "z")
     phi, r, z = cc["phi"], cc["r"], cc["z"]
     br = AnnulusBasis(r, N, (ri, ro), dealias=1)
     bphi = ComplexFourier(phi, 2 * abs(m) + 4, (0, 2 * np.pi), dealias=1)
-    bz = ComplexFourier(z, 4, (0, 2 * np.pi / k), dealias=1)
+    bz = _axial_basis(z, k, "taylor_couette_evp()")
     D = Domain(cc, [bphi, br, bz])
     Db = D.without(r)
     u, p = VectorField("u", D, dtype=complex), Field("p", D, dtype=complex)

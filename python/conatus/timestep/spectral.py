@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 
 from ..discretize.families import NEW_FAMILIES, family_of, has_family
+from ..discretize.param_keys import parameter_number
 from ..errors import ParameterError, SpectralError, UndeclaredVariableError
 from ..ir import expr as E
 from ..ir.bases import Basis, Chebyshev, ComplexFourier, RealFourier
@@ -119,6 +120,9 @@ class SpectralEvaluator:
         # array's memory (address, shape, strides, dtype) and rank; the array itself is kept in the
         # entry, so its memory cannot be freed and reused by another array during the call
         self._grid_memo: dict | None = None
+        #: values of the given factors on an unbounded axis (discretize/explicit_factors.py), set by the time stepper
+        self.factors: Any = None
+        self._params: Mapping[str, Any] = {}
 
     def explain(self) -> str:
         """Backend, bases with their dealiased grids, and the counters (every key object has one: this one, which evaluates F, had none)."""
@@ -330,7 +334,7 @@ class SpectralEvaluator:
         cache of sub-expressions and grids shared by all of them: a node or a grid common to two
         right-hand sides is computed once. Each result is the one ``evaluate`` gives, bit for bit
         (the same operations on the same data; tests/timestep/test_rhs_fast_paths.py)."""
-        params = dict(params or {})
+        self._params = params = dict(params or {})
         cache: dict[E.Expr, np.ndarray] = {}
 
         def ev(x: E.Expr) -> np.ndarray:
@@ -399,7 +403,7 @@ class SpectralEvaluator:
                     fix=f"give it a value, Parameter('{x.name}', ...), or pass "
                         f"discretize(pb, params={{'{x.name}': ...}}); a time-dependent parameter "
                         "is declared with IVPSolver(..., time_parameter='t')")
-            return self._scalar(v)
+            return self._scalar(parameter_number(v, x.name))
         if isinstance(x, E.Constant):
             if x.rank:
                 return self.xp.zeros(_ncomp_shape(x) + (1,) * self.ndim)
@@ -430,14 +434,13 @@ class SpectralEvaluator:
                 if not fields:
                     return self._scalar(s)
                 return s * ev(fields[0])
-            return s * self._product([ev(a) for a in fields], [a.rank for a in fields], r,
+            return s * self._product([self._on_grid(a, ev) for a in fields], [a.rank for a in fields], r,
                                      outer=False)
         if isinstance(x, (E.Dot, E.Outer)):
             a, b = x.args
-            A, B = ev(a), ev(b)
+            ga, gb = self._on_grid(a, ev), self._on_grid(b, ev)
             if isinstance(x, E.Outer):
-                return self._product([A, B], [a.rank, b.rank], r, outer=True)
-            ga, gb = self.to_grid(A, a.rank), self.to_grid(B, b.rank)
+                return self._product([ga, gb], [a.rank, b.rank], r, outer=True)
             dim = a.tensorsig[-1].dim
             out = 0
             for i in range(dim):
@@ -452,7 +455,7 @@ class SpectralEvaluator:
         # cartesian_cross_table: e_x x e_y = e_z for coordinates named x, y, z)
         from ..ir.expr_algebra import cartesian_cross_table
         a, b = x.args
-        ga, gb = self.to_grid(ev(a), 1), self.to_grid(ev(b), 1)
+        ga, gb = self._on_grid(a, ev), self._on_grid(b, ev)
         terms: dict = {}
         for (i, j), (k, sg) in cartesian_cross_table(a.tensorsig[0]).items():
             t = sg * (ga[i] * gb[j])
@@ -507,33 +510,18 @@ class SpectralEvaluator:
         """Power, pointwise function or conjugate, on the dealiased grid."""
         r = x.rank
         if isinstance(x, E.Power):
-            g = self.to_grid(self._full(ev(x.args[0]), x.args[0]), r)
+            g = self._on_grid(x.args[0], ev)
             self.n_products += 1
-            out = g ** x.exponent
-            # a negative or fractional power of a field that vanishes somewhere is inf/nan on the
-            # grid: refused like a pointwise function (a positive integer power of finite values
-            # cannot overflow to it here, so no device synchronisation is added for u**2)
-            e = x.exponent                # numeric; a complex exponent is checked as well
-            whole = isinstance(e, (int, float, np.integer, np.floating)) and e >= 0 \
-                and float(e).is_integer()
-            if not whole and not bool(self.xp.all(self.xp.isfinite(out))):
-                raise SpectralError(f"{x}: non-finite values on the grid (refused, not clipped)")
+            out = self._power(x, g)
             return self.to_coeffs(out, r)
         if isinstance(x, E.UnaryFunction):
             # pointwise function on the (dealiased) grid; not alias-free (declared by the IR node)
-            g = self.to_grid(self._full(ev(x.args[0]), x.args[0]), r)
+            g = self._on_grid(x.args[0], ev)
             self.n_products += 1
-            if E.is_user_function(x.func):
-                # the user's function (pointwise()), on a copy: the grid may be shared (to_grid)
-                out = self.xp.asarray(x.numpy_func(g.copy() if self._grid_memo is not None else g))
-            else:
-                out = getattr(self.xp, x.numpy_func.__name__)(g)
-            if not bool(self.xp.all(self.xp.isfinite(out))):
-                raise SpectralError(f"{x}: non-finite values on the grid (refused, not clipped)")
+            out = self._function(x, g)
             return self.to_coeffs(out, r)
         # isinstance(x, E.Conj): the remaining type of this family
-        g = self.to_grid(self._full(ev(x.args[0]), x.args[0]), r)
-        return self.to_coeffs(self.xp.conj(g), r)
+        return self.to_coeffs(self.xp.conj(self._on_grid(x.args[0], ev)), r)
 
     # GPU helpers: 1D operators as small dense matrices, built once by applying the NumPy
     # reference operator to unit vectors (same conventions by construction)
@@ -598,10 +586,58 @@ class SpectralEvaluator:
         B2 = B.reshape((1,) * ra + B.shape)
         return A2 * B2
 
-    def _product(self, arrays, ranks, rank_out, outer: bool) -> np.ndarray:
-        xp = self.xp
-        grids = [self.to_grid(xp.asarray(a).reshape(xp.asarray(a).shape + (1,) * (ra + self.ndim - xp.asarray(a).ndim)),
-                              ra) for a, ra in zip(arrays, ranks, strict=True)]
+    def _on_grid(self, x: E.Expr, ev: Any) -> Any:
+        """Values of ``x`` on the dealiased grid, for a product or a pointwise function. On an unbounded axis the known part
+        is taken from the given functions, never from their coefficients (discretize/explicit_factors.py)."""
+        if self.factors is not None:
+            if self.factors.holds(x):
+                return self.factors.values(x, ev, self._params)
+            if isinstance(x, E.Add):
+                parts = [self._on_grid(a, ev) for a in x.args]
+                out = parts[0]
+                for p in parts[1:]:
+                    out = out + p
+                return out
+            if isinstance(x, E.Mul):
+                fields = [a for a in x.args if not self._is_scalar_const(a)]
+                if len(fields) == 1:
+                    s = 1.0
+                    for a in x.args:
+                        s = s * ev(a) if a is not fields[0] else s
+                    return s * self._on_grid(fields[0], ev)
+            if isinstance(x, E.UnaryFunction):
+                return self._function(x, self._on_grid(x.args[0], ev))
+            if isinstance(x, E.Power):
+                return self._power(x, self._on_grid(x.args[0], ev))
+        return self.to_grid(self._full(ev(x), x), x.rank)
+
+    def _power(self, x: E.Power, g: Any) -> Any:
+        """The power ``x`` of the grid values ``g``."""
+        out = g ** x.exponent
+        # a negative or fractional power of a field that vanishes somewhere is inf/nan on the
+        # grid: refused like a pointwise function (a positive integer power of finite values
+        # cannot overflow to it here, so no device synchronisation is added for u**2)
+        e = x.exponent                # numeric; a complex exponent is checked as well
+        whole = isinstance(e, (int, float, np.integer, np.floating)) and e >= 0 \
+            and float(e).is_integer()
+        if not whole and not bool(self.xp.all(self.xp.isfinite(out))):
+            raise SpectralError(f"{x}: non-finite values on the grid (refused, not clipped)")
+        return out
+
+    def _function(self, x: E.UnaryFunction, g: Any) -> Any:
+        """The pointwise function ``x`` of the grid values ``g``."""
+        if E.is_user_function(x.func):
+            # the user's function (pointwise()), on a copy: the grid may be shared (to_grid)
+            out = x.numpy_func(g.copy() if self._grid_memo is not None else g)
+            out = parameter_number(self.xp.asarray(out), x)
+        else:
+            out = getattr(self.xp, x.numpy_func.__name__)(g)
+        if not bool(self.xp.all(self.xp.isfinite(out))):
+            raise SpectralError(f"{x}: non-finite values on the grid (refused, not clipped)")
+        return out
+
+    def _product(self, grids, ranks, rank_out, outer: bool) -> np.ndarray:
+        """The coefficients of the product of values on the dealiased grid."""
         if outer:
             out, ro = grids[0], ranks[0]
             for g, rg in zip(grids[1:], ranks[1:], strict=True):

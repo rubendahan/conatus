@@ -12,6 +12,7 @@ from ..ir import (EVP, IVP, CartesianCoordinates, Chebyshev, ComplexFourier, Dom
                   dot, dt, grad, integ, interp, lap, lift, outer, unit_vector)
 from .._deprecation import renames as _renames   # not a public name of this module (V5)
 from .._deprecation import former_names as _former_names
+from ..discretize.divergence_tau import stabilize
 from ._ready import Ready, ready
 
 __all__ = ["rayleigh_benard", "rayleigh_benard_evp", "rotating_shell_convection",
@@ -60,6 +61,7 @@ def rayleigh_benard(*, Nx: int, Nz: int, Lx: float, Ra: float, Pr: float,
     pb.add_equation((interp(u, z, "left"), 0))                # no slip
     pb.add_equation((interp(u, z, "right"), 0))
     pb.add_equation((integ(p), 0))
+    stabilize(pb, 0, 2, u, dot(ez, lift(tu2, bz, -1)), [bx, bz])
     return ready(pb, [Ra_, Pr_], [bx, bz], None,
                  notes="Start from the conduction state T = -z plus a perturbation "
                        "(solver.set_state({T: lambda X, Z: -Z + ...})).",
@@ -109,6 +111,7 @@ def rayleigh_benard_evp(*, N: int, Ra: float, Pr: float, k: float) -> Ready:
     for f in (u, w, T):                                        # rigid, fixed-temperature plates
         pb.add_equation((interp(f, z, "left"), 0))
         pb.add_equation((interp(f, z, "right"), 0))
+    stabilize(pb, 0, 2, w, lift(tw2, bz, -1), [bz], mode=(u,))
     return ready(pb, [Ra_, Pr_, k_], [bz], None,
                  notes="Eigenvalue s = growth rate in thermal-diffusion units.",
                  reference=_RB_REFERENCE)

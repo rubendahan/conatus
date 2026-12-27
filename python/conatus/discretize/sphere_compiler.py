@@ -7,7 +7,7 @@ coefficients (NCC). The rules are listed in the docstring of ``conatus.discretiz
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import scipy.sparse as sp
@@ -15,9 +15,11 @@ import scipy.sparse as sp
 from ..ir import expr as E
 from .compiler import DiscretizationError
 from .curvilinear_common import const_value
+from .param_keys import parameter_number
+from .projection import WholeProducts, wider
 from .sphere_eval import comps
 from .sphere_ops import cross_table, spin_of
-from .sphere_blocks import _SQ2, SphereGroup, _Ent, _relabel, _sum_blocks
+from .sphere_blocks import SphereGroup, _Ent, _relabel, _sum_blocks
 
 if TYPE_CHECKING:
     from .sphere_plan import SpherePlan
@@ -29,11 +31,13 @@ __all__: list[str] = []
 # compiler (one group)
 # ----------------------------------------------------------------------------------------------
 
-class _SphereCompiler:
-    def __init__(self, plan: SpherePlan, group: SphereGroup) -> None:
+class _SphereCompiler(WholeProducts):
+    def __init__(self, plan: SpherePlan, group: SphereGroup, extra: int = 0, cut: bool = False) -> None:
         self.P, self.g, self.m = plan, group, group.m
         self.S = plan.space
-        self.ops = plan.space.ops
+        # ``extra`` radial rows per degree, cut by the assembly (projection.py); none on S2
+        self.ops, self.extra = wider(plan.space.ops, extra), extra
+        self.cut = cut
         self.nc = plan.space.nc
         self.vars = frozenset(plan.variables)
         self.mode = "L"
@@ -51,7 +55,7 @@ class _SphereCompiler:
                 ok = lambda ell: S.valid_reg(self.m, comp, ell)       # noqa: E731
             else:
                 ok = lambda ell: ell >= max(abs(self.m), abs(s))      # noqa: E731
-            self._lay[key] = [(ell, S.rsize(ell) if (bulk and not S.s2) else 1)
+            self._lay[key] = [(ell, S.rsize(ell) + self.extra if (bulk and not S.s2) else 1)
                               for ell in self.g.ells if ok(ell)]
         return self._lay[key]
 
@@ -171,7 +175,7 @@ class _SphereCompiler:
         v = self.P.params.get(p.name, p.value)
         if v is None:
             raise DiscretizationError(f"parameter {p.name} has no value")
-        return v
+        return parameter_number(v, p.name)
 
     def _const(self, f: E.Expr):
         return const_value(f, self._param)
@@ -218,7 +222,7 @@ class _SphereCompiler:
                 out[c] = self.add([p[c] for p in parts if c in p], c)
             return out
         if isinstance(x, E.Mul):
-            return self._mul(x)
+            return self._product_rule(x, self._mul)
         if isinstance(x, (E.Gradient, E.Divergence, E.Laplacian, E.Curl)):
             inner = self._c(x.args[0])
             if self.S.ball:
@@ -250,8 +254,15 @@ class _SphereCompiler:
         if isinstance(x, E.Lift):
             return self._lift(x)
         if isinstance(x, (E.Dot, E.Cross, E.Outer)):
-            return self._product(x)
+            return self._product_rule(x, self._product)
         raise DiscretizationError(f"cannot discretize node {type(x).__name__} ('{x}') on a spherical domain")
+
+    def _varies_on(self, dom: Any) -> bool:
+        return self.S.bulk(dom)
+
+    def _cut(self, e: _Ent) -> _Ent:
+        kept = [np.arange(n) < n - self.extra for _, n in self.lay(e.comp, True)] if e.bulk else []
+        return e.map(sp.diags(np.concatenate(kept), dtype=float)) if kept else e
 
     def _need_bulk(self, e: _Ent, x: E.Expr) -> None:
         if not e.bulk:
@@ -315,8 +326,11 @@ class _SphereCompiler:
             A = self.bd((2,) + c, True, c, True,     # bd calls f eagerly; e bound for clarity
                         lambda ell, no, ni, e=e: self.ops.dr(e.level, self._p(e, x), no)[0])
             put((2,) + c, e.map(A, comp=(2,) + c, level=e.level + 1, p=self._p(e, x) + 1))
-        if not S.s2:                                   # frame terms, index by index
-            for c in inner:
+        if inner and not S.s2:                         # frame terms, index by index
+            # over every component c, not only those of ``inner``: a product keeps no component that is
+            # zero, and a radial vector (a*grad(q) at l = 0, V*q with V along e_r) gives the angular
+            # entries of its gradient, hence the 2/r of its divergence, without having any itself
+            for c in [*inner, *(c for c in comps(len(next(iter(inner))), self.nc) if c not in inner)]:
                 for i, t in enumerate(c):
                     rep = lambda j, c=c, i=i: c[:i] + (j,) + c[i + 1:]      # noqa: E731
                     one = lambda ell: 1.0                          # noqa: E731
@@ -522,10 +536,15 @@ class _SphereCompiler:
         full = {S.phi, S.theta} | (set() if S.s2 else {S.r})
         if coords != full:
             raise DiscretizationError(f"'{x}': on a spherical domain integ() is over the whole domain")
-        e = self._c(x.args[0])[()]
+        e = self._c(x.args[0]).get(())
+        if e is None:                                   # identically zero (a product whose terms cancel)
+            return {}
         if not e.bulk:
             raise DiscretizationError(f"'{x}': integral of a quantity without the full dependence")
-        ang = 2 * np.pi * _SQ2                          # int dOmega Phi_0^{0,0} = 2 pi sqrt(2)
+        # the l = 0 coefficient c is the function c Phi_0 = c / sqrt(2): its integral over the angles is
+        # 2 pi sqrt(2) c. The result has no theta, so its coefficient is its value times sqrt(2) (sphere_eval,
+        # Layouts): 4 pi c. Writing the value itself divided every integral by sqrt(2)
+        ang = 4 * np.pi
 
         def f(ell, no, ni):
             if self.m != 0 or ell != 0:
@@ -548,8 +567,8 @@ class _SphereCompiler:
             raise DiscretizationError(f"'{x}': the lifted quantity depends on r")
         out = {}
         for c, e in inner.items():
-            A = self.bd(c, True, c, False,
-                        lambda ell, no, ni: sp.csr_matrix(self.ops.lift_col(level, x.n, no)[:, None]))
+            A = self.bd(c, True, c, False, lambda ell, no, ni: sp.csr_matrix(
+                np.pad(S.ops.lift_col(level, x.n, no - self.extra), (0, self.extra))[:, None]))
             # the lifted function is r^-lam C^(lam)_{N+n} on the shell (Dedalus's derivative basis
             # of level lam, held at p = lam: an r^lam-multiplied row takes the bare column) and
             # rho^k Q_{N_l+n}^(lam, k+1/2) in the ball
@@ -639,7 +658,9 @@ class _SphereCompiler:
                     if S.ball:
                         if cc != () or set(per_l) != {0}:
                             raise DiscretizationError(f"ball: only spherically symmetric scalar "
-                                                      f"coefficients are implemented ('{f}')")
+                                                      f"coefficients are implemented ('{f}')"
+                                                      + ("; write lap(u) + dot(grad(log(rho)), grad(u)) as div(rho*grad(u))/rho"
+                                                         if cc else ""))
                         leg = self.P.ball_ncc_legendre(f)
 
                         def fb(ell, no, ni, e=e, uc=uc, leg=leg):

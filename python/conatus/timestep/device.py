@@ -12,12 +12,13 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from ..runtime.banded import solve_operand
+from ..runtime.banded import DeviceAccuracy, solve_operand
 from .shared_factors import SharedFactor
-from .system import GlobalSystem
+from .spread_probe import bordered_probes
+from .system import FACTOR_CACHE_SIZE, FactorCache, GlobalSystem
 from ..errors import OptionError
 
-__all__ = ["DeviceSystem", "DeviceCsr", "index_map"]
+__all__ = ["DeviceSystem", "DeviceCsr", "DeviceFactorCache", "band_batch", "index_map"]
 
 _CSR_SRC = r"""
 #include <cupy/complex.cuh>
@@ -106,6 +107,78 @@ class DeviceCsr:
 
 
 
+class DeviceFactorCache(FactorCache):
+    """The factors on the device, bounded as those of the CPU (:class:`FactorCache`): a run with a variable step kept
+    every one until the card was full. The solves already sent to the device end before the oldest factors go, and
+    their memory is returned to the card (the core keeps freed blocks and uses them again at their exact size only,
+    which can change with the step). ``used``: a dict that notes the factors asked for, for a captured graph."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.used: dict | None = None
+
+    def get(self, key, default=None):
+        """As :meth:`FactorCache.get`, noted in ``used``."""
+        f = super().get(key, default)
+        if self.used is not None and f is not None:
+            self.used[key] = f
+        return f
+
+    def __setitem__(self, key, value) -> None:
+        full = len(self) >= FACTOR_CACHE_SIZE and key not in self
+        if full:
+            import cupy as cp
+            cp.cuda.get_current_stream().synchronize()
+        super().__setitem__(key, value)
+        if self.used is not None:
+            self.used[key] = value
+        if full:
+            from ..runtime import cuda
+            cuda.pool_trim()
+
+    def clear(self) -> None:
+        """Every factor dropped, and its memory returned to the card."""
+        had = len(self) > 0
+        if had:
+            import cupy as cp
+            cp.cuda.get_current_stream().synchronize()
+        super().clear()
+        if had:
+            from ..runtime import cuda
+            cuda.pool_trim()
+
+
+def band_batch(cp, cuda, levers: str, *args, **kw):
+    """cuda.BandedBatch, retried once after returning the cached free blocks of CuPy and of the core to the driver
+    when a cudaMalloc of the core runs out of memory (CuPy retries its own allocations that way; the core's did not, so
+    cached blocks could make a factorization fail). ``levers``: what the message of a real shortage names."""
+    try:
+        return cuda.BandedBatch(*args, **kw)
+    except (RuntimeError, MemoryError) as err:
+        if "out of memory" not in str(err).lower():
+            raise
+        pool = cp.get_default_memory_pool()
+        freed = pool.free_bytes() + cuda.pool_stats()["cached_bytes"]
+        cp.cuda.get_current_stream().synchronize()
+        pool.free_all_blocks()
+        cuda.pool_trim()
+        try:
+            return cuda.BandedBatch(*args, **kw)
+        except (RuntimeError, MemoryError) as err2:
+            if "out of memory" not in str(err2).lower():
+                raise
+            # a real shortage: say so with the numbers
+            free, total = cp.cuda.runtime.memGetInfo()
+            raise MemoryError(
+                f"out of device memory factoring a batch, also after returning "
+                f"{freed / 2**30:.2f} GiB of cached blocks to the driver (device: "
+                f"{free / 2**30:.2f} of {total / 2**30:.2f} GiB free; CuPy pool "
+                f"{pool.used_bytes() / 2**30:.2f} GiB in use; core pool "
+                f"{cuda.pool_stats()['live_bytes'] / 2**30:.2f} GiB live). Plan the memory first "
+                "(conatus.runtime.memory.memory_report)"
+                + (f" and use the declared levers ({levers})." if levers else ", or lower the resolution.")) from err2
+
+
 def index_map(cp, a):
     """Integer index map on the device as int32 when every index fits (half the bytes of int64;
     ~1 GiB of maps at the this case's (640, 64, 192)), else unchanged."""
@@ -161,7 +234,8 @@ class DeviceSystem:
                          for sel in host._col_sel]
         self._row_sel = {key: (index_map(cp, sel), index_map(cp, host.rows_flat[sel]))
                          for key, sel in host._row_sel.items()}
-        self._factors: dict = {}
+        self._factors = DeviceFactorCache()
+        self.accuracy = DeviceAccuracy()
         self._conv: dict = {}
         # compact_factors (opt-in, declared in explain()): after each factorization,
         # build the transposed level schedule and release the band LU, keeping the factors only
@@ -264,19 +338,33 @@ class DeviceSystem:
         f = self._factors.get(key)
         if f is None:
             f = []
-            for idx, _, _ in self.host._buckets:
+            due = self.accuracy.due(*key)          # judged on the CPU at the first step and when dt moves
+            errors: list = []
+            labels: list = []
+            probed: list = []
+            spreads = iter(self.host.bucket_spreads())
+
+            def check(mats, nb, dtype, names, cols, spread) -> None:
+                if due:
+                    probed.extend(bordered_probes(mats, spread, range(nb), dtype, False, names))
+                    errors.extend(self.accuracy.factor_errors(mats, range(nb), dtype, labels=names, pivot=self.pivot,
+                                                              unknowns=self.host.column_unknowns(cols)))
+                    labels.extend(names)
+            for idx, _, cols in self.host._buckets:
                 mats = []
                 for i in idx:
                     s = self.slots[i]
                     mats.append((a * s.M + b * s.L).tocsr()[s.rperm][:, s.cperm].astype(self.dtype))
+                check(mats, self.slots[idx[0]].n_border, self.dtype, [self.slots[i].label for i in idx], cols, next(spreads))
                 f.append(self._batch(mats, list(range(self.slots[idx[0]].n_border)),
                                      pivot=self.pivot, dtype=self.dtype,
                                      level_schedule=self.level_schedule,
                                      level_merge=self.level_merge))
-            for idx, *_ in self.host._cbuckets:
+            for idx, _rc, _rs, cc, _cs in self.host._cbuckets:
                 czs = [self.slots[i].cz for i in idx]
                 mats = [(a * cz.M + b * cz.L).tocsr()[cz.rperm][:, cz.cperm].astype(np.complex128)
                         for cz in czs]
+                check(mats, czs[0].n_border, np.complex128, [self.slots[i].label for i in idx], cc, next(spreads))
                 f.append(self._batch(mats, list(range(czs[0].n_border)),
                                      pivot=self.pivot, dtype=np.complex128,
                                      level_schedule=self.level_schedule,
@@ -284,16 +372,23 @@ class DeviceSystem:
             # complex modes: buckets equal up to signs share the factors of their partner
             # (host._zbucket_matrices checks it exactly; timestep/shared_factors.py)
             base = len(f)
-            for mats, nb, shared in self.host._zbucket_matrices(a, b):
+            for (keys, _rows, zcols, *_rest), (mats, nb, shared) in zip(self.host._zbuckets,
+                                                          self.host._zbucket_matrices(a, b), strict=True):
+                spread = next(spreads)
                 if shared is not None:
                     f.append(SharedFactor(shared.primary, self.cp.asarray(shared.dr),
                                           self.cp.asarray(shared.dc)))
                     continue
+                check(mats, nb, np.complex128, [self.slots[i].label for i, _ in keys], zcols[0], spread)
                 f.append(self._batch(mats, list(range(nb)),
                                      pivot=self.pivot, dtype=np.complex128,
                                      level_schedule=self.level_schedule,
                                      level_merge=self.level_merge))
             self.host._share_log(key, f[base:])
+            self.host.check_weak_levels(a, b)
+            if due:
+                self.accuracy.judge(errors, labels, *key)
+                self.accuracy.tell_probed(probed, len(labels), step=(a, b))
             self._factors[key] = f
         return f
 
@@ -311,33 +406,8 @@ class DeviceSystem:
         return bb
 
     def _batch_alloc(self, *args, **kw):
-        """cuda.BandedBatch, retried once after returning CuPy's cached free blocks to the driver
-        when the core pool's cudaMalloc runs out of memory (CuPy retries its own allocations that
-        way; the core's did not, so blocks cached by CuPy could make a factorization fail)."""
-        try:
-            return self._cuda.BandedBatch(*args, **kw)
-        except (RuntimeError, MemoryError) as err:
-            if "out of memory" not in str(err).lower():
-                raise
-            pool = self.cp.get_default_memory_pool()
-            freed = pool.free_bytes()
-            pool.free_all_blocks()
-            try:
-                return self._cuda.BandedBatch(*args, **kw)
-            except (RuntimeError, MemoryError) as err2:
-                if "out of memory" not in str(err2).lower():
-                    raise
-                # a real shortage: say so with the numbers
-                free, total = self.cp.cuda.runtime.memGetInfo()
-                st = self._cuda.pool_stats()
-                raise MemoryError(
-                    f"DeviceSystem: out of device memory factoring a batch, also after returning "
-                    f"{freed / 2**30:.2f} GiB of CuPy's cached blocks to the driver (device: "
-                    f"{free / 2**30:.2f} of {total / 2**30:.2f} GiB free; CuPy pool "
-                    f"{pool.used_bytes() / 2**30:.2f} GiB in use; core pool "
-                    f"{st['live_bytes'] / 2**30:.2f} GiB live). Plan the memory first "
-                    "(conatus.runtime.memory.memory_report) and use the declared levers "
-                    "(complexify, compact_factors, use_solve_device).") from err2
+        """:func:`band_batch` with the levers of this system."""
+        return band_batch(self.cp, self._cuda, "complexify, compact_factors, use_solve_device", *args, **kw)
 
     def solve(self, a: float, b: float, rhs):
         """Solve (a M + b L) x = rhs on the device (on the solve device if one is set)."""
@@ -469,6 +539,7 @@ class DeviceSystem:
         cp = self.cp
         rhs = solve_operand(rhs, self.dtype, "DeviceSystem.solve_transpose", cp)
         f = self._factor(a, b)
+        self.accuracy.tell_probed(adjoint=True)
         x = (cp.zeros if self._zbuckets else cp.empty)(self.n, dtype=self.dtype)
         stream = int(cp.cuda.get_current_stream().ptr)
         nr, nc = len(self._buckets), len(self._cbuckets)
@@ -562,7 +633,8 @@ class DeviceSystem:
                    f"{getattr(self, '_home', 0)})" if self.solve_device is not None else "")
                 + "\n  solves: gather/scatter fused in the solve kernel, independent buckets on "
                 + ("concurrent streams, " if getattr(self, "concurrent", True) else "one stream, ")
-                + self._explain_solve_kernels())
+                + self._explain_solve_kernels()
+                + (f"\n  {note}" if (note := self.accuracy.explain()) else ""))
 
     def _explain_solve_kernels(self) -> str:
         """Which solve kernel the factored batches actually use. A batch may fall back to the band

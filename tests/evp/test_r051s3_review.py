@@ -32,7 +32,7 @@ COMPLEX = (np.array([[1.0 + 0.05j, -0.5j], [0.3, 1.0j]]), REAL[1])              
 
 def _fake(half, opposite=None, flat=REAL):
     def comp(vals):
-        return NS(solve=lambda **v: NS(values=np.asarray(vals, complex)),
+        return NS(_solve=lambda values: NS(values=np.asarray(vals, complex)),
                   admissible=lambda rc, values, select, growth=None: (np.ones(rc.values.size, bool), ""),
                   matrices=lambda **v: flat)
     comps = {0.5: comp(half), -1.0: None if opposite is None else comp(opposite), 0.0: comp([])}

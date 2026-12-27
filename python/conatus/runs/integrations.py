@@ -895,13 +895,15 @@ def _call_args(fn: Callable, argsd: Mapping[str, Any]) -> tuple[tuple, dict]:
 
 def _max_abs_diff(x: np.ndarray, y: np.ndarray) -> float:
     """Largest |x - y| of numeric arrays: integers and booleans (as 0 and 1) subtracted as Python
-    integers, so that no fixed-width type wraps."""
+    integers, so that no fixed-width type wraps. A NaN or an inf against anything else is infinitely
+    far (a NaN here was left out of the maxima taken of it, which read 0)."""
     x, y = (a.astype(np.int8) if a.dtype.kind == "b" else a for a in (x, y))
     if x.dtype.kind in "iu" and y.dtype.kind in "iu":
         return float(np.max(np.abs(x.astype(object) - y.astype(object))))
     with np.errstate(invalid="ignore"):
         diff = np.abs(x.astype(np.result_type(x, y)) - y)
-    return float(np.max(np.where(np.isnan(x) & np.isnan(y), 0.0, diff)))
+    diff = np.where((x == y) | (np.isnan(x) & np.isnan(y)), 0.0, diff)
+    return float(np.max(np.where(np.isnan(diff), np.inf, diff)))
 
 
 def _same(a: Any, b: Any) -> tuple[bool, float]:

@@ -120,6 +120,7 @@ def unstable_left_subspace(J, M, *, unstable_tol: float, where: str) -> np.ndarr
     ``pencil_spectrum`` (a root that only the rank rule calls infinite is not counted)."""
     import scipy.linalg as sla
 
+    from .._kernels.pencil import unit_size
     from ..bifurcation.equilibria import pencil_spectrum
     Jd, Md = _dense(J), _dense(M)
     if np.iscomplexobj(Jd) and np.any(Jd.imag) or np.iscomplexobj(Md) and np.any(Md.imag):
@@ -131,9 +132,7 @@ def unstable_left_subspace(J, M, *, unstable_tol: float, where: str) -> np.ndarr
     unstable = values[values.real > unstable_tol]
     if unstable.size == 0:
         return np.zeros((n, 0))
-    nJ, nM = float(np.abs(Jd).max(initial=0.0)), float(np.abs(Md).max(initial=0.0))
-    nJ, nM = nJ if nJ > 0 else 1.0, nM if nM > 0 else 1.0
-    J1, M1 = Jd / nJ, Md / nM
+    J1, M1, nJ, nM = unit_size(Jd, Md)
     r = np.maximum(np.abs(J1).max(axis=1, initial=0.0), np.abs(M1).max(axis=1, initial=0.0))
     r = np.where(r > 0, r, 1.0)
     Je, Me = J1 / r[:, None], M1 / r[:, None]

@@ -33,6 +33,7 @@ import scipy.linalg as sla
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from .._kernels.pencil import norm1
 from ..errors import InputTypeError, OptionError
 
 __all__ = ["Operator", "Pencil", "HillBlocksOperator", "MatrixFunction", "as_operator",
@@ -137,12 +138,6 @@ def _factor(A, z: complex):
     return _DenseLU(A, z)
 
 
-def _norm1(A) -> float:
-    if sp.issparse(A):
-        return float(abs(A).sum(axis=0).max()) if A.nnz else 0.0
-    return float(np.linalg.norm(np.atleast_2d(A), 1))
-
-
 class Operator:
     """Interface of an operator ``T(z)`` for :mod:`conatus.contour` (see the module docstring).
 
@@ -214,7 +209,7 @@ class Pencil(Operator):
         self.determinant = ("a polynomial in z (no pole: P = 0), read off the "
                             f"{'sparse (SuperLU)' if self.sparse else 'dense'} LU as unit phase "
                             "and log modulus with both permutation signs")
-        self._nL, self._nM = _norm1(self.L), _norm1(self.M)
+        self._nL, self._nM = norm1(self.L), norm1(self.M)
         Mr = sp.csr_matrix(self.M) if self.sparse else self.M
         self.degree = int(np.count_nonzero(np.diff(Mr.indptr))) if self.sparse else int(
             np.count_nonzero(np.any(Mr != 0, axis=1)))
@@ -316,7 +311,7 @@ class MatrixFunction(Operator):
 
     def scale(self, z):
         """``max(||T(z)||_1, reference)``: never the vanishing norm of a scalar at its root."""
-        return max(_norm1(self.matrix(z)), self.reference)
+        return max(norm1(self.matrix(z)), self.reference)
 
 
 class HillBlocksOperator(Operator):
@@ -402,8 +397,8 @@ class HillBlocksOperator(Operator):
 
     def scale(self, z):
         """An upper bound of ``||M(z)||_1`` (largest diagonal block plus couplings), floored by ``reference``."""
-        cpl = sum(_norm1(C) for C in self.H.C.values())
-        own = max(_norm1(self.H.diag(z, n)) for n in self.H.harmonics) + cpl
+        cpl = sum(norm1(C) for C in self.H.C.values())
+        own = max(norm1(self.H.diag(z, n)) for n in self.H.harmonics) + cpl
         return max(own, self.reference)
 
 

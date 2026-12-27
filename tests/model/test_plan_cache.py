@@ -6,6 +6,7 @@ resolution, the dealiasing, an equation, a condition, given data (also when a ca
 changed). The time stepper (scheme, dt) is always new.
 """
 import pickle
+import warnings
 
 import numpy as np
 import pytest
@@ -134,6 +135,35 @@ def test_given_data_changes_invalidate(assemblies):
     assert assemblies["n"] > n1 and "operators reused" not in s3.explain()
     assert not np.array_equal(T1, T3)
     np.testing.assert_array_equal(T3, heat_run(heat(lambda z: 3.0 * (1 + z)))[1])
+
+
+def test_the_judgement_of_the_coefficients_is_reused_and_still_speaks(assemblies):
+    """The group assembled again with its coefficients at rounding distance is kept with the operators; the
+    warning is given at every simulate(), and new data are judged again."""
+    from conatus.errors import CorrectnessWarning
+    D = {"d": 28.0}
+    m = cn.Model(cn.Box(z=cn.walls(0.0, 1.0)), name="quotient")
+    m.scalar("T")
+    m.given("rho", lambda z: np.exp(-D["d"] * z))
+    m.equations("dt(T) - lap(T) + dz(rho)/rho*T = 0")
+    m.at("walls", T=0)
+
+    def simulate(dt):
+        before = assemblies["n"]
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            m.simulate(N=64, scheme="SBDF2", dt=dt)
+        return assemblies["n"] - before, [str(x.message) for x in w if issubclass(x.category, CorrectnessWarning)]
+    n1, first = simulate(1e-3)
+    n2, second = simulate(1e-3)
+    assert n1 >= 3 and n2 == 0, (n1, n2)
+    assert len(first) == 1 and "moves T" in first[0] and second == first
+    n3, other = simulate(1e-2)                         # the operators do not depend on dt, the estimate does
+    assert n3 == 0 and len(other) == 1 and "moves T" in other[0]
+    D["d"] = 1.0                                       # same function, new data: judged again, and silent
+    n4, silent = simulate(1e-3)
+    assert n4 >= 3 and not silent, (n4, silent)
+    assert simulate(1e-3) == (0, [])
 
 
 def test_two_live_simulations_do_not_share_matrices(assemblies):

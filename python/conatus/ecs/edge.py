@@ -21,7 +21,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from ..errors import OptionError, check_count
+from ..errors import NumericalError, OptionError, check_count, check_real, require_finite
 
 __all__ = ["EdgeTracker", "ThresholdBisection", "UndecidedTrajectory"]
 
@@ -50,18 +50,33 @@ class EdgeTracker:
             raise OptionError(f"t_max = {self.t_max:g} is not a positive multiple of t_check = {self.t_check:g}",
                               why="the state is classified every t_check up to and including t_max",
                               fix="choose t_max = n * t_check (n >= 1)")
-        self.tol, self.separation = float(bisection_tol), float(separation)
+        self.tol = check_real(bisection_tol, "bisection_tol", "EdgeTracker", positive=True)
+        self.separation = float(separation)
         self.log = log
         self.trajectory: list[dict] = []        # edge samples (t, measures)
         self.rounds: list[dict] = []
         self.t = 0.0
         self.n_trials = 0
 
+    def _advanced(self, X, t: float, other: str):
+        """``advance(X, t_check)``, refused when it is not finite: a threshold on a NaN is false, so a
+        run that blew up would be given the verdict of the other side (laminar). ``other``: what to
+        change besides the time step."""
+        X = self.advance(X, self.t_check)
+        require_finite(X, f"EdgeTracker: the state at t = {t:g}", error=NumericalError,
+                       cause="the run blew up, and no verdict can be read from it",
+                       fix=f"a smaller time step in advance(), or {other}")
+        return X
+
     def fate(self, X) -> tuple[int, float]:
         """(+1 turbulent / −1 laminar, decision time); raises UndecidedTrajectory.
 
         The state is classified at every check t = j t_check (j >= 0, from t_min on) up to and
-        including t_max; the times are j * t_check, not a running sum (no drift past t_max)."""
+        including t_max; the times are j * t_check, not a running sum (no drift past t_max). A state
+        that is not finite is on no side of the edge: it is refused (NumericalError, "blew up") and
+        never reaches ``classify``."""
+        require_finite(X, "EdgeTracker: the state at t = 0", error=NumericalError,
+                       cause="it was given so (lo, hi or project), and no verdict can be read from it")
         j, t = 0, 0.0
         while True:
             c = self.classify(X) if t >= self.t_min else 0      # no verdict on the transient
@@ -73,9 +88,13 @@ class EdgeTracker:
                 return int(c), t
             if t >= self.t_max * (1 - 1e-12):                  # j t_check = t_max up to rounding
                 raise UndecidedTrajectory(f"undecided after t_max = {self.t_max:g}")
-            X = self.advance(X, self.t_check)
             j += 1
             t = j * self.t_check
+            # classify() may have seen the state one check earlier, but only from t_min on
+            early = (j - 1) * self.t_check < self.t_min
+            X = self._advanced(X, t, (f"a smaller t_min (= {self.t_min:g}: classify() is not called before it), "
+                                      "with a t_check short enough" if early else "a shorter t_check")
+                               + " for classify() to see the growth before the overflow")
 
     def bisect(self, lo, hi) -> tuple:
         """Bracket (A, B) of the edge on the segment [lo, hi] (A laminar side, B turbulent side)."""
@@ -137,7 +156,8 @@ class EdgeTracker:
                 if self.t - t0 >= self.t_max:
                     raise UndecidedTrajectory(f"edge pair not separated after t_max = {self.t_max:g}")
                 prevA, prevB = A, B
-                A, B = self.advance(A, self.t_check), self.advance(B, self.t_check)
+                A, B = (self._advanced(Y, self.t + self.t_check, "a smaller separation, so that the pair is "
+                                       "bisected again before it leaves the edge") for Y in (A, B))
                 self.t += self.t_check
             lo, hi = prevA, prevB
             self.rounds.append(dict(round=r, t_start=t0, t_end=self.t, trials=len(info),

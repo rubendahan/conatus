@@ -57,7 +57,6 @@ _ENTRIES = (
         "conatus.ecs.edge:EdgeTracker.fate",
         "conatus.ecs.fourier_ops:AxisOps.__init__",
         "conatus.ecs.pipe:_neutral_mode",
-        "conatus.model.model:_negative_k_refusal",
         "conatus.ecs.solutions:_mean_space",
         "conatus.ir.domain:_check_curvilinear",
         "conatus.ir.domain:_check_spherical",
@@ -69,10 +68,6 @@ _ENTRIES = (
         "conatus.manifolds.connections:find_connection",
         "conatus.manifolds.trajectory:SolverIntegrator.integrate.restep",
         "conatus.methods:_frac",
-        "conatus.model.model:_select_group",
-        "conatus.model.linearization:Linearization.group",
-        "conatus.model.linearization:Linearization.parametric.group_of",
-        "conatus.model.linearization:sincos_eigenvalues",
         "conatus.model.sincos:extend_to_period.ext",
         "conatus.solvers.evp:EVPResult.explain",
         "conatus.solvers.evp_modes:_evaluation_matrix",
@@ -104,8 +99,6 @@ _ENTRIES = (
         "conatus.continuation.ks:KSDomainContinuation.run",
         "conatus.discretize.curvilinear_symmetry:_ball_reg_sign",
         "conatus.discretize.curvilinear_symmetry:check_rows_in_subspace",
-        "conatus.discretize.plan:Plan._ncc_coeffs",
-        "conatus.discretize.plan:Plan._solve_rhs",
         "conatus.discretize.polar_plan:PolarPlan._axisymmetric",
         "conatus.discretize.polar_plan:PolarPlan.boundary_tensor",
         "conatus.discretize.sphere_blocks:ball_map",
@@ -123,6 +116,7 @@ _ENTRIES = (
     Internal("STRUCTURAL_ZERO_13", 1e-13, "structural zero",
              _ZERO + " (complex views and real projections of assembled blocks)", (
                  "conatus.discretize.polar_eval:PolarSpace.embed",
+                 "conatus.discretize.sphere_eval:SphereSpace.check_without_theta",
                  "conatus.discretize.sphere_eval:embed_coeffs",
                  "conatus.timestep.spectral:SpectralEvaluator.to_coeffs",
                  "conatus.timestep.system:GlobalSystem._complex_view",
@@ -145,7 +139,7 @@ _ENTRIES = (
              )),
     Internal("RANK_12", 1e-12, "rank", _RANK, (
         "conatus.ecs.shooting:span_fractions",
-        "conatus.growth.periodic:operator_gain",
+        "conatus.growth.periodic:_check_energy",
         "conatus.manifolds.orbits:section_projector",
     )),
     Internal("RANK_13", 1e-13, "rank", _RANK + " (energy weights: a Gram matrix must be definite)", (
@@ -181,6 +175,12 @@ _ENTRIES = (
              "the result, never a change of a value",
              ("conatus.model.watch:_is_uniform",
               "conatus.verify.uncertainty:_temporal")),
+    Internal("NAMED_HARMONIC", 0.9, "classification",
+             "the refusal of a base flow that is too fast in t names the slowest of the harmonics at "
+             "least this fraction as large as the largest one: equal amplitudes differ by rounding, "
+             "and the two samplings must name the same one; a word of the message, the refusal is "
+             "decided before",
+             ("conatus.model.linearization:Linearization._too_fast",)),
     Internal("SAME_STAGNATION", 1e-3, "classification",
              "two stalled travelling-wave searches of one solver whose final relative residuals "
              "and final wave speeds both agree to this relative bound stopped at the same "
@@ -194,10 +194,9 @@ _ENTRIES = (
              ()),
     Internal("CHECK_10", 1e-10, "verification",
              "an object built from exact data is verified to this relative bound before use "
-             "(ball regularity map, the harmonic step map of a periodic propagator, the parity "
-             "of data on a sine/cosine axis, a first-Fourier-mode slice template); refused above",
+             "(ball regularity map, the harmonic step map of a periodic propagator, a "
+             "first-Fourier-mode slice template); refused above",
              ("conatus.discretize.sphere_blocks:ball_map", "conatus.growth.propagator:propagator",
-              "conatus.model.sincos:data_parity", "conatus.model.sincos:extend_to_period.ext",
               "conatus.slices.fourier:FirstFourierModeSlice.__init__")),
     Internal("CHECK_11", 1e-11, "verification",
              "the interpolated assembly of a group is checked against the direct assembly of "
@@ -227,7 +226,7 @@ _ENTRIES = (
              "1e3 x eps (or 1e3 x the requested tol) is the rounding level of a computed "
              "quantity, the convention of NCC_ROUNDING and IMAG_ROUNDOFF: an imaginary part "
              "below it is rounding; a Newton or tracking update below it has converged",
-             ("conatus.solvers.nlbvp:_real_part", "conatus.solvers.parametric:ParametricEVP.track",
+             ("conatus.solvers.nlbvp:_real_part", "conatus.solvers.parametric:ParametricEVP._newton",
               "conatus.solvers.periodic:_negligible_imag")),
     Internal("DECAY_SLOPE", 1e-3, "detection",
              "a spectral envelope whose fitted log10 slope is not below -1e-3 per mode is not "
@@ -363,6 +362,32 @@ _ENTRIES = (
              "above 1.8 (exactly 2 for an exact tangent; a wrong tangent gives 1)", (
                  "tests.invariance.test_inv_adjoint:test_flowmap_identities_every_scheme",
                  "tests.invariance.test_inv_adjoint:test_flowmap_time_dependent_from_t0",
+             )),
+    Internal("JUDGED_REAL", 1e-12, "rounding equality",
+             "a judged eigenvalue whose imaginary part is below 1e-12 of the size of the values judged is real: it is "
+             "printed, and its shift taken, as a real number; no verdict depends on it", (
+                 "conatus.discretize.conditioning:judge_rates",
+             )),
+    Internal("JUDGED_REPEATED", 1e-6, "cluster",
+             "eigenvalues closer than 1e-6 of the size of the values judged are one repeated eigenvalue, whose vectors "
+             "are taken together: alone, each has an error that means nothing", (
+                 "conatus.discretize.conditioning:_largest_move",
+                 "conatus.discretize.conditioning:_pairs",
+             )),
+    Internal("JUDGED_PAIRED", 1e-8, "cluster",
+             "a left and a right vector whose product in M is below 1e-8 of their sizes: the pair is looked for again in "
+             "a larger part of the spectrum before it is used", (
+                 "conatus.discretize.conditioning:_pairs",
+             )),
+    Internal("JUDGED_INFINITE", 1e-13, "structural zero",
+             "an eigenvalue 1/(shift - s) below 1e-13 of the largest is rounding: s is infinite (an equation without a "
+             "time derivative)", (
+                 "conatus.discretize.conditioning:rates_error",
+             )),
+    Internal("SERIES_PARITY", 1e-13, "structural zero",
+             "even or odd coefficients of a series all below 1e-13 of its largest are zero by parity: what the series "
+             "loses at N is added to the other ones only", (
+                 "conatus.discretize.rounding:Perturbation.stopped",
              )),
 )
 

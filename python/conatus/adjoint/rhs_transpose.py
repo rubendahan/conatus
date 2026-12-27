@@ -57,6 +57,8 @@ import numpy as np
 import scipy.fft as sfft
 import scipy.sparse as sp
 
+from ..discretize.explicit_factors import judge_explicit_factors
+from ..discretize.param_keys import parameter_number
 from ..ir import expr as E
 from ..ir.bases import Chebyshev, ComplexFourier, RealFourier
 from ..reference import transforms as T
@@ -265,7 +267,7 @@ def eval_scalar(x: E.Expr, params: dict):
         v = params.get(x.name, x.value)
         if v is None:
             raise SpectralError(f"no value for parameter {x.name}")
-        return v
+        return parameter_number(v, x.name)
     if isinstance(x, E.Constant):
         return x.value
     if isinstance(x, E.Add):
@@ -278,7 +280,7 @@ def eval_scalar(x: E.Expr, params: dict):
     if isinstance(x, E.Power):
         return eval_scalar(x.args[0], params) ** x.exponent
     if isinstance(x, E.UnaryFunction):
-        return x.numpy_func(eval_scalar(x.args[0], params))
+        return parameter_number(x.numpy_func(eval_scalar(x.args[0], params)), x)
     raise SpectralError(f"time coefficient: node {type(x).__name__} not supported")
 
 
@@ -290,6 +292,7 @@ class LinearizedRHS:
     def __init__(self, solver) -> None:
         s = solver
         _refuse_nondifferentiable(s._rhs_exprs, s.system.variables)
+        judge_explicit_factors(s.plan, s._rhs_exprs, every=True, time=s.time_parameter, dt=s.dt)
         self.solver, self.system, self.ev = s, s.system, s.evaluator
         self.xp = s.xp
         self.gpu = self.xp is not np

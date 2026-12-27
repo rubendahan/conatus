@@ -16,19 +16,19 @@ Conatus is experimental research software for fluid instability and dynamical sy
 ![Platform](https://img.shields.io/badge/Linux-x86--64-FCC624?logo=linux&logoColor=black)
 ![CUDA](https://img.shields.io/badge/CUDA%2012-experimental-76B900?logo=nvidia&logoColor=white)
 ![License](https://img.shields.io/badge/license-BSD--3-success)
-![Version](https://img.shields.io/badge/version-0.5.2-blue)
+![Version](https://img.shields.io/badge/version-0.5.3-blue)
 
 </div>
 
 ## 📦 Install
 
 ```bash
-pip install conatus==0.5.2   # CPU wheel for Linux x86-64, compiled core included
+pip install conatus==0.5.3   # CPU wheel for Linux x86-64, compiled core included
 python -m conatus doctor         # what this machine can run, and what is missing
 ```
 
 CUDA support (one NVIDIA GPU, CUDA 12 wheel attached to the
-[v0.5.2 release](https://github.com/rubendahan/conatus/releases/tag/v0.5.2)) is experimental.
+[v0.5.3 release](https://github.com/rubendahan/conatus/releases/tag/v0.5.3)) is experimental.
 Building from source and the GPU wheel are described on the
 [install page](https://rubendahan.github.io/conatus/install/).
 
@@ -111,24 +111,9 @@ API reference and the numerical methods.
 - **Young API.** The interface can still change. A former name is refused with an error that gives
   the new one, and each change has a line in the
   [changelog](https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md).
-- **Known issues in 0.5.2** (the first one also in 0.5.0 and 0.5.1)**.** Time-stepped incompressible flow between plane walls can go wrong
-  on a grid that is fine along the walls: write the continuity equation as `0.01*div(u) = 0`,
-  or with a smaller factor on very fine grids. Diffusion
-  or viscosity that varies strongly between two walls can make a run grow: for a scalar, divide the equation by the
-  coefficient
-  (not at very small time steps); for a velocity there is no safe remedy yet, keep the largest value below 6 times the
-  smallest. A streamfunction
-  equation between no-slip walls can grow at small time steps: write the flow in velocity and
-  pressure. On a coarse grid `least_stable()` can return a slower mode without a warning: check with
-  `eigenvalues(N, drift=...)`
-  (which misses it too for a slow scalar carried by a fast flow). `linearize(about=...)` with `period=` can take a travelling wave as
-  uniform along x: do not use it with a base that varies along a periodic direction. The scheme `CNLF2` returns a
-  wrong pressure after a few hundred steps (0.5.1 and 0.5.2): use another scheme. On a sphere, a shell or a ball, `integ(...)` in an equation is too small by
-  sqrt(2); in a shell, an implicit product such as `div(V*q)` or `div(a*grad(q))` is wrong when V or a varies along r. When each happens and how to check a run you already have:
-  [changelog, known limitations of 0.5.2](https://github.com/rubendahan/conatus/blob/main/CHANGELOG.md#known-limitations).
 - **CPU speed.** The CPU path uses NumPy transforms with compiled banded solves. It suits eigenvalue
   problems, small grids and setting a run up. Large grids can be slow on it.
-- **One process.** 0.5.2 runs a simulation on one CPU process or one GPU. No multi-GPU or MPI yet.
+- **One process.** 0.5.3 runs a simulation on one CPU process or one GPU. No multi-GPU or MPI yet.
 - **Known limitations and wrong results fixed:**
   [the list](https://rubendahan.github.io/conatus/docs/limitations.html). The level of each feature
   (stable, beta, experimental) and the evidence behind it:

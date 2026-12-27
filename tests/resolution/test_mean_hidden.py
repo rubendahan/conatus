@@ -245,12 +245,29 @@ def test_drift_filter_keeps_accurate_modes_with_a_mean():
 
 
 def test_round_off_data_beside_real_data_is_named_not_silent():
-    """The data tail of an equation whose data is rounding-sized beside another's is not judged
-    (its tail is noise: audit023) but explain() says so (r03: it was left out silently)."""
+    """The data tail of an equation whose data is the rounding of its own evaluation is not judged
+    (its tail is noise: audit023) but explain() says so (r03: it was left out silently).
+    Lot res53: a datum is judged on its own size, so the data of this test are real rounding; the
+    1e-18 cos(40 z) it held before is a resolvable function and is judged (next test)."""
     m = cn.Model(cn.Box(z=cn.walls(0, 1)), name="noise")
     m.scalar("u")
     m.scalar("v")
-    m.given(n=lambda z: 1e-18 * np.cos(40 * z), f=lambda z: np.sin(np.pi * z))
+    m.given(n=lambda z: np.sin(7 * z) ** 2 + np.cos(7 * z) ** 2 - 1, f=lambda z: np.sin(np.pi * z))
     m.equations("dz(dz(u)) = n", "dz(dz(v)) = f")
     m.at("walls", u=0, v=0)
-    assert "tail not judged, below 1e-10 of the largest data: data of equation 0" in m.solve(32).explain()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UnderResolvedWarning)      # the off-grid probe of n
+        text = m.solve(32).explain()
+    assert "at the rounding of the data's own evaluation, or random: data of equation 0" in text
+
+
+def test_a_tiny_resolved_datum_is_judged_and_silent():
+    m = cn.Model(cn.Box(z=cn.walls(0, 1)), name="tiny")
+    m.scalar("u")
+    m.scalar("v")
+    m.given(n=lambda z: 1e-18 * np.cos(4 * z), f=lambda z: np.sin(np.pi * z))
+    m.equations("dz(dz(u)) = n", "dz(dz(v)) = f")
+    m.at("walls", u=0, v=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UnderResolvedWarning)
+        assert "not judged" not in m.solve(32).explain()

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from ..ir import (EVP, IVP, CartesianCoordinates, Chebyshev, Domain, Field, Parameter, RealFourier,
                   VectorField, diff, div, dot, dt, grad, integ, interp, lap, lift, unit_vector)
+from ..discretize.divergence_tau import stabilize
 from ._ready import Ready, ready
 
 __all__ = ["channel", "channel_evp", "plane_couette", "plane_couette_evp"]
@@ -58,6 +59,7 @@ def channel(*, Nx: int, Ny: int, Nz: int, Lx: float, Lz: float, Re: float,
     pb.add_equation((interp(u, y, "left"), 0))                 # no slip, bottom wall
     pb.add_equation((interp(u, y, "right"), 0))                # no slip, top wall
     pb.add_equation((integ(p), 0))                             # pressure level
+    stabilize(pb, 0, 1, u, dot(ey, lift(tu2, by, -1)), [bx, by, bz])
     return ready(pb, [Re_, G], [bx, by, bz], None,
                  notes=f"Laminar profile U = (G Re / 2)(1 - y^2) = {pressure_gradient * Re / 2:g} "
                        "(1 - y^2). Initial data: solver.set_state({u: ...}).",
@@ -133,6 +135,7 @@ def plane_couette(*, Nx: int, Ny: int, Nz: int, Lx: float, Lz: float, Re: float,
     pb.add_equation((interp(u, y, "left"), -1 * ex))           # bottom wall moves at -U_w
     pb.add_equation((interp(u, y, "right"), ex))               # top wall moves at +U_w
     pb.add_equation((integ(p), 0))
+    stabilize(pb, 0, 1, u, dot(ey, lift(tu2, by, -1)), [bx, by, bz])
     return ready(pb, [Re_], [bx, by, bz], None,
                  notes="Laminar profile U = y e_x. Initial data: solver.set_state({u: ...}).",
                  reference="Linearly stable for all Re (Romanov 1973); see plane_couette_evp.")

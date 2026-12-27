@@ -43,7 +43,11 @@ def eigenvalues() -> None:
     y, v = mode.coordinate("y"), mode["v"]                # Chebyshev points, complex v(y)
     print(mode.explain())                                 # declared normalisation
     # [/eig-mode]
-    assert 0.99 < abs(v).max() <= 1 + 1e-14 and v.shape == y.shape   # max of the expansion is 1, grid values at or below it
+    # the declared normalisation is on the expansion: 1 at its maximum (y = 0), which is between two
+    # points of an even grid (grid maximum 1 - 4.9e-4 at N = 64); both to the rounding of 64 terms
+    from numpy.polynomial import chebyshev
+    centre = chebyshev.chebval(0.0, np.linalg.solve(chebyshev.chebvander(y, y.size - 1), v))
+    assert abs(abs(centre) - 1) < 1e-13 and abs(v).max() <= 1 + 1e-14 and v.shape == y.shape
 
     # [eig-linearize]
     box = cn.Box(x=cn.periodic(2.0), z=cn.walls(-0.5, 0.5))

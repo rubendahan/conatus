@@ -25,7 +25,7 @@ import functools
 import numpy as np
 import scipy.fft as sfft
 
-from ..errors import CoordinateError, DtypeError
+from ..errors import CoordinateError, DtypeError, UnsupportedError
 from ..ir.bases import Basis, Chebyshev, ComplexFourier, RealFourier
 
 __all__ = ["grid", "forward", "backward", "grid_size", "coeff_size"]
@@ -83,6 +83,15 @@ def _family(b: Basis):
     return family_of(b)
 
 
+def _no_transform(b: Basis) -> UnsupportedError:
+    """The refusal for a basis without a 1D reference transform (disk, annulus, sphere, ball)."""
+    return UnsupportedError(
+        f"no reference grid and transform for {type(b).__name__}",
+        why="this path samples one axis at a time on the bases of a Cartesian domain; the radial and "
+            "colatitude bases of a curvilinear domain have transforms that depend on the wavenumber",
+        fix="a Cartesian domain (cn.Box); time-periodic base flows (floquet) run there only")
+
+
 def grid(b: Basis, dealias: bool = True) -> np.ndarray:
     """1D grid points of ``b`` (dealiased grid by default)."""
     fam = _family(b)
@@ -97,7 +106,7 @@ def grid(b: Basis, dealias: bool = True) -> np.ndarray:
         if getattr(b, "map", None) is not None:       # mapped basis: y = m(xi) (ir/maps.py)
             return b.map.y(t)
         return a + (t + 1) * L / 2
-    raise NotImplementedError(f"reference transforms: {type(b).__name__} not supported yet")
+    raise _no_transform(b)
 
 
 def forward(f: np.ndarray, b: Basis, axis: int = 0, dealias: bool = True) -> np.ndarray:
@@ -139,7 +148,7 @@ def forward(f: np.ndarray, b: Basis, axis: int = 0, dealias: bool = True) -> np.
         c[:K] = F[:K]
         c[K + 1:] = F[M - K + 1:]
     else:
-        raise NotImplementedError(f"reference transforms: {type(b).__name__} not supported yet")
+        raise _no_transform(b)
     return _to_axis(c, axis)
 
 
@@ -183,5 +192,5 @@ def backward(c: np.ndarray, b: Basis, axis: int = 0, dealias: bool = True) -> np
         F *= M
         f = np.fft.ifft(F, axis=0)
     else:
-        raise NotImplementedError(f"reference transforms: {type(b).__name__} not supported yet")
+        raise _no_transform(b)
     return _to_axis(f, axis)

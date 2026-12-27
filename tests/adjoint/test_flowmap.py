@@ -142,3 +142,79 @@ def test_refusals():
         FlowMap(s, 2, solves="lu")
 
     assert "Revolve" in FlowMap(IVPSolver(plan, "RK443", 1e-2), 4, checkpoints=1).explain()
+
+
+def _long(a):
+    return np.asarray(a, np.clongdouble if np.iscomplexobj(a) else np.longdouble)
+
+
+#: last correction of a refined solve, relative to the solution. The map below makes 40 solves, whose errors at
+#: worst add up: 4e-8, 50 times below the bar 2e-6 of the test that uses them
+REFINED = 1e-9
+#: a group below this size is zero: the mean radial flow, which div(u) = 0 forbids, is multiplied by the rounding at
+#: every step and ends among the subnormal numbers, where no correction is small relative to the solution
+GONE = 1e-200
+
+
+def _refined_solves(system):
+    """The solves of ``system`` replaced by dense ones refined with residuals in long double, until the correction
+    stops falling. How fast it falls depends on the pivots, hence on a factor on one row (an integral times
+    sqrt(2)): a fixed number of steps was enough for one factor and not for another."""
+    from scipy.linalg import lu_factor, lu_solve
+
+    from conatus.discretize.equation_scale import equilibration_factors
+    held = {}
+
+    def solve(a, b, rhs, transpose=False):
+        x = np.zeros(system.n, dtype=system.dtype)
+        for s in system.slots:
+            key = (a, b, s.offset, transpose)
+            if key not in held:
+                A = (a * s.M + b * s.L).toarray()
+                A = A.T if transpose else A
+                dr, dc = equilibration_factors(A)
+                Q = A * dr[:, None] * dc
+                held[key] = dr, dc, _long(Q), lu_factor(Q)
+            dr, dc, Q, lu = held[key]
+            i = slice(s.offset, s.offset + s.size)
+            r = dr * rhs[i]
+            y, last = _long(lu_solve(lu, r)), np.inf
+            while True:
+                step = lu_solve(lu, np.asarray(_long(r) - Q @ y, dtype=lu[0].dtype))
+                size = float(np.max(np.abs(step)))
+                if not size < last / 2:
+                    break
+                y, last = y + step, size
+            assert last <= REFINED * max(float(np.max(np.abs(y))), GONE), (s.label, transpose, last, np.max(np.abs(y)))
+            x[i] = dc * np.asarray(y, dtype=lu[0].dtype)
+        return x
+    system.solve = solve
+    system.solve_transpose = lambda a, b, rhs: solve(a, b, rhs, True)
+
+
+def test_both_solvers_agree_with_refined_solves_at_a_small_step(rng):
+    """Shell, nu dt = 1e-11: SuperLU on the matrix as it is gave the pressure of the tangent 4 digits only, and an
+    adjoint 7e-6 off. Oracle: the same map with solves refined in extended precision."""
+    import conatus as cn
+
+    def fluid():
+        m = cn.Model(cn.Shell(0.5, 1.5), nu=1e-3)
+        m.velocity("u")
+        m.pressure("p")
+        m.equations("dt(u) - nu*lap(u) + grad(p) = 0", "div(u) = 0")
+        m.at("walls", u=0)
+        return m.simulate((4, 3, 24), scheme="RK222", dt=1e-8).solver
+    maps = {k: FlowMap(fluid(), 20, solves="superlu" if k == "superlu" else "banded")
+            for k in ("banded", "superlu", "refined")}
+    _refined_solves(maps["refined"].system)
+    fm = maps["banded"]
+    v, w = _rand(rng, fm), _rand(rng, fm)
+    pressure = np.array([fm.system.variables[int(c)].name == "p" for c in fm.system.cols_obj])
+    zero = np.zeros(fm.n, dtype=fm.dtype)
+    ref = maps["refined"].jvp(zero, v)[pressure], maps["refined"].vjp(zero, w)
+    for name in ("banded", "superlu"):
+        got = maps[name].jvp(zero, v)[pressure], maps[name].vjp(zero, w)
+        errors = [float(np.max(np.abs(x - y)) / np.max(np.abs(y))) for x, y in zip(got, ref, strict=True)]
+        # SuperLU: one unrefined solve leaves the pressure 1e-6 off, the rounding of this matrix (not a sum over the
+        # steps: the pressure is found anew in each solve), and that figure moves with the pivots and the machine
+        assert errors[0] < (1e-5 if name == "superlu" else 2e-6) and errors[1] < 2e-6, (name, errors)

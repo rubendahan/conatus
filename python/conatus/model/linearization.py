@@ -5,21 +5,216 @@ from __future__ import annotations
 
 import math
 import numbers
+from collections import defaultdict
 from collections.abc import Callable, Mapping
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 
-from ..errors import InputTypeError, OptionError, ResolutionError
+from ..errors import DiscretizationError, InputTypeError, OptionError, ResolutionError, require_finite
 from ..ir import Domain, Field, Parameter, VectorField, Zero
+from ..resolution import (BASE_PROBE_PHASES,
+                          SOLVE_DATA_PROBE_FLOOR,
+                          SOLVE_DATA_PROBE_ROUNDING,
+                          SOLVE_DATA_PROBE_TOL,
+                          SOLVE_GOLDEN_STEP,
+                          nodes_and_between,
+                          varies_between_nodes)
 from ..tolerances import NCC_TAIL_TOL, REQUIRED
 from .compiler import Compiled, _coord_args, _on_all_grids
+from .._calls import one_session
 from .._deprecation import renames
 
 
 _GROWTH_DOC = "docs/site/guide/dynamics/nonmodal.md"
 # normal modes, wavenumbers, groups (they pointed to the time steppers page)
 _LIN_DOC = "docs/site/guide/dynamics/eigenvalues.md"
+#: An overflowing gain is called spurious when the growth rate on a grid of 3/2 of the size exceeds
+#: this times the rate on the grid used. Measured ratios: 5.4 to 8.2 for the modes of the
+#: discretization of dt(lap(s)), at most 1.25 for true instabilities, marginal and under-resolved.
+SPURIOUS_RATE_RATIO = 2.0
+
+#: base residuals (and the values they came from) kept by one linearization
+_BASE_REPORTS = 16
+
+
+#: A component of a time-periodic base vector below this fraction of its largest one is taken as 0 by the
+#: residual: the harmonics hold rounding of the others there.
+_QUIET_COMPONENT = 1e-10
+#: Rounding of a base value, relative to the largest one, carried through the linear operator row by row.
+_BASE_ROUNDING = 10 * float(np.finfo(float).eps)
+#: Rounding of a least-squares fit or of a transform, relative to the largest term it combines.
+_FIT_ROUNDING = 1e3 * float(np.finfo(float).eps)
+#: A component of a steady base velocity that brings less than this to every row of the linear operator,
+#: relative to the other coefficients of the row, is the error of a computed base (u in a conduction state
+#: reached by a time run), not a flow: it is left out of the residual, and explain() says so.
+_IDLE_COMPONENT = 1e-6
+
+
+def _busy_groups(plan: Any, parts: list) -> list:
+    """The groups in which some equation has content in ``parts`` (coefficients of each equation), beyond
+    the rounding of its content in the others: a base that is constant along x and z fills one group."""
+    level0 = SimpleNamespace(lam=defaultdict(int))        # the size does not need the matrices
+    tops = {}
+    for g in plan.groups:
+        els = plan.eq_layouts(g)
+        if not sum(el.size for el in els):
+            continue
+        T = [np.abs(plan._group_rhs(g, p, level0)) for p in parts]
+        tops[g] = np.array([max((float(t[el.offset:el.offset + el.size].max(initial=0.0)) for t in T), default=0.0)
+                            for el in els])
+    if not tops:
+        return []
+    most = np.max(list(tops.values()), axis=0)
+    # "not <=": a group whose data are not finite stays
+    return [g for g, top in tops.items() if not np.all(top <= _FIT_ROUNDING * most)]
+
+
+def _fit_by_blocks(A: Any, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(A d, rounding) of the least-squares fit of b by the columns of the sparse A, one independent block
+    at a time: in a channel the wall-normal momentum, where a large force balances the pressure, shares no
+    unknown with the streamwise one and must not leave its rounding there."""
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components
+    A = sp.csr_matrix(A)
+    A.eliminate_zeros()
+    n = A.shape[0]
+    P = abs(A)                                       # the pattern: the graph casts a complex matrix to real
+    _, label = connected_components(sp.bmat([[None, P], [P.T, None]]), directed=False)
+    out, fuzz = np.zeros(n, dtype=np.result_type(A.dtype, b.dtype)), np.zeros(n)
+    for k in np.unique(label[n:]):
+        rows, cols = np.nonzero(label[:n] == k)[0], np.nonzero(label[n:] == k)[0]
+        if not rows.size or not np.any(b[rows]):
+            continue
+        block = A[rows][:, cols].toarray()
+        if not (np.isfinite(b[rows]).all() and np.isfinite(block).all()):
+            out[rows] = np.nan
+            continue
+        d = np.linalg.lstsq(block, b[rows], rcond=None)[0]
+        out[rows] = block @ d
+        fuzz[rows] = _FIT_ROUNDING * float((np.abs(block) @ np.abs(d)).max())
+    return out, fuzz
+
+
+def _rounded(data: Mapping, bases: Any) -> dict:
+    """The grid ``data`` with the ``bases`` moved by rounding: _BASE_ROUNDING of each component's size, with a
+    fixed pattern. The change of a term is what rounding of the base makes of it (derivatives included)."""
+    rng = np.random.default_rng(0)
+    out = dict(data)
+    for f in bases:
+        if f in data:
+            d = data[f]
+            size = np.abs(d).reshape(d.shape[0], -1).max(axis=1) if f.rank == 1 else np.abs(d).max(initial=0.0)
+            size = np.reshape(size, (-1, *[1] * (d.ndim - 1))) if f.rank == 1 else size
+            out[f] = d + _BASE_ROUNDING * size * rng.uniform(-1, 1, d.shape)
+    return out
+
+
+def _worst_component(equations: Any, residual: np.ndarray, top: np.ndarray, noise: np.ndarray,
+                     worst: tuple[float, str]) -> tuple[float, str]:
+    """(largest relative residual, its equation) over the components of the ``equations``: (text, layout).
+    ``top``: the scale of each row, its largest term; a residual below ``noise`` is rounding. One scale per
+    component: in a heated channel the buoyancy, held by the pressure, hid a wrong streamwise velocity."""
+    for text, el in equations:
+        if not el.size:
+            continue
+        rows = [slice(el.offset + c * el.block, el.offset + (c + 1) * el.block) for c in range(el.ncomp)]
+        for r in rows:
+            size = float(top[r].max())
+            res = float(np.abs(residual[r]).max())
+            if not np.isfinite(res):
+                return np.nan, text[:80]
+            if res > float(noise[r].max()) and res / size > worst[0]:
+                worst = res / size, text[:80]
+    return worst
+
+
+def _smooth(data: Mapping, bases: Any, domain: Any) -> dict:
+    """The grid ``data`` with the ``bases`` replaced by a smooth profile of the same size across the gap,
+    cos(xi - pi/4) with xi in [-1, 1] between the walls. The operator of the model applied to it gives the
+    size its terms can have for this base, also where they all vanish (lap(u) in plane Couette flow). The
+    size is the variation between the walls: a constant added to a base changes nothing here. A periodic
+    direction is averaged; on a very long axis the profile has no derivative and adds nothing."""
+    from ..reference.transforms import grid
+    coords, out = domain.coordsys.coords, dict(data)
+    for f in bases:
+        if f not in data:
+            continue
+        d = data[f]
+        phase, along, walls = np.full((1,) * len(coords), -np.pi / 4), [], []
+        for i, c in enumerate(coords):
+            b, axis = f.domain.basis(c) if f.domain is not None else None, f.rank + i
+            if b is None or d.shape[axis] == 1:
+                continue
+            if b.periodic:
+                along.append(axis)
+                continue
+            walls.append(axis)
+            y = np.asarray(grid(b, dealias=False), dtype=float)
+            half = 0.5 * float(np.ptp(y))
+            phase = phase + ((y - y.min()) / half - 1.0).reshape([-1 if j == i else 1 for j in range(len(coords))])
+        mean = d.mean(axis=tuple(along), keepdims=True) if along else d
+        size = np.abs(mean - mean.mean(axis=tuple(walls), keepdims=True)) if walls else np.zeros_like(mean, dtype=float)
+        size = size.max(axis=tuple(range(f.rank, d.ndim)), keepdims=True)
+        out[f] = np.broadcast_to(size * np.cos(phase), d.shape).copy()
+    return out
+
+
+def _without(d: Callable, out: Any) -> Callable:
+    """The base vector ``d`` with its components ``out`` put to 0."""
+    from .._calls import call
+
+    def rest(*grids):
+        return tuple(0.0 * np.asarray(r) if c in out else r for c, r in enumerate(call(d, *grids)))
+    return rest
+
+
+def _weight_in_operator(plan: Any, bare: Any, names: set) -> float:
+    """Largest ratio, row by row, between what the operator of ``plan`` has and that of ``bare`` has not
+    (components of a base velocity: their products and their shear) and the other coefficients of the row,
+    for one unknown at a time, so the ratio has no unit. The other coefficients: the smallest of the
+    largest one per component of that unknown (a Coriolis term on one hides nothing on another). ``names``:
+    the user's unknowns; a row that holds an automatic boundary term is left out, that term fixes it."""
+    ratio = 0.0
+    for g in plan.groups:
+        A, B = plan._assemble(g).L.tocsc(), bare._assemble(g).L.tocsc()
+        if not A.shape[0]:
+            continue
+        D, auto, users = abs(A - B), np.zeros(A.shape[0], dtype=bool), []
+        for vl in plan.var_layouts(g):
+            cols = slice(vl.offset, vl.offset + vl.size)
+            if vl.name in names:
+                users.append(vl)
+            elif vl.size:
+                auto |= np.asarray(abs(A[:, cols]).max(axis=1).todense()).ravel() > 0
+        for vl in users:
+            if not vl.size:
+                continue
+            more = np.asarray(D[:, vl.offset:vl.offset + vl.size].max(axis=1).todense()).ravel()
+            other = np.stack([np.asarray(abs(B[:, vl.offset + c * vl.block:vl.offset + (c + 1) * vl.block])
+                                         .max(axis=1).todense()).ravel() for c in range(vl.ncomp)])
+            least = np.where(other > 0, other, np.inf).min(axis=0)
+            hit = (more > 0) & ~auto
+            if np.any(hit):
+                ratio = max(ratio, float(np.max(np.where(np.isinf(least), np.inf, more / least)[hit])))
+    return ratio
+
+
+class _ById:
+    """A callable as part of a key: the object itself, kept alive (its ``id`` is then no other's),
+    and a user's ``__eq__`` is not asked."""
+
+    __slots__ = ("f",)
+
+    def __init__(self, f: Callable) -> None:
+        self.f = f
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _ById) and self.f is other.f
+
+    def __hash__(self) -> int:
+        return id(self.f)
 
 
 class Linearization:
@@ -27,25 +222,38 @@ class Linearization:
 
     Base values: 0 (the zero field), a number, or a callable of coordinate names; a callable is a
     non-constant coefficient on the coordinates it depends on (a Fourier coordinate along which
-    it is exactly constant on the grid is dropped, declared).
+    it is constant to rounding, on the grid and between its nodes, is dropped, declared; one it
+    varies along couples wavenumbers and is refused).
 
     Time-periodic base (``period=P``): a callable may also take ``t``; the base is then
     U = Σ_m U_m e^{2πimt/P}, its harmonics computed by a discrete Fourier transform over
     ``_TIME_SAMPLES`` instants per period (the harmonics kept and the size of the dropped ones
-    are reported by ``explain()``; an under-sampled base is refused). Such a base has no normal
+    are reported by ``explain()``; a base with faster harmonics is refused by name, one that differs
+    from its harmonics between the instants, as a table interpolated in t does, is warned when they
+    change by more than ``_TIME_FOLD_TOL`` in a finer sampling, refused above ``SOLVE_DATA_PROBE_TOL``). Such a base has no normal
     modes: use :meth:`floquet` (Floquet exponents) and :meth:`optimal_gain` (transient growth)."""
 
     _TIME_SAMPLES = 64          # instants per period for the harmonics of a periodic base
     _TIME_TOL = 1e-13           # harmonics below this (relative) are dropped, declared
+    _TIME_CHECKS = 256          # instants, at irrational steps, where the kept harmonics are checked
+    _TIME_NAMING = (1021, 1031)  # instants that name a faster harmonic (the two must agree)
+    # largest change of a harmonic, relative to the largest one, between _TIME_SAMPLES and
+    # _TIME_NAMING[0] instants that is not worth a warning. Measured against an ODE: the exponent moves by
+    # 0.02 to 0.3 times this change for a table, up to 3 times for a harmonic folded onto the mean, more near
+    # a stability boundary
+    # (relative to max(|mu|, omega)). Periodic cubic splines of 64, 128, 256 phases stay below it up to
+    # harmonics 2, 4, 8.
+    _TIME_FOLD_TOL = 3e-6
 
     def __init__(self, model, about: Mapping[Any, Any], eigenvalue: str = "s",
                  period: float | None = None, base_residual: str = "check") -> None:
         if base_residual not in ("check", "accept"):
             from ..errors import did_you_mean
             raise OptionError(f"linearize(base_residual={base_residual!r})",
-                              why="'check' (default) computes the steady residual of the base state "
-                                  "and says when it is not a steady solution; 'accept' declares a "
-                                  "base that is knowingly not one (frozen or forced profile)",
+                              why="'check' (default) computes the residual of the equations at the base "
+                                  "state: a steady base that is not a solution is refused, a time-periodic "
+                                  "one is warned; 'accept' declares a base that is knowingly not a "
+                                  "solution (frozen or forced profile)",
                               fix="base_residual='check' or base_residual='accept'"
                                   + did_you_mean(str(base_residual), ("check", "accept")),
                               doc=_LIN_DOC)
@@ -101,6 +309,43 @@ class Linearization:
         self.notes: list[str] = []
         self._size_note: str | None = None
         self._harmonics: dict = {}
+        self._instants: dict = {}       # {base field: [the base at a few instants]}
+
+    @staticmethod
+    def _at_instant(v: Callable, args: tuple[str, ...], names: tuple[str, ...], t: float) -> Callable:
+        """The time-periodic base ``v`` at the instant ``t``, a callable of every coordinate grid."""
+        from ..reference.evaluate import stacked
+        return lambda *g: stacked(v(**{a: g[names.index(a)] for a in args}, t=t))
+
+    def _refuse_coupled(self, comp: Compiled, evp: Any, around: Mapping) -> None:
+        """Refuse a base state that varies along a Fourier coordinate and multiplies the
+        perturbation, in the user's names, where the discretization has one group per wavenumber
+        (Cartesian boxes; a mapped domain couples them, a curved one has its own refusal)."""
+        geo = self.model.geometry
+        if comp.coordsys.kind != "Cartesian" or getattr(geo, "terrain", None) is not None:
+            return
+        used = {f for eq in evp.equations for side in (eq.lhs, eq.rhs) for f in side.free_fields()}
+        for f, b in around.items():
+            if b not in used or b.domain is None:
+                continue
+            along = [c for c in geo.coord_names if comp.bases[c].periodic
+                     and any(k.name == c and b.domain.basis(k) is not None
+                             for k in comp.coordsys.coords)]
+            if along:
+                rest = ", ".join([c for c in geo.coord_names if c not in along]
+                                 + (["t"] if self.period is not None else []))
+                c = ", ".join(along)
+                raise DiscretizationError(
+                    f"base state {f.name} varies along {c}, a Fourier direction: it couples "
+                    "wavenumbers (not separable); not supported",
+                    why=f"the normal modes are computed one wavenumber along {c} at a time, which "
+                        "needs a base state that is constant along it (it is evaluated between the "
+                        "grid points too)",
+                    fix=(f"give a base state that does not depend on {c}"
+                         + (f": about={{{f.name!r}: lambda {rest}: ...}}" if rest else "")
+                         + ", or simulate the model from this base state plus a small perturbation "
+                           "and read the growth rate from the run"),
+                    doc=_LIN_DOC)
 
     def _base_args(self, n: str, v: Callable, names: tuple[str, ...]) -> tuple[tuple[str, ...], bool]:
         """(coordinate arguments, depends on t) of a base callable; ``t`` needs ``period=``."""
@@ -125,15 +370,19 @@ class Linearization:
         return _coord_args(v, names, f"base state {n}"), False
 
     def _time_harmonics(self, comp, n: str, v: Callable, args: tuple[str, ...],
-                        names: tuple[str, ...]) -> tuple[dict[int, Callable], str]:
+                        names: tuple[str, ...]) -> tuple[dict[int, Callable], str, float, set[str]]:
         """Harmonics {m: U_m(coords)} of a t-dependent base, U = Σ_m U_m e^{2πimt/P}, from
-        ``_TIME_SAMPLES`` instants; the kept set is decided on the reference grid."""
+        ``_TIME_SAMPLES`` instants, a note, the largest amplitude, and the periodic coordinates along
+        which a harmonic varies on the grid; the kept set is decided on
+        the reference grid. Harmonics |m| above a quarter of the instants are refused, and so is a
+        base far from its harmonics between the instants (cos(2π 64 t/P) is 1 at all of them)."""
+        from ..reference.evaluate import stacked
         from ..reference.transforms import grid as _grid
         Q, P = self._TIME_SAMPLES, self.period
         ts = P * np.arange(Q) / Q
 
         def at(grids, t):
-            return np.asarray(v(**{a: grids[names.index(a)] for a in args}, t=t))
+            return stacked(v(**{a: grids[names.index(a)] for a in args}, t=t))
 
         def coeffs(grids):
             vals = np.stack([np.asarray(at(grids, t), dtype=complex) for t in ts])
@@ -151,26 +400,127 @@ class Linearization:
         ms = np.arange(-Q // 2, Q // 2)
         amp = np.array([np.abs(C[m % Q]).max() for m in ms])
         big = amp.max() if amp.size else 0.0
+        require_finite(amp, f"base state {n}, its harmonics in time",
+                       cause="the function is not defined at some point or instant of the period", doc=_LIN_DOC)
         if not big > 0:
             raise InputTypeError(f"base state {n} is zero at every sampled time",
                                  fix=f"about={{{n}: 0}}", doc=_LIN_DOC)
         keep = ms[amp > self._TIME_TOL * big]
         if np.abs(keep).max() > Q // 4:
-            raise InputTypeError(f"base state {n} has harmonics up to |m| = {np.abs(keep).max()} "
-                                 f"at {Q} samples per period",
-                                 why="its time harmonics are not resolved (aliasing): the base "
-                                     "flow must be smooth in t",
-                                 fix="give a smooth periodic base flow (a few harmonics)", doc=_LIN_DOC)
+            m = max((m for m in keep if abs(m) > Q // 4), key=lambda m: amp[m + Q // 2])
+            raise self._too_fast(n, at, grids, np.abs(C[m % Q]))
+        checked = self._between_instants(n, at, grids, {int(m): C[m % Q] for m in keep}, big)
         drop = float(amp[amp <= self._TIME_TOL * big].max(initial=0.0) / big)
         out = {}
         for m in keep:
             def data(*g, m=int(m)):
                 return coeffs(g)[m % Q]
+            data.spectrum = coeffs             # every harmonic at once, for a sum of them
             out[int(m)] = data
         note = (f"{n} = sum_m {n}_m e^(2 pi i m t/P), P = {P:g}: harmonics m = "
                 f"{', '.join(str(int(m)) for m in keep)} from {Q} instants per period (largest "
-                f"dropped harmonic {drop:.1e} relative)")
-        return out, note
+                f"dropped harmonic {drop:.1e} relative; {checked})")
+        moves = set()
+        for i, c in enumerate(names):
+            ax = C.ndim - len(names) + i
+            if comp.bases[c].periodic and C.shape[ax] > 1 and np.abs(
+                    C - np.take(C, [0], axis=ax)).max() > SOLVE_DATA_PROBE_ROUNDING * big:
+                moves.add(c)
+        return out, note, float(big), moves
+
+    def _between_instants(self, n: str, at: Callable, grids: list, kept: Mapping[int, np.ndarray],
+                          big: float) -> str:
+        """Compare the base with its kept harmonics at ``_TIME_CHECKS`` instants between the
+        samples. The difference itself says little: a table of 64 phases passes through every instant
+        read, so its harmonics are good although it differs between them. The harmonics are then read
+        again at ``_TIME_NAMING[0]`` instants: a change above ``_TIME_FOLD_TOL`` of the largest amplitude
+        is an UnderResolvedWarning, above SOLVE_DATA_PROBE_TOL a refusal. A difference above
+        SOLVE_DATA_PROBE_TOL is an UnderResolvedWarning too, whatever the change.
+        Returns what was checked, for the notes."""
+        ms = np.array(list(kept))
+        U = np.stack(list(kept.values()))
+        worst, where = 0.0, None
+        for frac in np.mod((np.arange(self._TIME_CHECKS) + 1) * SOLVE_GOLDEN_STEP, 1.0):
+            try:
+                val = at(grids, self.period * frac)
+            except Exception as err:  # noqa: BLE001 -- user code between its samples: stated
+                return f"not checked between them: {type(err).__name__} there"
+            gap = np.abs(np.tensordot(np.exp(2j * np.pi * ms * frac), U, axes=1) - val)
+            top = float(gap.max(initial=0.0))
+            if not math.isfinite(top):
+                return "not checked between them: non-finite values there"
+            if top > worst:
+                worst, where = top, gap
+        said = f"the base agrees with them to {worst / big:.1e} at {self._TIME_CHECKS} other instants"
+        if where is None or worst <= SOLVE_DATA_PROBE_FLOOR * big:
+            return said
+        try:
+            change = self._harmonics_change(at, grids, kept) / big
+            said += f"; read at {self._TIME_NAMING[0]} instants, they change by {change:.1e}"
+        except Exception as err:  # noqa: BLE001 -- as above; the difference bounds the change
+            change = worst / big
+            said += (f"; the base raises {type(err).__name__} at one of {self._TIME_NAMING[0]} instants, so the "
+                     "change of its harmonics is not known")
+        if not change <= SOLVE_DATA_PROBE_TOL:                  # NaN too
+            raise self._too_fast(n, at, grids, where)
+        self._base_change = max(self._base_change, change)
+        # a gap this large is said whatever the change: a harmonic in step with both samplings changes nothing
+        if change > self._TIME_FOLD_TOL or worst > SOLVE_DATA_PROBE_TOL * big:
+            from ..errors import UnderResolvedWarning, warn_user
+            warn_user(f"base state {n} is not resolved in t by the {self._TIME_SAMPLES} instants per period at "
+                      f"which its harmonics are read: {said} (relative to the largest one; said above a "
+                      f"change of {self._TIME_FOLD_TOL:g}, or when the base differs by more than "
+                      f"{SOLVE_DATA_PROBE_TOL:g}). The exponents and gains carry an error: explain() gives an "
+                      "estimate of it, too small near a stability boundary. A table "
+                      "interpolated linearly in t does this (use a periodic cubic spline), and so does weak "
+                      f"content above harmonic {self._TIME_SAMPLES // 4}. Nothing was changed.",
+                      UnderResolvedWarning)
+        return said
+
+    def _harmonics_change(self, at: Callable, grids: list, kept: Mapping[int, np.ndarray]) -> float:
+        """Largest change of a harmonic |m| <= a quarter of ``_TIME_SAMPLES`` when the base is read at
+        ``_TIME_NAMING[0]`` instants (a prime: no table or fast harmonic is in step with both)."""
+        M, top = self._TIME_NAMING[0], self._TIME_SAMPLES // 4
+        ms = np.arange(-top, top + 1)
+        fine: Any = 0.0
+        for j in range(M):
+            val = np.asarray(at(grids, self.period * j / M))
+            fine = fine + np.multiply.outer(np.exp(-2j * np.pi * ms * j / M) / M, val)
+        return max(float(np.abs(fine[i] - kept.get(int(m), 0.0)).max()) for i, m in enumerate(ms))
+
+    def _too_fast(self, n: str, at: Callable, grids: list, size: np.ndarray) -> InputTypeError:
+        """The refusal of a base with harmonics above a quarter of the ``_TIME_SAMPLES`` instants.
+        The harmonic is read at the grid point where ``size`` is largest, from two finer
+        samplings that must agree."""
+        Q, P = self._TIME_SAMPLES, self.period
+        nd = len(grids)
+        idx = np.unravel_index(int(np.argmax(size)), size.shape)
+        part = int(idx[0]) if size.ndim == nd + 1 else 0
+        idx = (0,) * (nd - size.ndim) + tuple(idx)[-nd:]
+        point = [np.ravel(g)[j].reshape([1] * nd) for g, j in zip(grids, idx, strict=True)]
+        seen = []
+        for M in self._TIME_NAMING:
+            vals = [complex(np.ravel(at(point, P * j / M))[part]) for j in range(M)]
+            c = np.abs(np.fft.fft(vals)) / M
+            m = np.abs(np.rint(np.fft.fftfreq(M) * M).astype(int))
+            fast = np.where(m > Q // 4, c, 0.0)
+            # the slowest of those about as large as the largest: equal ones differ by rounding only
+            seen.append((int(m[fast >= 0.9 * fast.max()].min()), np.unique(m[(c > SOLVE_DATA_PROBE_FLOOR * c.max()) & (m > 0)])))
+        name = seen[0][0] if 0 < seen[0][0] == seen[1][0] else None
+        fix = (f"give a base flow whose harmonics stop at |m| = {Q // 4} (a table in t: join {Q}, {2 * Q}, "
+               f"... equally spaced phases by a periodic cubic spline)")
+        step = int(np.gcd.reduce(seen[0][1])) if name is not None and seen[0][1].size else 1
+        if step > 1 and seen[0][1].max() // step <= Q // 4:
+            fix = (f"the base repeats {step} times per period: pass period = {P:g}/{step} (its harmonics "
+                   f"are then m = {', '.join(str(int(m) // step) for m in seen[0][1])})")
+        return InputTypeError(
+            f"base state {n} is not resolved in t: "
+            + (f"harmonic m = {name} of e^(2 pi i m t/P), P = {P:g}, found" if name is not None else
+               f"content above harmonic m = {min(self._TIME_NAMING) // 2} of e^(2 pi i m t/P), "
+               f"P = {P:g}, or a jump, found"),
+            why=f"Conatus reads the harmonics of a periodic base at {Q} instants per period (a fixed "
+                f"number) and holds those with |m| <= {Q // 4}; a faster one is aliased onto a slow "
+                "one or onto the mean", fix=fix, doc=_LIN_DOC)
 
     def compile(self, N: Any, dealias: Any = None):
         """(EVP, ncc, compiled IVP) at resolution ``N``; the harmonics of a time-periodic base are
@@ -185,6 +535,8 @@ class Linearization:
         around, ncc = {}, dict(comp.ncc)
         self.notes = []
         self._harmonics = {}
+        self._instants = {}
+        self._base_change = 0.0
         for n, v in self.about.items():
             f = comp.fields[n]
             if isinstance(v, numbers.Number) and v == 0:
@@ -192,18 +544,26 @@ class Linearization:
                 self.notes.append(f"{n} = 0 about the zero field")
                 continue
             periodic = False
+            what = f"base state {n}"
             if isinstance(v, numbers.Number):
                 v = (lambda c0: (lambda *g: np.asarray(c0)))(v)
                 args = ()
             else:
                 args, periodic = self._base_args(n, v, names)
             if periodic:
-                harm, note = self._time_harmonics(comp, n, v, args, names)
-                # coordinate dependence read off the sum of the harmonic amplitudes sum_m |U_m|
-                data = (lambda hs: (lambda *g: sum(np.abs(h(*g)) for h in hs.values())))(harm)
+                harm, note, scale, moves = self._time_harmonics(comp, n, v, args, names)
+                # the coordinate dependence is that of the base at a few instants: the sum of the
+                # amplitudes |U_m| hid that of a travelling wave cos(x - 2 pi t)
+                looks = [self._at_instant(v, args, names, phase * self.period)
+                         for phase in BASE_PROBE_PHASES]
             else:
                 data = _on_all_grids(v, args, names)
-            keep = self._dependence(comp, data, args)
+                looks, scale, moves = [data], 0.0, set()
+            count = f.tensorsig[0].dim if f.rank == 1 else 1
+            found = {c for look in looks
+                     for c in self._dependence(comp, look, args, what, f.rank, count, scale, self.notes)}
+            found |= moves                # a base may vanish at every one of the few instants
+            keep = tuple(c for c in args if c in found)
             dom = Domain(comp.coordsys, [comp.bases[c] for c in names if c in keep])
             bsym = None
             if comp.symmetry is not None:      # sine/cosine axis: the base state's checked parity
@@ -213,19 +573,23 @@ class Linearization:
                                       fix="use a periodic or walls axis", doc=_LIN_DOC)
                 from .sincos import data_parity, reflection
                 R = reflection(geo, comp.coordsys)
-                bsym = {R: data_parity(comp, data, f.rank, f"base state {n}", R=R)}
+                p, _, left = data_parity(comp, data, f.rank, f"base state {n}", R=R)
+                if left is not None:
+                    raise left[1]
+                bsym = {R: p}
             b = (VectorField(f"{n}0", dom, symmetry=bsym) if f.rank == 1
                  else Field(f"{n}0", dom, symmetry=bsym))
             around[f] = b
             dropped = [c for c in args if c not in keep]
             if periodic:
                 self._harmonics[b] = harm
-                self.notes.append(note + (f"; exactly constant along {', '.join(dropped)}"
+                self._instants[b] = looks
+                self.notes.append(note + (f"; constant along {', '.join(dropped)} to rounding"
                                           if dropped else ""))
                 continue
             ncc[b] = data
             self.notes.append(f"{n} = {n}0({', '.join(keep)}), a non-constant coefficient"
-                              + (f"; exactly constant along {', '.join(dropped)} on the grid, so it "
+                              + (f"; constant along {', '.join(dropped)} to rounding, so it "
                                  "is taken independent of it" if dropped else ""))
         s = Parameter(self.eigenvalue, dtype=complex)
         sym = None
@@ -238,6 +602,7 @@ class Linearization:
             self.notes.append("perturbations in the sine/cosine parity subspace of the model "
                               "(same parities as the unknowns)")
         evp = linearize(comp.problem, around, s, symmetry=sym)
+        self._refuse_coupled(comp, evp, around)
         self._check_base(comp, N, dealias, around, ncc)
         # res.mode(i) shows the perturbation variables ("du") under the unknowns' names ("u")
         evp.mode_names = {"d" + u.name: u.name for u in self.model.unknowns}
@@ -282,12 +647,41 @@ class Linearization:
         # the residual depends on everything the problem is compiled from, not only (N, dealias):
         # keyed on all of it (earlier versions: after m.params["F"] = 0 the cached residual of
         # the forced flow still said "a steady solution")
+        # What a user callable returns is in no key: the residual is kept with the calls that entered
+        # it, and used again when each of them still gives the same bits (one evaluation).
+        from .._calls import Record, Session
         key = self._base_key(comp, N, dealias, ncc)
-        if key not in self._base_reports:
-            self._base_reports[key] = self._base_residual(comp, around, ncc)
-        worst, where, how = self._base_reports[key]
+        report, calls = self._base_reports.pop(key, (None, None))    # put back last: most recent
+        # a time-periodic base is held by the key, and the conditions do not enter its residual
+        if report is None or (self.period is None and not calls.same(Session())):
+            calls = Record()
+            with calls.recording():
+                report = self._base_residual(comp, around, ncc)
+        if key is not None:
+            self._base_reports[key] = report, calls
+            for old in list(self._base_reports)[:-_BASE_REPORTS]:        # a scan keeps the last ones
+                self._base_reports.pop(old, None)
+        worst, where, how = report
         if worst is None:
-            self.notes.append("base state: steady residual not computed (" + how + ")")
+            line = ("base state: residual not computed (" if self.period is not None else
+                    "base state: steady residual not computed (") + how + ")"
+            self.notes.append(line)
+            if "not judged" in how and self.base_residual_mode != "accept":
+                from ..errors import BaseStateWarning, warn_user
+                warn_user(line + ". Whether this base solves the equations is not known (base_residual='accept' "
+                          "declares it). Nothing was changed.", BaseStateWarning)
+            return
+        if not np.isfinite(worst):
+            raise InputTypeError(
+                f"linearize: the residual of the base state cannot be evaluated: the {where} has NaN or "
+                "infinite values at the base" + (f"; not finite on the grid: {how}" if how else ""),
+                why="nothing can be said of a base state whose equations, sources or wall values are not finite: "
+                    "a function is not defined at some point (a logarithm, a root of a negative number, a "
+                    "division by zero)",
+                fix="give a source, a wall value and a base state that are finite over the whole domain",
+                doc=_LIN_DOC)
+        if self.period is not None:
+            self._say_moving_residual(worst, where, how, BASE_RESIDUAL_TOL)
             return
         line = (f"base state: steady residual {worst:.1e} (largest relative residual of the "
                 f"equations and boundary conditions at the base, {how}; worst: {where})")
@@ -302,17 +696,42 @@ class Linearization:
                " so these are not the normal modes of a flow that exists")
         raise OptionError(msg, why="an eigenvalue about a state that does not solve the equations "
                                    "says nothing about that flow",
-                          fix="check the base (sign, boundary values, forcing), or declare a frozen "
+                          fix="check the base (sign, boundary values, forcing); give 0 for a component "
+                              "that is zero up to the error of a computed base; or declare a frozen "
                               "or forced base with linearize(..., base_residual='accept')")
 
-    def _base_key(self, comp: Compiled, N: Any, dealias: Any, ncc: Mapping) -> tuple:
+    def _say_moving_residual(self, worst: float, where: str, how: str, tol: float) -> None:
+        """The note, and above ``tol`` the BaseStateWarning, on the residual of a base with a period.
+        A warning and not a refusal: a flow held by a force the model does not write is a common base."""
+        line = (f"base state: residual {worst:.1e} of the time-dependent equations (dU/dt included, "
+                f"largest relative residual at {len(BASE_PROBE_PHASES)} instants of the period, boundary "
+                f"conditions left out, {how}; worst: {where})")
+        if worst <= tol:
+            self.notes.append(line + f": a solution to BASE_RESIDUAL_TOL = {tol:g}")
+        elif self.base_residual_mode == "accept":
+            self.notes.append(line + ": not a solution, declared (base_residual='accept')")
+        else:
+            from ..errors import BaseStateWarning, warn_user
+            line += f": NOT a solution of this model's equations (above BASE_RESIDUAL_TOL = {tol:g})"
+            self.notes.append(line)
+            warn_user(line + ". This base is held by a force that the model does not contain. A force that does "
+                      "not depend on the unknowns changes "
+                      "neither the exponents nor the gains: write it in the equations, or pass "
+                      "linearize(..., base_residual='accept'). Otherwise check the base: sign, units, period, "
+                      "precision, the grid it was computed on, and N (a base that the grid does not resolve has "
+                      "a residual too). Nothing was changed.", BaseStateWarning)
+
+    def _base_key(self, comp: Compiled, N: Any, dealias: Any, ncc: Mapping) -> tuple | None:
         """Cache key of the base residual: the resolution, the parameter values, the equation
         and condition texts and values, and the grid values of every non-constant coefficient
         (base state and given fields, evaluated now: a callable whose data changed in place
-        gives a new key). A coefficient without a reference grid is keyed by identity (a fresh
-        callable per compilation then recomputes the residual: slower, never stale)."""
+        gives a new key), with the compiled equations themselves (named operators replaced). A
+        callable value of a condition is held by the key, by identity: what it returns is compared
+        by the caller, as for a user function. None: the residual is computed again at every call,
+        since a coefficient has no reference grid."""
         import hashlib
 
+        from ..reference.evaluate import stacked
         from ..reference.transforms import grid as _grid
 
         def digest(v: Any) -> Any:
@@ -321,7 +740,7 @@ class Linearization:
             if isinstance(v, (list, tuple)):
                 return tuple(digest(x) for x in v)
             if callable(v):
-                return ("callable", id(v))
+                return ("callable", _ById(v))
             return repr(v)
 
         names = comp.model.geometry.coord_names
@@ -336,17 +755,25 @@ class Linearization:
             grids = None
         coeffs = []
         for f, v in ncc.items():
-            d = digest(v)
-            if callable(v) and grids is not None:
+            if callable(v):
                 try:
-                    d = digest(np.asarray(v(*grids)))
-                except Exception:  # noqa: BLE001 -- another grid convention: keyed by identity
-                    pass
+                    d = digest(stacked(v(*grids)))
+                except Exception:  # noqa: BLE001 -- no reference grid, or another grid convention
+                    return None
+            else:
+                d = digest(v.data if hasattr(v, "layout") else v)
             coeffs.append((getattr(f, "name", repr(f)), d))
+        for f, h in self._harmonics.items():               # a time-periodic base is not in ``ncc``
+            if grids is None:
+                return None
+            C = next(iter(h.values())).spectrum(grids)
+            coeffs.append((f.name, (self.period, tuple(h), digest(C))))
         m = self.model
         conditions = tuple((c.boundary, c.text, c.unknown, digest(c.value), c.into)
                            for c in m.conditions)
-        return (repr(N), repr(dealias), repr(sorted(dict(m.params or {}).items())),
+        return (tuple((eq.lhs._key, eq.rhs._key) for eq in comp.problem.equations),
+                repr(N), repr(dealias), repr(sorted(dict(m.params or {}).items())),
+                repr(sorted(dict(comp.overrides or {}).items())),
                 tuple(m.eqs), conditions, tuple(sorted(coeffs, key=lambda t: t[0])))
 
     def _base_residual(self, comp: Compiled, around: Mapping, ncc: Mapping
@@ -354,13 +781,11 @@ class Linearization:
         """(largest relative residual, where, how) of the steady equations at the base state:
         dt() terms dropped, every equation and boundary condition evaluated at the base on the
         discretization of ``comp``; the unknowns without a base value (pressure, taus, unknowns
-        that enter linearly) are fitted by least squares. Per equation, the residual is relative
-        to the largest of its terms at the base. (None, '', why) when it does not apply."""
-        if self.period is not None or self._harmonics:
-            return None, "", "time-periodic base"
+        that enter linearly) are fitted by least squares. Per component of each equation, the residual
+        is relative to the largest of its terms at the base. (None, '', why) when it does not apply."""
         if comp.symmetry is not None:
             return None, "", "sine/cosine axis"
-        if comp.time is not None and any(
+        if self.period is None and comp.time is not None and any(
                 comp.time in eq.lhs.free_parameters() | eq.rhs.free_parameters()
                 for eq in comp.problem.equations):
             return None, "", "the equations depend on t"
@@ -371,12 +796,51 @@ class Linearization:
         if kind in ("Polar", "Cylindrical", "S2", "Spherical") or has_terrain(comp.problem):
             return None, "", ("not implemented on curved and mapped geometries; check the base "
                               "state by evaluating its equations, or by a time run started from it")
+        from ..tolerances import BASE_RESIDUAL_TOL as tol
         try:
-            return self._steady_residual(comp, around, ncc)
+            if self.period is not None:
+                return self._moving_residual(comp, around, ncc)
+            plans: list = []
+            report = self._steady_residual(comp, around, ncc, plans)
+            return report if report[0] <= tol or not np.isfinite(report[0]) else self._without_idle(comp, around, ncc, report, plans[0], tol)
         except Exception as exc:  # noqa: BLE001 -- a detection: say why it did not run, never fail the solve
-            return None, "", f"{type(exc).__name__}: {str(exc).splitlines()[0][:160]}"
+            return None, "", f"{type(exc).__name__}: {(str(exc).splitlines() or ['no message'])[0][:160]}"
 
-    def _steady_residual(self, comp: Compiled, around: Mapping, ncc: Mapping
+    def _without_idle(self, comp: Compiled, around: Mapping, ncc: Mapping, report: tuple, plan: Any,
+                      tol: float) -> tuple[float, str, str]:
+        """The ``report`` of a base that fails, or that of the base without the velocity components that do
+        not matter to the linear operator (_IDLE_COMPONENT), when that one passes."""
+        names = {"d" + u.name for u in self.model.unknowns}
+        data, said = dict(ncc), []
+        for v, b in around.items():
+            if b.is_zero() or v.rank != 1 or not callable(ncc.get(b)):
+                continue
+            values = plan._as_grid(b, ncc[b])
+            size = np.abs(values).reshape(values.shape[0], -1).max(axis=1)
+            order = [int(c) for c in np.argsort(size) if size[c] > 0]
+            # the smallest components together, as many as can be: with one at a time the error of v was
+            # compared with the coefficients that the error of w brings
+            for n in range(len(order), 0, -1):
+                small, one = order[:n], []
+                self._steady_residual(comp, around, {**ncc, b: _without(ncc[b], small)}, one)
+                weight = _weight_in_operator(plan, one[0], names)
+                # weight 0: too small to enter the matrices, or a field the operator does not hold
+                if weight <= _IDLE_COMPONENT and (weight > 0 or size[small[-1]] <= _QUIET_COMPONENT * size.max()):
+                    data[b] = _without(ncc[b], small)
+                    said += [f"{v.name}_{self.model.geometry.coord_names[c]} (at most {weight:.0e} of the other "
+                             "coefficients of a row)" for c in sorted(small)]
+                    break
+        if not said:
+            return report
+        worst, where, how = self._steady_residual(comp, around, data)
+        if not worst <= tol:
+            return report
+        # the operator the user gets is built from the base as given (``ncc`` is not touched)
+        return worst, where, (how + "; taken as 0 in this residual only, for they do not matter to the linear "
+                              "operator: " + ", ".join(said) + f"; residual of the base as given {report[0]:.1e}, "
+                              f"with 0 there {worst:.1e}")
+
+    def _steady_residual(self, comp: Compiled, around: Mapping, ncc: Mapping, plans: list | None = None
                          ) -> tuple[float, str, str]:
         """Residual F(U) of the steady equations at the base U, from the problem that the
         linearization already discretizes: J d = -F(U) with J = F'(U) (same base fields, same
@@ -405,61 +869,78 @@ class Linearization:
             m = {n: Zero(n.tensorsig) for n in e.walk() if isinstance(n, E.TimeDerivative)}
             return e.substitute(m) if m else e
         total = LBVP(list(pert.values()), name=f"steady residual of {pb.name}")
-        linear = LBVP(list(pert.values()), name=f"linear part, {pb.name}")
-        texts = []
+        texts, terms, linear = [], [], []
         for eq in pb.equations:
             F = nodt(E.add(eq.lhs, E.neg(eq.rhs)))
             J = F.linearize(dict(around), pert)
-            lin = [t for t in _terms(F) if t.degrees(V) == frozenset({1})]
-            ft, fl = value_at_base(_terms(F)), value_at_base(lin)
+            ft = value_at_base(_terms(F))
             total.add_equation((J, 0 if ft is None else E.neg(ft)))
-            linear.add_equation((J, 0 if fl is None else E.neg(fl)))
+            kept = [t for t in _terms(F) if not t.is_zero() and not t.free_fields() & zero]
+            terms.append([t.substitute(at_base) for t in kept])
+            linear.append([t.substitute(at_base) for t in kept if t.degrees(V) == frozenset({1})])
             texts.append(_without_taus(str(eq)))
 
-        amplitude = [0.0]                                       # largest base value on the grid
+        used = {f for eq in total.equations for f in eq.lhs.free_fields() | eq.rhs.free_fields()}
+        plan = discretize(total, ncc={f: d for f, d in ncc.items() if f in used} or None)
+        if plans is not None:
+            plans.append(plan)
+        used |= {f for ts in terms for t in ts for f in t.free_fields()}
+        gdata = {f: plan._as_grid(f, d) for f, d in ncc.items() if f in used}
+        lost = {f for f, d in gdata.items() if not np.all(np.isfinite(d))}     # the data to blame
+        amplitude = max([0.0] + [float(np.abs(d).max()) for d in gdata.values()])
+        # evaluated on the full domain: the right-hand side of a boundary condition holds the
+        # trace of a base field here (T0(z=-0.5)), which the evaluator of the boundary
+        # domain alone cannot sample
+        from ..reference.evaluate import ReferenceEvaluator
+        ev = ReferenceEvaluator(plan.domain)
 
-        def rhs_of(lb):
-            used = set()
-            for eq in lb.equations:
-                used |= eq.lhs.free_fields() | eq.rhs.free_fields()
-            data = {f: d for f, d in ncc.items() if f in used}
-            plan = discretize(lb, ncc=data or None)
-            gdata = {f: plan._as_grid(f, d) for f, d in data.items()}
-            amplitude[0] = max([amplitude[0]] + [float(np.abs(d).max()) for d in gdata.values()])
-            # evaluated on the full domain: the right-hand side of a boundary condition holds the
-            # trace of a base field here (T0(z=-0.5)), which the evaluator of the boundary
-            # domain alone cannot sample
-            from ..reference.evaluate import ReferenceEvaluator
-            ev = ReferenceEvaluator(plan.domain)
+        def coefficients(exprs, at):
+            """One expression per equation (None: nothing), as the coefficients of its rows."""
             out = []
-            for eq in lb.equations:
-                v = ev.evaluate(eq.rhs, gdata, plan.params)
-                g_ = np.broadcast_to(v, plan._grid_shape(eq.domain, eq.rhs.tensorsig)).copy()
-                out.append(plan._to_coeffs(g_, eq.domain, eq.rhs.rank))
-            return plan, out
-        plan, rt = rhs_of(total)
-        plan_l, rl = rhs_of(linear)
+            for e, eq in zip(exprs, total.equations, strict=True):
+                v = 0.0 if e is None else ev.evaluate(e, at, plan.params)
+                g_ = np.broadcast_to(v, plan._grid_shape(eq.domain, eq.lhs.tensorsig)).copy()
+                out.append(plan._to_coeffs(g_, eq.domain, eq.lhs.rank))
+            return out
+
+        def one_by_one(lists, at):
+            """The k-th term of every equation, for each k."""
+            return [coefficients([ts[k] if k < len(ts) else None for ts in lists], at)
+                    for k in range(max(map(len, lists), default=0))]
+        rhs = [eq.rhs for eq in total.equations]
+        rt, rt_moved = coefficients(rhs, gdata), coefficients(rhs, _rounded(gdata, at_base.values()))
+        # each term by itself: the sum of linear terms that balance each other (an inclined layer, Ekman) is
+        # the residual, not its scale
+        parts = one_by_one(terms, gdata)
+        for i, eq in enumerate(total.equations):
+            if not all(np.all(np.isfinite(r[i])) for r in [rt, *parts]):
+                # every comparison below is false for NaN: no residual, and the data that are to blame
+                held = {f for t in [eq.lhs, eq.rhs, *terms[i]] for f in t.free_fields()}
+                kind = "equation" if eq.domain == plan.domain else "boundary condition"
+                return np.nan, f"{kind} {texts[i][:80]}", ", ".join(sorted(f.name for f in held & lost))
+        # and the size these terms have for a smooth base of the same size: in plane Couette flow they are
+        # all 0, and the rounding of a computed base would be compared with itself
+        reach = one_by_one(linear, _smooth(gdata, at_base.values(), plan.domain))
         given = {"d" + n for n in self.about}
         free_names = [v.name for v in plan.variables if v.name not in given]
         worst, where = 0.0, "-"
         solved, largest = [], 0.0
-        for g in plan.groups:
+        for g in _busy_groups(plan, [rt, *parts]):
             gm = plan._assemble(g)
-            if gm.L.shape[0] == 0:
-                continue
             b = plan._group_rhs(g, rt, gm)                       # -F(U), free unknowns at 0
-            bl = plan_l._group_rhs(g, rl, plan_l._assemble(g))   # -(linear terms)(U)
+            size = np.max([np.abs(plan._group_rhs(g, r, gm)) for r in parts], axis=0, initial=0.0)
             A = sp.csr_matrix(gm.L)
             free = [np.arange(vl.offset, vl.offset + vl.size)
                     for vl in plan.var_layouts(g) if vl.name in free_names]
             Jd = np.zeros_like(b)
+            noise = np.abs(plan._group_rhs(g, rt_moved, gm) - b)
             if free:
-                Af = A[:, np.concatenate(free)].toarray()
-                d = np.linalg.lstsq(Af, b, rcond=None)[0]
-                Jd = Af @ d
-            solved.append((g, b, bl, Jd))
-            largest = max(largest, float(np.abs(bl).max(initial=0.0)),
-                          float(np.abs(b - bl).max(initial=0.0)), float(np.abs(Jd).max(initial=0.0)))
+                Jd, fuzz = _fit_by_blocks(A[:, np.concatenate(free)], b)
+                noise = np.maximum(noise, fuzz)
+            size = np.maximum(size, np.abs(Jd))
+            largest = max(largest, float(size.max(initial=0.0)))
+            size = np.max([size, *(np.abs(plan._group_rhs(g, r, gm)) for r in reach)], axis=0)
+            solved.append((g, b, size, Jd, noise))
         # rounding floor: an equation whose terms all vanish at the base (div u with u = 0, the
         # pressure gauge) holds the rounding of the least-squares fit, and so does a whole group
         # the base has no content in (k != 0 about a profile). A residual below 1e3 eps x the
@@ -467,23 +948,24 @@ class Linearization:
         # measured against the base's own size: u = 0 at a wall sums coefficients of size U to
         # rounding of U, whatever the size of the terms of the equations (2/Re for a channel).
         # Measured against the terms alone, an exact base was refused at about half of the
-        # resolutions.
+        # resolutions. A component of a vector equation has its own rounding (that of its terms at a base
+        # moved by rounding, and of its block of the fit): the largest term of any group hid a wrong
+        # velocity of a thin fluid under a large load (Re = 1e4, load 1e6).
         floor = 1e3 * np.finfo(float).eps * largest
-        floor_bc = max(floor, 1e3 * np.finfo(float).eps * amplitude[0])
+        floor_bc = max(floor, 1e3 * np.finfo(float).eps * amplitude)
         is_bc = [eq.domain != plan.domain for eq in total.equations]
-        for g, b, bl, Jd in solved:
+        for g, b, size, Jd, noise in solved:
             r = Jd - b                                          # F(U) + J_free d_free
-            for i, el in enumerate(plan.eq_layouts(g)):
-                if el.size == 0:
-                    continue
+            els = plan.eq_layouts(g)
+            low = np.full(r.size, floor)
+            for i, el in enumerate(els):
                 rows = slice(el.offset, el.offset + el.size)
-                low = floor_bc if is_bc[i] else floor
-                scale = max(float(np.abs(bl[rows]).max()), float(np.abs((b - bl)[rows]).max()),
-                            float(np.abs(Jd[rows]).max()), low)
-                res = float(np.abs(r[rows]).max())
-                rel = 0.0 if res <= low else res / scale
-                if rel > worst:
-                    worst, where = rel, texts[i][:80]
+                if is_bc[i]:
+                    low[rows] = floor_bc
+                elif el.ncomp > 1:
+                    low[rows] = noise[rows]
+            worst, where = _worst_component(((texts[i], el) for i, el in enumerate(els)), r, size, low,
+                                            (worst, where))
         # the user's unknowns by name; the automatic boundary (tau) variables are not shown
         names_u = {u.name for u in self.model.unknowns}
         free_shown = [n[1:] for n in free_names if n[1:] in names_u]
@@ -493,15 +975,171 @@ class Linearization:
             "every unknown given"
         return worst, where, how
 
+    def _moving_residual(self, comp: Compiled, around: Mapping, ncc: Mapping
+                         ) -> tuple[float | None, str, str]:
+        """Largest relative residual of the time-dependent equations at a time-periodic base, over
+        ``BASE_PROBE_PHASES``: dU/dt is exact from the harmonics, the unknowns without a base value
+        (pressure, taus) are fitted by least squares at each instant, except the constant of a gauge
+        (it would absorb a uniform divergence). The boundary conditions are left out: those of the
+        model are the perturbation's. Per component of each
+        equation, relative to the largest of its terms. An equation that holds an unknown that evolves
+        and has no base value is not judged."""
+        import scipy.sparse as sp
+
+        from ..discretize import discretize
+        from ..ir import expr as E
+        from ..ir.problem import LBVP, _terms
+        from ..reference.evaluate import ReferenceEvaluator
+        pb = comp.problem
+        pert = {v: E.Field("d" + v.name, v.domain, v.tensorsig, v.dtype) for v in pb.variables}
+        zero = frozenset(v for v in pb.variables if v not in around or around[v].is_zero())
+        at_base = {v: b for v, b in around.items() if v not in zero}
+        rate = {v: E.Field(b.name + "t", b.domain, b.tensorsig, b.dtype)
+                for v, b in at_base.items() if b in self._harmonics}
+        slope = {v: rate.get(v, Zero(v.tensorsig)) for v in pb.variables}
+        sums = [E.add(eq.lhs, E.neg(eq.rhs)) for eq in pb.equations]
+        dts = [[n for n in F.walk() if isinstance(n, E.TimeDerivative)] for F in sums]
+        evolved = [{v for n in ns for v in n.free_fields() if v in pert} for ns in dts]
+        lost = {v for vs in evolved for v in vs if v not in around}
+        users = {v for v in pb.variables if v.name in {u.name for u in self.model.unknowns}}
+        if self._only_coefficients(sums, evolved, set(at_base), users):
+            names = ", ".join(sorted(v.name for v in at_base))
+            return None, "", (f"{names}: coefficient of a problem that is linear about zero, its own "
+                              "equation does not enter the others")
+        free = {pert[v] for v in zero if v not in around and v not in lost}
+        total = LBVP(list(pert.values()), name=f"residual of {pb.name}")
+        terms, texts = [], []
+        for F, ns, eq in zip(sums, dts, pb.equations, strict=True):
+            still = F.substitute({n: Zero(n.tensorsig) for n in ns}) if ns else F
+            now = F.substitute({n: n.args[0].substitute(slope) for n in ns}) if ns else F
+            terms.append([t.substitute(at_base) for t in _terms(now)
+                          if not t.is_zero() and not t.free_fields() & zero])
+            # the unknowns that are fitted enter with their coefficients; of the others only the
+            # constant-coefficient terms are kept: they give the size of the rounding of the base, and
+            # the products with the base would cost its expansion on the grid
+            fitted = [t for t in _terms(still.linearize(dict(around), pert)) if t.free_fields() & free]
+            others = [t.substitute(pert) for t in _terms(still) if t.is_linear_in(pert)]
+            others = [t for t in others if not t.is_zero() and not t.free_fields() & free]
+            lhs = [*fitted, *others] or [n.args[0].substitute(pert) for n in ns[:1]]
+            total.add_equation((E.add(*lhs) if lhs else still.linearize(dict(around), pert), 0))
+            texts.append(_without_taus(str(eq)))
+        in_matrix = {f for eq in total.equations for f in eq.lhs.free_fields()}
+        judged = [i for i, F in enumerate(sums) if not F.free_fields() & lost]
+        gauges = {f"tau_{v.name}" for v in users if v.rank == 0}
+        names = {f.name for f in free if not (f.name[1:] in gauges and not f.domain.bases)}
+        worst, where, plan = 0.0, "-", None
+        moves = bool(self._harmonics) or comp.time is not None
+        for phase in BASE_PROBE_PHASES if moves else BASE_PROBE_PHASES[:1]:
+            data = dict(ncc)
+            data.update({b: self._from_harmonics(b, phase) for b in self._harmonics})
+            data.update({rate[v]: self._from_harmonics(at_base[v], phase, 1) for v in rate})
+            if plan is None or in_matrix & set(self._harmonics):
+                plan = discretize(total, ncc={f: d for f, d in data.items() if f in in_matrix} or None)
+                bulk = [i for i in judged if total.equations[i].domain == plan.domain]
+                # a constraint alone (div(u) = 0) says nothing about the motion
+                if not bulk or (lost and not any(evolved[i] for i in bulk)):
+                    return None, "", (self._not_judged(lost) if lost else "no equation on the whole domain")
+            used = {f for i in bulk for t in terms[i] for f in t.free_fields()}
+            gdata = {f: plan._as_grid(f, d) for f, d in data.items() if f in used or f in at_base.values()}
+            bad = sorted(f.name for f, d in gdata.items() if not np.all(np.isfinite(d)))
+            for f in [*at_base.values(), *rate.values()]:
+                if f in gdata and f.rank == 1:          # a component that is the rounding of the others
+                    top = np.abs(gdata[f]).reshape(gdata[f].shape[0], -1).max(axis=1)
+                    small = top <= _QUIET_COMPONENT * top.max()        # False for NaN: it stays
+                    gdata[f] = np.where(small.reshape(-1, *[1] * (gdata[f].ndim - 1)), 0.0, gdata[f])
+            size = {"d" + v.name: np.abs(gdata[b]).reshape(gdata[b].shape[0] if b.rank == 1 else 1, -1).max(axis=1)
+                    for v, b in at_base.items()}
+            params = dict(plan.params)
+            if comp.time is not None:
+                params[comp.time.name] = phase * self.period
+            ev = ReferenceEvaluator(plan.domain)
+            shapes = [plan._grid_shape(eq.domain, eq.lhs.tensorsig) for eq in total.equations]
+            parts = []                                 # the k-th term of every equation, coefficients
+            for k in range(max(len(terms[i]) for i in bulk)):
+                parts.append([plan._to_coeffs(np.broadcast_to(
+                    ev.evaluate(terms[i][k], gdata, params) if i in bulk and k < len(terms[i]) else 0.0,
+                    shapes[i]).copy(), eq.domain, eq.lhs.rank) for i, eq in enumerate(total.equations)])
+            for g in _busy_groups(plan, parts):
+                gm = plan._assemble(g)
+                els = plan.eq_layouts(g)
+                inside = np.concatenate([np.arange(els[i].offset, els[i].offset + els[i].size) for i in bulk])
+                T = np.stack([plan._group_rhs(g, p, gm) for p in parts])
+                A = sp.csr_matrix(gm.L)
+                given = np.zeros(A.shape[1])
+                cols = []
+                for vl in plan.var_layouts(g):
+                    here = np.arange(vl.offset, vl.offset + vl.size)
+                    if vl.name in size:
+                        given[here] = np.repeat(size[vl.name], vl.block)
+                    if vl.name in names:
+                        cols.append(here)
+                noise = _BASE_ROUNDING * (abs(A) @ given)
+                fit = np.zeros(T.shape[1], dtype=complex)
+                if cols:
+                    fit[inside], fuzz = _fit_by_blocks(A[inside][:, np.concatenate(cols)], -T.sum(axis=0)[inside])
+                    noise[inside] += fuzz
+                top = np.maximum(np.abs(T).max(axis=0), np.abs(fit))
+                worst, where = _worst_component(((texts[i], els[i]) for i in bulk), T.sum(axis=0) + fit,
+                                                top, noise, (worst, where))
+            if not np.isfinite(worst):                 # and the data that are to blame
+                return np.nan, "equation " + where, ", ".join(bad)
+        shown = [v.name for v in pb.variables if v not in around and v not in lost and v in users]
+        how = "fitted by least squares: " + ", ".join([*shown, "the automatic boundary terms"])
+        return worst, where, how + (f"; {self._not_judged(lost)}" if lost else "")
+
+    @staticmethod
+    def _not_judged(lost: set) -> str:
+        """The sentence on the equations left out for an evolving unknown without a base value."""
+        names = ", ".join(sorted(v.name for v in lost))
+        return (f"the equations that hold {names} are not judged: {names} evolves and has no base value, "
+                "give it in about= (0 for the zero field)")
+
+    @staticmethod
+    def _only_coefficients(sums: list, evolved: list, base: set, users: set) -> bool:
+        """Whether every unknown with a nonzero base is a coefficient written as a field: its equation
+        is linear and holds no other unknown, while another unknown evolves about zero (Mathieu and
+        Hill, dt(b) = lap(b) - c*a with c(t) in about=). Its own equation then changes no exponent."""
+        from ..ir.problem import _terms
+        if not base or not any(vs & (users - base) for vs in evolved):
+            return False
+        for F, vs in zip(sums, evolved, strict=True):
+            mine = vs & base
+            if mine and (F.free_fields() & users != mine
+                         or any(max(t.degrees(frozenset(mine)), default=0) > 1 for t in _terms(F))):
+                return False
+        return all(any(v in vs for vs in evolved) for v in base)
+
+    def _from_harmonics(self, b: Any, phase: float, order: int = 0) -> Callable:
+        """The base field ``b`` (its time derivative with ``order=1``) at a fraction of the period, from
+        the harmonics that enter the operator: a table in t is judged on them, not between its phases."""
+        ms = np.array(list(self._harmonics[b]))
+        weight = (2j * np.pi * ms / self.period) ** order * np.exp(2j * np.pi * ms * phase)
+        spectrum = next(iter(self._harmonics[b].values())).spectrum
+        look = self._instants[b][0]
+
+        def value(*g):
+            C = spectrum(g)
+            total = np.tensordot(weight, C[ms % C.shape[0]], axes=1)
+            return total if np.iscomplexobj(look(*g)) else np.real(total)
+        return value
+
     @property
     def harmonics(self) -> dict:
         """{base field: {m: data}} of the last compiled time-periodic base (empty if steady)."""
         return self._harmonics
 
     @staticmethod
-    def _dependence(comp: Compiled, data: Callable, args: tuple[str, ...]) -> tuple[str, ...]:
+    def _dependence(comp: Compiled, data: Callable, args: tuple[str, ...], what: str = "base state",
+                    rank: int | None = None, components: int = 1, scale: float = 0.0,
+                    notes: list | None = None) -> tuple[str, ...]:
         """Coordinates the base state depends on: its arguments, minus Fourier coordinates along
-        which its grid values are exactly constant."""
+        which it is constant to rounding (of its largest value, or of ``scale``), on its grid and
+        between the nodes (``varies_between_nodes``; 5 (1 + cos 4x) is constant on 4 points).
+        ``rank`` (0 or 1) and ``components``: a base with another number of components than the unknown is refused here with the counts
+        ((U, 0, 0) on a 2-D box was a bare NumPy broadcast error at the
+        discretization). A leading component axis is read off the array: one more axis than the
+        coordinates."""
+        from ..reference.evaluate import stacked
         from ..reference.transforms import grid as _grid
         names = comp.model.geometry.coord_names
         grids = []
@@ -515,17 +1153,48 @@ class Linearization:
             return tuple(args)
         # The user's base state itself is evaluated outside the try: an error in it is the
         # user's error and is raised here (a blind except used to turn it into "depends on all").
-        val = np.asarray(data(*grids))
+        val = stacked(data(*grids))
+        nd = len(names)
+        lead = val.ndim == nd + 1                    # a leading component axis
+        given = val.shape[0] if lead else 1
+        # one array for all the components of a vector is refused too (it was copied into each), unless it is zero
+        alone = rank == 1 and components > 1 and not lead and val.shape != (components,) and bool(np.any(val))
+        if rank in (0, 1) and ((lead and given != components) or val.ndim > nd + 1 or alone):
+            shape = "x".join(str(d) for d in val.shape)
+            want = (f"{components} components (one per coordinate of {', '.join(names)})"
+                    if rank == 1 else "one value per point (a scalar unknown)")
+            a = args[0] if args else names[-1]
+            raise InputTypeError(
+                f"{what}: {given} components given, the unknown has {want}",
+                why=f"the base state evaluated on the grids of {', '.join(names)} is an array "
+                    f"of shape {shape}",
+                fix=(f"lambda {', '.join(args) or a}: (U, "
+                     + ", ".join([f"0*{a}"] * (components - 1)) + ")") if rank == 1 and
+                components > 1 else "return one array, not a tuple",
+                doc=_LIN_DOC)
         keep = []
+        between = [nodes_and_between(g, comp.bases[c].bounds if comp.bases[c].periodic else None, i)
+                   for i, (c, g) in enumerate(zip(names, grids, strict=True))]
         for c in args:
             i = names.index(c)
             ax = val.ndim - len(names) + i
-            if comp.bases[c].periodic and val.shape[ax] > 1 and \
-                    np.array_equal(val, np.take(val, [0], axis=ax).repeat(val.shape[ax], axis=ax)):
+            if not comp.bases[c].periodic:
+                keep.append(c)
                 continue
-            if comp.bases[c].periodic and val.shape[ax] == 1:
+            if val.shape[ax] == 1:            # an array without this axis: c does not enter
                 continue
-            keep.append(c)
+            largest = max(float(np.abs(val).max(initial=0.0)), scale)
+            change = float(np.abs(val - np.take(val, [0], axis=ax)).max(initial=0.0))
+            if not change <= SOLVE_DATA_PROBE_ROUNDING * largest:
+                keep.append(c)
+                continue
+            unjudged = varies_between_nodes(data, between, i, comp.bases[c].bounds, scale)
+            if unjudged is None:
+                keep.append(c)
+            elif unjudged and notes is not None:
+                line = f"{what}: constant along {c} on the grid; between the nodes it {unjudged}"
+                if line not in notes:
+                    notes.append(line)
         return tuple(keep)
 
     def _N(self, N: Any, k: Any) -> Any:
@@ -598,23 +1267,25 @@ class Linearization:
         geo = self.model.geometry
         fourier = [c for c in geo.coord_names if c != geo.bounded_coord]
         ks = self._k_map(k, fourier)
-        want = [ks[c] for c in fourier]
-        for g in plan.groups:
-            if all(abs(item.k - kk) < 1e-12 * max(1.0, abs(kk)) for item, kk in zip(g, want, strict=True)):
-                return g
+        want = {c: ks[c] for c in fourier}
+        from ..solvers.plan_evp import groups_of_k
         from .model import _negative_k_refusal
-        _negative_k_refusal(dict(zip(fourier, want, strict=True)),
-                            [dict(zip(fourier, (it.k for it in g), strict=True)) for g in plan.groups])
+        for g in groups_of_k(plan.groups, fourier, want):
+            return g
+        _negative_k_refusal(want, plan.groups, fourier)
         raise ResolutionError(f"no group with k = {k!r} at this resolution", doc=_LIN_DOC)
 
+    @one_session
     def eigenvalues(self, N: Any, *, k: Any = None, dealias: Any = None, drift: Any = None,
                     n: int | None = None, **kw: Any):
         """Eigenvalues s of the normal modes exp(s t) of wavenumber k (conatus.eigenvalues).
         On a sine/cosine axis every vertical wavenumber n pi / L (n < N) is its own group: the
-        result gathers all of them (or only ``n=``)."""
-        from ..solvers.plan_evp import eigenvalues
+        result gathers all of them (or only ``n=``). ``res.values`` is in the order of the solver,
+        tau modes included without ``drift=``: the least stable mode is
+        ``res.values[res.order()[0]]``, not the largest of ``res.values``."""
+        from ..solvers.plan_evp import group_eigenvalues
         which = {n_: kw.pop(n_) for n_ in ("m", "kz", "ell") if n_ in kw}
-        from .model import _EIG_OPTIONS, _check_drift, check_call_options, ncc_options
+        from .model import _EIG_OPTIONS, _check_drift, check_call_options, coarser_size, ncc_options, quietly
         given = [n_ for n_ in kw if n_ in (self.model.params or {})
                  and n_ not in _EIG_OPTIONS + ("n_modes",)]
         if given:
@@ -666,7 +1337,10 @@ class Linearization:
         _check_drift(drift, kw, N)
         if drift is not None:
             kw["drift_plan"] = self.discretize(drift, dealias, k=k, **dkw)
-        return eigenvalues(plan, g, **kw)
+        small = coarser_size(self._N(N, k), geo)
+        if small is not None:
+            kw["coarser"] = lambda: quietly(self, lambda: self.discretize(small, dealias, k=k, **dkw))
+        return group_eigenvalues(plan, g, **kw)
 
     def _wavenumber_coords(self) -> list[str]:
         """The periodic coordinates whose wavenumber ``k=`` selects a group."""
@@ -696,7 +1370,7 @@ class Linearization:
         ``eigenvalues(N, k=)``). ``drift=N2`` with its required ``drift_tol`` keeps only the
         modes found again at N2 (the others are not converged by this test), as ``Model.parametric``."""
         from ..solvers.parametric import ParametricEVP
-        from .model import _check_drift
+        from .model import _check_drift, coarser_size, quietly
         from ..errors import did_you_mean
         if isinstance(over, str):
             over = (over,)
@@ -755,9 +1429,8 @@ class Linearization:
                                   "give it with k=", fix="k=<wavenumber>, or add it to over",
                                   doc=_LIN_DOC)
         # sizes: a fixed axis holds its wavenumber; a free one is synthetic (domain length unused)
-        size_k = {c: (given[c] if c in fixed else 2 * math.pi / (geo._axes[c].bounds[1]
-                                                                 - geo._axes[c].bounds[0]))
-                  for c in fourier}
+        box_k = {c: 2 * math.pi / (geo._axes[c].bounds[1] - geo._axes[c].bounds[0]) for c in fourier}
+        size_k = {c: given[c] if c in fixed else box_k[c] for c in fourier}
         nominal = {n_: given.get(c, size_k[c]) for n_, c in free.items()}
         for n_, v in nominal.items():
             if not v:
@@ -765,9 +1438,11 @@ class Linearization:
                                   "pencil coordinate and sets its scale (nonzero)",
                                   fix="k=<nonzero wavenumber>", doc=_LIN_DOC)
 
+        from ..tolerances import WAVENUMBER_MATCH
+
         def group_of(g) -> bool:
             for c, item in zip(fourier, g, strict=True):
-                if c in fixed and abs(item.k - size_k[c]) > 1e-12 * max(1.0, abs(size_k[c])):
+                if c in fixed and abs(item.k - size_k[c]) > WAVENUMBER_MATCH * max(box_k[c], abs(size_k[c])):
                     return False
                 if c not in fixed and not item.k > 0:
                     return False
@@ -787,6 +1462,9 @@ class Linearization:
         P = pencil(N)
         if drift is not None:
             P.set_drift(pencil(drift), drift_tol=drift_tol)
+        small = coarser_size(self._N(N, size_k or None), geo)
+        if small is not None:
+            P._coarser = lambda: quietly(self, lambda: pencil(small))
         return P
 
     def periodic_operator(self, N: Any, *, k: Any = None, dealias: Any = None,
@@ -832,9 +1510,11 @@ class Linearization:
         plan0 = make_plan({b: (lambda *g: 0.0 * g[0]) for b in self._harmonics})
         g = self.group(plan0, k, **which)
         op = periodic_operator_from_plan(make_plan, self._harmonics, fields=wts,
-                                         period=self.period or 1.0, group=g,
+                                         period=self.period or 1.0, group=g, instants=self._instants,
                                          label=f"{self.model.name} linearized, k = {k!r}",
                                          rank_tol=rank_tol, steady=not self._harmonics)
+        from .geometry import Box
+        op._free_tau = isinstance(self.model.geometry, Box)
         geo = self.model.geometry
         real_axes = [c for c in geo.coord_names if c != geo.bounded_coord
                      and not getattr(geo._axes.get(c), "complex", True)]
@@ -843,6 +1523,7 @@ class Linearization:
                             "the complex waves (kx, +-kz) together; the gain is the larger of "
                             "the two (cn.periodic(L, complex=True) separates them).")
         op.notes += list(self.notes)
+        op._base_change = self._base_change       # explain() states no better accuracy than it allows
         return op
 
     @renames("conatus.model.run:Linearization.optimal_gain")
@@ -850,12 +1531,56 @@ class Linearization:
                      scheme: str, backend: str = "cpu", dealias: Any = None, fields: Any = None,
                      **which: Any):
         """Optimal energy gain max E(t0 + T)/E(t0) over admissible perturbations of wavenumber
-        ``k`` (conatus.growth.OptimalGain: ``.G``, ``.seed``, ``.explain()``). The time stepper
-        (IMEX Runge-Kutta: RK111, RK222, RK443) and dt = T/steps are yours, as in simulate()."""
+        ``k`` (conatus.growth.OptimalGain: ``.G``, ``.seed``, ``.explain()``).
+
+        About a time-periodic base the propagator is time-stepped with your scheme (IMEX
+        Runge-Kutta: RK111, RK222, RK443) and dt = T/steps, as in simulate(); G is computed again
+        with 2 x steps and a relative change above ``GAIN_STEP_TOL`` is warned
+        (ResolutionWarning), the change is in ``.step_change`` and ``explain()``. About a steady
+        base ``steps`` and ``scheme`` are not used: the propagator of the linearized operator on
+        the admissible states is computed directly, with a step chosen from the operator, and
+        checked against a second computation. The measured relative change of G is in
+        ``.rounding`` and ``explain()`` (an estimate, not a bound); above ``GAIN_STEP_TOL`` it is
+        warned (CorrectnessWarning), and a gain of which no digit is known is refused
+        (ResolutionError)."""
         from ..growth.periodic import check_gain_args, operator_gain
         check_gain_args(t0, T, steps, backend)          # before the base (review, inputs)
         op = self.periodic_operator(N, k=k, dealias=dealias, fields=fields, **which)
-        return operator_gain(op, t0, T, steps, scheme, backend)
+        try:
+            return operator_gain(op, t0, T, steps, scheme, backend)
+        except ResolutionError as e:
+            rate = getattr(e, "growth_rate", 0.0)
+            if not rate > 0 or not isinstance(N, numbers.Integral):
+                raise
+            # the gain overflows: a mode of the flow, or one of the discretization? The rate on a
+            # finer grid tells (not on a coarser one, where a true instability may be lost)
+            Nf = 2 * ((3 * int(N) + 3) // 4)
+            fine = self._growth_rate_or_nan(Nf, T, k=k, dealias=dealias, fields=fields, **which)
+            if not fine > SPURIOUS_RATE_RATIO * rate:              # NaN: nothing is claimed
+                raise
+            pressure = any(u.role == "pressure" for u in self.model.unknowns)
+            raise ResolutionError(
+                e.message, why="the discrete operator has spurious growing modes in this formulation: "
+                f"the leading growth rate is {rate:.3g} for N = {int(N)} and {fine:.3g} for N = {Nf}, "
+                "so it belongs to the discretization, not to the flow",
+                fix="raise N, or use a shorter T" if pressure else
+                    "write the problem in velocity and pressure, or in velocity and vorticity",
+                doc=_GROWTH_DOC) from None
+
+    def _growth_rate_or_nan(self, N: int, T: float, **which: Any) -> float:
+        """Leading growth rate of the steady operator on grid ``N``, NaN when it cannot be had: it only
+        completes the message of a refusal, which no failure or warning of this grid may replace."""
+        import warnings
+        from ..growth.periodic import _steady_growth_rate
+        notes = list(self.notes)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                return _steady_growth_rate(self.periodic_operator(N, **which), T)
+        except Exception:  # noqa: BLE001 -- whatever fails here, the caller raises its own refusal
+            return math.nan
+        finally:
+            self.notes[:] = notes
 
     @renames("conatus.model.run:Linearization.floquet")
     def floquet(self, N: Any, *, k: Any = None, method: str, dealias: Any = None,
@@ -953,14 +1678,18 @@ def sincos_eigenvalues(plan, geo, want: Mapping, n: int | None = None, **kw: Any
     w = geo.sincos_coord
     a, b = geo._axes[w].bounds
     kz0 = math.pi / (b - a)
-    groups = []
-    for g in plan.groups:
+    groups, empty = [], []
+    from ..solvers.plan_evp import groups_of_k
+    for g in groups_of_k(plan.groups, names, want):
         ks = dict(zip(names, (item.k for item in g), strict=True))
-        if any(abs(ks[c] - kk) > 1e-12 * max(1.0, abs(kk)) for c, kk in want.items()):
-            continue
         nz = int(round(ks[w] / kz0))
         if n is None or nz == n:
-            groups.append((nz, g))
+            # n = 0 holds nothing when every unknown is a sine
+            (groups if plan.matrices(g, kw.get("reduced")).L.shape[1] else empty).append((nz, g))
+    if empty and not groups:
+        raise OptionError(f"eigenvalues(n={n}) on the sine/cosine axis {w}: no unknown has a component there",
+                          why="every unknown is a sine along this axis, and sines start at n = 1",
+                          fix="n=1 or more, or no n= for every wavenumber", doc=_LIN_DOC)
     if not groups:
         raise ResolutionError(f"no group with k = {dict(want)!r}" + (f", n = {n}" if n is not None
                                                                      else "") + " at this resolution",

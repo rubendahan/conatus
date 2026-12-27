@@ -9,7 +9,8 @@ from typing import Any
 
 import numpy as np
 
-from ..solvers.evp import EVPResult, _residuals
+from .._kernels.pencil import backward_residual
+from ..solvers.evp import EVPResult
 from .beyn import RESIDUAL_TOL, BeynResult, beyn
 from .operators import Pencil
 from .region import ContourBox
@@ -74,7 +75,7 @@ def region_eigenvalues(L, M, region: ContourBox, *, label: str = "",
     op = Pencil(L, M, label=label)
     b = beyn(op, region, residual_tol=residual_tol, **beyn_options)
     V = b.vectors
-    res = _residuals(L, M, b.values, V) if b.values.size else np.zeros(0)
+    res = backward_residual(L, M, b.values, V) if b.values.size else np.zeros(0)
     method = "contour: argument-principle count + Beyn's method (polished, residual-checked)"
     r = RegionEVPResult(b.values, V, res, method, label, 0, count=b.count,
                         count_method=b.count_method, region=region, multiplicity=b.multiplicity,

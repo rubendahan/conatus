@@ -25,13 +25,13 @@ def contour() -> None:
     m.at("walls", "v = 0", "dy(v) = 0")
 
     box = cn.box(re=(0.1, 0.5), im=(-0.3, 0.05))       # a region of the c plane
-    res = m.eigenvalues(N=64, region=box)
+    res = m.eigenvalues(N=100, region=box)
     print(res.count, res.count_method)                  # number of eigenvalues inside, and how
     print(res.explain())                                # every mode inside, with its residual
     # [/ct-region]
-    dense = m.eigenvalues(N=64)
+    dense = m.eigenvalues(N=100)
     inside = dense.values[box.contains(dense.values)]
-    assert res.count == inside.size == len(res) == 12
+    assert res.count == inside.size == len(res) == 9     # 9 for the equation itself (N = 64: 11)
     assert max(np.min(np.abs(res.values - z)) for z in inside) < 1e-9
     assert res.residuals.max() < 1e-12
 

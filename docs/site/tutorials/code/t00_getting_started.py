@@ -49,7 +49,7 @@ growth = {}
 for Ra in (1500, 2500):
     lin = convection(Ra).linearize(about={"u": 0, "T": lambda z: -z})   # fluid at rest, T = -z
     modes = lin.eigenvalues(N=24, k=np.pi)     # 24 Chebyshev modes across, roll wavenumber pi
-    growth[Ra] = modes.values.real.max()
+    growth[Ra] = modes.values[modes.order()[0]].real      # the least stable
     print(f"Ra = {Ra}: largest growth rate {growth[Ra]:+.6f}")
 # [/stability]
 

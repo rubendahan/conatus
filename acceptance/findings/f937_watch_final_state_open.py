@@ -28,7 +28,9 @@ sim.watch("f937", stats={"max T": lambda s: float(np.max(s.grid("T")))}, poll=1,
 
 def stored():
     p = spool / "f937.jsonl"
-    rows = [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
+    # complete lines only, as the telemetry reader does: the sink may be appending the last line
+    text = p.read_text() if p.exists() else ""
+    rows = [json.loads(x) for x in text[:text.rfind("\n") + 1].splitlines() if x.strip()]
     return [r for r in rows if r.get("kind") == "scalars" and "max T" in r]
 
 

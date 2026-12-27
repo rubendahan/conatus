@@ -13,10 +13,12 @@ from typing import Any
 import numpy as np
 import scipy.sparse.linalg as spla
 
+from ..discretize.conditioning import JUDGED_STEPS, judge_coefficients
 from ..discretize.compiler import _comps
 from ..errors import DtypeError, InputTypeError, OptionError, RankError, ResolutionError, UnsupportedError
 from ..ir import expr as E
 from ..discretize.terrain_plan import TerrainPlan
+from ..reference.evaluate import on_grid
 from .model import ncc_options
 from .compiler import _coord_args, _on_all_grids
 
@@ -166,6 +168,10 @@ class TerrainSimulation:
         P = self.plan
         P.check()
         gm = P.matrices()
+        judge_coefficients(P, False, 1 / (JUDGED_STEPS * self._dt))
+        from ..resolution import check_given_data
+        self._late_sizes: dict = {}
+        self._late_data = check_given_data(P, self._late_sizes)    # judged with the first state
         self.L, self.M = gm.L.tocsr(), gm.M.tocsr()
         self.X = np.zeros(P.ncol, dtype=complex)
         # the clock is t0 + it dt (as IVPSolver), never summed: t += dt drifted to
@@ -196,6 +202,7 @@ class TerrainSimulation:
         self._static_rows = mask
         self._lu: dict = {}
         self._hist: list = []         # SBDF history of (X, F)
+        self._initial_notes: list[str] = []
 
     # -- state ------------------------------------------------------------------------------
     @property
@@ -230,9 +237,13 @@ class TerrainSimulation:
         """Number of steps taken."""
         return self._it
 
-    def initial(self, **values: Any) -> TerrainSimulation:
+    def initial(self, *, check: bool = True, **values: Any) -> TerrainSimulation:
         """Initial state by unknown name: callables of the coordinate names (physical z) or
-        numbers; unknowns not given start at zero."""
+        numbers; unknowns not given start at zero. A callable is compared between the grid points with
+        what the modes hold of it (one ``InitialDataWarning`` above ``SOLVE_DATA_PROBE_TOL``, never a
+        refusal; ``check=False`` skips it); ``explain()`` says what was compared."""
+        from ..resolution import SOLVE_DATA_PROBE_TOL, _drop_rounding, data_alias_probe
+        notes, found, noise, largest = [], [], {}, 0.0
         P = self.plan
         names = tuple(c.name for c in P.coords)
         grids = P.physical_grid(False)
@@ -240,9 +251,8 @@ class TerrainSimulation:
             f = self.compiled.fields.get(k)
             if f is None or f not in P.V:
                 raise OptionError(f"initial({k}=...): not an unknown", doc=_DOC)
-            fn = (_on_all_grids(v, _coord_args(v, names, f"initial {k}"), names) if callable(v)
-                  else (lambda val0: (lambda *g: np.full(grids[0].shape, val0)))(v))
-            val = np.asarray(fn(*grids))
+            fn = _on_all_grids(v, _coord_args(v, names, f"initial {k}"), names) if callable(v) else None
+            val = on_grid(fn(*grids) if fn else v, f.rank, tuple(cs.dim for cs in f.tensorsig) + grids[0].shape, f, fn)
             # refused rather than cast or hidden (a deliberate small imaginary
             # part of real data was dropped by grid(); non-finite data as everywhere else)
             if not np.all(np.isfinite(val)):
@@ -252,13 +262,38 @@ class TerrainSimulation:
                                  f"{float(np.abs(val.imag).max()):.3e}) for the real unknown {k}",
                                  fix="pass real data (the unknowns of a native model are real)",
                                  doc=_DOC)
+            largest = max(largest, float(np.abs(val).max(initial=0.0)))
             for c in _comps(f.tensorsig):
-                g = np.broadcast_to(val[c] if c else val, grids[0].shape)
+                g = val[c] if c else val
                 o = P.var_off[(f, c)]
                 vec = P.forward(g, False, True)
                 self.X[o:o + vec.size] = vec
+            if check and fn:         # after the values of the run are taken
+                found += data_alias_probe(P, notes, {f: fn}, noise)
+        found, dropped = _drop_rounding(found, noise, largest)
+        lost = [f"{name} along {c}: misfit {x:.1e} of the variation between the grid points (N = {n})"
+                for name, c, n, x in found]
+        notes += dropped
         self._hist = []
+        self._initial_notes = [s.replace("given ", "initial data of ", 1) for s in notes] + lost
+        self._judge_late_data(largest)
+        if lost:
+            from ..errors import InitialDataWarning, _warn_user
+            _warn_user("initial data not resolved by the grid: " + "; ".join(lost) + " (above "
+                       f"SOLVE_DATA_PROBE_TOL = {SOLVE_DATA_PROBE_TOL:g}). The run starts from the values at the "
+                       "grid points; raise N if this is not a deliberate coarse resolution "
+                       "(initial(..., check=False) silences it)", InitialDataWarning)
         return self
+
+    def _judge_late_data(self, largest: float) -> None:
+        """Given data that are the rounding of their own evaluation (wall values that are zero in exact
+        arithmetic): named by explain() when negligible beside the largest value of the initial state, warned
+        otherwise."""
+        from ..resolution import _aliased_text, _drop_rounding, warn_aliased
+        held, self._late_data = self._late_data, []
+        held, dropped = _drop_rounding(held, self._late_sizes, largest)
+        self._initial_notes += dropped
+        warn_aliased(_aliased_text(held))
 
     def coeffs(self, name: str) -> dict:
         """Coefficients of unknown ``name``: {component: vector of the coupled layout}, copies
@@ -277,6 +312,38 @@ class TerrainSimulation:
             raise OptionError(f"coordinate({name!r}): not a coordinate of the mapped domain",
                               fix="coordinates: " + ", ".join(names), doc=_DOC)
         return self.plan.physical_grid(False)[names.index(name)]
+
+    # -- run-time resolution check: the one of IVPSolver, on the coefficients of the mapped plan ----
+    _tail_warned, _tail_units, _tail_none = False, None, True
+
+    def _tail_plan(self) -> list:
+        """(variable index, name, directions) of the unknowns to measure (``IVPSolver._tail_plan``)."""
+        if "_tail_dirs" not in self.__dict__:
+            P, out = self.plan, []
+            for k, v in enumerate(P.variables):
+                dirs = [] if v in P.taus else [d for d in P.tail_axes(v) if d[2].size > 2]
+                if dirs:
+                    out.append((k, v.name, dirs))
+            self._tail_dirs = out
+        return self._tail_dirs
+
+    def _tail_arrays(self, names: frozenset) -> dict:
+        """Coefficient arrays by variable index (``TerrainPlan.tail_array``)."""
+        parts = self.plan.split(self.X)
+        return {k: self.plan.tail_array(v, parts[v.name])
+                for k, v in enumerate(self.plan.variables) if v.name in names}
+
+    def _tail_solves(self) -> tuple:
+        """The factors held, the columns of each unknown and a solve on given data (``IVPSolver._tail_solves``)."""
+        columns = {n: np.concatenate(list(at.values())) for n, at in self.plan.split(np.arange(self.X.size)).items() if at}
+        return list(self._lu), columns, lambda a, b, e: self._solve(a, b, a * (self.M @ e) + b * (self.L @ e))
+
+    def _check(self, where: str) -> None:
+        """The finite-state check, then the resolution check until it has warned."""
+        from ..timestep.integrator import IVPSolver, check_state_finite
+        check_state_finite(self, where)
+        if not self._tail_warned:
+            IVPSolver._check_tails(self)
 
     # -- stepping ---------------------------------------------------------------------------
     def _F(self, X: np.ndarray, t: float) -> np.ndarray:
@@ -305,6 +372,8 @@ class TerrainSimulation:
 
     def step(self) -> None:
         """One step of the declared scheme (boundary and constraint rows at the stage time)."""
+        if self._late_data:                  # no initial(): the run starts from zero
+            self._judge_late_data(0.0)
         dt, t = self._dt, self._t
         X = self.X
         if self.scheme.startswith("SBDF"):
@@ -376,18 +445,17 @@ class TerrainSimulation:
                 raise ResolutionError(f"run(until={until}): not a whole number of steps of dt = "
                                       f"{self._dt:g}", why="the stop time must be a whole number of time steps",
                                       fix=f"run(steps={math.floor(n)})", doc=_DOC)
-        from ..timestep.integrator import check_state_finite
         t_start = self._t
         fe = self._finite_every
         for _ in range(steps):
             self.step()
             if fe and self._it % fe == 0:
-                check_state_finite(self, "TerrainSimulation.run")
+                self._check("TerrainSimulation.run")
             # on iteration multiples, as IVPSolver.run: the same steps whatever the run chunks
             if callback is not None and self._it % every == 0:
                 callback(self)
         if fe and steps:
-            check_state_finite(self, "TerrainSimulation.run (end of the call)")
+            self._check("TerrainSimulation.run (end of the call)")
         if until is not None:   # every run(until=) ends at until (dt has no setter here)
             from ..timestep.run_checks import check_landed
             check_landed(until, self._t, t_start, self._dt, f"TerrainSimulation.run(until={until})")
@@ -406,6 +474,7 @@ class TerrainSimulation:
     def explain(self) -> str:
         """Scheme, dt, time, the implicit and explicit parts, the finite-state check and the
         plan."""
+        from ..timestep.integrator import IVPSolver
         return (f"TerrainSimulation: {self.scheme}, dt = {self._dt:g}, t = {self._t:g} "
                 f"({self._it} steps); implicit: the coupled operator (metric terms implicit), "
                 "explicit: right-hand sides on the dealiased physical grid; equations without "
@@ -417,4 +486,9 @@ class TerrainSimulation:
                 + (f"; finite-state check every {self._finite_every} steps and at the end of "
                    "each run call (check_finite=False turns it off)" if self._finite_every
                    else "; finite-state check off (check_finite=False)")
+                + (IVPSolver._tail_text(self) if self._finite_every else
+                   "\n  resolution check: not judged (check_finite=False turns it off)")
+                + "".join(f"\n  resolution check: {s}" for s in self._initial_notes)
+                + "".join(f"\n  resolution check: given {d[0]} along {d[1]}: at the rounding of its evaluation, "
+                          "judged with the first state" for d in self._late_data)
                 + "\n" + self.plan.explain())

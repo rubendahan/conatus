@@ -1046,6 +1046,11 @@ class _Model(_XTModel):
         for k in ("mult", "det", "dif"):
             if a.get(k, 0):
                 P.alloc(a[k] * 8, "constants", f"{k} columns (index)")
+        if a.get("fixed", 0):                             # algebraic.fixed_part and its transpose: a full block per group
+            for nm in ("C", "C^T"):
+                P.alloc((a["mult"] + 1) * 4, "constants", f"{nm}.indptr")
+                P.alloc(a["fixed"] * 4, "constants", f"{nm}.indices")
+                P.alloc(a["fixed"] * it, "constants", f"{nm}.data")
         if r:
             LX = self.matvec("integrator temporaries", "start: L X")
             P.phase = "algebraic rows"
@@ -1539,11 +1544,13 @@ def _alg_of(solver) -> dict | None:
 
     def size(a):
         return 0 if a is None else int(a.size)
+    C = d.get("mult_fixed")
     note = str(solver.__dict__.get("_start_note", ""))
     start = ("det" if "were computed at t0" in note
              else "inconsistent" if "violates the algebraic rows" in note else "consistent")
     return {"rows": size(d.get("rows")), "mult": size(d.get("mult_cols")),
-            "det": size(d.get("det_cols")), "dif": size(d.get("diff_cols")), "start": start}
+            "det": size(d.get("det_cols")), "dif": size(d.get("diff_cols")), "start": start,
+            "fixed": 0 if C is None else int(C.data.size)}
 
 
 def _gpu_present() -> bool:

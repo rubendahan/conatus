@@ -25,27 +25,37 @@ Nothing is ever divided by r: the regularity at the axis is in the basis (polar_
 """
 from __future__ import annotations
 
+import copy
+import functools
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 import scipy.sparse as sp
-import scipy.sparse.linalg as spla
 
 from ..errors import InputTypeError, OptionError
+from .._calls import Record, call, recorded
 from ..ir import expr as E
 from ..ir.domain import Domain
 from ..ir.problem import EVP, IVP, LBVP, Problem
-from ..reference.evaluate import FieldData
-from ..tolerances import NCC_TAIL_TOL
+from ..reference.evaluate import FieldData, on_grid
+from ..tolerances import NCC_TAIL_TOL, OFFSET_ROUNDING, RADIAL_MEAN_ROUNDING
 from . import ultraspherical as us
+from .rounding import added_terms, smooth_shapes
 from .compiler import DiscretizationError
+from .conditioning import LargestAnswer, judge_solve
+from .equation_scale import equation_residual, solve_scaled
 from .curvilinear_common import const_value
-from .curvilinear_symmetry import (CurvilinearReduction, plan_embed, plan_matrices, plan_project,
-                                   reduced_lbvp_solve)
-from .plan import GroupMatrices, LBVPSolution, Plan, data_snapshot, rebind_for_data, rounding_response
+from .curvilinear_symmetry import (CurvilinearReduction, plan_at_rounding_distance, plan_coefficients, plan_embed,
+                                   plan_matrices, plan_project, reduced_lbvp_solve)
+from .plan import (GroupMatrices, LBVPSolution, Plan, data_snapshot, evaluate_data, one_version,
+                   rounding_response)
+from .param_keys import parameter_number
 from .polar_eval import PH, PolarEvaluator, PolarSpace, _comps, spin_k
+from .projection import WholeProducts, curved_rows, wider
+from .wall_value import judge_wall_values
 
 __all__ = ["PolarPlan", "PolarGroup"]
 
@@ -99,12 +109,14 @@ class _Ent:
 # compiler (one group)
 # ----------------------------------------------------------------------------------------------
 
-class _PolarCompiler:
-    def __init__(self, plan: PolarPlan, group: PolarGroup) -> None:
+class _PolarCompiler(WholeProducts):
+    def __init__(self, plan: PolarPlan, group: PolarGroup, extra: int = 0, cut: bool = False) -> None:
         self.P, self.g, self.m, self.kz = plan, group, group.m, group.kz
-        self.ops = plan.space.ops
+        self.ops = wider(plan.space.ops, extra)
         self.nc = plan.space.nc
-        self.n = plan.space.ops.size(group.m)        # radial size of every component of this group
+        # radial size of every component of this group; ``extra`` rows are cut by the assembly (projection.py)
+        self.cut = cut
+        self.extra, self.n = extra, plan.space.ops.size(group.m) + extra
         self.vars = frozenset(plan.variables)
         self.mode = "L"
 
@@ -139,6 +151,8 @@ class _PolarCompiler:
         if all(b.shape[1] == 0 for b in e.blocks.values()):     # e.g. a constant at m != 0: absent
             return _Ent(True, k, 0, 0, {key: sp.csr_matrix((self.nrow(k), 0)) for key in e.blocks})
         if self.ops.kind == "disk" and k != 0:
+            if not any(b.nnz for b in e.blocks.values()):       # an integral at m != 0
+                return _Ent(True, k, 0, 0, {key: sp.csr_matrix((self.nrow(k), b.shape[1])) for key, b in e.blocks.items()})
             raise DiscretizationError(
                 f"[m={self.m}] a quantity without radial dependence enters a disk equation "
                 f"component of wavenumber k={k}: it is not regular at the axis (only constants "
@@ -155,7 +169,7 @@ class _PolarCompiler:
         v = self.P.params.get(p.name, p.value)
         if v is None:
             raise DiscretizationError(f"parameter {p.name} has no value")
-        return v
+        return parameter_number(v, p.name)
 
     def _const(self, f: E.Expr):
         return const_value(f, self._param)
@@ -203,7 +217,7 @@ class _PolarCompiler:
                 out[c] = self.add([p[c] for p in parts if c in p], self.m + spin_k(c))
             return out
         if isinstance(x, E.Mul):
-            return self._mul(x)
+            return self._product_rule(x, self._mul)
         if isinstance(x, E.Gradient):
             inner = self._c(x.args[0])
             out = {}
@@ -271,8 +285,14 @@ class _PolarCompiler:
         if isinstance(x, E.Lift):
             return self._lift(x)
         if isinstance(x, E.Dot):
-            return self._dot(x)
+            return self._product_rule(x, self._dot)
         raise DiscretizationError(f"cannot discretize node {type(x).__name__} ('{x}') on a polar domain")
+
+    def _varies_on(self, dom: Any) -> bool:
+        return self.P.space.kind(dom) in ("full", "radial")
+
+    def _cut(self, e: _Ent) -> _Ent:
+        return e.map(sp.diags(np.arange(self.n) < self.n - self.extra, dtype=float)) if e.bulk else e
 
     def _need_bulk(self, e: _Ent, x: E.Expr) -> None:
         if not e.bulk:
@@ -290,7 +310,7 @@ class _PolarCompiler:
             k = self.m + spin_k(c)
             nv = self.P.size_of(x.domain, c, self.g)
             nr = self.nrow(k) if bulk else 1
-            blk = sp.identity(nv, format="csr") if nv == nr else sp.csr_matrix((nr, nv))
+            blk = sp.eye(nr, nv, format="csr")          # the unknown has no mode in the extra rows
             out[c] = _Ent(bulk, k, 0 if bulk else None, 0 if bulk else None, {(x, c): blk})
         return out
 
@@ -314,8 +334,8 @@ class _PolarCompiler:
             A, lev, p = self.ops.G(sigma, e.k, e.level, self._p(e, x), self.n)
             return e.map(coef * A, k=e.k + sigma, level=lev, p=p)
         if rin == 0:              # grad(psi) x e_z: (+i G_- psi, -i G_+ psi)
-            e = inner[()]
-            return {(0,): G(e, -1, 1j), (1,): G(e, +1, -1j)}
+            e = inner.get(())
+            return {} if e is None else {(0,): G(e, -1, 1j), (1,): G(e, +1, -1j)}
         terms = []
         if (0,) in inner:
             terms.append(G(inner[(0,)], +1, 0.5j))
@@ -385,7 +405,9 @@ class _PolarCompiler:
         inner = self._c(x.args[0])
         if x.args[0].rank:
             raise DiscretizationError(f"'{x}': integral of a tensor on a polar domain")
-        e = inner[()]
+        e = inner.get(())
+        if e is None:                                   # identically zero (a product whose terms cancel)
+            return {}
         full = {S.phi, S.r} | ({S.zc} if S.cyl else set())
         if coords == full:
             if not e.bulk:
@@ -420,7 +442,8 @@ class _PolarCompiler:
         for c, e in self._c(x.args[0]).items():
             if e.bulk:
                 raise DiscretizationError(f"'{x}': the lifted quantity depends on r")
-            col = sp.csr_matrix(self.ops.lift_col(e.k, level, x.n, self.n)[:, None])
+            col = self.P.space.ops.lift_col(e.k, level, x.n, self.n - self.extra)
+            col = sp.csr_matrix(np.pad(col, (0, self.extra))[:, None])
             out[c] = e.map(col, bulk=True, level=level, p=None)
         return out
 
@@ -458,6 +481,8 @@ class _PolarCompiler:
                 out = {(2,): out[()]}
                 continue
             if f.rank:                       # tensor coefficient times a scalar unknown
+                if not out:                  # identically zero
+                    break
                 e = out[()]
                 self._need_bulk(e, x)
                 out = {cf: e.map(self.ops.ncc_spin(vec, spin_k(cf), e.k, e.level, self.n),
@@ -580,8 +605,10 @@ class PolarPlan:
         from .param_keys import PlanParams     # later writes checked too (review, inputs)
         self.params = PlanParams(self.params, pnames, "plan.params")
         self._params_assembled: dict = {}   # the values of the first assembly (param_keys)
-        self._ncc_coeffs = {f: self.coeffs_from_data(f, d) for f, d in (ncc or {}).items()}
+        self._calls = Record()              # the user callables in the operator, with their values
+        self._ncc_coeffs = evaluate_data(self, ncc, self.coeffs_from_data)
         self._ncc_data = self._ncc_coeffs        # same role as Plan._ncc_data (presence test)
+        judge_wall_values(self, problem, ncc)
         # callables: resolution.data_alias_probe samples them off the grid
         self._ncc_callables = {f: d for f, d in (ncc or {}).items()
                                if callable(d) and not isinstance(d, FieldData)}
@@ -590,6 +617,8 @@ class PolarPlan:
         self.evaluator = PolarEvaluator(self.space)
         self.taus = frozenset(f for eq in problem.equations for n in eq.lhs.walk()
                               if isinstance(n, E.Lift) for f in n.free_fields() & frozenset(problem.variables))
+        self._extra_rows = curved_rows(problem.equations, frozenset(self.variables) - self.taus, S.r,
+                                       lambda d: S.kind(d) in ("full", "radial"), S.N)
         self.eq_kind = []
         for eq in problem.equations:
             kind = self.space.kind(eq.domain)
@@ -651,8 +680,8 @@ class PolarPlan:
         shape = S.grid_shape(f.domain, f.rank, dealias)
         if isinstance(d, FieldData):
             if d.layout == "coeff":
-                return np.broadcast_to(np.asarray(d.data), S.coeff_shape(f.domain, f.rank)).astype(complex)
-            g = np.broadcast_to(np.asarray(d.data), shape)
+                return on_grid(np.asarray(d.data), f.rank, S.coeff_shape(f.domain, f.rank), f, layout="coeff").astype(complex)
+            g = on_grid(np.asarray(d.data), f.rank, shape, f)
         elif callable(d):
             grids = S.grids("data")
             kind = S.kind(f.domain)
@@ -663,7 +692,7 @@ class PolarPlan:
             args = [Pg, Rg]
             if S.cyl:
                 args.append(sh(grids[2], 2) if S.hz(f.domain) else np.full((1,) * nd, S.bz.bounds[0]))
-            g = np.broadcast_to(np.asarray(d(*args)), shape)
+            g = on_grid(call(d, *args), f.rank, shape, f, d)
         else:
             raise InputTypeError(f"data for {f.name}: pass a FieldData (explicit layout) or a callable "
                                  "of the grids (phi, r); bare arrays are ambiguous",
@@ -698,13 +727,48 @@ class PolarPlan:
         a = self._axisymmetric(f).get((), np.zeros(self.space.N))
         if np.max(np.abs(a.imag)) <= 1e-14 * max(np.max(np.abs(a)), 1e-300):
             a = a.real
-        if self.space.ops.kind == "disk":              # normalized Zernike -> Legendre in z
+        mr = RADIAL_MEAN_ROUNDING
+        disk = self.space.ops.kind == "disk"
+        if disk:                                       # normalized Zernike -> Legendre in z
             a = self.space.ops.legendre_from(a)
-        a, rep = us._ncc_coeffs(a, str(f), self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r")
+            # dividing by the norms s_n = sqrt(2 / (2n + 1)) amplifies the rounding of the constant
+            # by s_0 / s_n: 140 eps |a_0| measured at N = 256, 6 in the normalized coefficients
+            mr *= math.sqrt(2 * len(a) - 1)
+        a, rep = us._ncc_coeffs(a, str(f), self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r",
+                                mean_rounding=mr, floor=self._radial_rounding(
+                                    f, (), *((self.space.ops.legendre_from,) if disk else ()))
+                                if self.space.kind(f.domain) in ("full", "radial") else 0.0)
         self.ncc_reports[(str(f), ())] = rep
         self._cache[key] = a
         return a
 
+    def _radial_rounding(self, f: E.Expr, comp: tuple, transform: Any = lambda a: a) -> us.CoefficientRounding:
+        """The rounding of the radial coefficients (after ``transform``) of a component of ``f``, measured
+        when a check asks for it."""
+        def series(perturb, data=self._ncc_coeffs, x=f):
+            ev = copy.copy(self.evaluator)
+            ev.perturb = perturb
+            c = ev.evaluate(x, data, self.params)
+            c = c[comp] if comp else c
+            return transform(c[0, :, 0] if self.space.cyl else c[0])
+
+        def vary(noises, x=f):
+            return series(None, {y: self._noisy_data(y, noises.get(y)) for y in x.free_fields()}, x)
+
+        return us.CoefficientRounding(
+            series, vary, f.free_fields(), unit=RADIAL_MEAN_ROUNDING / OFFSET_ROUNDING,
+            terms=[functools.partial(vary, x=t) for t in added_terms(f)
+                   if self.space.kind(t.domain) in ("full", "radial")])
+
+    def _noisy_data(self, x: E.Field, noise: Any) -> np.ndarray:
+        """The coefficients of the data ``x`` changed by ``noise`` (rounding.data_noise; None: as given)."""
+        c = self._ncc_coeffs[x]
+        if noise is None or self.space.kind(x.domain) not in ("full", "radial"):
+            return c
+        z = (0,) if self.space.cyl else ()
+        return noise(c, c, (0, 0, *z), (0, 1, *z), smooth_shapes(c.shape[x.rank:], (0, 0, *z), 1))
+
+    @recorded
     def _axisymmetric(self, f: E.Expr) -> dict:
         """Radial level-0 coefficients {spin comp: vector} of an axisymmetric (m = 0, k_z = 0)
         coefficient expression; any phi or z dependence is refused (it would couple groups)."""
@@ -717,7 +781,7 @@ class PolarPlan:
                 f"non-constant coefficient '{f}': no data for {', '.join(m.name for m in missing)} "
                 "(pass ncc={field: data})")
         S = self.space
-        c = self.evaluator.evaluate(f, self._ncc_coeffs, self.params)
+        c = self._coefficient(f)
         kind = S.kind(f.domain)
         if kind == "edge":
             raise DiscretizationError(f"coefficient '{f}' has no radial dependence: use a constant")
@@ -752,6 +816,13 @@ class PolarPlan:
         self._cache[key] = out
         return out
 
+    def _coefficient(self, f: E.Expr) -> np.ndarray:
+        """The coefficients of ``f`` evaluated with its data; refused when one is not finite."""
+        return self.evaluator.finite(f"non-constant coefficient '{f}'",
+                                     self.evaluator.evaluate(f, self._ncc_coeffs, self.params),
+                                     f, self._ncc_coeffs, self.params)
+
+    @recorded
     def boundary_tensor(self, f: E.Expr) -> np.ndarray:
         """Spin components (constants, nc x nc) of a rank-2 coefficient given on the boundary
         circle (no r): only rotation-invariant tensors (m = 0, k_z = 0) are accepted (e_r e_r,
@@ -768,7 +839,7 @@ class PolarPlan:
         if f.rank != 2 or self.space.kind(f.domain) in ("full", "radial"):
             raise DiscretizationError(f"boundary coefficient '{f}': a rank-2 tensor without radial "
                                       "dependence is expected")
-        c = np.asarray(self.evaluator.evaluate(f, self._ncc_coeffs, self.params))
+        c = np.asarray(self._coefficient(f))
         v = c.reshape(c.shape[:2] + (-1,))
         scale = max(np.abs(v).max(), 1e-300)
         if np.abs(v[..., 1:]).max(initial=0.0) > 1e-12 * scale:
@@ -783,17 +854,26 @@ class PolarPlan:
         """{spin comp: normalized level-0 radial coefficients} of a tensor coefficient (zero comps
         omitted); tails reported like scalar NCCs, never truncated unless ncc_cutoff is given."""
         out = {}
-        for comp, v in self._axisymmetric(f).items():
+        comps = self._axisymmetric(f)
+        # a component no larger than the rounding of the whole coefficient is zero to rounding
+        # (the analytically zero u_r / r of a solid-body rotation): not judged (D7); any other is
+        # judged against its own size, never against another component's offset
+        size = max((float(np.max(np.abs(v))) for v in comps.values()), default=0.0)
+        for comp, v in comps.items():
             a = v.real if np.max(np.abs(v.imag)) <= 1e-14 * max(np.max(np.abs(v)), 1e-300) else v
-            # disk: the first radial function of a spin component is r^|s|, not a constant (no
-            # mean to leave out); annulus: a T series in t for every component, T_0 the constant
-            # (mean-free tail, review r051 R3: U0 + tanh e_phi was judged against U0). Not for a
-            # derivative of data: grad(A r + B/r e_phi) has the constant spin component 2A, whose
-            # only variation is the N^2-amplified interpolation error of B/r (1e-9 at N = 16);
-            # judged against that, Taylor-Couette at N = 16 was refused
-            mean_free = self.space.ops.kind != "disk" and not us.has_derivative(f)
+            # the tail is relative to the variation above the first radial function: the constant on
+            # the annulus (T series; review r051 R3: U0 + tanh e_phi was judged against U0) and in a
+            # spin-0 component of the disk (U0 e_z), the rigid rotation r of a spin +-1 component
+            # there: U0 e_z and Omega r e_phi only shift the frequencies, and hid an unresolved
+            # layer from U0 = 1e2 on. Not for a derivative of data: grad(A r + B/r e_phi) has the
+            # constant spin component 2A, whose only variation is the N^2-amplified interpolation
+            # error of B/r (1e-9 at N = 16); judged against that, Taylor-Couette at N = 16 was refused
+            mean_free = not us.has_derivative(f)
+            zero = us.component_rounding(size)
             a, rep = us._ncc_coeffs(a, f"{f}{list(comp)}", self.ncc_cutoff, tail_tol=self.ncc_tail_tol, axis="r",
-                                    mean_free=mean_free)
+                                    mean_free=mean_free, mean_rounding=RADIAL_MEAN_ROUNDING,
+                                    floor=zero if float(np.max(np.abs(a))) <= zero
+                                    else self._radial_rounding(f, comp))
             self.ncc_reports[(str(f), comp)] = rep
             out[comp] = a
         return out
@@ -829,13 +909,14 @@ class PolarPlan:
         vs, es = self.var_slots(group), self.eq_slots(group)
         vpos = {(self.variables[vi], c): (off, n) for vi, c, off, n in vs}
         nrow, ncol = sum(s[3] for s in es), sum(s[3] for s in vs)
-        comp = _PolarCompiler(self, group)
+        compiler = functools.cache(lambda extra, cut: _PolarCompiler(self, group, extra, cut))
         pieces: dict = {"L": [], "M": []}
         rows: list = []
         info: dict = {}
         forms: dict = {}
         for i, c, r0, nr in es:
             eq = self.problem.equations[i]
+            comp = compiler(self._extra_rows[i], self._extra_rows[i] > 0 and self.eq_kind[i] == "bulk")
             if i not in forms:
                 fL = comp.compile(eq.lhs, "L")
                 fM = comp.compile(eq.lhs, "M") if isinstance(self.problem, (IVP, EVP)) else {}
@@ -862,6 +943,8 @@ class PolarPlan:
                 e = f[c]
                 if bulk:
                     e = comp.normalize(e, k, level, p)
+                    if comp.extra:                  # products formed whole, cut here once
+                        e = e.map(sp.eye(nr, comp.n, format="csr"))
                 elif e.bulk:
                     raise DiscretizationError(f"equation [{i}] lives on a boundary/constant domain but "
                                               "its left-hand side depends on r (missing interp?)")
@@ -900,6 +983,13 @@ class PolarPlan:
         """Public L, M, boundary rows and tau columns of one azimuthal group (default: the first);
         in the declared symmetry subspace by default when the problem has one (``reduced``)."""
         return plan_matrices(self, group, reduced)
+
+    def _coefficients(self) -> list:
+        return plan_coefficients(self)
+
+    def _at_rounding_distance(self, group: PolarGroup, reduced: bool, only: E.Expr | None = None,
+                              tail: bool = False) -> list:
+        return plan_at_rounding_distance(self, group, reduced, only, radial=1, tail=tail)
 
     def embed(self, x_red: np.ndarray, group: PolarGroup | None = None) -> np.ndarray:
         """E: symmetry-subspace group vector -> full group vector."""
@@ -993,34 +1083,40 @@ class PolarPlan:
             b[r0:r0 + nr] = ops.multiply_r(k, level, p, nr) @ (ops.convert(k, 0, level, nr) @ vec)
         return b
 
+    @one_version
     def solve(self, data: Mapping[E.Field, Any] | None = None, reduced: bool | None = None) -> LBVPSolution:
         """LBVP: one sparse LU per group, relative residual of every solve reported."""
         if not isinstance(self.problem, LBVP):
             raise DiscretizationError("solve() is for LBVPs (EVP: solvers.eigenvalues, IVP: IVPSolver)")
-        fresh = rebind_for_data(self, data)       # a new operator coefficient: rebuilt plan
-        if fresh is not None:
-            return fresh.solve(data, reduced)
         if reduced is None:
             reduced = self.problem.symmetry is not None
         self.check(reduced)
         coeffs = {f: self.coeffs_from_data(f, d) for f, d in (data or {}).items()}
         rhs = self.rhs_coeffs(coeffs)
+        for i, (eq, b) in enumerate(zip(self.problem.equations, rhs, strict=True)):
+            if b is not None:
+                self.evaluator.finite(f"right-hand side '{eq.rhs}' of equation {i}", b, eq.rhs,
+                                      {**self._ncc_coeffs, **coeffs}, self.params)
         out = {v.name: np.zeros(self.space.coeff_shape(v.domain, v.rank), dtype=complex)
                for v in self.variables}
 
         def noise():
             return rounding_response(self._solve_rhs, self.rhs_coeffs, coeffs, out, rhs)
+        seen = LargestAnswer()
         if reduced:
-            return LBVPSolution(out, reduced_lbvp_solve(self, rhs, out), self, True,
+            residuals = reduced_lbvp_solve(self, rhs, out, seen)
+            judge_solve(self, True, seen)
+            return LBVPSolution(out, residuals, self, True,
                                 cancel=lambda: self._rhs_cancel(coeffs, rhs), noise=noise)
-        residuals = self._solve_rhs(rhs, out)
+        residuals = self._solve_rhs(rhs, out, seen)
+        judge_solve(self, False, seen)
         return LBVPSolution(out, residuals, self, False, cancel=lambda: self._rhs_cancel(coeffs, rhs),
                             noise=noise)
 
-    def _solve_rhs(self, rhs: list, out: dict | None = None):
+    def _solve_rhs(self, rhs: list, out: dict | None = None, seen: LargestAnswer | None = None):
         """The group solves of ``solve`` for the right-hand sides ``rhs``, into ``out`` (the
         residual of every group returned); without ``out``, into fresh arrays, returned (the
-        rounding-response solve of the tail check)."""
+        rounding-response solve of the tail check). ``seen``: keeps the largest answers."""
         fresh = out is None
         if fresh:
             out = {v.name: np.zeros(self.space.coeff_shape(v.domain, v.rank), dtype=complex)
@@ -1032,8 +1128,11 @@ class PolarPlan:
                 continue
             b = self.group_rhs(g, rhs)
             A = gm.L.tocsc()
-            x = spla.splu(A).solve(b)
-            residuals.append((gm.label, float(np.linalg.norm(A @ x - b) / max(np.linalg.norm(b), 1e-300))))
+            nz: list = []
+            x = solve_scaled(A, b, gm, nz)
+            residuals.append((gm.label, equation_residual(A, x, b, gm, nz[0] if nz else None)))
+            if seen is not None:
+                seen.see(g, gm, x)
             self.scatter_group(g, x, out)
         return out if fresh else residuals
 
@@ -1096,7 +1195,8 @@ class PolarPlan:
             space = ("point (1 row)" if level is None else
                      (f"P^({level}, {abs(k)}) of z, {nr} rows" if S.ops.kind == "disk"
                       else f"C^({level}) of t, x r^{p}, {nr} rows"))
-            lines.append(f"  equation [{i}]{list(c) if c else ''}: {self.eq_kind[i]}, k={k}, {space}")
+            whole = ", the products of its varying coefficients written whole" if self._extra_rows[i] else ""
+            lines.append(f"  equation [{i}]{list(c) if c else ''}: {self.eq_kind[i]}, k={k}, {space}{whole}")
         lines.append("  NCC resolution: " + (
             us.ncc_policy(self.ncc_tail_tol, self.ncc_cutoff)))
         if self.ncc_reports:

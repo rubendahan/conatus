@@ -5,7 +5,7 @@
 
 Each ``f<nnn>_*.py`` runs in its own interpreter (``sys.executable``), started in this directory
 (``start()`` then moves it to a fresh scratch directory), with a wall-clock timeout (default
-300 s). It prints ``RESULT F<nnn> PASS|FAIL|SKIP`` as its last line of standard output and exits 0, 1 or 3 accordingly. The runner keeps that verdict
+1200 s; the longest script, F820, takes about 500 s). It prints ``RESULT F<nnn> PASS|FAIL|SKIP`` as its last line of standard output and exits 0, 1 or 3 accordingly. The runner keeps that verdict
 only when the script printed exactly one result line, for its own finding id, as the last line, and
 the exit status matches the word. Anything else (a crash, a timeout, a nonzero exit after PASS,
 a missing or duplicated verdict, another id) counts as FAIL. ``--installed`` refuses to run unless the
@@ -106,7 +106,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("only", nargs="*", help="finding ids to run (f001 or 1); default: all")
     ap.add_argument("--installed", action="store_true", help="require an installed conatus")
-    ap.add_argument("--timeout", type=float, default=300.0)
+    ap.add_argument("--timeout", type=float, default=1200.0)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--shard", default="1/1", help="K/N: one script in N, starting at the K-th")
     a = ap.parse_args()

@@ -4,7 +4,7 @@ import numpy as np
 
 import conatus as cn
 from conatus.expert import NewtonKrylovHookstep
-from conatus.solvers.spurious import expected_accuracy, unresolved_sentence
+from conatus.solvers.spurious import tail_amplitude, unresolved_sentence
 
 
 def _sim():
@@ -42,6 +42,6 @@ def test_newton_krylov_repr_lists_every_control():
 def test_tail_warning_states_the_expected_eigenvalue_accuracy():
     """Z4: the selected-mode tail (an energy) at 1e-8 means an eigenvalue good to about 1e-4
     (Orr-Sommerfeld at N = 32 is right to 4e-5): the sentence says so."""
-    assert abs(expected_accuracy(1e-8) - 1e-4) < 1e-18
+    assert abs(tail_amplitude(1e-8) - 1e-4) < 1e-18
     text = unresolved_sentence("c = 0.2375+0.0037j", 1e-8)
-    assert "about sqrt(tail) = 1e-04" in text and "not a bound" in text
+    assert "about sqrt(tail) = 1e-04" in text and "no estimate of the error of the eigenvalue" in text

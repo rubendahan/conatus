@@ -63,8 +63,8 @@ from ..errors import OptionError, did_you_mean
 
 __all__ = ["IDENTITY_VERSION", "IDENTITY_KEYS", "ALLOWABLE", "IdentityWarning", "CheckpointWarning",
            "Undeclared", "array_digest", "value_key", "DYNAMIC_READS", "HIDDEN_STATE_READS", "observe_reads",
-           "value_identity", "callable_identity", "digest", "equations_hash", "given_data", "user_functions",
-           "history_operators", "stepping", "checkpoint_identity", "computation_identity", "allowable_names",
+           "value_identity", "callable_identity", "digest", "equations_hash", "divergence_tau", "given_data",
+           "user_functions", "history_operators", "stepping", "checkpoint_identity", "computation_identity", "allowable_names",
            "INCOMPARABLE", "unrecorded", "check_allow", "compare_identity"]
 
 #: Version of the identity record (1: v0.1.0, without data, functions and numerics).
@@ -756,7 +756,9 @@ def equations_hash(problem: Any) -> str:
     values are not part of it (``Parameter``'s structural key has the name only); the domains of
     the fields enter through the structural keys (size, bounds, dealiasing factor), which is why
     it is compared only at equal resolution and geometry, and why a change of the dealiasing
-    factor shows as an equations change."""
+    factor shows as an equations change. The coefficient that the compiler gives the divergence tau
+    (discretize/divergence_tau.py) is no part of the equations: it is read as 1 here, and compared by
+    :func:`divergence_tau`."""
     h = hashlib.sha256()
     h.update(str(getattr(problem, "kind", "")).encode())
     for v in getattr(problem, "variables", ()):
@@ -764,13 +766,20 @@ def equations_hash(problem: Any) -> str:
     # the equations as a set: declaring them in another order is the same system (the state is
     # laid out by the unknowns, hashed in order above); each side's structural hash is a sha256 of
     # the canonical expression (sums and products sorted), never Python's salted hash()
-    for e in sorted(f"{eq.lhs.structural_hash}={eq.rhs.structural_hash}"
+    plain = getattr(problem, "plain_divergence_tau", {})
+    for e in sorted(f"{plain.get(eq.lhs.structural_hash, eq.lhs).structural_hash}={eq.rhs.structural_hash}"
                     for eq in getattr(problem, "equations", ())):
         h.update(e.encode())
     sym = getattr(problem, "symmetry", None)
     if sym is not None:
         h.update(repr(sym).encode())
     return h.hexdigest()[:16]
+
+
+def divergence_tau(problem: Any) -> str:
+    """Digest of the left sides whose divergence tau has a coefficient other than 1, "" without any."""
+    changed = sorted(getattr(problem, "plain_divergence_tau", {}))
+    return digest(changed)[:16] if changed else ""
 
 
 def _bases(plan: Any) -> list:
@@ -945,6 +954,9 @@ def computation_identity(obj: Any) -> dict:
            "data": data,
            "functions": funcs,
            "undeclared": und_d + und_f}
+    scaled = divergence_tau(problem)
+    if scaled:                          # absent with coefficient 1: the record of earlier versions
+        out["divergence_tau"] = scaled
     if solver is not None:
         out["numerics"] = stepping(solver)
     return out
@@ -1133,13 +1145,33 @@ def compare_identity(meta: dict, solver: Any, allow: tuple[str, ...], where: str
     diffs = _differences(old, mine)
     refused = [t for key, cat, t in diffs if key not in allow and cat not in allow]
     if refused:
+        moved = ""
+        if any(key == "equations" and key not in allow for key, _c, _t in diffs):
+            from ..ir.bases import AnnulusBasis
+            from ..ir.tau_family import concerned_lifts
+            if any(t.lam == level and level > (2 if isinstance(t.basis, AnnulusBasis) else 0) for t, level, _ in concerned_lifts(solver.plan.problem)):
+                moved = (". The equations written by the user may be the same: Conatus 0.5.3 changed the "
+                         "tau terms it adds to fourth-order equations such as dt(lap(q)) - "
+                         "lap(lap(q)), because the earlier ones created false growing modes. If the "
+                         "checkpoint comes from an earlier version, allow=('equations',) continues "
+                         "it; a state that those modes had already spoiled is not repaired")
         raise OptionError(
             f"{where}: the checkpoint{src} is not a state of this run: " + "; ".join(refused),
             why="a restart continues the same problem; a checkpoint of another model, other "
                 "equations, other parameters, other given data, another resolution or another "
-                "box would continue silently as if it were this run's own state",
+                "box would continue silently as if it were this run's own state" + moved,
             fix=_fix(diffs, allow), doc=_DOC)
-    return [t for _k, _c, t in diffs]
+    changes = [t for _k, _c, t in diffs]
+    if not changes and old.get("divergence_tau") != mine.get("divergence_tau"):
+        # the equations agree and the state is theirs: continued, said once
+        said = "the coefficient of the divergence tau differs (a choice of the discretization)"
+        warnings.warn(
+            f"{where}: the checkpoint{src} was written with another coefficient of the divergence tau, "
+            "the discretization term that closes the continuity equation in the last wall mode. The "
+            "equations are the same and the run continues; its numbers move at truncation level.",
+            CheckpointWarning, stacklevel=4)
+        changes.append(said)
+    return changes
 
 
 def _fix(diffs: list, allow: tuple[str, ...]) -> str:

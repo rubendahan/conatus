@@ -7,6 +7,7 @@
 #include <nanobind/stl/unique_ptr.h>
 #include <nanobind/stl/vector.h>
 
+#include <algorithm>
 #include <complex>
 #include <cstring>
 #include <limits>
@@ -124,16 +125,54 @@ PyType_Slot ImexPy<T>::slots[] = {{Py_tp_traverse, (void*)ImexPy<T>::tp_traverse
                                   {Py_tp_clear, (void*)ImexPy<T>::tp_clear},
                                   {0, nullptr}};
 
+// equilibration_factors (discretize/equation_scale.py) of an n x m CSR matrix of absolute values
+void bind_max_scaling(nb::module_& m) {
+    m.def("max_scaling", [](int n, int cols, IArr1 indptr, IArr1 indices, Arr1<double> data, int sweeps, double band) {
+        if (n < 0 || cols < 0 || indptr.shape(0) != size_t(n) + 1 || indices.shape(0) != data.shape(0) ||
+            indptr.data()[0] != 0 || size_t(indptr.data()[n]) != data.shape(0))
+            throw std::invalid_argument("max_scaling: inconsistent CSR arrays");
+        for (int i = 0; i < n; ++i)
+            if (indptr.data()[i + 1] < indptr.data()[i]) throw std::invalid_argument("max_scaling: indptr decreases");
+        for (size_t k = 0; k < indices.shape(0); ++k)
+            if (indices.data()[k] < 0 || indices.data()[k] >= cols)
+                throw std::invalid_argument("max_scaling: column index out of range");
+        std::vector<double> v(data.data(), data.data() + data.shape(0));
+        auto r = new_array<double>({size_t(n)}), c = new_array<double>({size_t(cols)});
+        conatus::max_scaling(n, cols, indptr.data(), indices.data(), v, sweeps, band, r.data(), c.data());
+        return std::make_tuple(r, c);
+    }, nb::arg("n"), nb::arg("cols"), nb::arg("indptr"), nb::arg("indices"), nb::arg("data"), nb::arg("sweeps"),
+       nb::arg("band"));
+}
+
 template <class T>
 void bind_linalg(nb::module_& m, const char* suffix) {
     using BB = conatus::BorderedBanded<T>;
+    // factors (rows, columns) that a factorisation of a neighbouring matrix may be given ("scalings" below)
+    m.def((std::string("unit_scaling") + suffix).c_str(), [](int n, IArr1 indptr, IArr1 indices, Arr1<T> data) {
+        const conatus::Csr<T> A = to_csr<T>(n, indptr, indices, data);
+        std::vector<double> d, c;
+        conatus::unit_scaling(A, d, c);
+        auto r = new_array<double>({size_t(n)}), k = new_array<double>({size_t(n)});
+        std::copy(d.begin(), d.end(), r.data());
+        std::copy(c.begin(), c.end(), k.data());
+        return std::make_tuple(r, k);
+    }, nb::arg("n"), nb::arg("indptr"), nb::arg("indices"), nb::arg("data"));
+    m.def((std::string("maxima_within") + suffix).c_str(), [](std::tuple<int, IArr1, IArr1, Arr1<T>> M,
+                                                             std::tuple<int, IArr1, IArr1, Arr1<T>> L, double a, double b,
+                                                             Arr1<double> rows, Arr1<double> cols, double band) {
+        auto csr = [](const auto& t) { return to_csr<T>(std::get<0>(t), std::get<1>(t), std::get<2>(t), std::get<3>(t)); };
+        const conatus::Csr<T> m_ = csr(M), l_ = csr(L);
+        if (m_.n != l_.n || rows.shape(0) != size_t(m_.n) || cols.shape(0) != size_t(m_.n))
+            throw std::invalid_argument("maxima_within: M, L and the factors must have one size");
+        return conatus::maxima_within(m_, l_, a, b, rows.data(), cols.data(), band);
+    }, nb::arg("M"), nb::arg("L"), nb::arg("a"), nb::arg("b"), nb::arg("rows"), nb::arg("cols"), nb::arg("band"));
     std::string bb = std::string("BorderedBanded") + suffix;
     nb::class_<BB>(m, bb.c_str())
         .def("__init__", [](BB* self, int n, IArr1 indptr, IArr1 indices, Arr1<T> data,
-                            std::vector<int> border, bool col_border) {
-            new (self) BB(to_csr<T>(n, indptr, indices, data), border, col_border);
+                            std::vector<int> border, bool col_border, std::vector<int> unknown, bool pivot) {
+            new (self) BB(to_csr<T>(n, indptr, indices, data), border, col_border, std::move(unknown), pivot);
         }, nb::arg("n"), nb::arg("indptr"), nb::arg("indices"), nb::arg("data"), nb::arg("border"),
-           nb::arg("col_border") = false)
+           nb::arg("col_border") = false, nb::arg("unknown") = std::vector<int>(), nb::arg("pivot") = true)
         .def_prop_ro("n", &BB::n)
         .def_prop_ro("kl", &BB::kl)
         .def_prop_ro("ku", &BB::ku)
@@ -141,6 +180,15 @@ void bind_linalg(nb::module_& m, const char* suffix) {
         .def_prop_ro("col_border", &BB::col_border)
         .def_prop_ro("col_border_nnz", &BB::col_border_nnz)
         .def_prop_ro("capacitance_cond", &BB::capacitance_cond)
+        .def_prop_ro("pivoted", &BB::pivoted)
+        .def_prop_ro("border_growth", &BB::border_growth)
+        .def_prop_ro("check_backward", &BB::check_backward)
+        .def_prop_ro("border_error", &BB::border_error)
+        .def_prop_ro("check_error", &BB::check_error)
+        .def_prop_ro("error_bordered", &BB::error_bordered)
+        .def_prop_ro("error_pivoted", &BB::error_pivoted)
+        .def_prop_ro("errors_bordered", [](const BB& s) { return s.errors_bordered(); })
+        .def_prop_ro("errors_pivoted", [](const BB& s) { return s.errors_pivoted(); })
         .def("solve", [](const BB& s, Arr2<T> b, bool transpose) {
             // b: (nrhs, n) row-major = n x nrhs column-major.
             size_t nr = b.shape(0), n = b.shape(1);
@@ -162,12 +210,57 @@ void bind_linalg(nb::module_& m, const char* suffix) {
     };
     nb::class_<Batch>(m, bt.c_str())
         .def("__init__", [](Batch* self, std::vector<std::tuple<int, IArr1, IArr1, Arr1<T>>> mats,
-                            std::vector<int> border, bool col_border) {
+                            std::vector<int> border, bool col_border, std::vector<IArr1> unknowns,
+                            std::vector<std::tuple<Arr1<double>, Arr1<double>>> scalings, std::vector<bool> whole_first) {
+            if (!unknowns.empty() && unknowns.size() != mats.size())
+                throw std::invalid_argument("one list of unknown numbers per system expected");
+            if (!scalings.empty() && scalings.size() != mats.size())
+                throw std::invalid_argument("one pair of row and column factors per system expected");
+            if (!whole_first.empty() && whole_first.size() != mats.size())
+                throw std::invalid_argument("one choice of elimination per system expected");
             new (self) Batch();
-            for (auto& [n, ip, ix, d] : mats)
-                self->sys.push_back(std::make_unique<BB>(to_csr<T>(n, ip, ix, d), border, col_border));
-        }, nb::arg("mats"), nb::arg("border"), nb::arg("col_border") = false)
+            for (auto& [n, ip, ix, d] : mats) {
+                const size_t k = self->sys.size();
+                std::vector<int> unknown;
+                if (!unknowns.empty())
+                    unknown.assign(unknowns[k].data(), unknowns[k].data() + unknowns[k].shape(0));
+                conatus::Scaling near;
+                if (!scalings.empty()) {
+                    const auto& [r, c] = scalings[k];
+                    near.d.assign(r.data(), r.data() + r.shape(0));
+                    near.c.assign(c.data(), c.data() + c.shape(0));
+                }
+                self->sys.push_back(std::make_unique<BB>(to_csr<T>(n, ip, ix, d), border, col_border,
+                                                         std::move(unknown), true, false, near,
+                                                         !whole_first.empty() && whole_first[k]));
+            }
+        }, nb::arg("mats"), nb::arg("border"), nb::arg("col_border") = false,
+           nb::arg("unknowns") = std::vector<IArr1>(),
+           nb::arg("scalings") = std::vector<std::tuple<Arr1<double>, Arr1<double>>>(),
+           nb::arg("whole_first") = std::vector<bool>())
+        .def("rescaled", [](const Batch& b) {        // systems judged with factors of their own
+            size_t k = 0;
+            for (const auto& f : b.sys) k += f->rescaled();
+            return k;
+        })
+        .def("check_accuracy", [](const Batch& b, const std::vector<std::string>& labels) {
+            // throws InaccurateSolve, with the label of the system, when one is not solved to rounding
+            if (labels.size() != b.sys.size()) throw std::invalid_argument("one label per system expected");
+            for (size_t k = 0; k < b.sys.size(); ++k)
+                try {
+                    b.sys[k]->check_accuracy();
+                } catch (const conatus::InaccurateSolve& e) {
+                    throw conatus::InaccurateSolve("group [" + labels[k] + "]: " + e.what());
+                }
+        }, nb::arg("labels"))
         .def("__len__", [](const Batch& b) { return b.sys.size(); })
+        .def("verdicts", [](const Batch& b) {        // per system, as python/conatus/runtime/banded.py::Verdict
+            std::vector<std::tuple<bool, double, double, double, double, double>> v;
+            for (const auto& f : b.sys)
+                v.emplace_back(f->pivoted(), f->border_growth(), f->check_backward(), f->check_error(),
+                               f->border_error(), std::max(0.0, f->error_bordered()));
+            return v;
+        })
         .def_prop_ro("kl", [](const Batch& b) {      // common band (max over the systems)
             int k = 0;
             for (const auto& s : b.sys) k = std::max(k, s->kl());
@@ -251,6 +344,7 @@ void bind_linalg(nb::module_& m, const char* suffix) {
             return nb::make_tuple(x, t);
         }, nb::arg("x0"), nb::arg("t0"), nb::arg("nsteps"))
         .def_prop_ro("n_factorizations", [](const IM& s) { return s.n_factorizations(); })
+        .def_prop_ro("check_error", [](const IM& s) { return s.check_error(); })
         .def_prop_ro("iteration", [](const IM& s) { return s.iteration(); })
         .def_prop_ro("scheme", [](const IM& s) { return s.scheme(); });
 }
@@ -521,6 +615,8 @@ NB_MODULE(_core, m) {
     // fft_c2c/rfft/irfft/cheb_*/realfourier_*/complexfourier_* were test-only and were removed
     // with FFTW (GPL) from every build.
 
+    nb::exception<conatus::InaccurateSolve>(m, "InaccurateSolve", PyExc_RuntimeError);
+    bind_max_scaling(m);
     bind_linalg<double>(m, "D");
     bind_linalg<cplx>(m, "Z");
     m.def("cuda_compiled", &conatus::cuda_backend_compiled);

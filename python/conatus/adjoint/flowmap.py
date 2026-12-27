@@ -21,8 +21,8 @@ Choices (explicit arguments, shown by ``explain()``):
   - b_j L X^{n+1-j} differentiated and transposed term by term;
 * ``solves="banded"`` (default): the batched bordered-banded factors of the solver's own system
   (``GlobalSystem`` on CPU, ``DeviceSystem`` on the GPU): ``solve`` for J, ``solve_transpose`` for
-  Jᵀ, the **same factors** as the forward map; ``"superlu"``: SuperLU of the global a M + b L
-  (phase-1 oracle, CPU);
+  Jᵀ, the **same factors** as the forward map; ``"superlu"``: SuperLU of the global a M + b L,
+  its rows and columns scaled by powers of two (for checks, CPU);
 * RK stage states come from ``IVPSolver.rk_stages`` (the single implementation of the RK
   arithmetic), so the tangent and the adjoint replay exactly the forward stages;
 * ``checkpoints=None`` stores every state; an integer is the Revolve budget. Multistep (SBDF)
@@ -55,6 +55,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from ..discretize.equation_scale import equilibration_factors
 from ..errors import OptionError
 from ..ir import expr as E
 from ..timestep.integrator import IVPSolver, cn_coefficients, rk_tableau, sbdf_coefficients
@@ -379,11 +380,10 @@ class FlowMap:
         # multipliers (pressure, taus: timestep/algebraic.py, rule 3): the map writes their step
         # mean, which does not depend on their input values (the raw solve does, with a factor
         # -1 under CNAB1/2, CNLF2 and RKGFY: a spurious neutral mode of the tangent)
-        try:
-            from ..timestep.algebraic import info as _alg_info
-            self._mc = _alg_info(solver)["mult_cols"]
-        except Exception:  # noqa: BLE001 -- solvers without the classification
-            self._mc = None
+        # (an empty classification for a solver without one; any error in it is raised here)
+        from ..timestep.algebraic import info
+        d = info(solver)
+        self._mc, self._mfix, self._mfixT = d["mult_cols"], d["mult_fixed"], d["mult_fixed_T"]
         plan = solver.plan
         # complex curvilinear states of real fields: real pairing Re(a^H b) (module docstring)
         self.pairing = "real" if getattr(plan, "is_sphere", False) else "bilinear"
@@ -584,14 +584,44 @@ class FlowMap:
             key = (float(a), float(b))
             f = self._fac.get(key)
             if f is None:
-                A = (a * self.system.M + b * self.system.L).tocsc().astype(self.dtype)
-                f = self._fac[key] = spla.splu(A)
-            x = f.solve(np.asarray(rhs, dtype=self.dtype), trans="T" if transpose else "N")
+                A = (a * self.system.M + b * self.system.L).tocsr().astype(self.dtype)
+                # SuperLU compares the entries of a column as they are: unscaled, a pressure lost 4 digits
+                dr, dc = equilibration_factors(A)
+                f = self._fac[key] = spla.splu((sp.diags(dr) @ A @ sp.diags(dc)).tocsc()), dr, dc
+            lu, dr, dc = f
+            if transpose:                          # A^T x = r: (Dr A Dc)^T (x / dr) = dc r
+                dr, dc = dc, dr
+            x = dc * lu.solve(np.asarray(dr * rhs, dtype=self.dtype), trans="T" if transpose else "N")
         if not transpose and proj is not None:
             x = proj.apply(x)                      # tangent of P S: P (dS), P real-linear
         return x.conj() if conj else x
 
     # ------------------------------------------------------------------ multipliers
+    def _keep_fixed(self, Y, P):
+        """The step mean ``P`` of the solve's output ``Y`` with the part that the imposed rows fix taken
+        from it, then the projection of the step (rule 3)."""
+        from ..timestep.algebraic import projected_mean
+        return projected_mean(self._mfix, self._m0proj, Y, self._mc, P)
+
+    def _keep_fixed_adjoint(self, lm):
+        """Adjoint of :meth:`_keep_fixed`: the cotangents of (``Y[mc]``, ``P``). The projection is
+        self-adjoint for the real pairing, the only one of the plans that have one."""
+        if self._m0proj is not None:
+            full = self.xp.zeros(self.n, dtype=self.dtype)
+            full[self._mc] = lm
+            lm = self._m0proj.apply(full)[self._mc]
+        return self._split_fixed_adjoint(lm)
+
+    def _split_fixed_adjoint(self, lm):
+        """``lm`` split into (the part that the imposed rows fix, the rest), for the transposed
+        projector; the first is 0 when they fix no multiplier."""
+        CT = self._mfixT
+        if CT is None:
+            return 0, lm
+        # the conjugate transpose for the real pairing, the transpose for the bilinear one
+        f = (CT @ lm.conj()).conj() if self.pairing == "real" else CT @ lm
+        return f, lm - f
+
     def _mean_rk(self, stages: list, H):
         """The last stage with its multipliers replaced by the step mean sum_k H_sk S_k / c_s
         (a new array; the same linear map for states and tangent vectors)."""
@@ -599,7 +629,8 @@ class FlowMap:
         Y = stages[-1].copy()
         if mc is not None:
             w = sum(H[s])
-            Y[mc] = sum((H[s][k] / w) * stages[k][mc] for k in range(s + 1) if H[s][k] != 0)
+            P = sum((H[s][k] / w) * stages[k][mc] for k in range(s + 1) if H[s][k] != 0)
+            Y[mc] = self._keep_fixed(stages[-1], P)
         return Y
 
     def _mean_cn(self, Y, hist: list, b, q: int):
@@ -610,7 +641,7 @@ class FlowMap:
             for j in range(1, q + 1):
                 if b[j] != 0:
                     P = P + b[j] * hist[j - 1][mc]
-            Y[mc] = P
+            Y[mc] = self._keep_fixed(Y, P)
         return Y
 
     # ------------------------------------------------------------------ forward
@@ -797,7 +828,7 @@ class FlowMap:
         """The output rule of the map, the one definition every consumer applies (FlowMap.jvp,
         trajectory, the stage-cached maps of ecs.shooting, tests of chaos' batched tangent):
         ``Y`` (last state, or tangent, of the mean map the steps compute) with its multipliers
-        extrapolated as the solver writes them, Y[mc] + w (Y[mc] - Y_prev[mc]), ``Y_prev`` the
+        extrapolated as the solver writes them (algebraic.extrapolate), ``Y_prev`` the
         state (tangent) one step before (timestep/algebraic.py, rule 3; w: _ext_weight). Linear
         in (Y, Y_prev): the same rule for states and tangents; ``Y`` itself when the map has no
         multipliers, fewer than 2 steps, or the solver does not extrapolate the last step."""
@@ -805,8 +836,8 @@ class FlowMap:
         if w is None:
             return Y
         mc, out = self._mc, Y.copy()
-        P = Y[mc]
-        out[mc] = P + w * (P - Y_prev[mc])
+        from ..timestep.algebraic import extrapolate
+        out[mc] = extrapolate(self._mfix, Y[mc], Y_prev[mc], w)
         return out
 
     def _ext_weight(self, x0) -> float | None:
@@ -840,8 +871,9 @@ class FlowMap:
             bar = [self.xp.zeros(self.n, dtype=self.dtype) for _ in range(s + 1)]
             bar[s] = bar[s] + lam
             if last and mc is not None:              # adjoint of _mean_rk
-                lm, w = lam[mc].copy(), sum(H[s])
-                bar[s][mc] = 0
+                raw, lm = self._keep_fixed_adjoint(lam[mc].copy())
+                w = sum(H[s])
+                bar[s][mc] = raw
                 for k in range(s + 1):
                     if H[s][k] != 0:
                         bar[k][mc] += (H[s][k] / w) * lm
@@ -897,9 +929,10 @@ class FlowMap:
         if st.kind == "cn":
             a, b, c = st.coefs
             if self._mc is not None:                 # adjoint of _mean_cn
-                mc, lm = self._mc, lam[self._mc].copy()
+                mc = self._mc
+                raw, lm = self._keep_fixed_adjoint(lam[mc].copy())
                 lam = lam.copy()
-                lam[mc] = b[0] * lm
+                lam[mc] = b[0] * lm + raw
                 for j in range(1, st.q + 1):
                     if b[j] != 0:
                         out[j - 1][mc] += b[j] * lm
@@ -962,7 +995,11 @@ class FlowMap:
             mc = self._mc
             W = W.copy()
             Wm = W[mc].copy()
-            W[mc] = (1 + w) * Wm
+            if self._mfix is None:
+                W[mc] = (1 + w) * Wm
+            else:                               # the fixed part is not extrapolated
+                full, Wm = Wm, self._split_fixed_adjoint(Wm)[1]
+                W[mc] = full + w * Wm
             self._ext_inj = -w * Wm
             if journal is not None:             # a resumed sweep (W = None) reads it back
                 from pathlib import Path as _P
@@ -1212,7 +1249,7 @@ class FlowMap:
               f"{self.max_dense})")
         sv = ("batched bordered-banded factors of IVPSolver (C++), solve for J and solve_transpose "
               "for Jᵀ (same factors)"
-              if self.solves == "banded" else "SuperLU of a M + b L (same factor for J and Jᵀ)")
+              if self.solves == "banded" else "SuperLU of a M + b L, rows and columns scaled (same factor for J and Jᵀ)")
         if self.gpu:
             sv = ("GPU: batched device factors of IVPSolver, solve for J and solve_transpose "
                   "for Jᵀ (same factors, no host copy)")
@@ -1249,11 +1286,8 @@ class FlowMap:
 
 
 def _neutral_note_of(solver) -> str:
-    try:
-        from ..timestep.algebraic import neutral_tau_mode
-        nt = neutral_tau_mode(solver)
-    except Exception:  # noqa: BLE001 -- solvers without the classification
-        nt = ""
+    from ..timestep.algebraic import neutral_tau_mode
+    nt = neutral_tau_mode(solver)
     return f"  note: {nt}\n" if nt else ""
 
 

@@ -124,10 +124,13 @@ class Simulation:
         self.problem = comp.problem
         from .model import ncc_options
         from . import plan_cache
+        from .._calls import Session
+        session = Session()          # one version of every user function for the plan and the solver
         # a fresh plan, seeded with the operators of an identical earlier build of this model
         # (plan_cache: same equations, data, parameters, N, dealiasing; said by explain())
-        self.plan, self.operators_note, cache_key = plan_cache.plan_for(
-            comp, ncc_options(solver_kw))                         # ncc_cutoff= / ncc_tail_tol=
+        with session.use():
+            self.plan, self.operators_note, cache_key = plan_cache.plan_for(
+                comp, ncc_options(solver_kw))                     # ncc_cutoff= / ncc_tail_tol=
         if comp.symmetry is not None:
             # sine/cosine axis: the reflection subspace IS the discretization (the full doubled
             # period would hold states that violate the wall conditions): reduced, explicitly
@@ -145,7 +148,8 @@ class Simulation:
                                   f"{comp.time.name!r}", fix="drop time_parameter=", doc=_DOC)
         from ..resolution import check_given_data
         check_given_data(self.plan)
-        self.solver = IVPSolver(self.plan, scheme, dt, backend=backend, **solver_kw)
+        with session.use():
+            self.solver = IVPSolver(self.plan, scheme, dt, backend=backend, **solver_kw)
         plan_cache.remember(comp, self.plan, cache_key)
         # the solver knows its Simulation (weakly) so that run_graph can refuse while per-step
         # hooks are attached (_per_step_hooks; up to 0.5.0 they were skipped in silence)
@@ -247,6 +251,14 @@ class Simulation:
                                   "data were not checked for aliasing, periodicity or finite "
                                   "values"]
         warned: list[str] = []
+        to_check: list[tuple] = []
+
+        def largest(*grids) -> float:       # of the numbers and callables given
+            vals = [_on_all_grids(v, _coord_args(v, names, f"initial {k}"), names)(*grids)
+                    if callable(v) else v for k, v in values.items()
+                    if callable(v) or isinstance(v, numbers.Number)]
+            return max(float(np.abs(np.asarray(e)).max(initial=0.0)) for v in vals
+                       for e in (v if isinstance(v, (list, tuple)) else [v]))
         for k, v in values.items():
             if k not in unknowns:
                 raise InputTypeError(f"initial({k}=...): {k} is not an unknown",
@@ -257,10 +269,7 @@ class Simulation:
                 if f.rank:
                     data[f] = _components_required(data[f], k, f, names)
                 if check:
-                    from .initial_check import check_callable
-                    more, warn = check_callable(self, k, v, f, data[f])
-                    notes += more
-                    warned += warn
+                    to_check.append((k, v, f, data[f]))
             elif isinstance(v, numbers.Number):
                 # a non-finite number is refused like a non-finite array or callable value
                 # (initial(u=np.nan) started a NaN run)
@@ -307,7 +316,16 @@ class Simulation:
                 from .sincos import extend_to_period, reflection
                 R = reflection(self.compiled.model.geometry, self.compiled.coordsys)
                 data[f] = extend_to_period(self.compiled, data[f], f.rank,
-                                           sym.parity(f, R), f"initial {k}")
+                                           sym.parity(f, R), f"initial {k}", largest)
+        from .._calls import Session
+        start = Session()             # the values the run starts from, taken before the check's calls
+        if to_check:
+            from .initial_check import check_callable, first_values
+            first_values(self, data, start)
+            for k, v, f, fn in to_check:
+                more, warn = check_callable(self, k, v, f, fn)
+                notes += more
+                warned += warn
         if warned:                    # not fully resolved: warned once, recorded
             import warnings
 
@@ -323,7 +341,8 @@ class Simulation:
         self._restarted = None
         self._chain = None
         self._t_given = t0
-        self.solver.set_state(data, t=0.0 if t0 is None else t0)
+        with start.use():
+            self.solver.set_state(data, t=0.0 if t0 is None else t0)
         self._reset_properties()
         return self
 
@@ -488,6 +507,9 @@ class Simulation:
         recount = []
         if until is not None and callback is not None:
             recount.append(every)
+        judge = getattr(self.solver, "_judge_sources", None)
+        if judge is not None:                      # given data that move: the whole run, before its pieces
+            judge(steps)
         self._state_nonsmooth()                    # V7: once, at the first run
         if callback is not None:                   # the native callback sees the Simulation
             user = callback
@@ -1039,6 +1061,7 @@ class Simulation:
             if ev is None or ev.domain is not sv.plan.domain:
                 from .sincos import physical_evaluator
                 ev = self._physical_ev = physical_evaluator(comp, sv)
+                ev.factors = sv.evaluator.factors
         c = ev.evaluate(e, data, params)
         if sv.backend != "cpu":
             c = sv.xp.asnumpy(c)

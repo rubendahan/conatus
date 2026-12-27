@@ -184,12 +184,12 @@ class Ensemble:
         w = (algebraic.ext_weight(lag, h, prev["lag"])
              if prev is not None and prev["it"] == self.iteration else None)
         Ps = []
-        for gi, (members, mc) in enumerate(groups):
+        for gi, (members, mc, C) in enumerate(groups):
             sub = Y[members]
             P = sub[..., mc].copy()
             Ps.append(P)
             if w is not None:
-                sub[..., mc] = P + w * (P - prev["P"][gi])
+                sub[..., mc] = algebraic.extrapolate(C, P, prev["P"][gi], w)
                 Y[members] = sub
         self._mult_prev = {"lag": lag, "P": Ps, "it": self.iteration + 1}
         return Y
@@ -211,20 +211,20 @@ class Ensemble:
                 mc = algebraic.info(sv)["mult_cols"]
                 members = np.nonzero(np.asarray(self.member_of) == i)[0]
                 if mc is not None and members.size:
-                    groups.append((self.xp.asarray(members), mc))
+                    groups.append((self.xp.asarray(members), mc, algebraic.info(sv)["mult_fixed"]))
             self._mult_groups = groups
         s = len(stages) - 1
         if not groups or s == 0:
             return stages[-1]
         Y = stages[-1].copy()
-        for members, mc in groups:                  # the arithmetic of algebraic.rk_mean
+        for members, mc, C in groups:                  # the arithmetic of algebraic.rk_mean
             P = None
             for k in range(s + 1):
                 if H[s][k] != 0:
                     term = H[s][k] * stages[k][members][..., mc]
                     P = term if P is None else P + term
             sub = Y[members]
-            sub[..., mc] = P / sum(H[s])
+            sub[..., mc] = algebraic.fixed_mean(C, sub[..., mc], P / sum(H[s]))
             Y[members] = sub
         return Y
 

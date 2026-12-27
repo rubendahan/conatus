@@ -69,9 +69,12 @@ def test_level_matches_band_kernel_and_host(dtype, r, n, merge, rng):
         lvl.solve(d3)
         assert np.array_equal(d3.to_host(), x1)
     for k, A in enumerate(mats):
-        x_cpu = BorderedBanded(A, border).solve(b[k])
+        host = BorderedBanded(A, border)              # it corrects the loss of the bordering, the GPU does not (0.5.3)
+        x_cpu = host.solve(b[k])
         res_cpu = np.max(abs(A @ x_cpu - b[k]))
-        tol = 10 * res_cpu + 1e-13 * n * np.max(abs(b[k]))
+        assert host.error_bordered < 1e-4
+        announced = max(0.0, host.error_bordered) * np.max(abs(A) @ abs(x_cpu))
+        tol = 10 * (res_cpu + announced) + 1e-13 * n * np.max(abs(b[k]))
         assert np.max(abs(A @ x1[k] - b[k])) < tol       # level-scheduled kernel
         assert np.max(abs(A @ x2[k] - b[k])) < tol       # band kernel
     assert "level-scheduled" in lvl.explain()

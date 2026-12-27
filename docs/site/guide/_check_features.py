@@ -168,7 +168,9 @@ def flowmap_nlop() -> None:
     G, seeds = nl.linear_gain(n_modes=2, tol=1e-12)  # linear optimal gains (E0 -> 0 limit)
     st = nl.iterate(nl.start(seeds[0], alpha=0.5), max_iterations=20, rtol=1e-6)
     print(f"linear optimal gains G = {G[0]:.10f}, {G[1]:.10f}")
-    print(st.explain())
+    last = st.history[-1]                     # one record per iteration (st.explain() lists them)
+    print(f"NLOP: {st.it} iterations, gain {last['gain']:.8e}, stop: {last['stop']}, "
+          f"residual below rtol: {last['residual'] < 1e-6}")
     # [/nlop-shell]
     assert fm is not None and G[0] >= G[1] > 0
     gain = st.history[-1]["gain"]                 # E0 -> 0: the NLOP gain is the linear one

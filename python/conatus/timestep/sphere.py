@@ -15,12 +15,13 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import structural_rank
 
-from ..discretize.plan import RankError
+from ..discretize.plan import RankError, up_to_date
 from ..discretize.sphere_eval import embed_coeffs
 from ..discretize.sphere_plan import SpherePlan
 from ..errors import InputTypeError, OptionError, UnsupportedError, did_you_mean
 from .integrator import IVPSolver, check_dt_backend, check_substeps, finite_cadence, setup_scheme
-from .polar import PolarGlobalSystem, PolarIVPSolver
+from ..discretize.conditioning import JUDGED_STEPS, judge_coefficients
+from .polar import PolarGlobalSystem, PolarIVPSolver, weak_level_text
 from .real_projection import m0_projection, m0_projection_text
 from .colborder import BORDER_MODES, plan_column_border
 from .system import ORDERINGS, FactorCache, GlobalSystem, GroupSlot
@@ -60,6 +61,8 @@ class SphereGlobalSystem(PolarGlobalSystem):
         self.eq_shapes = [S.coeff_shape(eq.domain, eq.lhs.rank) for eq in pb.equations]
         self.slots: list[GroupSlot] = []
         cols_obj, cols_flat = [], []
+        rows_equation, n_wall = [], 0                # bucket_spreads
+        row_component, seen = [], {}                 # a number per (equation, component) of every row
         rhs_blocks: list[list] = [[] for _ in pb.equations]
         off = 0
         for g in plan.groups:
@@ -74,9 +77,13 @@ class SphereGlobalSystem(PolarGlobalSystem):
             # symmetry subspace: keep the representative entries of the full group
             cm = [cm[j] for j in gm.col_index]
             rm = [rm[i] for i in gm.row_index]
+            rows_equation += [r[0] for r in rm]
+            n_wall = max([n_wall, *(s[3] for s in plan.var_slots(g))])
             for k, fl, _ in cm:
                 cols_obj.append(k)
                 cols_flat.append(fl)
+            of = [seen.setdefault((i, c), len(seen)) for i, c, _off, nr in plan.eq_slots(g) for _ in range(nr)]
+            row_component += [of[i] for i in gm.row_index]
             kinds = [r[2] for r in gm.rows]
             rperm, cperm, nb = GlobalSystem._ordering(self, gm, cm, rm, kinds)
             self.slots.append(GroupSlot(g, gm.label, off, n, gm.M.tocsr(), gm.L.tocsr(), kinds,
@@ -90,6 +97,8 @@ class SphereGlobalSystem(PolarGlobalSystem):
         self.n = off
         self.complex, self.dtype = True, np.complex128
         self.cols_obj, self.cols_flat = np.array(cols_obj, int), np.array(cols_flat, int)
+        self.rows_equation, self.n_wall, self._spreads = np.array(rows_equation, int), n_wall, None
+        self.row_component = np.array(row_component, int)
         self._col_sel = [np.nonzero(self.cols_obj == k)[0] for k in range(len(self.variables))]
         # symmetry subspace: mirror members of the kept orbits (PolarGlobalSystem.scatter)
         self.scatter_extra = (plan.subspace.scatter_maps(self.var_shapes) if self.reduced
@@ -122,6 +131,7 @@ class SphereGlobalSystem(PolarGlobalSystem):
             self._buckets.append((idx, np.stack([s.offset + s.rperm for s in sl]),
                                   np.stack([s.offset + s.cperm for s in sl])))
         self._factors = FactorCache()      # bounded LRU (audit state)
+        self._near = FactorCache()         # _scalings
 
     def _column_border(self) -> list[tuple[str, int, str]]:
         """Column border per sparsity bucket (timestep/colborder.py): where a group
@@ -216,7 +226,7 @@ class SphereIVPSolver(PolarIVPSolver):
                                  fix="arguments of SphereIVPSolver: scheme, dt, reduced, ordering, startup, "
                                      "startup_substeps, time_parameter, backend, f_backend, "
                                      "bc_time, border, project_m0, check_finite, start")
-        self.plan = plan
+        self.plan = plan = up_to_date(plan)      # as IVPSolver
         self._params0 = dict(plan.params)   # matrices built with these (check_params_unchanged)
         if plan.space.shell:                      # beyond the tested shell grid: experimental
             from .._experimental import check_shell_size
@@ -231,6 +241,7 @@ class SphereIVPSolver(PolarIVPSolver):
         # border='auto': column border where groups have dense tau columns (timestep/colborder.py);
         # 'rows': boundary rows only (the layout before), kept as the declared fallback
         self.system = SphereGlobalSystem(plan, ordering=ordering, reduced=reduced, border=border)
+        judge_coefficients(plan, reduced, 1 / (JUDGED_STEPS * self.dt))
         # m = 0 coefficients projected onto real fields after every solve of the step
         # (declared in explain(); project_m0=False keeps the unprojected step)
         self._m0proj = m0_projection(self.system, project_m0)
@@ -338,11 +349,11 @@ class SphereIVPSolver(PolarIVPSolver):
         gpu = self.backend == "cuda"
         if self._sfused is not None:
             return (f"IVPSolver[sphere](scheme={self.scheme}, dt={self.dt:g}, constant step{st}, backend={self.backend})\n"
-                    + self.system.explain() + "\n" + self._sfused.explain()
+                    + self.system.explain() + weak_level_text(self.system) + "\n" + self._sfused.explain()
                     + f"\n  linear solves: {'GPU' if gpu else 'C++'} bordered banded" + self._bc_text() + m0_projection_text(self)
                     + (f"\n  {self._tau_note}" if self._tau_note else "") + "\n" + self._finite_text())
         return (f"IVPSolver[sphere](scheme={self.scheme}, dt={self.dt:g}, constant step{st}, backend={self.backend})\n"
-                + self.system.explain()
+                + self.system.explain() + weak_level_text(self.system)
                 + f"\n  F: spherical pseudospectral {'CuPy (GPU: cuFFT, batched cuBLAS)' if gpu else 'NumPy'} "
                   f"evaluator (angular derivatives diagonal in l, radial derivatives on the nodes, products on "
                   f"the dealiased {' x '.join(str(v) for v in M)} grid, projection back"

@@ -17,6 +17,7 @@ import scipy.sparse as sp
 from ..errors import DiscretizationError, UnsupportedError
 from ..ir import expr as E
 from .compiler import _comps
+from .projection import WholeProducts
 
 __all__ = ["DATA", "Ent"]
 
@@ -58,7 +59,7 @@ def _scalar(v: complex) -> Ent:
     return Ent(None, False, {DATA: np.array([v], dtype=complex)})
 
 
-class _TerrainExpressionCompiler:
+class _TerrainExpressionCompiler(WholeProducts):
     """Walk of the expression tree for ``TerrainPlan`` (mixin: the operators ``add``, ``pdiff``,
     ``lift``, ``interp_side``, ``integ_z``, ``integ_f``, ``scale``, ``ncc_mul``, the data
     readers ``_given``, ``_param``, ``_pointwise``, ``_check_ncc_aliasing`` and the caches are
@@ -102,13 +103,18 @@ class _TerrainExpressionCompiler:
 
     def _c(self, x: E.Expr, mode: str) -> dict:
         if mode != "V":
-            key = (x, mode)
+            key = (x, mode, self._nr, self.cut, self._inside > 0)      # rows kept along xi (projection.py)
             if key in self._ccache:
                 return self._ccache[key]
             out = self._c_raw(x, mode)
             self._ccache[key] = out
             return out
-        return self._c_raw(x, mode)
+        out = self._c_raw(x, mode)
+        if self._perturb is None:
+            return out
+        # every node perturbed by its own rounding (discretize.rounding)
+        return {c: Ent(e.lam, e.f, {DATA: self._perturb(e.blocks[DATA])}) if e.is_data else e
+                for c, e in out.items()}
 
     #: node kind -> handler, tried in this order with isinstance (the order of the former chain
     #: of tests is kept, so a subclass is still caught by the first rule that names a base)
@@ -139,7 +145,9 @@ class _TerrainExpressionCompiler:
                                       "the right-hand side")
         for kind, handler in self._NODE_RULES:
             if isinstance(x, kind):
-                return getattr(self, handler)(x, mode)
+                def rule(y, handler=handler):
+                    return getattr(self, handler)(y, mode)
+                return self._product_rule(x, rule) if mode != "V" and isinstance(x, (E.Mul, E.Dot)) else rule(x)
         if mode == "V" and isinstance(x, (E.Power, E.UnaryFunction)):
             return self._c_pointwise_function(x)
         raise UnsupportedError(f"'{type(x).__name__}' ({x}) on a mapped domain"
@@ -161,7 +169,9 @@ class _TerrainExpressionCompiler:
         out = {}
         for c in _comps(x.tensorsig):
             lam, f = self.var_space[(x, c)]
-            out[c] = Ent(lam, f, {(x, c): sp.identity(self.rows(lam, f), format="csr")})
+            one = (sp.identity(self.rows(lam, f), format="csr") if lam is None or self._nr == self.Nz
+                   else sp.kron(self._IF(f), sp.eye(self._nr, self.Nz), format="csr"))
+            out[c] = Ent(lam, f, {(x, c): one})
         return out
 
     def _c_parameter(self, x: E.Parameter, mode: str) -> dict:
@@ -250,9 +260,19 @@ class _TerrainExpressionCompiler:
         a = self._value(x.args[0])
         if isinstance(x, E.Power):
             p = x.exponent
-            return {(): self._pointwise([a.get((), _zero())], lambda u: u ** p)}
-        fn = x.numpy_func
-        return {(): self._pointwise([a.get((), _zero())], fn)}
+            fn, branch, root = (lambda u: u ** p), p != int(np.real(p)), np.real(p) > 0
+        else:
+            fn, branch, root = x.numpy_func, x.func in ("log", "sqrt"), x.func == "sqrt"
+        real = x.args[0].dtype.kind != "c"
+
+        def values(u):
+            if real and (self._measuring or (branch and np.any(np.real(u) < 0))):
+                # real up to the rounding of the transforms, whose sign must not choose the branch
+                u = np.real(u) + 0j
+                if branch:
+                    self._refuse_negative(x, np.real(u), root)
+            return fn(u)
+        return {(): self._pointwise([a.get((), _zero())], values)}
 
     # derivatives -------------------------------------------------------------------------------
     def _c_differentiate(self, x: E.Differentiate, mode: str) -> dict:
@@ -298,17 +318,19 @@ class _TerrainExpressionCompiler:
                 why="xi = const is not a horizontal plane: only the traces at the two "
                     "surfaces (xi = -1: bottom, xi = +1: top) are defined",
                 fix="conditions at 'bottom'/'top'/'walls' only", doc=_DOC)
-        a = self._sub(x.args[0], mode)
-        return {c: self.interp_side(e, x.position) for c, e in a.items()}
+        with self._whole(x.args[0], mode):
+            a = self._sub(x.args[0], mode)
+            return {c: self.interp_side(e, x.position) for c, e in a.items()}
 
     def _c_integrate(self, x: E.Integrate, mode: str) -> dict:
-        a = self._sub(x.args[0], mode)
         fset = {c for c, _ in self.fdirs}
         got = set(x.coords)
         if got & fset and got & fset != fset:
             raise UnsupportedError(f"'{x}': integral along some periodic directions only",
                                    fix="integrate over all horizontal directions", doc=_DOC)
-        return {c: self._integrate_component(x, e, got, fset) for c, e in a.items()}
+        with self._whole(x.args[0], mode):
+            a = self._sub(x.args[0], mode)
+            return {c: self._integrate_component(x, e, got, fset) for c, e in a.items()}
 
     def _integrate_component(self, x: E.Integrate, e: Ent, got: set, fset: set) -> Ent:
         """One component integrated along xi and/or over all the periodic directions; a

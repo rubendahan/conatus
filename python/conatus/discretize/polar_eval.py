@@ -39,6 +39,7 @@ from .curvilinear_common import spin_dot as _dot
 # reality tolerances and check, shared with the other curvilinear evaluator (historical names)
 from .real_fields import FUNC_REAL_TOL, REAL_TOL, STATE_REAL_TOL
 from .real_fields import checked_real as _real
+from .param_keys import parameter_number
 from .polar_radial import AnnulusOps, DiskOps
 from .spin import SPIN  # noqa: F401 (re-export)
 from .spin import apply_index as _apply_index
@@ -489,6 +490,8 @@ class PolarEvaluator(EvaluatorCommon):
         self._ops: dict = {}
         # symmetry subspace (curvilinear_symmetry.FoldSpec, m0-fold class): values on the sector
         self.fold = fold if (fold is not None and fold.active) else None
+        #: ``perturb(values, rank, series)`` applied to every node (discretize.rounding), or None
+        self.perturb = None
 
     # ------------------------------------------------------------ public
     def evaluate(self, e: E.Expr, coeffs: Mapping[E.Field, np.ndarray],
@@ -650,6 +653,11 @@ class PolarEvaluator(EvaluatorCommon):
         v = self._ev_raw(x, coeffs, params)
         if self.fold is not None and isinstance(v, (_C, _G)):
             v.f = self.fold.fold(x)
+        if self.perturb is not None:
+            if isinstance(v, _C):
+                v = _C(self.perturb(v.a, v.rank, series=True), v.dom, v.rank, v.level, v.p, v.f)
+            elif isinstance(v, _G):
+                v = _G(self.perturb(v.g, v.rank), v.dom, v.rank, v.f)
         return v
 
     #: node kind -> handler, tried in this order with isinstance (the order of the former chain
@@ -691,7 +699,7 @@ class PolarEvaluator(EvaluatorCommon):
         v = params.get(x.name, x.value)
         if v is None:
             raise DiscretizationError(f"parameter {x.name} has no value")
-        return v
+        return parameter_number(v, x.name)
 
     def _ev_unit_vector(self, x: E.UnitVector, coeffs, params):
         """e_z of a cylinder (spin 0 component)."""
@@ -763,7 +771,10 @@ class PolarEvaluator(EvaluatorCommon):
         if x.func not in ("exp", "log", "sin", "cos", "tanh", "sqrt", "abs", "sign"):
             if not E.is_user_function(x.func):
                 raise KeyError(x.func)
-            return _G(np.asarray(x.numpy_func(self._real_scalar(g.g, x))), x.domain, 0)
+            # on the module of the grid values, as on the sphere: np.asarray refuses a CuPy result
+            xp = array_module(g.g)
+            out = xp.asarray(x.numpy_func(self._real_scalar(g.g, x)))
+            return _G(parameter_number(out, x), x.domain, 0)
         f = getattr(array_module(g.g), x.func)     # numpy.exp or cupy.exp, ...
         return _G(f(self._real_scalar(g.g, x)), x.domain, 0)
 

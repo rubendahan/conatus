@@ -62,6 +62,8 @@ durations of the problem (each a whole number of steps or of intervals `reortho_
 An ensemble integrates many members of one model as a single batched state, on CPU or GPU.
 `ensemble_fate` classifies each member with your criterion. It stops when all members are decided
 or the horizon is reached. At the final time, unresolved members remain marked undecided.
+A member whose state overflows (NaN) before a verdict is not classified: it is marked in `fate.blew_up`
+and counted by `fate.n_blew_up`, not in `fate.counts()`.
 
 ```{literalinclude} _check.py
 :language: python

@@ -36,7 +36,9 @@ at fixed z, curl/cross, conj, complex Fourier, GPU.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+import copy
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -46,18 +48,28 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from scipy.sparse.csgraph import structural_rank
 
-from ..errors import DiscretizationError, DtypeError, OptionError, RankError, UnsupportedError
+from ..errors import (DiscretizationError, DtypeError, OptionError, RankError, UnderResolvedWarning,
+                      UnsupportedError, warn_user)
+from .._calls import Record, call, recorded
 from ..ir import expr as E
 from ..ir.bases import RealFourier
 from ..ir.domain import Domain
 from ..ir.problem import EVP, IVP, LBVP, Problem
+from ..ir.tails import VARIATION_FLOOR
 from ..ir.terrain import TerrainChebyshev, is_terrain
-from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL
+from ..reference.evaluate import on_grid
+from ..tolerances import NCC_ROUNDING, NCC_TAIL_TOL, OFFSET_ROUNDING
 from . import ultraspherical as us
+from .rounding import CoefficientRounding, Perturbation, added_terms, rounding_window, smooth_shapes
 from .ultraspherical import _round_up
 from .compiler import _comps, eigen_split
+from .conditioning import LargestAnswer, at_rounding_distance, judge_solve
+from .divergence_tau import at_values
+from .wall_value import judge_again, judge_wall_values
+from .equation_scale import equation_residual, solve_scaled
 from .param_keys import check_param_keys, check_param_values
-from .plan import GroupMatrices, _same_data, solution_statement, data_snapshot, rebind_for_data
+from .projection import projected_equations, size_projection, term_factors, trace_factors, varies_along
+from .plan import GroupMatrices, data_snapshot, one_version, solution_statement
 from .terrain_expr import _DOC, DATA, Ent, _scalar, _TerrainExpressionCompiler, _zero
 
 __all__ = ["TerrainPlan", "TerrainSolution", "has_terrain"]
@@ -89,6 +101,8 @@ class NCCRecord:
     tail_f: float
     tail_z: float
     tol: float
+    constant: bool = False   # its variation is within its rounding, negligible
+    hidden: bool = False     # that rounding hides whether the grid resolves it (warned)
 
     def floor_tails(self) -> list[tuple[float, str]]:
         """NCC report protocol: the larger of the two sampled tails."""
@@ -96,9 +110,16 @@ class NCCRecord:
 
     def explain(self) -> str:
         """Sizes, sampled tails and accepted level of the NCC, one line."""
-        return (f"NCC {self.name}: {self.fourier} Fourier offsets x {self.cheb} Chebyshev "
-                f"coefficients, sampled tails {self.tail_f:.1e} (Fourier) / {self.tail_z:.1e} "
-                f"(Chebyshev), accepted up to ncc_tail_tol = {self.tol:g}")
+        s = (f"NCC {self.name}: {self.fourier} Fourier offsets x {self.cheb} Chebyshev "
+             f"coefficients, sampled tails {self.tail_f:.1e} (Fourier) / {self.tail_z:.1e} "
+             f"(Chebyshev), accepted up to ncc_tail_tol = {self.tol:g}")
+        if self.constant:
+            s += ("; its variation is within the rounding of its evaluation, negligible beside it: "
+                  "kept, not judged")
+        elif self.hidden:
+            s += ("; within the rounding of its evaluation, set by a large constant in its data: whether the grid resolves it "
+                  "cannot be judged")
+        return s
 
 
 class TerrainPlan(_TerrainExpressionCompiler):
@@ -111,23 +132,31 @@ class TerrainPlan(_TerrainExpressionCompiler):
         self.problem = problem
         self.ncc_tail_tol = us.check_tail_tol(ncc_tail_tol)
         self.variables = tuple(problem.variables)
-        self.V = frozenset(self.variables)
+        self.V = self.vars = frozenset(self.variables)
         self._read_domain()
         self._number_fourier_modes()
         self._read_parameters(params)
         self.eigenvalue = problem.eigenvalue if isinstance(problem, EVP) else None
         self._read_ncc(ncc)
+        self._calls = Record()              # the user callables in the operator, with their values
+        with self._calls.recording():       # the divergence tau suits the values and data of this plan
+            self.problem = problem = at_values(problem, params, ncc)
+        judge_wall_values(self, problem, ncc)
         # constructor options kept to rebuild the plan when solve(data) changes a coefficient
         self._plan_kw = dict(ncc_cutoff=ncc_cutoff, assembly=assembly, ncc_tail_tol=ncc_tail_tol)
         self._expand_metric()
         self._conv_cache: dict = {}
         self._ccache: dict = {}
         self._dcache: dict = {}
+        self._flat: dict = {}           # given field -> its data do not vary along xi
+        self._perturb: Callable | None = None    # rounding of every value (discretize.rounding), or None
+        self._measuring = False                  # this view evaluates changed data or values
+        self._least: dict = {}                   # given field -> its smallest sampled value
         self._ncc_ops: dict = {}
         self.ncc_reports: dict[str, NCCRecord] = {}
         # relative Nyquist amplitude of each given field sampled on the N grid (the kept modes
         # |k| <= N/2 - 1 drop it: energy there is aliasing that the tail of the kept modes misses)
-        self._nyquist: dict[E.Field, float] = {}
+        self._nyquist: dict[E.Field, tuple[float, float]] = {}
         self._state: dict | None = None
         self.taus = {n.args[0] for eq in problem.equations for n in eq.lhs.walk()
                      if isinstance(n, E.Lift) and isinstance(n.args[0], E.Field)}
@@ -187,6 +216,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
     def _number_fourier_modes(self) -> None:
         """Sizes of the kept complex Fourier modes |k_d| <= N_d/2 - 1 and their flat order."""
         self.Nz = self.zb.size
+        self._nr = self.Nz                # rows along xi of the equation being compiled
         self.Ks = [b.size // 2 - 1 for _, b in self.fdirs]
         self.nks = [2 * k + 1 for k in self.Ks]
         self.nk = int(np.prod(self.nks))
@@ -275,12 +305,28 @@ class TerrainPlan(_TerrainExpressionCompiler):
                     "field and per horizontal direction product), or raise "
                     "conatus.discretize.terrain_plan.MAX_COUPLED_UNKNOWNS knowingly", doc=_DOC)
 
+    def wall_lines(self) -> list[tuple[E.Field, np.ndarray]]:
+        """(unknown, indices (lines, Nz) into the vector of the coupled system) of each unknown that depends on
+        xi, taus left out: one line per component and Fourier mode."""
+        out = []
+        for v in self.variables:
+            starts = [self.var_off[(v, c)] for c in _comps(v.tensorsig) if self.var_space[(v, c)][0] is not None]
+            if v not in self.taus and starts:
+                first = np.add.outer(starts, self.Nz * np.arange(self.nk)).ravel()
+                out.append((v, first[:, None] + np.arange(self.Nz)))
+        return out
+
     # ------------------------------------------------------------------ elementary operators
     def _IF(self, f: bool):
         return sp.identity(self.nk if f else 1, format="csr")
 
-    def _IZ(self, lam):
-        return sp.identity(self.Nz if lam is not None else 1, format="csr")
+    def _nz(self, e: Ent) -> int:
+        """Modes along xi of a component: those of an operator while its equation is compiled with
+        extra rows (projection.py), N_z for known values."""
+        return self.Nz if DATA in e.blocks else self._nr
+
+    def _IZ(self, lam, n: int | None = None):
+        return sp.identity(1 if lam is None else self.Nz if n is None else n, format="csr")
 
     @staticmethod
     def _left(e: Ent, A, lam, f) -> Ent:
@@ -292,20 +338,20 @@ class TerrainPlan(_TerrainExpressionCompiler):
         if e.f or e.empty:
             return Ent(e.lam, True, e.blocks) if e.empty else e
         col = sp.csr_matrix(([1.0], ([self.k0], [0])), shape=(self.nk, 1))
-        return self._left(e, sp.kron(col, self._IZ(e.lam), format="csr"), e.lam, True)
+        return self._left(e, sp.kron(col, self._IZ(e.lam, self._nz(e)), format="csr"), e.lam, True)
 
     def bcast_z(self, e: Ent) -> Ent:
         """The component made dependent on xi (a constant along xi placed in T_0, level 0)."""
         if e.lam is not None:
             return e
-        col = sp.csr_matrix(([1.0], ([0], [0])), shape=(self.Nz, 1))
+        col = sp.csr_matrix(([1.0], ([0], [0])), shape=(self._nz(e), 1))
         return self._left(e, sp.kron(self._IF(e.f), col, format="csr"), 0, e.f)
 
     def convert(self, e: Ent, lam: int) -> Ent:
         """The component converted to the ultraspherical level ``lam``."""
         if e.lam == lam:
             return e
-        S = us.conversion_chain(self.Nz, e.lam, lam)
+        S = us.conversion_chain(self._nz(e), e.lam, lam)
         return self._left(e, sp.kron(self._IF(e.f), S, format="csr"), lam, e.f)
 
     def add(self, ents: list[Ent]) -> Ent:
@@ -340,7 +386,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
         """Derivative along the mapped coordinate xi (level lam -> lam + 1)."""
         if e.empty or e.lam is None:
             return _zero()
-        D = us.differentiation(self.Nz, e.lam, 1)
+        D = us.differentiation(self._nz(e), e.lam, 1)
         return self._left(e, sp.kron(self._IF(e.f), D, format="csr"), e.lam + 1, e.f)
 
     def ximul(self, e: Ent) -> Ent:
@@ -348,7 +394,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
         if e.empty:
             return e
         e = self.bcast_z(e)
-        X = us.multiplication_by_t(self.Nz, e.lam)
+        X = us.multiplication_by_t(self._nz(e), e.lam)
         return self._left(e, sp.kron(self._IF(e.f), X, format="csr"), e.lam, e.f)
 
     def dfourier(self, e: Ent, d: int) -> Ent:
@@ -356,7 +402,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
         if e.empty or not e.f:
             return _zero()
         Dk = sp.diags(1j * self.kvec[d], format="csr")
-        return self._left(e, sp.kron(Dk, self._IZ(e.lam), format="csr"), e.lam, True)
+        return self._left(e, sp.kron(Dk, self._IZ(e.lam, self._nz(e)), format="csr"), e.lam, True)
 
     def _conv(self, a: np.ndarray) -> sp.csr_matrix:
         """Convolution (multiplication by sum_p a_p e^{i k_p x}) on the kept modes; ``a`` holds
@@ -390,7 +436,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
         C = self.metric_conv(name)
         if C.nnz == 0:
             return _zero()
-        return self._left(e, sp.kron(C, self._IZ(e.lam), format="csr"), e.lam, True)
+        return self._left(e, sp.kron(C, self._IZ(e.lam, self._nz(e)), format="csr"), e.lam, True)
 
     # physical derivatives (chain rule) ----------------------------------------------------
     def pdiff(self, e: Ent, coord) -> Ent:
@@ -415,7 +461,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
         """Value at the surface xi = ``pos`` (the result no longer depends on xi)."""
         if e.empty or e.lam is None:
             return e
-        row = sp.csr_matrix(us.evaluation_row(self.Nz, e.lam, pos).reshape(1, -1))
+        row = sp.csr_matrix(us.evaluation_row(self._nz(e), e.lam, pos).reshape(1, -1))
         return self._left(e, sp.kron(self._IF(e.f), row, format="csr"), None, e.f)
 
     def integ_z(self, e: Ent) -> Ent:
@@ -424,7 +470,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
         if e.empty:
             return e
         e = self.bcast_z(self.fmul(e, "H"))
-        row = sp.csr_matrix(us.integration_row(self.Nz, e.lam).reshape(1, -1))
+        row = sp.csr_matrix(us.integration_row(self._nz(e), e.lam).reshape(1, -1))
         return self._left(e, sp.kron(self._IF(e.f), row, format="csr"), None, e.f)
 
     def integ_f(self, e: Ent) -> Ent:
@@ -435,7 +481,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
         if not e.f:
             return self.scale(e, L)
         row = sp.csr_matrix(([L], ([0], [self.k0])), shape=(1, self.nk))
-        return self._left(e, sp.kron(row, self._IZ(e.lam), format="csr"), e.lam, False)
+        return self._left(e, sp.kron(row, self._IZ(e.lam, self._nz(e)), format="csr"), e.lam, False)
 
     def lift(self, e: Ent, n: int, lam: int) -> Ent:
         """Tau lift of a xi-independent operand into the mode ``Nz + n`` at level ``lam``."""
@@ -444,7 +490,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
         if e.lam is not None:
             raise DiscretizationError("lift of an operand that depends on the vertical coordinate")
         m = self.Nz + n
-        col = sp.csr_matrix(([1.0], ([m], [0])), shape=(self.Nz, 1))
+        col = sp.csr_matrix(([1.0], ([m], [0])), shape=(self._nz(e), 1))
         return self._left(e, sp.kron(self._IF(e.f), col, format="csr"), lam, e.f)
 
     # ------------------------------------------------------------------ grids and transforms
@@ -578,11 +624,13 @@ class TerrainPlan(_TerrainExpressionCompiler):
             it = iter(hg)
             args = [next(it) if c != self.zc else np.zeros((1,) * len(hg)) for c in self.coords]
             shape = hshape
-        val = np.asarray(d(*args))
+        val = on_grid(call(d, *args), f.rank, tuple(cs.dim for cs in f.tensorsig) + tuple(shape), f, d)
+        self._least[f] = float(np.min(np.real(val).astype(float), initial=np.inf))
         out = {}
-        nyq = 0.0
+        nyq = (0.0, 0.0)      # (amplitude at Nyquist, rounding that can explain it)
+        flat = True
         for c in _comps(f.tensorsig):
-            g = np.asarray(val[c] if c else val)
+            g = val[c] if c else val
             if not np.all(np.isfinite(g)):
                 raise DiscretizationError(f"data of {f.name} has non-finite values on the grid")
             if f.dtype.kind != "c" and np.iscomplexobj(g) and np.any(g.imag != 0):
@@ -593,27 +641,38 @@ class TerrainPlan(_TerrainExpressionCompiler):
             if lam is None and not fd:
                 out[c] = _scalar(complex(g.reshape(-1)[0]))
                 continue
-            g = np.broadcast_to(g, shape)
-            nyq = max(nyq, self._nyquist_ratio(g))
+            flat &= bool(np.all(g == g[..., :1]))
+            nyq = max(nyq, self._nyquist_ratio(g), key=lambda t: (t[0] > t[1], t[0]))
             out[c] = Ent(lam, True, {DATA: self.forward(g, lam is None, True)})
-        self._nyquist[f] = nyq
+        self._nyquist[f], self._flat[f] = nyq, flat
         self._dcache[key] = out
         return out
 
-    def _nyquist_ratio(self, g: np.ndarray) -> float:
-        """max |coefficient at the Nyquist wavenumber of some direction| / max |coefficient| of
-        grid values ``g`` (horizontal axes first, N-point grid)."""
+    def _constant_along_xi(self, f: E.Field) -> bool:
+        """Whether the data of the given field ``f`` are equal, exactly, along the mapped axis."""
+        self._given(f)
+        return self._flat[f]
+
+    def _nyquist_ratio(self, g: np.ndarray) -> tuple[float, float]:
+        """(largest coefficient at the Nyquist wavenumber of some direction, rounding that the
+        constant part of ``g`` leaves in it), both over the variation of the grid values ``g``
+        (horizontal axes first, N-point grid): the largest coefficient once the constant is
+        removed. Zeros for a constant to rounding."""
         d = len(self.fdirs)
-        c = np.abs(np.fft.fftn(np.asarray(g, dtype=complex), axes=tuple(range(d))))
-        amax = float(c.max())
-        if amax == 0:
-            return 0.0
+        c = np.fft.fftn(np.asarray(g, dtype=complex), axes=tuple(range(d)))
+        zero = (0,) * d
+        mean = complex(np.mean(c[zero]))
+        c[zero] -= mean                            # the function 1; what is left varies in x or xi
+        c = np.abs(c)
+        ref = float(c.max())
+        if not ref > VARIATION_FLOOR * abs(mean):
+            return 0.0, 0.0
         worst = 0.0
         for i in range(d):
             m = c.shape[i]
             if m % 2 == 0:
-                worst = max(worst, float(np.take(c, m // 2, axis=i).max()) / amax)
-        return worst
+                worst = max(worst, float(np.take(c, m // 2, axis=i).max()) / ref)
+        return worst, OFFSET_ROUNDING * np.finfo(float).eps * abs(mean) / ref
 
     def _check_ncc_aliasing(self, x: E.Expr) -> None:
         """A coefficient multiplying an unknown (implicit term) must not have energy at the
@@ -625,8 +684,10 @@ class TerrainPlan(_TerrainExpressionCompiler):
             if f not in self._ncc_src:
                 continue
             self._given(f)
-            r = self._nyquist.get(f, 0.0)
-            if r > max(self.ncc_tail_tol, floor):
+            r, hidden = self._nyquist.get(f, (0.0, 0.0))
+            if not r > max(self.ncc_tail_tol, floor):
+                continue
+            if r > hidden:
                 raise DiscretizationError(
                     f"NCC {f.name}: not resolved on this grid (relative amplitude {r:.2e} at the "
                     f"Nyquist wavenumber of the periodic direction(s) > ncc_tail_tol = "
@@ -637,6 +698,12 @@ class TerrainPlan(_TerrainExpressionCompiler):
                         "truncated silently)",
                     fix=f"raise the horizontal resolution, or declare the accepted tail with "
                         f"ncc_tail_tol={_round_up(r):g}", doc=_DOC)
+            # the rounding of a large constant may be all there is at Nyquist: said, not refused
+            warn_user(f"whether the grid resolves the non-constant coefficient {f.name} along the periodic "
+                      f"direction(s) cannot be judged: its relative amplitude at the Nyquist wavenumber "
+                      f"({r:.1e} of its variation) is within the rounding of its large constant part. Write "
+                      "the constant as a separate term (a parameter times the unknown) and keep the "
+                      f"variation alone in {f.name}", UnderResolvedWarning)
 
     def _grid_value(self, e: Ent, dealias: bool = True) -> np.ndarray:
         if e.empty:
@@ -664,57 +731,40 @@ class TerrainPlan(_TerrainExpressionCompiler):
             raise DiscretizationError("non-finite values in a pointwise evaluation on the grid")
         return self._from_grid(g, lam_none)
 
+    def _refuse_negative(self, x: E.Expr, v: np.ndarray, root: bool) -> None:
+        """A logarithm or a fractional power (``x``) of known data that are positive where they are sampled:
+        its argument ``v`` on the grid of the products is negative only if the interpolant of the data is
+        wrong there. ``root``: finite at zero, so negative values at the rounding of ``v`` do no harm."""
+        given = sorted(x.free_fields(), key=lambda f: f.name)
+        if not given or any(f in self.V or not self._least.get(f, 0.0) > 0 for f in given):
+            return
+        least = float(np.min(v, initial=0.0))
+        if least < (-NCC_ROUNDING * np.finfo(float).eps * float(np.max(np.abs(v))) if root else 0.0):
+            names = ", ".join(f.name for f in given)
+            raise DiscretizationError(
+                f"NCC {x}: not resolved on this grid (its argument goes down to {least:.2e} on the grid of the "
+                f"products, while the data of {names} are positive at every grid point)",
+                where=f"given {names} on the mapped domain",
+                why="a coefficient is computed from the interpolant of its data, and a logarithm or a fractional "
+                    "power of a negative value is another function",
+                fix=f"raise the resolution, or give the values of {x} themselves (m.given) in place of {names}",
+                doc=_DOC)
+
     def _ncc_operator(self, d: Ent, lam: int, f: bool, name: str) -> sp.csr_matrix:
         """Matrix of the multiplication by the data entry ``d`` on space (lam, f) -> (lam, True)."""
-        key = (name, lam, f)        # name: the coefficient expression and its component
+        key = (name, lam, f, self._nr)        # name: the coefficient expression and its component
         if key in self._ncc_ops:
             return self._ncc_ops[key]
-        vec = d.blocks[DATA]
-        nkf = self.nk if d.f else 1
-        if d.lam is not None and d.lam > 0:
-            S = us.conversion_chain(self.Nz, 0, d.lam).tocsr()
-            vec = np.asarray(spla.spsolve_triangular(S, vec.reshape(-1, self.Nz).T,
-                                                     lower=False)).T.reshape(-1)
         nz = self.Nz if d.lam is not None else 1
-        a = vec.reshape(nkf, nz)
-        if not d.f:
-            full = np.zeros((self.nk, nz), dtype=complex)
-            full[self.k0] = a[0]
-            a = full
-        a = a.reshape(tuple(self.nks) + (nz,))
-        amax = float(np.abs(a).max()) if a.size else 0.0
-        tz = tf = 0.0
-        if amax > 0:
-            floor = NCC_ROUNDING * np.finfo(float).eps
-            if nz > 3:
-                tz = float(np.abs(a[..., -3:]).max()) / amax
-            shell = np.zeros(a.shape[:-1], dtype=bool)
-            for i, n in enumerate(self.nks):
-                sel = np.zeros(n, dtype=bool)
-                sel[[0, 1, n - 2, n - 1]] = True
-                sh = [1] * len(self.nks)
-                sh[i] = n
-                shell |= np.broadcast_to(sel.reshape(sh), shell.shape)
-            if d.f:
-                tf = float(np.abs(a[shell]).max()) / amax
-            for tail, along in ((tz, f"the vertical ({self.zc.name}, xi)"),
-                                (tf, "the periodic direction(s)")):
-                if tail > max(self.ncc_tail_tol, floor):
-                    raise DiscretizationError(
-                        f"NCC {name}: not resolved on this grid (relative tail {tail:.2e} along "
-                        f"{along} > ncc_tail_tol = {self.ncc_tail_tol:g})",
-                        where=f"non-constant coefficient {name} on the mapped domain",
-                        why="the coefficient is replaced by its interpolant on the N-point grid; "
-                            "with this tail the equations solved are not the ones written "
-                            "(refused, never truncated silently)",
-                        fix=f"raise the resolution along {along}, or declare the accepted tail "
-                            f"with ncc_tail_tol={_round_up(tail):g}", doc=_DOC)
+        a = self._ncc_array(d)
+        tf, tz, constant, hidden = self._ncc_tails(a, d, name)
         P = [k for k in self.Ks]
-        out = sp.csr_matrix((self.rows(lam, True), self.rows(lam, f)), dtype=complex)
+        nr = 1 if lam is None else self._nr
+        out = sp.csr_matrix((self.nk * nr, (self.nk if f else 1) * nr), dtype=complex)
         bcol = None
         if not f:
             bcol = sp.kron(sp.csr_matrix(([1.0], ([self.k0], [0])), shape=(self.nk, 1)),
-                           self._IZ(lam), format="csr")
+                           self._IZ(lam, self._nr), format="csr")
         nf = 0
         cheb = 0
         it = np.ndindex(*a.shape[:-1])
@@ -734,16 +784,128 @@ class TerrainPlan(_TerrainExpressionCompiler):
                 Z = sp.identity(1, format="csr") * col[0]
             else:
                 if nz == 1:
-                    Z = col[0] * sp.identity(self.Nz, format="csr")
+                    Z = col[0] * sp.identity(nr, format="csr")
                 else:
-                    Z, _ = us.multiplication(col, self.Nz, lam, name=name, exact=True)
+                    Z, _ = us.multiplication(col, nr, lam, name=name, exact=True)
                     cheb = max(cheb, int(np.nonzero(np.abs(col) > 0)[0][-1]) + 1)
             out = out + (sp.kron(S, Z, format="csr") @ bcol if bcol is not None
                          else sp.kron(S, Z, format="csr"))
             nf += 1
-        self.ncc_reports[name] = NCCRecord(name, nf, max(cheb, 1), tf, tz, self.ncc_tail_tol)
+        self.ncc_reports[name] = NCCRecord(name, nf, max(cheb, 1), tf, tz, self.ncc_tail_tol,
+                                           constant, hidden)
         out = out.tocsr()
         self._ncc_ops[key] = out
+        return out
+
+    def _ncc_tails(self, a: np.ndarray, d: Ent, name: str) -> tuple[float, float, bool, bool]:
+        """(Fourier tail, vertical tail, constant, hidden) of the coefficients ``a`` (wavenumbers
+        first, Chebyshev degree last) of the known coefficient ``name``.
+
+        The rule of ``ultraspherical._ncc_coeffs``: the tails are relative to the variation, the
+        largest coefficient other than the constant one, so that adding a constant changes no
+        verdict (before 0.5.3 they were relative to the largest coefficient, constant included:
+        1e6 + tanh((z - 1/2) / 0.05) was accepted at Nz = 24, refused without its 1e6). Above the
+        accepted level a tail is refused, unless the rounding of the constant explains it: then it
+        is accepted with an ``UnderResolvedWarning``."""
+        nz = a.shape[-1]
+        b = np.abs(a)
+        mean = (*self.Ks, 0)                    # the constant function: wavenumber 0, degree 0
+        a0 = float(b[mean])
+        b[mean] = 0.0
+        ref = float(b.max())
+        accepted = max(self.ncc_tail_tol, NCC_ROUNDING * np.finfo(float).eps)
+        if not ref > VARIATION_FLOOR * a0:                          # a constant to rounding
+            return 0.0, 0.0, ref > 0, False
+        tz = float(b[..., -3:].max()) / ref if nz > 3 else 0.0
+        shell = np.zeros(a.shape[:-1], dtype=bool)
+        for i, n in enumerate(self.nks):
+            sel = np.zeros(n, dtype=bool)
+            sel[[0, 1, n - 2, n - 1]] = True
+            sh = [1] * len(self.nks)
+            sh[i] = n
+            shell |= np.broadcast_to(sel.reshape(sh), shell.shape)
+        tf = float(b[shell].max()) / ref if d.f else 0.0
+        hidden = False
+        rounding = None
+        for tail, part, along, n in ((tz, (..., rounding_window(nz)), f"the vertical ({self.zc.name}, xi)", nz),
+                                     (tf, shell, "the periodic direction(s)", self.nk)):
+            if not tail > accepted:
+                continue
+            if rounding is None:
+                rounding = self._data_rounding(d)
+                env = np.zeros(b.shape) if rounding is None else rounding.level
+                offset = OFFSET_ROUNDING * np.finfo(float).eps * a0
+                whole = max(offset, float(env.max()))
+            level = max(offset, float(env[part].max()))
+            said = ("hidden" if tail * ref <= level else "refused") if rounding is None else (
+                rounding.verdict(tail * ref, level, ref, whole, a0, accepted))
+            if said == "rounding":
+                return 0.0, 0.0, True, False
+            if said == "refused":
+                raise DiscretizationError(
+                    f"NCC {name}: not resolved on this grid (relative tail {tail:.2e} along "
+                    f"{along} > ncc_tail_tol = {self.ncc_tail_tol:g})",
+                    where=f"non-constant coefficient {name} on the mapped domain",
+                    why="the coefficient is replaced by its interpolant on the N-point grid; "
+                        "with this tail the equations solved are not the ones written "
+                        "(refused, never truncated silently)",
+                    fix=f"raise the resolution along {along}, or declare the accepted tail "
+                        f"with ncc_tail_tol={_round_up(tail):g}", doc=_DOC)
+            if not hidden and name not in self.ncc_reports:     # once per coefficient
+                us.say_hidden(name, us._hidden_text(name, tail, accepted, level, along, n))
+            hidden = True
+        return tf, tz, False, hidden
+
+    def _ncc_array(self, d: Ent) -> np.ndarray:
+        """Coefficients of the data entry ``d``: wavenumbers first, Chebyshev degree last."""
+        vec = d.blocks[DATA]
+        nkf = self.nk if d.f else 1
+        if d.lam is not None and d.lam > 0:
+            S = us.conversion_chain(self.Nz, 0, d.lam).tocsr()
+            vec = np.asarray(spla.spsolve_triangular(S, vec.reshape(-1, self.Nz).T,
+                                                     lower=False)).T.reshape(-1)
+        nz = self.Nz if d.lam is not None else 1
+        a = vec.reshape(nkf, nz)
+        if not d.f:
+            full = np.zeros((self.nk, nz), dtype=complex)
+            full[self.k0] = a[0]
+            a = full
+        return a.reshape(tuple(self.nks) + (nz,))
+
+    def _data_rounding(self, d: Ent) -> CoefficientRounding | None:
+        """The rounding of the known coefficient held by ``d``, measured when asked for; None when ``d``
+        is not a cached value of an expression."""
+        found = next(((key[1], c) for key, hit in self._dcache.items() if key[0] == "data"
+                      for c, e in hit[1].items() if e is d), None)
+        if found is None:
+            return None
+        x, comp = found
+        shape = tuple(self.nks) + (self.Nz if d.lam is not None else 1,)
+
+        def series(perturb, noises=None, x=x):
+            view = copy.copy(self)
+            view._dcache = {("given", f): self._noisy_given(f, (noises or {}).get(f))
+                            for f in x.free_fields()}
+            view._perturb, view._measuring = perturb, True
+            e = view._data(x).get(comp)
+            return np.zeros(shape, dtype=complex) if e is None or e.empty else view._ncc_array(e)
+
+        return CoefficientRounding(series, lambda noises: series(None, noises), x.free_fields(),
+                                   terms=[lambda noises, t=t: series(None, noises, t) for t in added_terms(x)])
+
+    def _noisy_given(self, f: E.Field, noise: Callable | None) -> dict:
+        """The coefficients of the given field ``f`` changed by ``noise`` (rounding.data_noise; None: as given)."""
+        if noise is None:
+            return self._given(f)
+        out = {}
+        every = (slice(None),) * len(self.nks)      # z is linear in xi at every x
+        for c, e in self._given(f).items():
+            if e.is_data and not e.is_scalar and e.lam is not None:
+                a = self._ncc_array(e)
+                shapes = smooth_shapes(a.shape, (*self.Ks, 0), a.ndim - 1).reshape(-1, self.nk, self.Nz)
+                shapes = (shapes if e.f else shapes[:, self.k0]).reshape(len(shapes), -1)
+                e = Ent(e.lam, e.f, {DATA: noise(e.blocks[DATA], a, (*self.Ks, 0), (*every, slice(0, 2)), shapes)})
+            out[c] = e
         return out
 
     def ncc_mul(self, e: Ent, d: Ent, name: str) -> Ent:
@@ -766,14 +928,65 @@ class TerrainPlan(_TerrainExpressionCompiler):
             return None, f
         return max([e.lam for e in ents if e.lam is not None], default=0), f
 
+    def _read_projections(self) -> tuple[list, list]:
+        """The equations to project whole (projection.py), and the extra rows of each equation: those of the
+        projected ones, or of two or more products with a coefficient on one term. The degrees of the
+        coefficients, and one per derivative for the metric."""
+        eqs = self.problem.equations
+        coords = (self.zc, *(c for c, _ in self.fdirs))
+        levels, factors = projected_equations(eqs, frozenset(self.variables), coords, self._varies)
+        order = max(sum(eq.lhs.order_in(c, self.variables) for c in coords) for eq in eqs)
+        counts = [term_factors(eq.lhs, coords, frozenset(self.variables), self._varies, joined=True) for eq in eqs]
+        return levels, [n * (self.Nz - 1) + order if n else 0
+                        for n in (factors if level is not None else n if n > 1 else 0
+                                  for level, n in zip(levels, counts, strict=True))]
+
+    def _varies(self, a: E.Expr) -> bool:
+        """Whether the known factor ``a`` varies along the mapped axis."""
+        return varies_along(a, self._varies_on, self._constant_along_xi)
+
+    def _varies_on(self, dom: Domain | None) -> bool:
+        return dom is not None and dom.has(self.zc)
+
+    def _cut(self, e: Ent) -> Ent:
+        """The component without its rows above N_z."""
+        if e.empty or e.lam is None:
+            return e
+        P = sp.eye(self._nr, self.Nz, format="csr")
+        return self._left(e, sp.kron(self._IF(e.f), P @ P.T, format="csr"), e.lam, e.f)
+
+    @contextmanager
+    def _whole(self, x: E.Expr, mode: str) -> Iterator[None]:
+        """The rows that hold ``x``, read at a surface or integrated along xi, whole (projection.py)."""
+        n = 0 if mode == "V" else trace_factors(x, frozenset(self.variables), self._varies)
+        kept, cut = self._nr, self.cut
+        self.cut = False
+        if n:
+            order = sum(x.order_in(c, self.variables) for c in (self.zc, *(c for c, _ in self.fdirs)))
+            self._nr = max(kept, self.Nz + n * (self.Nz - 1) + order)
+        try:
+            yield
+        finally:
+            self._nr, self.cut = kept, cut
+
     def _assemble(self) -> GroupMatrices:
-        if self._gm is not None:
-            return self._gm
+        if self._gm is None:
+            judge_again(self)          # a parameter written since the plan was built
+            self._dcache.clear()       # read again while the calls of the operator are recorded
+            self._assemble_operator()
+        return self._gm
+
+    @recorded
+    def _assemble_operator(self) -> None:
         pb = self.problem
         parts: dict[str, list] = {"L": [], "M": []}
         rows, lams, self.eq_space, self.eq_off = [], {}, {}, {}
         r = 0
+        projected, extra_rows = self._read_projections()
+        self._whole_products = [i for i, n in enumerate(extra_rows) if n and projected[i] is None]
         for i, eq in enumerate(pb.equations):
+            extra = extra_rows[i]
+            self._nr, self.cut = self.Nz + extra, extra > 0 and projected[i] is None and self._space(eq.domain)[0] is not None
             if isinstance(pb, EVP):
                 sp_ = eigen_split(eq.lhs, self.eigenvalue)
                 fL = self._c(sp_.get(0, E.Zero(eq.lhs.tensorsig)), "L") if 0 in sp_ else {}
@@ -802,12 +1015,15 @@ class TerrainPlan(_TerrainExpressionCompiler):
                     elif e.lam is not None:
                         raise DiscretizationError(f"equation [{i}]: a term depends on the vertical "
                                                   "coordinate in an equation that does not")
+                    if extra and lam is not None:   # the rows cut off, eliminated with further taus if projected
+                        P = size_projection(self.Nz, extra, lam if projected[i] is None else projected[i], lam)
+                        e = self._left(e, sp.kron(self._IF(e.f), P, format="csr"), lam, e.f)
                     for k, blk in e.blocks.items():
                         if k == DATA:
                             raise DiscretizationError(f"equation [{i}]: a data term on the left side")
                         parts[tgt].append((r, self.var_off[k], sp.coo_matrix(blk)))
                 r += n
-        self.nrow = r
+        self.nrow, self._nr, self.cut = r, self.Nz, False
 
         def build(ps):
             if not ps:
@@ -828,7 +1044,32 @@ class TerrainPlan(_TerrainExpressionCompiler):
                 cols += [(v.name, c, kind)] * self.rows(*self.var_space[(v, c)])
         self._gm = GroupMatrices(("coupled",), "all Fourier modes coupled (mapped domain)", L, M,
                                  rows, cols, np.arange(r), np.arange(self.ncol), lams)
-        return self._gm
+
+    def _coefficients(self) -> list:
+        return [k[1] for k in self._dcache if k[0] == "data" and k[1].free_fields()]
+
+    def _at_rounding_distance(self, group, reduced: bool, only: E.Expr | None = None, tail: bool = False) -> list:
+        """(L, M) with the variable coefficients, or ``only`` one, at rounding distance: every vertical series of
+        a value takes eps x its largest coefficient (``conditioning.at_rounding_distance``). ``tail``: with what
+        the series lose by stopping at N besides (kept: the operator is judged at every solve)."""
+        kept = self.__dict__.setdefault("_rounded", {})
+        if tail and only in kept:
+            return kept[only]
+
+        def perturbed(seed, calls, lost):
+            view, noise = copy.copy(self), Perturbation(seed, relative=True, radial=1, lost=lost)
+            view._calls = calls
+            view._ccache, view._ncc_ops, view._gm, view.ncc_reports = {}, {}, None, {}
+            view._dcache = {} if only is None else {k: v for k, v in self._dcache.items() if k != ("data", only)}
+            view.ncc_tail_tol, view._measuring = np.inf, True
+            view._perturb = lambda v: noise(v.reshape(-1, self.Nz) if v.size % self.Nz == 0 else v.reshape(-1, 1),
+                                            series=True).reshape(v.shape)
+            view._assemble_operator()           # not _assemble, which would clear the values kept
+            return view
+        out = at_rounding_distance(perturbed, group, reduced, self._calls, tail) if self._coefficients() else []
+        if tail:
+            kept[only] = out
+        return out
 
     def matrices(self, group=None, reduced: bool | None = None) -> GroupMatrices:
         """The coupled operators (L, M) of the mapped domain (one group; symmetry subspaces
@@ -909,10 +1150,10 @@ class TerrainPlan(_TerrainExpressionCompiler):
         these fields (they appear on no left-hand side), and has its own data caches; this plan is unchanged. Rebuilding the whole
         plan for new right-hand-side data cost one assembly per solve (about 5x the solve at
         32 x 32)."""
-        import copy
         view = copy.copy(self)
         view._ncc_src = {**self._ncc_src, **data_snapshot(data)}
         view._dcache = {}
+        view._flat = {}
         view._ncc_ops = {}          # products of data may be keyed by the data expression
         view._nyquist = dict(self._nyquist)
         view.ncc_reports = dict(self.ncc_reports)
@@ -921,6 +1162,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
         return view
 
     # ------------------------------------------------------------------ LBVP
+    @one_version
     def solve(self, data: Mapping[E.Field, Any] | None = None,
               reduced: bool | None = None) -> TerrainSolution:
         """Solve the LBVP by one sparse LU of the coupled system, with the relative residual;
@@ -930,27 +1172,28 @@ class TerrainPlan(_TerrainExpressionCompiler):
                                       "eigenvalues(plan))")
         if reduced:
             raise UnsupportedError("symmetry subspaces on a mapped domain", doc=_DOC)
-        # new data: a fresh plan. Updating _ncc_src and clearing the data cache
-        # only left the compiled operator (_ccache, _ncc_ops, _gm) on the old coefficient, so
-        # q*u = q solved 2u = 4 with residual 0 after q: 2 -> 4; the plan itself stays unchanged
-        fresh = rebind_for_data(self, data)          # a new operator coefficient (memoized)
-        if fresh is not None:
-            return fresh.solve(data, reduced)
-        if data and not all(_same_data(self._ncc_src.get(f), d) for f, d in data.items()):
-            # right-hand-side data only: same operator, a view with its own data caches
-            return self._with_rhs_data(data).solve(data, reduced)
+        # new operator coefficients: a fresh plan (one_version). Updating _ncc_src
+        # and clearing the data cache only left the compiled operator (_ccache, _ncc_ops, _gm) on
+        # the old coefficient, so q*u = q solved 2u = 4 with residual 0 after q: 2 -> 4
         self.check()
         gm = self.matrices()
-        b = self.rhs_vector()
+        # same operator, right-hand side of this call: a view with its own data caches (they would
+        # hold the data and the functions of the solve before)
+        view = self._with_rhs_data(data or {})
+        b = view.rhs_vector()
         A = gm.L.tocsc()
         try:
-            x = spla.splu(A).solve(b)
+            nz: list = []
+            x = solve_scaled(A, b, gm, nz)
         except RuntimeError as err:
             raise RankError(f"mapped domain: the coupled system is singular ({err})",
                             why="a missing gauge or a redundant condition",
                             fix="check the conditions (m.explain())") from None
-        res = float(np.linalg.norm(A @ x - b) / max(np.linalg.norm(b), 1e-300))
-        return TerrainSolution(self.split(x), [(gm.label, res)], self)
+        res = equation_residual(A, x, b, gm, nz[0] if nz else None)
+        seen = LargestAnswer()
+        seen.see(None, gm, x)
+        judge_solve(self, False, seen)
+        return TerrainSolution(self.split(x), [(gm.label, res)], view)
 
     def split(self, x: np.ndarray) -> dict:
         """Coefficient vector ``x`` split per variable and tensor component."""
@@ -960,6 +1203,25 @@ class TerrainPlan(_TerrainExpressionCompiler):
             out[v.name] = {c: x[self.var_off[(v, c)]:self.var_off[(v, c)]
                                  + self.rows(*self.var_space[(v, c)])] for c in cs}
         return out
+
+    def tail_axes(self, v: E.Field) -> list[tuple[str, int, Any]]:
+        """(coordinate, axis, basis or its mode numbers) of the directions of :meth:`tail_array`, for the
+        resolution checks (``conatus.ir.tails.axis_envelopes``). Along xi the coefficients are those of
+        the Chebyshev series in the mapped coordinate, which is what N_z resolves."""
+        from .curvilinear_tails import CurvilinearAxis
+        lam, f = self._space(v.domain)
+        if not f:
+            return []
+        axes = [(c.name, 1 + d, CurvilinearAxis(np.abs(np.arange(-K, K + 1)), K + 1, b.size))
+                for d, ((c, b), K) in enumerate(zip(self.fdirs, self.Ks, strict=True))]
+        return axes if lam is None else [*axes, (self.zc.name, 1 + len(self.fdirs), self.zb)]
+
+    def tail_array(self, v: E.Field, parts: Mapping[Any, np.ndarray]) -> np.ndarray:
+        """The coefficients {component: vector} of ``v`` as one array (component, k per Fourier
+        direction, degree)."""
+        lam, f = self._space(v.domain)      # a constant unknown (a gauge) has one entry and no direction
+        shape = (*(self.nks if f else ()), *(() if lam is None else (self.Nz,)))
+        return np.stack([np.asarray(x).reshape(shape) for x in parts.values()])
 
     def to_grid(self, name: str, coeffs: dict, dealias: bool = False) -> np.ndarray:
         """Grid values (N-point grid unless ``dealias``) of variable ``name`` from its coefficients
@@ -1018,6 +1280,7 @@ class TerrainPlan(_TerrainExpressionCompiler):
                  f"{MAX_COUPLED_UNKNOWNS} unknowns or nnz {MAX_COUPLED_NNZ:.3g}"]
         lines += ["  " + r.explain() for r in self.metric_reports]
         lines += ["  " + r.explain() for r in self.ncc_reports.values()]
+        lines += [f"  equation [{i}]: the products of its varying coefficients written whole" for i in self._whole_products]
         lines.append("  " + us.ncc_policy(self.ncc_tail_tol, None))
         lines.append("  data and explicit terms: pointwise on the dealiased physical grid "
                      "(x_j, z(x_j, xi_l))")

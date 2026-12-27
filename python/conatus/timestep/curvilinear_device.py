@@ -28,8 +28,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from ..runtime.banded import solve_operand
-from .device import DeviceCsr
+from ..runtime.banded import DeviceAccuracy, solve_operand
+from .device import DeviceCsr, DeviceFactorCache, band_batch
 
 __all__ = ["CurvilinearDeviceSystem", "attach_device"]
 
@@ -65,7 +65,8 @@ class CurvilinearDeviceSystem:
         extra = getattr(host, "scatter_extra", None) or [None] * len(self.variables)
         self._extra = [None if e is None else (cp.asarray(e[0]), cp.asarray(e[1]),
                                                cp.asarray(e[2], dtype=host.dtype)) for e in extra]
-        self._factors: dict = {}
+        self._factors = DeviceFactorCache()
+        self.accuracy = DeviceAccuracy()
 
     # ------------------------------------------------------------------ solves
     def factor(self, a: float, b: float) -> list:
@@ -77,15 +78,28 @@ class CurvilinearDeviceSystem:
             # once per (a, b) and refuses a numerically singular group before any device solve
             # (one CPU factorization per distinct (a, b), outside the step loop)
             if hasattr(self.host, "factor"):
-                self.host.factor(a, b)
+                from .polar import refuse_equilibrated
+                on_host = self.host.factor(a, b)
+                refuse_equilibrated(on_host, key)
+                probed = [p for f in on_host for p in f.probed]
+                if probed or self.accuracy.probed:
+                    self.accuracy.tell_probed(probed, len(self.slots), step=(a, b))
+                if self.pivot:
+                    self.accuracy.judge([(v.lost, v.bordered) for batch in on_host for v in batch.verdicts],
+                                        [self.slots[i].label for idx, _, _ in self.host._buckets for i in idx])
             f = []
-            for idx, _, _ in self.host._buckets:
+            for idx, _, cols in self.host._buckets:
                 mats = [(a * self.slots[i].M + b * self.slots[i].L).tocsr()[self.slots[i].rperm][:, self.slots[i].cperm]
                         .astype(self.dtype) for i in idx]
                 s0 = self.slots[idx[0]]
-                f.append(self._cuda.BandedBatch(mats, list(range(s0.n_border)),
-                                                pivot=self.pivot, dtype=self.dtype,
-                                                col_border=bool(getattr(s0, "col_border", 0))))
+                if not self.pivot:                 # another elimination than the one the host has judged
+                    names = [self.slots[i].label for i in idx]
+                    self.accuracy.judge(self.accuracy.factor_errors(
+                        mats, range(s0.n_border), self.dtype, bool(getattr(s0, "col_border", 0)),
+                        self.host.column_unknowns(cols), names, pivot=False), names)
+                f.append(band_batch(self.cp, self._cuda, "", mats, list(range(s0.n_border)),
+                                    pivot=self.pivot, dtype=self.dtype,
+                                    col_border=bool(getattr(s0, "col_border", 0))))
             self._factors[key] = f
         return f
 
@@ -105,6 +119,8 @@ class CurvilinearDeviceSystem:
         """(a M + b L)^T x = rhs with the cached factors (plain transpose, no conjugation)."""
         cp = self.cp
         rhs = solve_operand(rhs, self.dtype, "solve_transpose (curvilinear, GPU)", cp)
+        self.factor(a, b)
+        self.accuracy.tell_probed(adjoint=True)
         x = cp.empty(self.n, dtype=self.dtype)
         stream = int(cp.cuda.get_current_stream().ptr)
         for (_idx, rows, cols), batch in zip(self._buckets, self.factor(a, b)):
@@ -157,6 +173,8 @@ class CurvilinearDeviceSystem:
         lines.append("  state resident on the device (CuPy); linear solves: banded (declared choice, "
                      f"not dense batched), pivot={'partial' if self.pivot else 'none (declared)'}; "
                      "M, L, right-hand-side maps: device CSR (CUDA kernel)")
+        if note := self.accuracy.explain():
+            lines.append("  " + note)
         return "\n".join(lines)
 
 

@@ -119,6 +119,7 @@ def test_critical_points_with_the_tail_test_only():
     assert all(t > 0.5 for t in _set_aside_tails("\n".join(crit.log)))
 
 
+@pytest.mark.usefixtures("taus_in_T")
 def test_set_aside_mode_is_reported():
     """OS at N = 16: the tail test sets aside modes of larger Im c than the one it selects; the
     selection says so (no silent jump to another branch)."""

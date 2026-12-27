@@ -304,11 +304,7 @@ def test_sw7_control_resolved_coefficient():
 
 
 # ------------------------------------------------------------------ SM2
-def test_sm2_drift_removing_the_unstable_mode_is_said():
-    """Hartmann Orr-Sommerfeld, Ha = 10, Re = 5e5, alpha = 1.5: the unstable mode
-    c = 0.147264354 + 0.000014246i (independent collocation at N = 160 and 240) is not
-    converged to 1e-6 at N = 64; the drift test removed it and returned the stable
-    0.9997 - 0.0004i with no warning. Now the removal of a less stable mode is warned."""
+def _hartmann():
     ch = np.cosh(10.0)
     mh = cn.Model(cn.Box(y=cn.walls(-1, 1)), Re=5e5, alpha=1.5, Ha=10.0)
     mh.scalar("v")
@@ -318,13 +314,31 @@ def test_sm2_drift_removing_the_unstable_mode_is_said():
     mh.equations("(L2(L2(v)) - Ha**2*dy(dy(v)))/(1j*alpha*Re) - U*L2(v) + dy(dy(U))*v "
                  "+ c*L2(v) = 0")
     mh.at("walls", "v = 0", "dy(v) = 0")
+    return mh
+
+
+# Hartmann Orr-Sommerfeld, Ha = 10, Re = 5e5, alpha = 1.5: the unstable mode with 40 digits (tau method written
+# apart in mpmath, N = 200 and 240 agree to 14 digits had 0.147264354 + 0.000014246i by collocation)
+HARTMANN = 0.14726435406793 + 0.00001424594821j
+
+
+@pytest.mark.parametrize("N", [64, 80, 96])
+def test_sm2_drift_removing_the_unstable_mode_is_said(N):
+    """The unstable mode is not converged to 1e-6 at these N (error 1e-3 to 1e-5, more than its rate 1.4e-5, so the
+    sign computed for it is chance): the drift test removes it and returns the stable 0.9997 - 0.0004i, which must be
+    said whichever sign came out."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        r = mh.eigenvalues(64, drift=96, drift_tol=1e-6)
-    sel = r.values[r.order()[0]]
-    if sel.imag < 0:
-        assert r.set_aside_note
-        assert any(issubclass(w.category, cn.errors.CorrectnessWarning) for w in caught)
+        r = _hartmann().eigenvalues(N, drift=3 * N // 2, drift_tol=1e-6)
+    assert r.values[r.order()[0]].imag < 0
+    assert r.set_aside_note
+    assert any(issubclass(w.category, cn.errors.CorrectnessWarning) for w in caught)
+
+
+def test_sm2_the_unstable_mode_is_found_once_resolved():
+    r = _hartmann().eigenvalues(128, drift=192, drift_tol=1e-6)
+    assert abs(r.values[r.order()[0]] - HARTMANN) < 2e-7
+    assert not r.set_aside_note
 
 
 # ------------------------------------------------------------------ F2, F3

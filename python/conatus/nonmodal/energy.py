@@ -12,7 +12,7 @@ import numpy as np
 import scipy.linalg as sla
 import scipy.optimize as so
 
-from ..errors import ConvergenceError, OptionError
+from ..errors import ConatusError, ConvergenceError, CorrectnessWarning, OptionError, _warn_user
 from .statespace import StateSpace
 from .._deprecation import renames
 
@@ -48,6 +48,19 @@ def energy_growth(ss: StateSpace, t: float) -> float:
 ENERGY_BOUND_TOL = 1e-6
 
 
+def has_equations(desc) -> bool:
+    """Whether ``desc`` holds the operators of its equations, from which the energy-method bound is
+    taken. False for a problem given by its matrices alone: it has no bound, and nothing to correct."""
+    return hasattr(getattr(desc, "system", None), "A")
+
+
+def energy_bound_missing(exc: Exception) -> str:
+    """The sentence of a growth that could not be compared with the energy-method bound."""
+    why = (str(exc).splitlines() or ["no message"])[0][:160]
+    return (f"energy bound not computed ({type(exc).__name__}: {why}): G(t) at "
+            "short times may include the spurious growth of the tau generator, and was not checked for it")
+
+
 def energy_bound_check(ss: StateSpace, g: float, t: float) -> str:
     """Compare G(t) of a tau generator with the energy-method bound exp(2 ω t), ω the Galerkin
     numerical abscissa of the descriptor (computed once per state space): no admissible state of
@@ -57,19 +70,23 @@ def energy_bound_check(ss: StateSpace, g: float, t: float) -> str:
     t = 2.7e-6 at N = 96, where G <= 1 for all t). Above the bound by more than
     ENERGY_BOUND_TOL: a CorrectnessWarning, the sentence returned. "" for a Galerkin generator
     (the bound holds by construction), when the bound holds, or when it cannot be computed (the
-    reason in ``ss.energy_bound_note``). Lot wrote the first version (0.5.1)."""
+    reason in ``ss.energy_bound_note``, warned once per state space; a state space given by its matrix
+    alone, ``descriptor`` None or missing, has no bound and no warning). Lot wrote the first version (0.5.1)."""
     if getattr(ss, "generator", "tau") != "tau":
         return ""
     om = getattr(ss, "_galerkin_omega", None)
+    if om is None and not has_equations(getattr(ss, "descriptor", None)):
+        ss.energy_bound_note = ("no energy bound: this state space is given by its matrix, without equations to take "
+                                "one from")
+        ss._galerkin_omega = om = np.nan
     if om is None:
         om = np.nan
         ss.energy_bound_note = ""
         try:
             om = galerkin_numerical_abscissa(ss.descriptor)
-        except Exception as exc:  # noqa: BLE001 -- a check that cannot run is said, not fatal
-            ss.energy_bound_note = (f"energy bound not computed ({type(exc).__name__}): G(t) "
-                                    "at short times may include the spurious growth of the tau "
-                                    "generator")
+        except (ConatusError, np.linalg.LinAlgError) as exc:     # said, not fatal
+            ss.energy_bound_note = energy_bound_missing(exc)
+            _warn_user(ss.energy_bound_note, CorrectnessWarning)
         ss._galerkin_omega = om
     if not np.isfinite(om) or not t > 0:
         return ""
@@ -81,7 +98,6 @@ def energy_bound_check(ss: StateSpace, g: float, t: float) -> str:
            "state of the problem grows that fast; the excess is the short-time growth of the "
            "tau generator (its numerical range lies far in the right half plane), not physics. "
            "Use state_space(desc) (generator='galerkin', energy-consistent)")
-    from ..errors import CorrectnessWarning, _warn_user
     _warn_user(msg, CorrectnessWarning)
     return msg
 

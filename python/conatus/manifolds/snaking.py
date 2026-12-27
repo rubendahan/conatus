@@ -48,7 +48,7 @@ def restrict_system(system, index, *, name: str, invariance_tol: float = 1e-12):
     A = np.hstack([Md[:, idx], np.eye(n)[:, massless]])
     leak = g - A @ np.linalg.lstsq(A, g, rcond=None)[0]
     inv = float(np.linalg.norm(leak) / max(np.linalg.norm(g), 1e-300))
-    if inv > invariance_tol:
+    if not inv <= invariance_tol:                  # NaN too
         raise OptionError(f"restrict_system: the subspace is not invariant (leak {inv:.1e} > "
                           f"invariance_tol {invariance_tol:g})")
     M = system.M

@@ -48,8 +48,9 @@ def test_equivalent_constructions_explain_and_compute_the_same():
     a, b = _build(0), _build(1)
     norm = lambda t: " ".join(t.replace(" ", "").split())  # noqa: E731  the user's spacing is echoed
     assert norm(a.explain()) == norm(b.explain())
-    sa = a.simulate(N=(16, 12), scheme="RK222", dt=1e-3)
-    sb = b.simulate(N=(16, 12), scheme="RK222", dt=1e-3)
+    # N = 24 along z: at 12 the run-time resolution check speaks at the first check of the split run only
+    sa = a.simulate(N=(16, 24), scheme="RK222", dt=1e-3)
+    sb = b.simulate(N=(16, 24), scheme="RK222", dt=1e-3)
     for s in (sa, sb):
         s.initial(T=lambda x, z: -z + 1e-2 * np.cos(np.pi * x) * np.cos(np.pi * z))
     sa.run(steps=10)

@@ -8,6 +8,7 @@ generator came back at rounding times ||A||. Fix: the admissible basis per group
 coupled by a constraint row. Oracles: JB05 g_u (tests/nonmodal/oracle_jb05.py, written from the
 paper) and the Squire eigenvalue -(pi^2/4 + kz^2)/Re. Control: the tau generator.
 """
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -21,6 +22,8 @@ ORACLE = next((p / "tests" / "nonmodal" for p in Path(__file__).resolve().parent
                if (p / "tests" / "nonmodal" / "oracle_jb05.py").exists()), None)
 if ORACLE is None:
     skipped("JB05 oracle tests/nonmodal/oracle_jb05.py not in this tree")
+if importlib.util.find_spec("conatus.nonmodal.resolvent") is None:
+    skipped("h2_components is not in the published package")
 sys.path.insert(0, str(ORACLE))
 from oracle_jb05 import g_u_couette  # noqa: E402
 from conatus.nonmodal import Y, h2_components, parallel_shear_flow, state_space  # noqa: E402

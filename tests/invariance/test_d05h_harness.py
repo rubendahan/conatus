@@ -181,13 +181,29 @@ def test_tables_are_well_formed():
         H.re.compile(rx)
 
 
-def test_known_is_strict():
+def test_known_is_strict(monkeypatch):
     """A KNOWN row that no failure of a complete campaign matched is reported stale (the
     campaign's conftest fails the session with these messages)."""
     assert H.unmatched_known(range(len(H.KNOWN))) == []
-    i = H.known_index("lbvp/box2d/stokes", "eqscale(0,1e-12)", "silent", "")
-    assert i is not None and H.KNOWN[i][4] == "D05H-3"
+    # the rules on a row of its own: the real rows go as their findings are fixed
+    monkeypatch.setattr(H, "KNOWN", [*H.KNOWN, ("ivp/*", "*", "refused", r"numerically singular", "sample")])
+    sig = "lost=[] gained=[] lostw=[] neww=[] error=IVP system a M + b L (x) is numerically singular"
+    i = H.known_index("ivp/heat_decay", "eqscale(0,1e+12)", "refused", sig)
+    assert i is not None and H.KNOWN[i][4] == "sample"
     msgs = H.unmatched_known(set(range(len(H.KNOWN))) - {i})
-    assert msgs == ["KNOWN row D05H-3 (lbvp/box2d/stokes, eqscale(0,1e-12), silent) no longer "
-                    "matches: remove it or the fix regressed"]
-    assert H.known_index("lbvp/box2d/stokes", "eqscale(0,1e-12)", "ok", "") is None
+    assert msgs == ["KNOWN row sample (ivp/*, *, refused) no longer matches: remove it or the fix "
+                    "regressed"]
+    assert H.known_index("ivp/heat_decay", "eqscale(0,1e+12)", "ok", sig) is None
+
+
+def test_the_verdict_of_a_mode_is_compared_not_the_list_of_explain():
+    """A spectator's modes push an unresolved mode of the case out of the six that explain() lists: no finding as long as
+    the mode keeps its verdict, a flip when it does not."""
+    ic = _ic("EVP")
+    base, var = _rec(), _rec()
+    base.modes = tuple((complex(-k), k == 6) for k in range(1, 9))
+    var.modes = tuple(sorted([*base.modes, *((complex(-k - 0.5), False) for k in range(1, 9))], key=lambda x: -x[0].real))
+    assert H.judge(ic, base, var).outcome == "ok"
+    var.modes = tuple((s, False) for s, _ in var.modes)
+    v = H.judge(ic, base, var)
+    assert v.outcome == "flip" and v.gained == {"mode -6+0j: unresolved -> resolved"}

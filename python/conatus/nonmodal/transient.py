@@ -16,7 +16,7 @@ import numpy as np
 import scipy.linalg as sla
 
 from .._deprecation import renames
-from ..errors import ConatusError, OptionError
+from ..errors import ConatusError, CorrectnessWarning, OptionError, _warn_user
 from ..growth.propagator import gain, propagator
 from ..linearize.inner_product import chebyshev_gram
 from .system import Descriptor
@@ -87,14 +87,16 @@ def propagator_growth(desc: Descriptor, T: float, steps: int, scheme: str) -> fl
     op = steady_operator(desc)
     Phi = propagator(op, 0.0, T, steps, scheme, "cpu")
     G = gain(Phi, desc.energy_factor(), op.admissible_basis()).G
-    from .energy import ENERGY_BOUND_TOL, galerkin_numerical_abscissa
+    from .energy import ENERGY_BOUND_TOL, energy_bound_missing, galerkin_numerical_abscissa, has_equations
+    if not has_equations(desc):          # given by its matrices alone: no equations, no bound
+        return G
     try:
         om = galerkin_numerical_abscissa(desc)
-    except ConatusError:               # no energy-consistent bound for this system: nothing to say
+    except (ConatusError, np.linalg.LinAlgError) as exc:
+        _warn_user(f"propagator_growth: {energy_bound_missing(exc)}", CorrectnessWarning)
         return G
     bound = float(np.exp(min(2.0 * om * T, 700.0)))
     if G > bound * (1.0 + ENERGY_BOUND_TOL):
-        from ..errors import CorrectnessWarning, _warn_user
         _warn_user(f"propagator_growth: G(T = {T:.4g}) = {G:.6g} exceeds the energy-method bound "
                    f"exp(2 omega T) = {bound:.6g} (omega = {om:.6g}): the excess is the work of "
                    "the tau rows of the stepped pencil, not physics; energy_growth(state_space("

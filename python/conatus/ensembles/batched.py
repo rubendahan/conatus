@@ -38,10 +38,13 @@ from collections.abc import Sequence
 import numpy as np
 import scipy.sparse as sp
 
+from ..discretize.explicit_factors import judge_explicit_factors
 from ..errors import OptionError, SpectralError, UnsupportedError
 from ..ir.bases import ComplexFourier, RealFourier
-from ..runtime.banded import solve_operand
+from ..runtime.banded import DeviceAccuracy, pivoted_text, solve_operand
 from ..timestep.fused import formkey, expand_general, expand_polynomial
+from ..timestep.spread_probe import bordered_probes, settle
+from ..timestep.system import tell_probed
 
 __all__ = ["BatchedRHS", "BatchedSystem", "BatchMaps"]
 
@@ -145,6 +148,8 @@ class BatchedRHS:
             return
         eqs = s0.plan.problem.equations
         exprs = s0._rhs_exprs
+        for s in solvers:
+            judge_explicit_factors(s.plan, s._rhs_exprs, every=True, time=s.time_parameter, dt=s.dt)
         # same switch as LinearizedRHS / FusedRHS: general form for all equations as soon as one
         # RHS holds a derivative of a product
         general = False
@@ -480,8 +485,10 @@ class BatchedSystem:
                 from ..timestep.device import DeviceCsr
                 M, L = DeviceCsr(M, self.dtype), DeviceCsr(L, self.dtype)
             self._M, self._L = M, L
+        from ..timestep.device import DeviceFactorCache
         from ..timestep.system import FactorCache
-        self._factors = FactorCache()      # bounded LRU (audit state)
+        self._factors = DeviceFactorCache() if self.gpu else FactorCache()      # bounded LRU (audit state)
+        self.accuracy = DeviceAccuracy()   # GPU solves only
 
     @staticmethod
     def _same(a, b) -> bool:
@@ -532,6 +539,18 @@ class BatchedSystem:
                         for v in vs])
         return out
 
+    def _labels(self, h) -> list:
+        """Per bucket: the group of each matrix of :meth:`_mats`."""
+        return ([[h.slots[i].label for i in idx] for idx, *_ in h._buckets]
+                + [[h.slots[i].label for i in idx] for idx, *_ in h._cbuckets]
+                + [[h.slots[i].label for i, _ in keys] for keys, *_ in h._zbuckets])
+
+    def _unknowns(self, h) -> list:
+        """Per bucket: the numbers of the unknowns of the columns of each matrix of :meth:`_mats`."""
+        return [h.column_unknowns(c) for c in ([cols for _, _, cols in h._buckets]
+                                               + [cc for _, _, _, cc, _ in h._cbuckets]
+                                               + [cols[0] for _, _, cols, _, _ in h._zbuckets])]
+
     def _colborders(self, h) -> list:
         """Column border flag per bucket (spherical shells, timestep/colborder.py; else False)."""
         return ([bool(getattr(h.slots[idx[0]], "col_border", 0)) for idx, _, _ in h._buckets]
@@ -553,17 +572,45 @@ class BatchedSystem:
         borders = self._borders(self.hosts[0])
         colb = self._colborders(self.hosts[0])
         nr = len(self._buckets)
-        f = []
+        groups, unknowns = self._labels(self.hosts[0]), self._unknowns(self.hosts[0])
+        spreads = [h.bucket_spreads() for h in self.hosts]
+        if self.gpu and self.accuracy.due(a, b):
+            probed: list = []
+            all_errors: list = []
+            all_names: list = []
+            for k, (h, per) in enumerate(zip(self.hosts, per_sys, strict=True)):
+                names = [[f"{g}, operators {k}" for g in groups] for groups in self._labels(h)]
+                errors = [e for j, mats in enumerate(per) for e in self.accuracy.factor_errors(
+                    mats, range(borders[j]), self.dtype if j < nr else np.complex128, colb[j],
+                    unknowns[j], names[j], pivot=self.systems[0].pivot)]
+                for j, mats in enumerate(per):
+                    probed += bordered_probes(mats, spreads[k][j], range(borders[j]), self.dtype if j < nr else np.complex128,
+                                              colb[j], names[j])
+                all_errors.extend(errors)
+                all_names.extend(g for groups in names for g in groups)
+            self.accuracy.judge(all_errors, all_names, a, b)
+            self.accuracy.tell_probed(probed, len(all_names), step=(a, b))
+        f, said = [], self._factors.said(*(h.plan for h in self.hosts))
         for j, nbord in enumerate(borders):
             mats = [m for i in self.member_of for _ in range(reps) for m in per_sys[i][j]]
             dt = self.dtype if j < nr else np.complex128
             if self.gpu:
+                import cupy as cp
                 from ..runtime import cuda
-                f.append(cuda.BandedBatch(mats, list(range(nbord)), pivot=self.systems[0].pivot,
-                                          dtype=dt, col_border=colb[j]))
+                from ..timestep.device import band_batch
+                f.append(band_batch(cp, cuda, "", mats, list(range(nbord)), pivot=self.systems[0].pivot,
+                                    dtype=dt, col_border=colb[j]))
             else:
                 from ..runtime import BorderedBandedBatch
-                f.append(BorderedBandedBatch(mats, list(range(nbord)), dtype=dt, col_border=colb[j]))
+                batch = BorderedBandedBatch(
+                    mats, list(range(nbord)), dtype=dt, col_border=colb[j],
+                    labels=[f"{g}, member {m}" for m in range(self.B) for _ in range(reps) for g in groups[j]],
+                    unknowns=[u for _ in range(self.B * reps) for u in unknowns[j]], said=said, judge=False)
+                settle(batch, mats, [s for i in self.member_of for _ in range(reps) for s in spreads[i][j]])
+                batch.judge()
+                f.append(batch)
+        if not self.gpu:
+            tell_probed(f, said, (a, b))
         self._factors[key] = f
         return f
 
@@ -610,4 +657,5 @@ class BatchedSystem:
                 + f"{'GPU' if self.gpu else 'CPU'} stacked bordered-banded solves, one call per "
                   f"bucket for the whole batch; factors of each member stacked (members with the "
                   f"same L share the same matrices, replicated in the stack: memory B x one "
-                  f"factorization); {nf} (a, b) pair(s) factored")
+                  f"factorization); {nf} (a, b) pair(s) factored"
+                + (f"; {note}" if (note := pivoted_text(self._factors) or self.accuracy.explain()) else ""))

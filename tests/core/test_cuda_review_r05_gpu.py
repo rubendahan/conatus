@@ -193,7 +193,8 @@ def test_band_solve_captured_in_a_cuda_graph(level_schedule, rng):
 def test_band_solves_do_not_leak_device_memory(rng):
     """Many eager band-kernel solves with the per-call work vector: the free device memory after
     the loop equals the free memory after the first solve (the driver pool returns the work
-    vectors; a leak of batch * n * 8 bytes per call would show after 200 calls)."""
+    vectors; a leak of batch * n * 8 bytes per call would show after 200 calls). The free memory is that of the
+    whole card: another process can take some during the loop, but a leak shows in each of three loops."""
     import cupy as cp
     n, batch = 6000, 32
     bb = cuda.BandedBatch(_batch(rng, n, batch, kl=4, ku=4), [0, 1], level_schedule=False)
@@ -201,10 +202,11 @@ def test_band_solves_do_not_leak_device_memory(rng):
     x = cp.zeros_like(rhs)
     bb.solve_mapped(rhs, None, x, None)
     cp.cuda.Device().synchronize()
-    free0, _ = cp.cuda.runtime.memGetInfo()
-    for _ in range(200):
-        bb.solve_mapped(rhs, None, x, None)
-    cp.cuda.Device().synchronize()
-    free1, _ = cp.cuda.runtime.memGetInfo()
-    per_call = batch * n * 8
-    assert free0 - free1 < 4 * per_call, (free0, free1, per_call)
+    per_call, lost = batch * n * 8, []
+    for _ in range(3):
+        free0, _ = cp.cuda.runtime.memGetInfo()
+        for _ in range(200):
+            bb.solve_mapped(rhs, None, x, None)
+        cp.cuda.Device().synchronize()
+        lost.append(free0 - cp.cuda.runtime.memGetInfo()[0])
+    assert min(lost) < 4 * per_call, (lost, per_call)

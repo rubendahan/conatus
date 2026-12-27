@@ -236,7 +236,8 @@ def test_lhs_coupled_unknowns_share_a_unit_class():
 
 def test_zero_unknown_beside_a_smooth_one_is_silent():
     _, s, msgs = _units_run(1.0, "none", ring=False)
-    assert not msgs and "(none so far)" in s.explain()
+    text = s.explain()                  # four modes along phi are not judged, so never "none so far"
+    assert not msgs and "under-resolved" not in text and "(fewer than 8 modes): b along phi (N = 4)" in text
 
 
 # ------------------------------------------------------------------------- C4, ball mean lines

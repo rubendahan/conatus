@@ -14,6 +14,7 @@ under x -> -x, u_x is odd and u_z even.
 from __future__ import annotations
 
 import math
+import sys
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -30,7 +31,27 @@ __all__ = [
 ]
 
 
-from ..errors import SymmetryBreakingError, SymmetryError  # noqa: E402  (conatus.errors)
+from ..errors import (CorrectnessWarning, SymmetryBreakingError, SymmetryError,  # noqa: E402
+                      warn_user)
+from ..tolerances import DATA_ROUNDING  # noqa: E402
+
+
+def rounding_of_data(largest: float) -> float:
+    """Size at or below which a part of the data is the rounding of their computation:
+    ``DATA_ROUNDING`` eps of the largest datum of the problem."""
+    return DATA_ROUNDING * sys.float_info.epsilon * largest
+
+
+def drop_wrong_parity(what: str, lost: float, largest: float) -> bool:
+    """Whether a part of size ``lost`` with the wrong parity, in data that a parity subspace must
+    hold, is dropped: only at the rounding of the largest datum of the problem, and with a warning
+    that names the data and the size. False: the caller refuses."""
+    if not lost <= rounding_of_data(largest):
+        return False
+    warn_user(f"{what}: a part of size {lost:.1e} without the parity of the symmetry subspace is "
+              f"dropped. It is at the rounding of the largest datum of the problem ({largest:.1e}); "
+              "write 0 (or the symmetric expression) if it stands for one", CorrectnessWarning)
+    return True
 
 
 class Parity(int):
